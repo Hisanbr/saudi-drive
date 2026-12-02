@@ -12,6 +12,7 @@ red flash + vibration. Installable as an app (manifest + service worker), works 
 | File | What it holds | Edit when |
 |---|---|---|
 | `js/level.js` | The map: pieces (road/curve/junction/roundabout) + events (signs, limits, zones, crossings, camel, truck, cones, finish). Format documented at the top. | changing the route or situations |
+| `js/map-jeddah.js` | **Free-drive map** (stage 2 start): Jeddah-inspired Al-Rawdah district as nodes + roads (format documented at the top: light/stop/yield per node, avenue/city roads, one-way, zones, extra signs, spawn) | growing the Jeddah map |
 | `js/rules.js` | `FINES` (SAR min/max, English, Arabic, sign), `SPEED_TABLE`, `MISTAKES` (no-fine errors) | changing amounts or wording |
 | `js/signs.js` | 104 sign SVGs + names (generated from the signs guide) + `speedSvg()` | adding sign drawings |
 | `js/net.js` | **Road network** (stage 1): nodes (junction / ring / end) + edges (roads), `levelToNet()` converter from level.js, turn paths, `buildRouteLine()` (mission route → driving line `R[]`), spatial index, `nodeAt()` / `nearestEdge()` | the map structure, junction/roundabout paths |
@@ -28,6 +29,7 @@ Keeping it in sync is optional; the website is the main version.
 
 ## Engine notes (game.js)
 - Coordinates: 2D (x, y) ground plane, heading `a` (0 = north, + clockwise). `F(a)` forward, `RT(a)` right. Three.js uses (x, h, -y).
+- **Two modes** (sdz-10): menu buttons *Mission* and *Free drive · Jeddah*. Mode is saved in localStorage `sdz.mode`; switching reloads the page (`#free-go` / `#mission-go` auto-start). `#free` opens free drive (tests). In free drive: `mapToNet(JEDDAH)` builds the network, `freeRoute()` gives a dummy one-road route, no GPS route/checkpoints/autopilot/scripted traffic (only roundabout cars), wrong-way/no-entry/banned turns are fined but never reset you, accidents put the car back on the nearest road (`recover()`), the same fine at the same place can repeat after 45 s, signs are auto-placed from the map, light junctions run a 32 s cycle (N-S and E-W take turns, `cycleSt()`), pause menu has *End drive · see my fines*. Road type `avenue` = 2 lanes each way, raised planted median, pavements.
 - **Two layers (since stage 1, 3 Dec 2026):**
   - `NET` = the road network (net.js). Edges hold centre-line points (~1 m) with per-point `lim`, `lz` (limit-zone key), `zone` bits (`ZB`), `oneway`, `rule`; nodes hold `ctl{edgeId: stop|light|none}` per approach and `bans[{from,to}]` (banned turns). Side roads are real edges now (dead ends with a wall).
   - `RT_` = the mission route on that network, turned into the driving line `R[]` (s, d). Used only for mission things: GPS, checkpoints, autopilot, scripted traffic, signs/events placement, finish.
@@ -45,6 +47,7 @@ Keeping it in sync is optional; the website is the main version.
 - mission: `state: result`, no fines, no mistakes (autopilot drives legally end to end)
 - violations: no-belt, STOP, signals, red light, speeding, banned left turn, no entry all fined
 - touch: progressive gas (bottom ≈0.3, top ≈1), gas from outside its edge, slide gas→brake, steer, editor saves layout
+- free drive: avenue clean at 60, speeding, crossing the median, one-way against flow, school zone, STOP run without reset
 - network: side roads both ways clean, speeding on a side road, wrong side / opposite carriageway / one-way against flow = wrong way, U-turn ban
 - saved_layout: moved buttons still respond (bug fixed 2 Dec 2026)
 Headless Chrome uses software rendering: fine for logic, not for judging smoothness.
@@ -62,7 +65,7 @@ Headless Chrome uses software rendering: fine for logic, not for judging smoothn
 
 ## Roadmap
 1. ~~**Foundation**~~ — DONE 3 Dec 2026 (sdz-8): network layer + rules on any road/direction; mission = route on it. Next step inside stage 2: author nodes/edges directly (a `js/map-*.js` file filling `addNode`/`addEdge`), per-direction limits/events on edges, generic junction box shapes for non-90° arms.
-2. **Jeddah district** (~2×2 km, inspired, not exact): 3-lane avenues with median, lane arrows + solid lines before junctions, U-turn openings, 2-lane roundabouts with sculptures, traffic lights, service roads.
+2. **Jeddah district** — STARTED 3 Dec 2026 (sdz-10): ~1×1 km grid (2 avenues with lights junction, roundabout, STOP/give-way streets, one-way, school zone) in free drive. Still to do: bigger area (~2×2 km), 3-lane avenues, lane arrows + solid lines before junctions, U-turn openings in the median, service roads, per-lane rules, missions on this map (stage 3), traffic (stage 4). Original plan: (~2×2 km, inspired, not exact): 3-lane avenues with median, lane arrows + solid lines before junctions, U-turn openings, 2-lane roundabouts with sculptures, traffic lights, service roads.
 3. **Missions + free drive**: pick a destination, GPS routes you; fines anywhere.
 4. **Network traffic**: cars that turn, give way, change lanes.
 5. **Grow**: Corniche, Madinah Road / King Abdulaziz Road, Al-Balad old town, highway toward Makkah (Muslims-only/non-Muslims signs), more districts.

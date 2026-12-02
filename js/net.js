@@ -18,7 +18,8 @@ export const F = (a) => [Math.sin(a), Math.cos(a)];      // forward (a=0 north, 
 export const RT = (a) => [Math.cos(a), -Math.sin(a)];    // right
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const wrapA = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
-export const TYPES = { city: { hw: 3.5, off: 1.75 }, rural: { hw: 3.5, off: 1.75 }, highway: { hw: 7, off: 5.25 } };
+export const TYPES = { city: { hw: 3.5, off: 1.75 }, rural: { hw: 3.5, off: 1.75 }, highway: { hw: 7, off: 5.25 }, avenue: { hw: 7, off: 5.25 } };
+export const URBAN = (t) => t === "city" || t === "avenue";   // kerbs, pavements, buildings
 export const RING = { Ro: 17, Ri: 8.5, Rl: 12.75, ST: 8 };
 export const ZB = { school: 1, nouturn: 2, noovertake: 4, nostop: 8, minspeed: 16, works: 32, nohorn: 64 };
 
@@ -147,6 +148,55 @@ export function levelToNet(L) {
   route.forEach((it, i) => { if (it.n) { it.from = route[i - 1].e; it.to = route[i + 1].e; it.n.out = it.to; } });
   net.route = route;
   return net;
+}
+
+// =====================================================================
+// hand-made map (e.g. map-jeddah.js)  ->  network.  No route: free drive.
+// =====================================================================
+const DEF_LIM = { city: 50, avenue: 70, rural: 80, highway: 100 };
+export function mapToNet(M) {
+  const net = { nodes: [], edges: [], juncs: [], rings: [], free: true, name: M.name };
+  const by = {}, T = (r) => TYPES[r.type || "city"];
+  M.nodes.forEach((d) => {
+    const n = addNode(net, { kind: d.kind || "junction", name: d.name || "", x: d.x, y: d.y, cx: d.x, cy: d.y, a: 0, def: d, pi: "n" + d.id, wall: (d.kind === "end") });
+    by[d.id] = n;
+  });
+  // node sizes from the widest road that meets them
+  M.roads.forEach((r) => [r.from, r.to].forEach((k) => { const n = by[k]; n.hw = Math.max(n.hw || 0, T(r).hw); n.off = Math.max(n.off || 0, T(r).off); n.type = r.type || "city"; }));
+  net.nodes.forEach((n) => {
+    if (n.kind === "junction") { n.B = n.hw + 3.5; n.id = net.juncs.length; n.cycle = !!n.def.light; net.juncs.push(n); }
+    if (n.kind === "ring") {
+      Object.assign(n, RING, { id: net.rings.length, C: [n.x, n.y], u: RT(0), v: F(0), cars: n.def.cars ?? 3, k: 0 });
+      n.loc = (th, rad) => [n.x + n.u[0] * rad * Math.cos(th) + n.v[0] * rad * Math.sin(th), n.y + n.u[1] * rad * Math.cos(th) + n.v[1] * rad * Math.sin(th)];
+      net.rings.push(n);
+    }
+  });
+  const trim = (n) => (n.kind === "junction" ? n.B : n.kind === "ring" ? RING.Ro + RING.ST : 0);
+  M.roads.forEach((r, ri) => {
+    const A = by[r.from], B = by[r.to], t = T(r), type = r.type || "city";
+    const a = Math.atan2(B.x - A.x, B.y - A.y), f = F(a), L = Math.hypot(B.x - A.x, B.y - A.y) - trim(A) - trim(B), n = Math.max(1, Math.round(L));
+    const x0 = A.x + f[0] * trim(A), y0 = A.y + f[1] * trim(A), pts = [];
+    for (let i = 0; i <= n; i++) pts.push({ x: x0 + f[0] * (L * i) / n, y: y0 + f[1] * (L * i) / n, a, hw: t.hw, off: t.off, type, center: r.center || (type === "avenue" || type === "highway" ? "double" : "broken"), pi: "r" + ri, name: r.name || "" });
+    const e = addEdge(net, { pts, n0: A, n1: B, route: false, oneway: r.oneway || 0, name: r.name || "", def: r });
+    e.lim.fill(r.limit || DEF_LIM[type] || 50); e.lz.fill("e" + e.id);
+    (r.zones || []).forEach((z, zi) => e.pts.forEach((p, i) => { if (p.s >= z.at && p.s <= z.at + z.len) { e.zone[i] |= ZB[z.z] || 0; if (z.limit) { e.lim[i] = z.limit; e.lz[i] = "e" + e.id + "z" + zi; } } }));
+    // controls for the approaches into each end
+    for (const [n, other] of [[A, B], [B, A]]) {
+      if (n.kind !== "junction") continue;
+      const ns = Math.abs(other.x - n.x) < Math.abs(other.y - n.y);
+      const axis = ns ? "NS" : "EW", d = n.def;
+      n.ctl[e.id] = d.light ? "light" : d.stop === axis ? "stop" : d.yield === axis ? "none" : "prio";
+      n.control = d.light ? "light" : n.control;
+    }
+  });
+  const sp = M.spawn || { road: 0, at: 20, dir: 1 };
+  net.spawn = { e: net.edges[sp.road], s: sp.at, dir: sp.dir || 1 };
+  return net;
+}
+// a route of one road (free drive has no mission route; the engine still wants a driving line)
+export function freeRoute(net) {
+  const e = net.spawn.e, R = e.pts.map((p) => { const r = RT(p.a); return { x: p.x + r[0] * p.off, y: p.y + r[1] * p.off, kind: "road", pi: p.pi, hw: p.hw, off: p.off, type: p.type, e, ei: p.i, s: p.s, i: p.i, ta: p.a, dmin: -p.off, dmax: p.hw - p.off, limit: e.lim[p.i], lz: 0 }; });
+  return { R, juncs: [], rings: net.rings, EV: [], zones: [], mans: [], cps: [0], total: e.len, pS: [], net };
 }
 
 // =====================================================================

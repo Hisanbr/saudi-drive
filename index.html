@@ -52,14 +52,15 @@
     <p>One drive through a Saudi district, a highway and back into town. Stop at STOP signs, give way at roundabouts, signal, keep to the limits. Every mistake shows its fine. Finish with <b>SAR 0</b>.</p>
     <div class="keys"><span><kbd>↑</kbd><kbd>W</kbd> gas</span><span><kbd>↓</kbd><kbd>S</kbd> brake</span><span><kbd>←</kbd><kbd>→</kbd> steer</span><span><kbd>R</kbd> D/R gear</span>
       <span><kbd>Q</kbd><kbd>E</kbd> signals</span><span><kbd>B</kbd> seat belt</span><span><kbd>H</kbd> horn</span><span><kbd>C</kbd> camera</span><span>drag mouse = look around</span><span><kbd>Esc</kbd> pause</span></div>
-    <div class="mrow"><button id="startBtn" class="big">Start driving</button></div>
+    <div class="mrow"><button id="startBtn" class="big">▶ Mission</button><button id="freeBtn" class="big">🧭 Free drive · Jeddah</button></div>
+    <p class="note" id="modeNote">Mission: follow the GPS route, wrong turns go back to a checkpoint. Free drive: go anywhere in a Jeddah district; every fine still counts.</p>
     <div class="mrow small"><button id="sCam" class="opt" data-next='{"chase":"driver","driver":"chase"}'></button><button id="sQ" class="opt" data-next='{"auto":"0","0":"1","1":"2","2":"3","3":"auto"}'></button></div>
     <p class="note">Fines are approximate (late 2025–2026 sources). Check Absher for current amounts.</p>
   </div>
 </div>
 <div id="pause" class="panel">
   <div class="mcard"><h2>Paused</h2>
-    <div class="mcol"><button id="resume" class="big">Resume</button><button id="toCp">Back to last checkpoint</button><button id="restart">Restart mission</button>
+    <div class="mcol"><button id="resume" class="big">Resume</button><button id="toCp">Back to last checkpoint</button><button id="restart">Restart mission</button><button id="endFree" class="freeonly">End drive · see my fines</button>
     <button id="sCam2" class="opt">Switch camera</button>
     <button id="editCtl" class="opt touchonly">Edit controls (move, size, transparency)</button><button id="sCtl" class="opt touchonly" data-next='{"wheel":"buttons","buttons":"wheel"}'></button><button id="sSteer" class="opt" data-next='{"0.8":1,"1":1.25,"1.25":0.8}'></button><button id="sVib" class="opt"></button><button id="sCards" class="opt"></button><button id="quit">Main menu</button></div></div>
 </div>
@@ -81,6 +82,7 @@
 <script src="js/signs.js"></script>
 <script src="js/rules.js"></script>
 <script src="js/level.js"></script>
+<script src="js/map-jeddah.js"></script>
 <script type="module" src="js/game.js"></script>
 <script>if("serviceWorker" in navigator) addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));</script>
 </body>

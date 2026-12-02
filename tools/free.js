@@ -1,0 +1,38 @@
+// Free drive (Jeddah): loads, places the car, rules work, no checkpoint resets, lights cycle.
+const puppeteer = require('puppeteer-core');
+(async () => {
+  const b = await puppeteer.launch({executablePath: '/usr/bin/google-chrome', headless: 'new', args: ['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
+  const p = await b.newPage(); await p.setViewport({width: 844, height: 390, isMobile: true, hasTouch: true});
+  p.on('pageerror', e => console.log('PAGEERR '+e.message)); p.on('console', m => { if (m.type()==='error') console.log('ERR', m.text()); });
+  await p.goto('http://localhost:8766/index.html#free', {waitUntil:'load'}); await new Promise(r=>setTimeout(r,4000));
+  console.log('boot', await p.evaluate(() => `free ${SDZ.NET.free} · ${SDZ.NET.nodes.length} nodes · ${SDZ.NET.edges.length} roads · ${Math.round(SDZ.NET.edges.reduce((a,e)=>a+e.len,0))} m`));
+  const drive = (name, find, dl, dir, kmh, sec, at) => p.evaluate((find, dl, dir, kmh, sec, at) => {
+    SDZ.start(); SDZ.setAuto(false); SDZ.P.belt = true;
+    const e = eval(find); if (!e) return 'road not found';
+    SDZ.place(e.id, at ?? e.len / 2, dl, dir, kmh);
+    let o; for (let t = 0; t < sec; t += 0.25) { SDZ.IN.gas = SDZ.P.v * 3.6 < kmh ? 1 : 0; o = SDZ.sim(0.25); }
+    SDZ.IN.gas = 0;
+    return JSON.stringify({ road: e.name, lim: SDZ.NP.lim, fines: o.fines, mistakes: o.mistakes.map(m => m.split(' @')[0]), state: o.state });
+  }, find, dl, dir, kmh, sec, at).then(r => console.log(name, '=>', r));
+  const E = (name) => `SDZ.NET.edges.find(e => e.name === '${name}')`;
+  await drive('avenue right lane at 60 (expect nothing)', E('Sari Street'), 5.25, 1, 60, 4);
+  await drive('avenue at 95 (expect speeding)', E('Sari Street'), 5.25, 1, 95, 4);
+  await drive('avenue across the median (expect line + wrong way)', E('Prince Sultan Road'), -3.5, 1, 50, 4);
+  await drive('one-way Al-Rawdah St against the flow (expect wrong way)', "SDZ.NET.edges.find(e => e.oneway)", 1.75, -1, 25, 3);
+  await drive('school zone at 45 (expect speeding in 30)', "SDZ.NET.edges.find(e => (e.def.zones||[]).some(z=>z.z==='school'))", 1.75, 1, 45, 4, 160);
+  // run a STOP sign: Hira St into Prince Sultan Rd, straight across at 30, no checkpoint reset
+  console.log('run STOP, straight across =>', await p.evaluate(() => {
+    SDZ.start(); SDZ.setAuto(false); SDZ.P.belt = true;
+    const e = SDZ.NET.edges.find(e => e.name === 'Hira Street' && e.n1.x === 160 && e.n1.y === 160);
+    SDZ.place(e.id, e.len - 60, 1.75, 1, 30);
+    let o; for (let t = 0; t < 12; t += 0.25) { SDZ.IN.gas = SDZ.P.v * 3.6 < 30 ? 1 : 0; o = SDZ.sim(0.25); }
+    return JSON.stringify({ fines: o.fines, on: SDZ.NP.e && SDZ.NP.e.name, x: Math.round(SDZ.P.x), state: o.state });
+  }));
+  console.log('lights cycle =>', await p.evaluate(() => { const L = SDZ.NET.juncs.find(j => j.cycle); return L ? 'light junction ' + L.name : 'none'; }));
+  // screenshot near the roundabout and the light junction
+  await p.evaluate(() => { SDZ.start(); const e = SDZ.NET.edges.find(e => e.name === 'Prince Sultan Road' && e.n1.kind === 'ring'); SDZ.place(e.id, e.len - 45, 5.25, 1, 0); SDZ.sim(0.1); });
+  await new Promise(r=>setTimeout(r,2500)); await p.screenshot({path:'/tmp/free_ring.png'});
+  await p.evaluate(() => { const e = SDZ.NET.edges.find(e => e.name === 'Sari Street' && e.n1.cycle); SDZ.place(e.id, e.len - 40, 5.25, 1, 0); SDZ.sim(0.1); });
+  await new Promise(r=>setTimeout(r,2500)); await p.screenshot({path:'/tmp/free_light.png'});
+  await b.close();
+})();

@@ -7,7 +7,7 @@ import * as THREE from "three";
 
 const LV = window.LEVEL, FINES = window.FINES, MIST = window.MISTAKES, SIGNS = window.SIGNS, SNAMES = window.SIGN_NAMES;
 const $ = (s) => document.querySelector(s);
-import { D2R, F, RT, clamp, wrapA, TYPES, RING, ZB, levelToNet, buildRouteLine, indexNet, nodeAt, nearestEdge, edgeEnd } from "./net.js";
+import { D2R, F, RT, clamp, wrapA, TYPES, RING, ZB, URBAN, levelToNet, mapToNet, freeRoute, buildRouteLine, indexNet, nodeAt, nearestEdge, edgeEnd } from "./net.js";
 const V3 = (x, y, h = 0) => new THREE.Vector3(x, h, -y);
 const fmt = (n) => n.toLocaleString("en-US");
 
@@ -21,8 +21,15 @@ const TOUCH = matchMedia("(pointer: coarse)").matches || "ontouchstart" in windo
 // =====================================================================
 // NETWORK + MISSION ROUTE  (built in net.js)
 // =====================================================================
-const NET = levelToNet(LV);          // the map as a road network (see net.js)
-const RT_ = buildRouteLine(NET, LV);  // the mission = one route on it
+// Game mode: "mission" (level.js route, checkpoints) or "free" (Jeddah district, drive anywhere, fines but no checkpoints).
+// Chosen in the menu; the page reloads into the other mode. #free in the address also opens free drive.
+const MODE = (() => {
+  const h = location.hash; if (/free/.test(h)) return "free"; if (/go|mission/.test(h)) return "mission";
+  try { return localStorage.getItem("sdz.mode") || "mission"; } catch (e) { return "mission"; }
+})();
+const FREE = MODE === "free" && !!window.JEDDAH;
+const NET = FREE ? mapToNet(window.JEDDAH) : levelToNet(LV);   // the map as a road network (see net.js)
+const RT_ = FREE ? freeRoute(NET) : buildRouteLine(NET, LV);    // mission = one route on it (free drive: just the start road)
 indexNet(NET);
 const { R } = RT_;
 const zoneAt = (s, z) => RT_.zones.some((q) => q.z === z && s >= q.s0 && s <= q.s1);
@@ -122,16 +129,17 @@ const WORLD = { solids: [], cones: [], bumps: [], crossings: [], lights: [], sig
 const roadPts = [];  // for building placement
 
 function drawRoad(B, seg, opts = {}) {
-  const pts = seg.pts, city = seg.type === "city", hwy = seg.type === "highway";
+  const pts = seg.pts, city = URBAN(seg.type), hwy = seg.type === "highway" || seg.type === "avenue", ave = seg.type === "avenue";
   ribbon(B.asphalt, pts, (p) => -p.hw, (p) => p.hw, 0.02);
-  if (seg.center === "double") { ribbon(B.white, pts, -0.28, -0.12, 0.04); ribbon(B.white, pts, 0.12, 0.28, 0.04); }
+  if (ave) {   // Jeddah-style raised median with planting
+    ribbon(B.curb, pts, -0.6, 0.6, 0.17); ribbon(B.island, pts.slice(1, -1), -0.45, 0.45, 0.19);
+  } else if (seg.center === "double") { ribbon(B.white, pts, -0.28, -0.12, 0.04); ribbon(B.white, pts, 0.12, 0.28, 0.04); }
   else if (seg.center === "solid") ribbon(B.white, pts, -0.08, 0.08, 0.04);
   else ribbon(B.white, pts, -0.08, 0.08, 0.04, [9, 4]);
   if (hwy) {
     ribbon(B.white, pts, (p) => -p.hw / 2 - 0.07, (p) => -p.hw / 2 + 0.07, 0.04, [9, 4]);
     ribbon(B.white, pts, (p) => p.hw / 2 - 0.07, (p) => p.hw / 2 + 0.07, 0.04, [9, 4]);
-    ribbon(B.yellow, pts, (p) => -p.hw + 0.2, (p) => -p.hw + 0.35, 0.04);
-    ribbon(B.yellow, pts, (p) => p.hw - 0.35, (p) => p.hw - 0.2, 0.04);
+    if (!ave) { ribbon(B.yellow, pts, (p) => -p.hw + 0.2, (p) => -p.hw + 0.35, 0.04); ribbon(B.yellow, pts, (p) => p.hw - 0.35, (p) => p.hw - 0.2, 0.04); }
   } else if (!city) {
     ribbon(B.white, pts, (p) => -p.hw + 0.15, (p) => -p.hw + 0.3, 0.04);
     ribbon(B.white, pts, (p) => p.hw - 0.3, (p) => p.hw - 0.15, 0.04);
@@ -182,7 +190,8 @@ function buildWorld() {
         if (ctl === "none") for (let u = 0.2; u < A.hw; u += 1) B.white.quad(...box2(c[0], c[1], A.a, u, u + 0.55, -0.45, -0.1), 0.045);
         const sx = A.x - A.f[0] * 1 + A.r[0] * (A.hw + 1.3), sy = A.y - A.f[1] * 1 + A.r[1] * (A.hw + 1.3);
         if (ctl === "stop") WORLD.signs.push({ id: "p_stop", x: sx, y: sy, face: A.a });
-        if (ctl === "light") WORLD.lights.push({ J: n, x: sx, y: sy, a: A.a, far: [A.x + A.f[0] * (2 * n.B + 1) - A.r[0] * (A.hw + 1.3), A.y + A.f[1] * (2 * n.B + 1) - A.r[1] * (A.hw + 1.3)] });
+        if (ctl === "none" && FREE) WORLD.signs.push({ id: "p_yield", x: sx, y: sy, face: A.a });
+        if (ctl === "light") WORLD.lights.push({ J: n, e, x: sx, y: sy, a: A.a, far: [A.x + A.f[0] * (2 * n.B + 1) - A.r[0] * (A.hw + 1.3), A.y + A.f[1] * (2 * n.B + 1) - A.r[1] * (A.hw + 1.3)] });
       });
     } else if (n.kind === "ring") {
       const { Ro, Ri, ST } = RING, N = 56;
@@ -208,6 +217,31 @@ function buildWorld() {
     if (!e.oneway) return;
     const n = e.oneway > 0 ? e.n1 : e.n0, E = edgeEnd(e, n), f = F(E.hIn), r = RT(E.hIn), b = E.p, k = 1.5;
     for (const sd of [-1, 1]) WORLD.signs.push({ id: "r_noentry", x: b.x - f[0] * k + r[0] * (b.hw + 1.2) * sd, y: b.y - f[1] * k + r[1] * (b.hw + 1.2) * sd, face: E.hIn + Math.PI });
+  });
+  // free drive: road signs are placed automatically from the map data (limits, zones, roundabouts, lights, extra signs)
+  if (FREE) NET.edges.forEach((e) => {
+    const put = (id, s, dir, speed) => {
+      s = clamp(s, 1, e.len - 1);
+      const p = e.pts.reduce((b, q) => (Math.abs(q.s - s) < Math.abs(b.s - s) ? q : b), e.pts[0]);
+      const h = p.a + (dir > 0 ? 0 : Math.PI), r = RT(h), o = p.hw + (URBAN(p.type) ? 1.6 : 2.4);
+      WORLD.signs.push({ id, speed, x: p.x + r[0] * o, y: p.y + r[1] * o, face: h, fe: { e, dir, s } });
+    };
+    const limAt = (s) => e.lim[clamp(Math.round(s), 0, e.lim.length - 1)];
+    for (const dir of [1, -1]) {
+      if (e.oneway && e.oneway !== dir) continue;
+      const S = (d) => (dir > 0 ? d : e.len - d);          // metres from this direction's start -> edge position
+      if (e.len > 40) put(null, S(12), dir, limAt(S(14)));
+      (e.def.zones || []).forEach((z) => {
+        const a0 = dir > 0 ? z.at : e.len - z.at - z.len, a1 = a0 + z.len;   // zone start/end in this direction
+        if (z.z === "school") put("w_school", S(a0 - 25), dir);
+        if (z.limit) { put(null, S(a0), dir, z.limit); put(null, S(a1 + 2), dir, limAt(S(a1 + 6))); }
+      });
+      (e.def.signs || []).forEach((g) => { if ((g.dir || 1) === dir) put(g.id, S(g.at), dir); });
+      const end = dir > 0 ? e.n1 : e.n0;
+      if (end.kind === "ring") { if (e.len > 70) put("w_round", S(e.len - 60), dir); put("m_round", S(e.len - 20), dir); put("p_yield", S(e.len - 6), dir); }
+      if (end.kind === "junction" && end.ctl[e.id] === "light" && e.len > 120) put("w_lights", S(e.len - 70), dir);
+      if (end.kind === "junction" && end.ctl[e.id] === "stop" && e.len > 120) put("w_stopahead", S(e.len - 60), dir);
+    }
   });
   // events that leave marks on the road
   RT_.EV.forEach((e) => {
@@ -258,7 +292,8 @@ function buildScenery() {
     const pts = seg.pts;
     for (let i = 6; i < pts.length - 6; i++) {
       const p = pts[i];
-      if (seg.type === "city") {
+      if (URBAN(seg.type)) {
+        if (seg.type === "avenue" && i % 22 === 0 && i > 10 && i < pts.length - 10) palms.push({ x: p.x, y: p.y, s: 1.1 });
         if (i % 15 === 0) for (const sd of [-1, 1]) {
           const w = 9 + rnd() * 7, dp = 9 + rnd() * 7, h = 5 + rnd() * 14, o = p.hw + 3 + 1.2 + dp / 2;
           const r = RT(p.a), x = p.x + r[0] * o * sd, y = p.y + r[1] * o * sd;
@@ -595,9 +630,15 @@ function updateAgents(dt) {
 // =====================================================================
 // LIGHTS (traffic signals)
 // =====================================================================
+// free drive: every light junction runs a fixed cycle; north-south and east-west roads take turns
+function cycleSt(n, e) {
+  const ns = Math.abs(Math.sin(edgeEnd(e, n).hIn)) < 0.7, t = (RUN.t + n.nid * 7 + (ns ? 0 : 16)) % 32;
+  return t < 12 ? "green" : t < 15 ? "amber" : "red";
+}
 function updateLights(dt) {
   WORLD.lights.forEach((L) => {
     const J = L.J;
+    if (J.cycle) { const on = { green: 2, amber: 1, red: 0 }[cycleSt(J, L.e)]; [L.lamps, L.lamps2].forEach((arr) => arr && arr.forEach((m, i) => m.color.setHex(i === on ? m.userData.on : 0x333333))); return; }
     if (!J.light) J.light = { st: "green", t: 0, armed: false };
     const S = J.light;
     if (!S.armed && P.s > J.s0 - 110 && P.s < J.s0 - 20) { S.armed = true; S.t = 0; }
@@ -615,13 +656,15 @@ function updateLights(dt) {
 // =====================================================================
 // RULES ENGINE  — fines (SAR) and mistakes (no fine)
 // =====================================================================
-const RUN = { spd: {}, fines: [], mistakes: [], done: new Set(), t: 0, over: false, cp: 0, god: false, finished: false };
+const RUN = { spd: {}, fines: [], mistakes: [], done: new Set(), doneT: {}, t: 0, over: false, cp: 0, god: false, finished: false };
 const T = { over: 0, shoulder: 0, cross: 0, left: 0, wrong: 0, nostop: 0, min: 0, accident: 0 };
-const pieceName = (s) => { const p = sampleAt(s); return LV.pieces[p.pi]?.name || ""; };
+const pieceName = (s) => { if (FREE) return (NP.node && NP.node.name) || (NP.p && NP.p.name) || ""; const p = sampleAt(s); return LV.pieces[p.pi]?.name || ""; };
+// each fine counts once per place; in free drive the same place can fine you again after 45 s
+const seen = (once) => RUN.done.has(once) && !(FREE && RUN.t - (RUN.doneT[once] ?? 0) > 45);
 function fine(key, extra = {}) {
   const once = extra.once || key;
-  if (RUN.done.has(once) || RUN.over) return;
-  RUN.done.add(once);
+  if (seen(once) || RUN.over) return;
+  RUN.done.add(once); RUN.doneT[once] = RUN.t;
   const fz = FINES[key]; if (!fz) return;
   const rec = { key, en: extra.en || fz.en, ar: fz.ar, min: extra.min ?? fz.min, max: extra.max ?? fz.max, sign: extra.sign || fz.sign, where: pieceName(P.s) };
   if (RUN.god) return;
@@ -629,8 +672,8 @@ function fine(key, extra = {}) {
 }
 function mistake(key, extra = {}) {
   const once = extra.once || key;
-  if (RUN.done.has(once) || RUN.over) return;
-  RUN.done.add(once);
+  if (seen(once) || RUN.over) return;
+  RUN.done.add(once); RUN.doneT[once] = RUN.t;
   const m = MIST[key]; if (!m || RUN.god) return;
   RUN.mistakes.push({ key, en: m.en, where: pieceName(P.s) }); HUD.mistake(m); vibrate(60);
 }
@@ -638,7 +681,7 @@ function accident(what) {
   if (RUN.over || T.accident > 0) return;
   T.accident = 1.6;
   RUN.mistakes.push({ key: "accident", en: "Accident — " + what, where: pieceName(P.s) });
-  HUD.mistake({ en: "Accident!", tip: what + ". Back to the last checkpoint." }, true);
+  HUD.mistake({ en: "Accident!", tip: what + (FREE ? ". Your car is put back on the road." : ". Back to the last checkpoint.") }, true);
   vibrate([200, 80, 200]); shake = 0.6; P.v = 0;
 }
 function speedTier(lim, over) {
@@ -682,10 +725,9 @@ function approachOf() {
 function lineCheck(n, e) {   // crossing the stop line of this approach
   const ctl = n.ctl[e.id];
   if (ctl === "stop" && (n.minV ?? 99) > 1.5) fine("stop", { once: "stop" + n.nid });
-  if (ctl === "light" && n.light) {
-    if (n.light.st === "red") fine("redlight", { once: "rl" + n.nid });
-    else if (n.light.st === "amber") mistake("amber", { once: "am" + n.nid });
-  }
+  const st = ctl === "light" ? (n.cycle ? cycleSt(n, e) : n.light && n.light.st) : null;
+  if (st === "red") fine("redlight", { once: "rl" + n.nid });
+  else if (st === "amber") mistake("amber", { once: "am" + n.nid });
 }
 function onEnterNode(n) {
   if (NP.pend !== n) NP.from = touches(NP.e, n) ? NP.e : null;
@@ -771,8 +813,8 @@ function networkRules(dt, kmh) {
   if (!nearCorner) {
     T.shoulder = dl > hw + 0.55 ? T.shoulder + dt : 0;
     if (T.shoulder > 0.7) fine("shoulder", { once: "sh" + pid });
-    if (dl > (p.type === "city" ? hw + 4.2 : hw + 22)) accident(p.type === "city" ? "You hit the kerb and a wall" : "You drove off the road");
-    if (p.type === "city" && dl < -hw - 4.5) accident("You hit the kerb on the other side");
+    if (dl > (URBAN(p.type) ? hw + 4.2 : hw + 22)) accident(URBAN(p.type) ? "You hit the kerb and a wall" : "You drove off the road");
+    if (URBAN(p.type) && dl < -hw - 4.5) accident("You hit the kerb on the other side");
   }
   // one-way road against the flow
   T.wrong = e.oneway && e.oneway !== NP.dir && fwd ? T.wrong + dt : 0;
@@ -784,7 +826,7 @@ function networkRules(dt, kmh) {
   T.left = overLine && !banned ? T.left + dt : 0;
   if (T.left > 3) mistake("keepright", { once: "kr" + pid });
   T.opp = overLine && deep ? (T.opp || 0) + dt : 0;
-  if (T.wrong > 1 || T.opp > (p.type === "highway" ? 1.4 : 6)) fine("wrongway", { once: "ww" + pid });
+  if (T.wrong > 1 || T.opp > (p.type === "highway" || p.type === "avenue" ? 1.4 : 6)) fine("wrongway", { once: "ww" + pid });
   // U-turn: your direction on the same road flipped
   if (NP.flip && fwd && Math.abs(P.v) > 1 && (NP.zone & ZB.nouturn)) fine("uturn", { once: "ut" + pid });
 }
@@ -849,9 +891,26 @@ function checkRules(dt, prevS) {
   if (P.ind) { P.indT += dt; if (P.indT > 30) P.ind = 0; }
 }
 let respawnT = 0, respawnMsg = "";
-function respawnSoon(msg) { if (respawnT > 0) return; respawnT = 1.3; respawnMsg = msg; HUD.banner(msg, 2.2); P.v *= 0.3; }
+function respawnSoon(msg) { if (FREE) { HUD.banner(msg.replace(/ ?Back to the checkpoint\.?/, ""), 2.2); return; } if (respawnT > 0) return; respawnT = 1.3; respawnMsg = msg; HUD.banner(msg, 2.2); P.v *= 0.3; }
 
+// put the car on a road of the network: edge, metres along it, metres right of the centre, direction
+function placeCar(e, s, dl, dir) {
+  const p = e.pts.reduce((b, q) => (Math.abs(q.s - s) < Math.abs(b.s - s) ? q : b), e.pts[0]);
+  const h = p.a + (dir > 0 ? 0 : Math.PI), r = RT(h);
+  Object.assign(P, { x: p.x + r[0] * dl, y: p.y + r[1] * dl, a: h, v: 0, steer: 0, gear: 1, ind: 0 });
+  P.loc = locate(P.x, P.y, null); P.idx = P.loc.i; P.s = P.loc.s;
+  netReset(); T.accident = 0; respawnT = 0;
+}
+// free drive after an accident: back into the right lane of the road you were on, a few metres back
+function recover() {
+  const L = nearestEdge(NET, P.x, P.y), e = (L && L.e) || NP.e || NET.spawn.e;
+  let s = L ? L.s : NET.spawn.s, dir = L ? (Math.cos(P.a - L.p.a) >= 0 ? 1 : -1) : 1;
+  if (e.oneway) dir = e.oneway;
+  s = clamp(s - 6 * dir, 2, e.len - 2);
+  placeCar(e, s, e.pts[0].off, dir);
+}
 function respawn(cpIndex = RUN.cp) {
+  if (FREE) { const sp = NET.spawn; placeCar(sp.e, sp.s, sp.e.pts[0].off, sp.dir); AG.forEach((o) => { if (o.role !== "ring") o.reset(); }); return; }
   const s = RT_.cps[cpIndex] ?? 0, q = pointAt(s, 0);
   Object.assign(P, { x: q.x, y: q.y, a: q.a, v: 0, steer: 0, gear: 1, ind: 0 });
   P.idx = q.p.i; P.loc = locate(P.x, P.y, P.idx); P.s = P.loc.s;
@@ -919,7 +978,8 @@ const HUD = {
     // GPS
     const m = RT_.mans.find((q) => q.s > P.s - 4);
     let t = "Follow the road", ic = "↑", dist = "";
-    if (P.dot < -0.3 && P.gear > 0) { t = "Turn around"; ic = "↺"; }
+    if (FREE) { t = pieceName() || "Free drive"; ic = "🧭"; dist = "Free drive"; }
+    else if (P.dot < -0.3 && P.gear > 0) { t = "Turn around"; ic = "↺"; }
     else if (m) {
       const dd = m.s - P.s; dist = dd > 5 ? `${Math.max(10, Math.round(dd / 10) * 10)} m` : "now";
       if (m.kind === "turn") { t = m.dir === "R" ? "Turn right" : m.dir === "L" ? "Turn left" : "Go straight across"; ic = m.dir === "R" ? "↱" : m.dir === "L" ? "↰" : "↑"; }
@@ -932,11 +992,17 @@ const HUD = {
     const ns = WORLD.signs.find((g) => g.ev && !g.shown && g.ev.s - P.s < 30 && g.ev.s - P.s > 0);
     if (ns) { ns.shown = true; HUD.signCard(ns.id, ns.speed); }
     WORLD.signs.forEach((g) => { if (g.ev && g.shown && g.ev.s - P.s > 60) g.shown = false; });
+    if (FREE) WORLD.signs.forEach((g) => {   // free drive: card for a sign ~30 m ahead on your road, in your direction
+      if (!g.fe) return;
+      const dd = NP.e === g.fe.e && NP.dir === g.fe.dir && !NP.node ? (g.fe.s - NP.s) * NP.dir : 999;
+      if (!g.shown && dd > 0 && dd < 30) { g.shown = true; HUD.signCard(g.id, g.speed); }
+      else if (g.shown && (dd < -5 || dd > 60)) g.shown = false;
+    });
     // messages
     RT_.EV.forEach((e) => { if (e.k === "msg" && !e.shown && P.s > e.s) { e.shown = true; HUD.banner(e.text, 5); } });
     drawMinimap();
     // progress
-    $("#prog").style.width = (clamp(P.s / (WORLD.finish ? WORLD.finish.s : RT_.total), 0, 1) * 100).toFixed(1) + "%";
+    if (!FREE) $("#prog").style.width = (clamp(P.s / (WORLD.finish ? WORLD.finish.s : RT_.total), 0, 1) * 100).toFixed(1) + "%";
   },
 };
 const mm = $("#mini"), mctx = mm.getContext("2d");
@@ -1220,7 +1286,7 @@ function autoQuality(dt) {
 }
 function step(dt) {
   RUN.t += dt;
-  if (T.accident > 0) { T.accident -= dt; if (T.accident <= 0) respawn(); updateAgents(dt); updateLights(dt); return; }
+  if (T.accident > 0) { T.accident -= dt; if (T.accident <= 0) (FREE ? recover() : respawn()); updateAgents(dt); updateLights(dt); return; }
   if (respawnT > 0) { respawnT -= dt; if (respawnT <= 0) respawn(); }
   const prevS = physics(dt);
   updateLights(dt);
@@ -1242,7 +1308,7 @@ function loop(t) {
   renderer.render(scene, camera);
 }
 function startRun() {
-  RUN.fines = []; RUN.mistakes = []; RUN.spd = {}; RUN.done = new Set(); RUN.t = 0; RUN.over = false; RUN.cp = 0; RUN.finished = false;
+  RUN.fines = []; RUN.mistakes = []; RUN.spd = {}; RUN.done = new Set(); RUN.doneT = {}; RUN.t = 0; RUN.over = false; RUN.cp = 0; RUN.finished = false;
   WORLD.signs.forEach((g) => (g.shown = false)); RT_.EV.forEach((e) => (e.shown = false));
   RT_.juncs.forEach((J) => { J.light = null; J.sigL = J.sigR = false; J.minV = 99; });
   WORLD.cones.forEach((c) => (c.hit = false));
@@ -1250,6 +1316,7 @@ function startRun() {
   WORLD.cones.forEach((c, i) => { m4.makeTranslation(c.x, 0.38, -c.y); WORLD.coneMesh.setMatrixAt(i, m4); }); WORLD.coneMesh.instanceMatrix.needsUpdate = true;
   P.belt = false; respawn(0); AG.forEach((o) => o.reset());
   HUD.update(); state = "play";
+  if (FREE) HUD.banner("Free drive in Jeddah: go anywhere. Fasten your seat belt. Fines still count!", 5);
   document.body.dataset.state = "play";
   FPS.warm = 3;
 }
@@ -1257,7 +1324,7 @@ function finishRun() {
   RUN.finished = true; RUN.over = true; state = "result"; document.body.dataset.state = "result";
   const mn = RUN.fines.reduce((a, f) => a + f.min, 0), mx = RUN.fines.reduce((a, f) => a + f.max, 0);
   const perfect = !RUN.fines.length && !RUN.mistakes.length;
-  $("#resHead").textContent = perfect ? "Perfect drive!" : RUN.fines.length ? "Mission complete — with fines" : "Zero fines!";
+  $("#resHead").textContent = perfect ? "Perfect drive!" : RUN.fines.length ? (FREE ? "Drive finished — with fines" : "Mission complete — with fines") : "Zero fines!";
   $("#resSum").textContent = mn ? `SAR ${fmt(mn)}${mx > mn ? " – " + fmt(mx) : ""}` : "SAR 0";
   $("#resSum").classList.toggle("bad", mn > 0);
   const m = Math.floor(RUN.t / 60), s = Math.round(RUN.t % 60);
@@ -1367,13 +1434,22 @@ function boot() {
   $("#loading").hidden = true;
   requestAnimationFrame(loop);
   if (location.hash === "#test") TEST.toggle();
+  if (/-go/.test(location.hash)) { history.replaceState(null, "", location.pathname); startRun(); }
 }
-// menu buttons
-$("#startBtn").onclick = () => { startRun(); tryFull(); };
+// menu buttons: the two modes build different worlds, so switching mode reloads the page and starts straight away
+function chooseMode(m) {
+  if ((m === "free") === FREE) { startRun(); tryFull(); return; }
+  try { localStorage.setItem("sdz.mode", m); } catch (e) {}
+  location.hash = m === "free" ? "free-go" : "mission-go"; location.reload();
+}
+$("#startBtn").onclick = () => chooseMode("mission");
+$("#freeBtn").onclick = () => chooseMode("free");
+$("#endFree").onclick = () => { finishRun(); };
+if (FREE) { document.body.classList.add("free"); $("#toCp").textContent = "Put my car back on the road"; $("#restart").textContent = "Restart free drive"; }
 $("#againBtn").onclick = () => startRun();
 $("#resume").onclick = () => togglePause();
 $("#restart").onclick = () => startRun();
-$("#toCp").onclick = () => { togglePause(); respawn(); };
+$("#toCp").onclick = () => { togglePause(); FREE ? recover() : respawn(); };
 $("#quit").onclick = () => { state = "menu"; document.body.dataset.state = "menu"; };
 $("#sCam2").onclick = () => toggleCam();
 $("#homeBtn").onclick = () => { state = "menu"; document.body.dataset.state = "menu"; };
