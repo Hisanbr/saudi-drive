@@ -4,7 +4,7 @@ const puppeteer = require('puppeteer-core');
   const p = await b.newPage();
   await p.emulate({viewport:{width:844,height:390,deviceScaleFactor:1,isMobile:true,hasTouch:true,isLandscape:true},userAgent:'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Mobile Safari/537.36'});
   p.on('console', m=>{ if(m.text().startsWith('DBG')) console.log(m.text()); }); p.on('pageerror', e => console.log('PAGEERR '+e.message));
-  await p.goto('http://localhost:8766/index.html', {waitUntil:'load'}); await new Promise(r=>setTimeout(r,3000));
+  await p.goto('http://localhost:8766/index.html', {waitUntil:'load'}); await p.evaluate(()=>{localStorage.clear(); localStorage.setItem('sdz.settings', JSON.stringify({ctl:'buttons'}));}); await p.reload({waitUntil:'load'}); await new Promise(r=>setTimeout(r,3000));
   await p.evaluate(()=>{SDZ.start(); SDZ.P.belt=true;});
   const rect = async id => p.evaluate(id=>{const r=document.querySelector(id).getBoundingClientRect(); return {x:r.left,y:r.top,w:r.width,h:r.height};}, id);
   const g = await rect('#tGas'), br = await rect('#tBrake'), L = await rect('#tLeft'), R = await rect('#tRight');

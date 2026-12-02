@@ -1153,9 +1153,9 @@ function placeCtl(c, fx, fy) {
   c.node.style.left = (clamp(fx, 0.03, 0.97) * 100).toFixed(2) + "vw";
   c.node.style.top = (clamp(fy, 0.05, 0.97) * 100).toFixed(2) + "vh";
 }
-function freeAll() {
-  const pos = CTL.map((c) => { const r = c.node.getBoundingClientRect(); return [(r.left + r.width / 2) / innerWidth, (r.top + r.height / 2) / innerHeight]; });
-  CTL.forEach((c, i) => placeCtl(c, pos[i][0], pos[i][1]));
+function freeAll() {   // only visible controls: hidden ones (e.g. ◀ ▶ in wheel mode) keep their default place
+  const pos = CTL.map((c) => { const r = c.node.getBoundingClientRect(); return r.width ? [(r.left + r.width / 2) / innerWidth, (r.top + r.height / 2) / innerHeight] : null; });
+  CTL.forEach((c, i) => pos[i] && placeCtl(c, pos[i][0], pos[i][1]));
 }
 function saveLayout() {
   SET.layout = {};
