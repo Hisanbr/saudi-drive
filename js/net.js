@@ -296,13 +296,13 @@ export function buildNetRoute(net, items, start, target) {
 // turn paths through nodes (used for the route line; later also for network traffic)
 // =====================================================================
 // lane point at the node end of an edge, for traffic driving INTO the node (inbound) or OUT of it
-export function laneEnd(e, n, inbound) {
-  const E = edgeEnd(e, n), h = inbound ? E.hIn : E.hIn + Math.PI, r = RT(h);
-  return { x: E.p.x + r[0] * E.p.off, y: E.p.y + r[1] * E.p.off, h, p: E.p };
+export function laneEnd(e, n, inbound, off) {
+  const E = edgeEnd(e, n), h = inbound ? E.hIn : E.hIn + Math.PI, r = RT(h), o = off ?? E.p.off;
+  return { x: E.p.x + r[0] * o, y: E.p.y + r[1] * o, h, p: E.p, off: o };
 }
 // junction: straight line, or straight + circular fillet + straight (tangent to both lanes)
-export function junctionPath(J, from, to) {
-  const A = laneEnd(from, J, true), B = laneEnd(to, J, false), out = [];
+export function junctionPath(J, from, to, offIn, offOut) {
+  const A = laneEnd(from, J, true, offIn), B = laneEnd(to, J, false, offOut), out = [];
   const turn = wrapA(B.h - A.h);
   if (Math.abs(turn) < 0.2) { const L = Math.hypot(B.x - A.x, B.y - A.y), n = Math.max(1, Math.round(L)); for (let i = 0; i <= n; i++) out.push([A.x + (B.x - A.x) * i / n, A.y + (B.y - A.y) * i / n]); return out; }
   // corner = where the two lane lines meet
@@ -319,8 +319,8 @@ export function junctionPath(J, from, to) {
   return out;
 }
 // roundabout: enter, go anticlockwise on the middle of the ring, leave by the exit arm
-export function ringPath(G, from, to) {
-  const { Ro, Rl, ST } = RING, A = laneEnd(from, G, true), B = laneEnd(to, G, false);
+export function ringPath(G, from, to, offIn, offOut) {
+  const { Ro, Rl, ST } = RING, A = laneEnd(from, G, true, offIn), B = laneEnd(to, G, false, offOut);
   const u = RT(A.h), v = F(A.h), C = [G.cx, G.cy];
   const loc = (th, rad) => [C[0] + u[0] * rad * Math.cos(th) + v[0] * rad * Math.sin(th), C[1] + u[1] * rad * Math.cos(th) + v[1] * rad * Math.sin(th)];
   const fb = F(B.h), thx = Math.atan2(fb[0] * v[0] + fb[1] * v[1], fb[0] * u[0] + fb[1] * u[1]);
@@ -328,7 +328,7 @@ export function ringPath(G, from, to) {
   const P = [[A.x, A.y], [A.x + v[0] * ST, A.y + v[1] * ST]];
   for (let th = th0; th < th1; th += 4 * D2R) P.push(loc(th, Rl));
   P.push(loc(th1, Rl));
-  const rb = RT(B.h), B1 = [C[0] + fb[0] * Ro + rb[0] * B.p.off, C[1] + fb[1] * Ro + rb[1] * B.p.off];
+  const rb = RT(B.h), B1 = [C[0] + fb[0] * Ro + rb[0] * B.off, C[1] + fb[1] * Ro + rb[1] * B.off];
   P.push(B1, [B1[0] + fb[0] * ST, B1[1] + fb[1] * ST]);
   return chaikin(P, 3);
 }

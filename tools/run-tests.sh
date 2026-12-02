@@ -9,6 +9,7 @@ echo "== violations (each line must show the expected fine) =="; node tools/viol
 echo "== road network: rules on any road, either direction =="; node tools/network.js
 echo "== free drive (Jeddah) =="; node tools/free.js
 echo "== Jeddah missions on autopilot (each must end: result, no fines, no mistakes) + re-route =="; node tools/jeddah_missions.js
+echo "== network traffic (Jeddah) =="; node tools/traffic.js
 echo "== touch: buttons, sliding, editor =="; node tools/touch.js | grep -vE "DBG|top element"
 echo "== moved buttons still work =="; node tools/saved_layout.js | tail -1
 echo "== wheel + horn rule =="; node tools/wheel_horn.js

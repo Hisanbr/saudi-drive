@@ -7,7 +7,7 @@ import * as THREE from "three";
 
 const LV = window.LEVEL, FINES = window.FINES, MIST = window.MISTAKES, SIGNS = window.SIGNS, SNAMES = window.SIGN_NAMES;
 const $ = (s) => document.querySelector(s);
-import { D2R, F, RT, clamp, wrapA, TYPES, RING, ZB, URBAN, MEDIAN, levelToNet, mapToNet, freeRoute, buildRouteLine, findRoute, buildNetRoute, indexNet, nodeAt, nearestEdge, edgeEnd } from "./net.js";
+import { D2R, F, RT, clamp, wrapA, TYPES, RING, ZB, URBAN, MEDIAN, levelToNet, mapToNet, freeRoute, buildRouteLine, findRoute, buildNetRoute, indexNet, nodeAt, nearestEdge, edgeEnd, junctionPath, ringPath } from "./net.js";
 const V3 = (x, y, h = 0) => new THREE.Vector3(x, h, -y);
 const fmt = (n) => n.toLocaleString("en-US");
 
@@ -556,6 +556,7 @@ function makeAgents() {
             if (ahead > 0 && ahead < 0.95) tw = ahead < 0.45 ? 0 : tw * 0.3;
           }
           for (const o of AG) if (o !== this && o.role === "ring" && o.G === G) { const ah = wrapA(o.th - this.th); if (ah > 0 && ah < 0.55) tw = Math.min(tw, 0.1); }
+          for (const o of TF.cars) if (o.active && o.mode === "node" && o.nx && o.nx.n === G) { const dx = o.x - G.cx, dy = o.y - G.cy; if (Math.hypot(dx, dy) > RING.Ro) continue; const th = Math.atan2(dx * G.v[0] + dy * G.v[1], dx * G.u[0] + dy * G.u[1]), ah = wrapA(th - this.th); if (ah > 0 && ah < 0.6) tw = Math.min(tw, 0.1); }
           this.w += clamp(tw - this.w, -3 * dt, 1.2 * dt); this.th += this.w * dt;
           const p = G.loc(this.th, RING.Rl); this.x = p[0]; this.y = p[1];
           this.a = Math.atan2(-Math.sin(this.th) * G.u[0] + Math.cos(this.th) * G.v[0], -Math.sin(this.th) * G.u[1] + Math.cos(this.th) * G.v[1]);
@@ -647,9 +648,179 @@ function makeAgents() {
       } });
   }
   AG.forEach((o) => o.reset());
+  tfInit();
 }
+// =====================================================================
+// NETWORK TRAFFIC (stage 4, Jeddah maps): cars drive the whole road network — they pick turns, keep their
+// distance, obey lights and STOP signs, give way at give-way lines and roundabouts, and let the player go first
+// when the player has priority. A pool of cars is kept around the player (spawn 120–380 m away, removed > 480 m).
+// =====================================================================
+const TF = { on: false, max: TOUCH ? 14 : 20, spawnT: 0, cars: [] };
+const lanesOf = (p) => Math.max(1, Math.round(p.hw / 3.5));
+function ePos(e, s, dir, off) {   // point on an edge: s along it, 'off' metres right of the centre in the driving direction
+  const n = e.pts.length - 1, f = clamp((s / (e.len || 1)) * n, 0, n), i = Math.min(n - 1, Math.floor(f)), t = f - i;
+  const A = e.pts[i], B = e.pts[i + 1], h = A.a + (dir > 0 ? 0 : Math.PI), r = RT(h);
+  return { x: A.x + (B.x - A.x) * t + r[0] * off, y: A.y + (B.y - A.y) * t + r[1] * off, h, p: t < 0.5 ? A : B };
+}
+const polyLen = (pts) => { const c = [0]; for (let i = 1; i < pts.length; i++) c.push(c[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); return c; };
+function polyAt(pl, u) {
+  const c = pl.cum, P = pl.pts; let i = 0; while (i < c.length - 2 && c[i + 1] < u) i++;
+  const t = c[i + 1] > c[i] ? clamp((u - c[i]) / (c[i + 1] - c[i]), 0, 1) : 0;
+  return { x: P[i][0] + (P[i + 1][0] - P[i][0]) * t, y: P[i][1] + (P[i + 1][1] - P[i][1]) * t, h: Math.atan2(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]) };
+}
+const turnOf = (n, from, to) => { const t = wrapA(edgeEnd(to, n).hIn + Math.PI - edgeEnd(from, n).hIn); return Math.abs(t) > 2.6 ? "U" : t > 0.6 ? "R" : t < -0.6 ? "L" : "S"; };
+// plan what a car does at the node it is driving to: exit road, lane, and the path through the node
+function tfPlan(c) {
+  const n = c.dir > 0 ? c.e.n1 : c.e.n0;
+  if (n.kind !== "junction" && n.kind !== "ring") return null;
+  const opts = n.edges.filter((o) => o !== c.e && !(o.oneway && o.oneway !== edgeEnd(o, n).away) && !n.bans.some((b) => b.from === c.e && b.to === o));
+  if (!opts.length) return null;
+  const w = opts.map((o) => (n.kind === "ring" ? 1 : { S: 3, R: 2, L: 1.4 }[turnOf(n, c.e, o)] || 0.5));
+  let r = rnd() * w.reduce((a, b) => a + b, 0), to = opts[0];
+  for (let i = 0; i < opts.length; i++) { r -= w[i]; if (r <= 0) { to = opts[i]; break; } }
+  const tk = turnOf(n, c.e, to), pOut = edgeEnd(to, n).p, lo = lanesOf(pOut);
+  const kOut = n.kind === "ring" || tk === "R" ? 0 : tk === "L" ? lo - 1 : Math.min(c.k, lo - 1);
+  const offIn = edgeEnd(c.e, n).p.off - 3.5 * c.k, offOut = pOut.off - 3.5 * kOut;
+  const pts = n.kind === "ring" ? ringPath(n, c.e, to, offIn, offOut) : junctionPath(n, c.e, to, offIn, offOut);
+  return { n, to, k: kOut, turn: tk, pts, cum: polyLen(pts), away: edgeEnd(to, n).away };
+}
+// every vehicle the traffic has to respect: network cars, roundabout circulators, the player
+function tfVehicles() {
+  const L = [];
+  TF.cars.forEach((c) => { if (c.active) L.push(c); });
+  AG.forEach((o) => { if (o.role === "ring" && o.mesh.visible) L.push(o); });
+  if (state === "play") L.push({ isPlayer: true, x: P.x, y: P.y, a: P.a, v: Math.abs(P.v) });
+  return L;
+}
+// gap to the nearest vehicle in front (in a narrow cone ahead), or 99
+function tfGap(me, V, x, y, h) {
+  const f = F(h), r = RT(h); let g = 99, lv = 0;
+  for (const o of V) {
+    if (o === me) continue;
+    const dx = o.x - x, dy = o.y - y; if (Math.abs(dx) > 45 || Math.abs(dy) > 45) continue;
+    const al = dx * f[0] + dy * f[1], lat = dx * r[0] + dy * r[1];
+    if (al > 0.5 && al < 45 && Math.abs(lat) < 1.9 && al - 4.6 < g) { g = al - 4.6; lv = o.v || 0; }
+  }
+  return { g, lv };
+}
+// is there a vehicle with priority over someone entering node n from road e? (cautious: used by traffic and autopilot)
+function tfPrioConflict(n, e, me, V) {
+  for (const o of V) {
+    if (o === me) continue;
+    if (n.kind === "ring") {   // anything on the ring coming towards our entry point
+      const dx = o.x - n.cx, dy = o.y - n.cy; if (Math.hypot(dx, dy) > n.Ro + 0.5) continue;
+      const fe = F(edgeEnd(e, n).hIn + Math.PI), thE = Math.atan2(fe[1], fe[0]), th = Math.atan2(dy, dx), dl = wrapA(thE - th);
+      if (dl > -0.35 && dl < 1.3) return o;
+      continue;
+    }
+    const inBox = o.isPlayer ? NP.node === n : o.mode === "node" && o.nx && o.nx.n === n;
+    if (inBox) { if ((o.v || 0) > 1) return o; continue; }
+    let oe, dn;
+    if (o.isPlayer) { const ap = approachOf(); if (!ap || ap.n !== n) continue; oe = ap.e; dn = ap.dn; }
+    else { if (o.mode !== "edge" || (o.dir > 0 ? o.e.n1 : o.e.n0) !== n) continue; oe = o.e; dn = o.dir > 0 ? o.e.len - o.s : o.s; }
+    if (oe === e) continue;
+    const ctl = n.ctl[oe.id] || "prio";
+    if (ctl !== "prio" && !(ctl === "light" && cycleSt(n, oe) === "green")) continue;   // they must give way / stop too
+    if ((o.v || 0) > 2 && dn < 32 && dn / (o.v || 1) < 3.5) return o;
+  }
+  return null;
+}
+// turning left across oncoming traffic (also on green): wait for vehicles coming straight from the opposite road
+function tfOncoming(n, e, me, V) {
+  for (const o of V) {
+    if (o === me) continue;
+    let oe, dn;
+    if (o.isPlayer) { const ap = approachOf(); if (!ap || ap.n !== n) continue; oe = ap.e; dn = ap.dn; }
+    else if (o.mode === "node" && o.nx && o.nx.n === n) { if (o.e !== e && turnOf(n, e, o.e) === "S" && (o.v || 0) > 1) return o; continue; }
+    else { if (o.mode !== "edge" || (o.dir > 0 ? o.e.n1 : o.e.n0) !== n) continue; oe = o.e; dn = o.dir > 0 ? o.e.len - o.s : o.s; }
+    if (oe === e || turnOf(n, e, oe) !== "S") continue;
+    if ((o.v || 0) > 2 && dn < 35 && dn / (o.v || 1) < 4) return o;
+  }
+  return null;
+}
+function tfMakeCar(i) {
+  const m = carMesh(CAR_COLS[(i * 5 + 3) % CAR_COLS.length]); m.visible = false; scene.add(m);
+  const c = { kind: "car", role: "net", mesh: m, active: false, x: 0, y: 0, a: 0, v: 0, e: null, dir: 1, s: 0, k: 0, mode: "edge", u: 0, nx: null, stopT: 0, stopped: false, v0: 0.85,
+    reset() { this.active = false; this.mesh.visible = false; },
+    update(dt) {
+      if (!this.active) return;
+      const V = TF.V;
+      let pos, lim, dStop = 99;
+      if (this.mode === "edge") {
+        const e = this.e, dn = this.dir > 0 ? e.len - this.s : this.s, n = this.dir > 0 ? e.n1 : e.n0;
+        pos = ePos(e, this.s, this.dir, edgeEnd(e, n).p.off - 3.5 * this.k);
+        lim = e.lim[pos.p.i] / 3.6;
+        if (!this.nx && dn < 70) { this.nx = tfPlan(this); if (!this.nx) { if (dn < 4) { this.reset(); return; } dStop = dn; } }
+        if (this.nx) {
+          if (this.nx.turn !== "S") lim = Math.min(lim, 25 / 3.6 + dn * 0.25);
+          const ctl = n.kind === "ring" ? "ring" : n.ctl[e.id] || "prio";
+          let hold = false;
+          if (ctl === "light") { const st = cycleSt(n, e); hold = st === "red" || (st === "amber" && dn > (this.v * this.v) / 8 + 2); if (!hold && this.nx.turn === "L" && dn < 6 && tfOncoming(n, e, this, V)) hold = true; }
+          else if (ctl === "prio" && this.nx.turn === "L" && dn < 6 && tfOncoming(n, e, this, V)) hold = true;
+          else if (ctl === "stop") {
+            if (!this.stopped) { hold = true; if (dn < 4.5 && this.v < 0.3) { this.stopT += dt; if (this.stopT > 1) this.stopped = true; } }
+            else if (dn < 6 && tfPrioConflict(n, e, this, V)) hold = true;
+          } else if ((ctl === "none" || ctl === "ring") && dn < 16 && tfPrioConflict(n, e, this, V)) hold = true;
+          if (hold) dStop = dn + 0.2;   // the follow model keeps ~2 m, so the car stops ~2 m before the box
+        }
+      } else {
+        pos = polyAt(this.nx, this.u);
+        lim = this.nx.turn === "S" ? 50 / 3.6 : 25 / 3.6;
+      }
+      // follow: keep distance to the vehicle ahead and to a stop line
+      const { g, lv } = tfGap(this, V, pos.x, pos.y, pos.h);
+      const gap = Math.min(g, dStop), v0 = lim * this.v0;
+      const sStar = 2 + this.v * 1.1 + (this.v * (this.v - (gap === g ? lv : 0))) / 6;
+      let acc = 2.2 * (1 - Math.pow(this.v / Math.max(v0, 0.1), 4) - Math.pow(Math.max(sStar, 0) / Math.max(gap, 0.1), 2));
+      acc = clamp(acc, -8, 2.2); if (gap < 0.3) this.v = Math.min(this.v, 0.2);
+      this.v = Math.max(0, this.v + acc * dt);
+      const step = this.v * dt;
+      if (this.mode === "edge") {
+        const e = this.e, dn = this.dir > 0 ? e.len - this.s : this.s;
+        if (step >= dn && this.nx) { this.mode = "node"; this.u = step - dn; this.stopped = false; this.stopT = 0; }
+        else this.s = clamp(this.s + this.dir * step, 0, e.len);
+      } else {
+        this.u += step;
+        if (this.u >= this.nx.cum[this.nx.cum.length - 1]) {
+          const nx = this.nx; this.e = nx.to; this.dir = nx.away; this.k = nx.k; this.s = nx.away > 0 ? 0.5 : nx.to.len - 0.5; this.mode = "edge"; this.nx = null;
+        }
+      }
+      const q = this.mode === "edge" ? pos : polyAt(this.nx, this.u);
+      this.x = q.x; this.y = q.y; this.a = q.h; place(this.mesh, q.x, q.y, q.h);
+      if (Math.hypot(P.x - this.x, P.y - this.y) > 480) this.reset();
+    } };
+  return c;
+}
+function tfSpawn(near) {
+  const c = TF.cars.find((q) => !q.active); if (!c) return;
+  for (let tries = 0; tries < 12; tries++) {
+    const e = NET.edges[(rnd() * NET.edges.length) | 0]; if (e.len < 30) continue;
+    const s = 8 + rnd() * (e.len - 16);
+    let dir = rnd() < 0.5 ? 1 : -1; if (e.oneway) dir = e.oneway;
+    const n = dir > 0 ? e.n1 : e.n0, k = (rnd() * lanesOf(e.pts[0])) | 0, p = ePos(e, s, dir, edgeEnd(e, n).p.off - 3.5 * k);
+    const d = Math.hypot(p.x - P.x, p.y - P.y);
+    if (d < (near ? 40 : 120) || d > 380) continue;
+    if (TF.cars.some((o) => o.active && Math.hypot(o.x - p.x, o.y - p.y) < 14) || Math.hypot(p.x - P.x, p.y - P.y) < 30) continue;
+    Object.assign(c, { active: true, e, s, dir, k, mode: "edge", u: 0, nx: null, stopped: false, stopT: 0, v: e.lim[p.p.i] / 3.6 * 0.6, v0: 0.78 + rnd() * 0.17, x: p.x, y: p.y, a: p.h });
+    c.mesh.visible = true; place(c.mesh, p.x, p.y, p.h);
+    return;
+  }
+}
+function tfInit() {
+  TF.on = FREE; if (!TF.on) return;
+  for (let i = 0; i < TF.max; i++) { const c = tfMakeCar(i); TF.cars.push(c); AG.push(c); }
+}
+function tfReset() { if (!TF.on) return; TF.cars.forEach((c) => c.reset()); for (let i = 0; i < TF.max; i++) tfSpawn(true); }
+function tfUpdate(dt) {
+  if (!TF.on) return;
+  TF.V = tfVehicles();
+  TF.spawnT -= dt;
+  if (TF.spawnT <= 0) { TF.spawnT = 0.6; if (TF.cars.filter((c) => c.active).length < TF.max) tfSpawn(false); }
+}
+
 let oncT = 3;
 function updateAgents(dt) {
+  tfUpdate(dt);
   // spawn cross traffic
   RT_.juncs.filter((J) => J.cross).forEach((J) => {
     const near = P.s > J.s0 - 170 && P.s < J.s1 + 10;
@@ -788,6 +959,22 @@ function onEnterNode(n) {
     const o = giveWayConflict(n, turn);
     if (o) fine("giveway", { once: "gw" + n.nid, en: `Did not give way to the car from the ${o.dir > 0 ? "left" : "right"}` });
   }
+  if (TF.on && n.kind === "junction" && NP.from && ["stop", "none"].includes(n.ctl[NP.from.id])) {
+    const W = RT_.juncs.find((q) => q.n === n && q.inE === NP.from);
+    const turn = W ? W.turn : P.ind === 1 ? "R" : P.ind === -1 ? "L" : "S";
+    const to = n.edges.find((o) => o !== NP.from && turnOf(n, NP.from, o) === turn && !(o.oneway && o.oneway !== edgeEnd(o, n).away));
+    if (to) {
+      const mine = junctionPath(n, NP.from, to);
+      const meet = (pts) => pts.some((a) => mine.some((b) => Math.abs(a[0] - b[0]) < 2.2 && Math.abs(a[1] - b[1]) < 2.2));
+      const o = TF.cars.find((c) => {
+        if (!c.active || !c.nx || c.nx.n !== n) return false;
+        if (c.mode === "node") { if (c.v < 1) return false; }
+        else { const ctl = n.ctl[c.e.id] || "prio", dn = c.dir > 0 ? c.e.len - c.s : c.s; if (!(ctl === "prio" || (ctl === "light" && cycleSt(n, c.e) === "green")) || c.v < 2 || dn > 22 || dn / c.v > 2) return false; }
+        return meet(c.nx.pts);
+      });
+      if (o) fine("giveway", { once: "gw" + n.nid, en: "Did not give way to a car with priority" });
+    }
+  }
   if (n.kind === "ring") { NP.ringT = 0; NP.ringSig = -1e9; }
 }
 // A cross car you must give way to: one that has not yet reached the spot where your path meets its lane,
@@ -853,7 +1040,11 @@ function networkRules(dt, kmh) {
     const G = NP.node, dx = P.x - G.cx, dy = P.y - G.cy, r = Math.hypot(dx, dy);
     if (NP.r > G.Ro + 0.8 && r <= G.Ro + 0.8 && NP.from) {   // entering the circle: give way to cars already on it
       const fa = edgeEnd(NP.from, G).hIn + Math.PI, fv = F(fa), thE = Math.atan2(fv[0] * G.v[0] + fv[1] * G.v[1], fv[0] * G.u[0] + fv[1] * G.u[1]);
-      const conflict = AG.some((o) => o.role === "ring" && o.G === G && (() => { const dl = wrapA(thE - o.th); return dl > -0.2 && dl < 0.9; })());
+      const thOf = (o) => { const ox = o.x - G.cx, oy = o.y - G.cy; return Math.hypot(ox, oy) < G.Ro ? Math.atan2(ox * G.v[0] + oy * G.v[1], ox * G.u[0] + oy * G.u[1]) : null; };
+      const conflict = AG.some((o) => {
+        const th = o.role === "ring" && o.G === G ? o.th : o.role === "net" && o.active && o.mode === "node" && o.nx && o.nx.n === G ? thOf(o) : null;
+        if (th == null) return false; const dl = wrapA(thE - th); return dl > -0.2 && dl < 0.9;
+      });
       if (conflict) fine("ringway", { once: "rg" + G.nid });
     }
     NP.r = r;
@@ -1408,7 +1599,7 @@ function startRun() {
   WORLD.cones.forEach((c) => (c.hit = false));
   const m4 = new THREE.Matrix4();
   WORLD.cones.forEach((c, i) => { m4.makeTranslation(c.x, 0.38, -c.y); WORLD.coneMesh.setMatrixAt(i, m4); }); WORLD.coneMesh.instanceMatrix.needsUpdate = true;
-  P.belt = false; respawn(0); AG.forEach((o) => o.reset());
+  P.belt = false; respawn(0); AG.forEach((o) => o.reset()); tfReset();
   HUD.update(); state = "play";
   if (JM) HUD.banner(JM.name + ": " + JM.brief + " Fasten your seat belt.", 6);
   else if (FREE) HUD.banner("Free drive in Jeddah: go anywhere. Fasten your seat belt. Fines still count!", 5);
@@ -1498,6 +1689,19 @@ function autopilot(dt) {
     if (o.role === "truck" && o.st === "go") { const gap = o.ts - P.s - 8; if (gap > -2 && gap < 70) target = Math.min(target, Math.max(0, (o.v * 3.6) - 2 + (gap - 18) * 1.5)); }
   });
   if (WORLD.finish && P.s > WORLD.finish.s - 70) stopAt(WORLD.finish.s, "fin");
+  if (TF.on && TF.V) {   // network traffic: keep distance, give way, wait for oncoming before turning left
+    const me = TF.V.find((o) => o.isPlayer);
+    const { g } = tfGap(me, TF.V, P.x, P.y, P.a);
+    if (g < 45) target = Math.min(target, Math.max(0, (g - 3) * 2.4));
+    const ap = approachOf();
+    if (ap && ap.dn < 18) {
+      const n = ap.n, ctl = n.kind === "ring" ? "ring" : n.ctl[ap.e.id] || "prio";
+      const W = RT_.juncs.find((q) => q.n === n && q.inE === ap.e);
+      const minorGo = ctl === "none" || ctl === "ring" || (ctl === "stop" && (n.minV ?? 99) <= 1);
+      if (minorGo && tfPrioConflict(n, ap.e, me, TF.V)) stopAt(P.s + ap.dn - 1.6, "tf");
+      if (W && W.turn === "L" && (ctl === "light" || ctl === "prio") && ap.dn < 8 && tfOncoming(n, ap.e, me, TF.V)) stopAt(P.s + ap.dn - 1.6, "tf");
+    }
+  }
   // works lane
   let wantD = 0;
   if (zoneAt(P.s + 25, "works")) wantD = -3.5;
@@ -1574,7 +1778,7 @@ function tryFull() { if (TOUCH && document.documentElement.requestFullscreen) do
 
 // headless test hooks
 window.SDZ = {
-  P, RUN, RT: RT_, NET, NP, JM, AG, start: startRun, respawn, IN, AP,
+  P, RUN, RT: RT_, NET, NP, JM, AG, TF, start: startRun, respawn, IN, AP,
   setAuto(v) { AUTO = v; if (v) P.belt = true; },
   // put the car on any road of the network: edge id, metres along it, metres right of the centre (in the driving direction), direction +1/-1
   place(eid, s, dl = 1.75, dir = 1, kmh = 0) {
