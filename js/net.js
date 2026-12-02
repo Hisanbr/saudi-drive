@@ -181,6 +181,12 @@ export function mapToNet(M) {
     const e = addEdge(net, { pts, n0: A, n1: B, route: false, oneway: r.oneway || 0, name: r.name || "", def: r });
     e.lim.fill(r.limit || DEF_LIM[type] || 50); e.lz.fill("e" + e.id);
     (r.zones || []).forEach((z, zi) => e.pts.forEach((p, i) => { if (p.s >= z.at && p.s <= z.at + z.len) { e.zone[i] |= ZB[z.z] || 0; if (z.z === "uopen") p.uo = true; if (z.limit) { e.lim[i] = z.limit; e.lz[i] = "e" + e.id + "z" + zi; } } }));
+    // street features (edge-local s): zebra crossings, speed bumps, road works closing the right lane for one direction
+    const S = (at) => clamp(at, 3, e.len - 3);
+    e.crossings = (r.crossings || []).map((at) => ({ s: S(at), e }));
+    e.bumps = (r.bumps || []).map((at) => ({ s: S(at), e }));
+    e.works = (r.works || []).map((w) => ({ s0: S(w.at), s1: S(w.at + w.len), dir: w.dir || 1, e }));
+    e.works.forEach((w) => e.pts.forEach((p, i) => { if (p.s >= w.s0 - 40 && p.s <= w.s1 + 20) { e.zone[i] |= ZB.works; if (e.lim[i] > 50) { e.lim[i] = 50; e.lz[i] = "e" + e.id + "w"; } } }));
     // controls for the approaches into each end
     for (const [n, other] of [[A, B], [B, A]]) {
       if (n.kind !== "junction") continue;
@@ -260,6 +266,10 @@ export function buildNetRoute(net, items, start, target) {
         const a = Math.abs(p.s - pts[0].s), b = L - a;
         let off = o0 + (right - o0) * sm((a - 25) / 30);          // leave the lane you arrived in
         if (o1 !== right) off = off + (o1 - off) * sm((70 - b) / 30); // be in the turning lane 40 m before the junction
+        for (const w of it.e.works || []) if (w.dir === it.dir) {   // road works close the right lane: use the next lane
+          const dw = it.dir > 0 ? p.s - w.s0 : w.s1 - p.s, k = sm((dw + 80) / 30) * (1 - sm((dw - (w.s1 - w.s0) - 15) / 25));
+          off = off + (laneOff(it.e, false) - 3.5 - off) * k;
+        }
         const r = RT(p.a + (it.dir > 0 ? 0 : Math.PI));
         add(p.x + r[0] * off, p.y + r[1] * off, { kind: "road", pi: p.pi, hw: p.hw, off, type: p.type, e: it.e, ei: p.i, limit: it.e.lim[p.i], lz: 0 });
       });

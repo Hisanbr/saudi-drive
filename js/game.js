@@ -291,6 +291,25 @@ function buildWorld() {
       if (end.kind === "junction" && end.ctl[e.id] === "light" && e.len > 120) put("w_lights", S(e.len - 70), dir);
       if (end.kind === "junction" && end.ctl[e.id] === "stop" && e.len > 120) put("w_stopahead", S(e.len - 60), dir);
     }
+    // street features: zebra crossings, speed bumps, road works (lane closed with cones)
+    const P0 = e.pts[0], hw = P0.hw;
+    (e.crossings || []).forEach((c) => {
+      const p = ePos(e, c.s, 1, 0);
+      for (let u = -hw + 0.3; u < hw - 0.3; u += 1.1) B.white.quad(...box2(p.x, p.y, p.h, u, u + 0.55, -1.5, 1.5), 0.045);
+      for (const dir of [1, -1]) { if (e.oneway && e.oneway !== dir) continue; put("i_ped", c.s - dir * 3, dir); if ((dir > 0 ? c.s : e.len - c.s) > 60) put("w_ped", c.s - dir * 45, dir); }
+    });
+    (e.bumps || []).forEach((b) => {
+      const p = ePos(e, b.s, 1, 0);
+      B.bump.quad(...box2(p.x, p.y, p.h, -hw, hw, -0.45, 0.45), 0.09);
+      for (const dir of [1, -1]) { if (e.oneway && e.oneway !== dir) continue; if ((dir > 0 ? b.s : e.len - b.s) > 45) put("w_bump", b.s - dir * 35, dir); }
+    });
+    (e.works || []).forEach((w) => {
+      const line = hw - 3.5;   // between the right lane (closed) and the next one, in the works' direction
+      const at = (d) => w.s0 + w.dir * 0 + d;   // edge s for travel distance d from the works start
+      const sAt = (d) => (w.dir > 0 ? w.s0 + d : w.s1 - d), len = w.s1 - w.s0;
+      for (let d = -24; d <= len; d += 6) { const q = ePos(e, sAt(d), w.dir, d < 0 ? line + (hw - 0.4 - line) * (-d / 24) : line + 0.25); WORLD.cones.push({ x: q.x, y: q.y, hit: false }); }
+      put("t_works", sAt(-160), w.dir); put("t_lane", sAt(-90), w.dir);
+    });
   });
   // events that leave marks on the road
   RT_.EV.forEach((e) => {
@@ -674,6 +693,22 @@ function makeAgents() {
         const q = pointAt(this.ts, dOpp); this.x = q.x; this.y = q.y; this.a = q.a + Math.PI; place(this.mesh, q.x, q.y, this.a); this.mesh.visible = true;
       } });
   }
+  // Jeddah: people at the zebra crossings (they wait for a safe gap, then cross; you must stop for them)
+  if (FREE) NET.edges.forEach((e) => (e.crossings || []).forEach((c, ci) => {
+    const p = ePos(e, c.s, 1, 0); Object.assign(c, { x: p.x, y: p.y, h: p.h, hw: e.pts[0].hw });
+    const m = pedMesh([0xf4f4f4, 0x111111, 0x2c62b8, 0x7a5230][(e.id + ci) % 4]); scene.add(m);
+    const w = { kind: "ped", role: "nwalk", c, mesh: m, lat: 0, st: "wait", t: 0, side: 1, x: 0, y: 0, a: 0,
+      reset() { this.st = "wait"; this.t = 3 + rnd() * 15; this.side = rnd() < 0.5 ? 1 : -1; this.lat = this.side * (c.hw + 1.8); this.pos(); },
+      pos() { const r = RT(c.h); this.x = c.x + r[0] * this.lat; this.y = c.y + r[1] * this.lat; place(this.mesh, this.x, this.y, c.h + (this.side > 0 ? -Math.PI / 2 : Math.PI / 2)); },
+      onRoad() { return this.st === "walk" && Math.abs(this.lat) < c.hw + 0.6; },
+      update(dt) {
+        const near = Math.abs(P.x - c.x) < 260 && Math.abs(P.y - c.y) < 260; this.mesh.visible = near; if (!near) return;
+        if (this.st === "wait") { this.t -= dt; if (this.t <= 0 && crossingClear(c)) this.st = "walk"; }
+        else { this.lat -= this.side * 1.3 * dt; if (this.side * this.lat < -(c.hw + 1.8)) { this.st = "wait"; this.side = -this.side; this.t = 8 + rnd() * 22; } }
+        this.pos();
+      } };
+    c.walker = w; AG.push(w);
+  }));
   AG.forEach((o) => o.reset());
   tfInit();
 }
@@ -706,7 +741,8 @@ function tfPlan(c) {
   let r = rnd() * w.reduce((a, b) => a + b, 0), to = opts[0];
   for (let i = 0; i < opts.length; i++) { r -= w[i]; if (r <= 0) { to = opts[i]; break; } }
   const tk = turnOf(n, c.e, to), pOut = edgeEnd(to, n).p, lo = lanesOf(pOut);
-  const kOut = n.kind === "ring" || tk === "R" ? 0 : tk === "L" ? lo - 1 : Math.min(c.k, lo - 1);
+  let kOut = n.kind === "ring" || tk === "R" ? 0 : tk === "L" ? lo - 1 : Math.min(c.k, lo - 1);
+  if (lo >= 2 && (to.works || []).some((w) => w.dir === edgeEnd(to, n).away)) kOut = Math.max(kOut, 1);   // right lane closed by road works
   const offIn = edgeEnd(c.e, n).p.off - 3.5 * c.k, offOut = pOut.off - 3.5 * kOut;
   const pts = n.kind === "ring" ? ringPath(n, c.e, to, offIn, offOut) : junctionPath(n, c.e, to, offIn, offOut);
   return { n, to, k: kOut, turn: tk, pts, cum: polyLen(pts), away: edgeEnd(to, n).away };
@@ -725,6 +761,7 @@ function tfGap(me, V, x, y, h) {
   for (const o of V) {
     if (o === me) continue;
     const dx = o.x - x, dy = o.y - y; if (Math.abs(dx) > 45 || Math.abs(dy) > 45) continue;
+    if (o.a !== undefined && Math.cos(o.a - h) < -0.3 && (o.v || 0) < 1) continue;   // a car facing us and waiting (its own lane, e.g. at a STOP line) is not in our way
     const al = dx * f[0] + dy * f[1], lat = dx * r[0] + dy * r[1];
     if (al > 0.5 && al < 45 && Math.abs(lat) < 1.9 && al - 4.6 < g) { g = al - 4.6; lv = o.v || 0; lead = o; }
   }
@@ -748,7 +785,16 @@ function tfPrioConflict(n, e, me, V) {
     if (oe === e) continue;
     const ctl = n.ctl[oe.id] || "prio";
     if (ctl !== "prio" && !(ctl === "light" && cycleSt(n, oe) === "green")) continue;   // they must give way / stop too
-    if ((o.v || 0) > 2 && dn < 32 && dn / (o.v || 1) < 3.5) return o;
+    if ((o.v || 0) > 2 && dn < Math.max(32, (o.v || 0) * 5.5) && dn / (o.v || 1) < 5.5) return o;   // ~5 s: time to get across
+  }
+  return null;
+}
+// someone from another road is still crossing the junction box (late amber, slow turn): don't drive into it
+function boxBusy(n, e, me, V) {
+  for (const o of V) {
+    if (o === me) continue;
+    const inBox = o.isPlayer ? NP.node === n && NP.from !== e : o.mode === "node" && o.nx && o.nx.n === n && o.e !== e;
+    if (inBox && (o.v || 0) > 0.5) return o;
   }
   return null;
 }
@@ -765,6 +811,12 @@ function tfOncoming(n, e, me, V) {
   }
   return null;
 }
+// a pedestrian only steps out when no vehicle is too close to stop in time
+function crossingClear(c) {
+  const close = (e, s, dir, v) => { if (e !== c.e) return false; const d = (c.s - s) * dir; return d > -2 && d < 4 + (v * v) / 6 + v * 0.8; };
+  if (NP.e && !NP.node && close(NP.e, NP.s, NP.dir, Math.abs(P.v))) return false;
+  return !TF.cars.some((o) => o.active && o.mode === "edge" && close(o.e, o.s, o.dir, o.v));
+}
 function tfMakeCar(i) {
   const m = carMesh(CAR_COLS[(i * 5 + 3) % CAR_COLS.length]); m.visible = false; scene.add(m);
   const ind = [];   // turn signals: front + back, left (-1) and right (+1)
@@ -780,11 +832,13 @@ function tfMakeCar(i) {
         pos = ePos(e, this.s, this.dir, edgeEnd(e, n).p.off - 3.5 * this.k);
         lim = e.lim[pos.p.i] / 3.6;
         if (!this.nx && dn < 70) { this.nx = tfPlan(this); if (!this.nx) { if (dn < 4) { this.reset(); return; } dStop = dn; } }
+        for (const c of e.crossings || []) { const d = (c.s - this.s) * this.dir; if (d > 0 && d < 35 && c.walker && c.walker.onRoad()) dStop = Math.min(dStop, d - 2.5); }
+        for (const b of e.bumps || []) { const d = (b.s - this.s) * this.dir; if (d > -1 && d < 30) lim = Math.min(lim, (18 + d * 0.8) / 3.6); }
         if (this.nx) {
           if (this.nx.turn !== "S") lim = Math.min(lim, 25 / 3.6 + dn * 0.25);
           const ctl = n.kind === "ring" ? "ring" : n.ctl[e.id] || "prio";
           let hold = false;
-          if (ctl === "light") { const st = cycleSt(n, e); hold = st === "red" || (st === "amber" && dn > (this.v * this.v) / 8 + 2); if (!hold && this.nx.turn === "L" && dn < 6 && tfOncoming(n, e, this, V)) hold = true; }
+          if (ctl === "light") { const st = cycleSt(n, e); hold = st === "red" || (st === "amber" && dn > (this.v * this.v) / 8 + 2); if (!hold && this.nx.turn === "L" && dn < 6 && tfOncoming(n, e, this, V)) hold = true; if (!hold && dn < 8 && boxBusy(n, e, this, V)) hold = true; }
           else if (ctl === "prio" && this.nx.turn === "L" && dn < 6 && tfOncoming(n, e, this, V)) hold = true;
           else if (ctl === "stop") {
             if (!this.stopped) { hold = true; if (dn < 4.5 && this.v < 0.3) { this.stopT += dt; if (this.stopT > 1) this.stopped = true; } }
@@ -833,7 +887,7 @@ function tfSpawn(near) {
     const e = NET.edges[(rnd() * NET.edges.length) | 0]; if (e.len < 30) continue;
     const s = 8 + rnd() * (e.len - 16);
     let dir = rnd() < 0.5 ? 1 : -1; if (e.oneway) dir = e.oneway;
-    const n = dir > 0 ? e.n1 : e.n0, k = (rnd() * lanesOf(e.pts[0])) | 0, p = ePos(e, s, dir, edgeEnd(e, n).p.off - 3.5 * k);
+    const n = dir > 0 ? e.n1 : e.n0, lanes = lanesOf(e.pts[0]), k = lanes >= 2 && (e.works || []).some((w) => w.dir === dir) ? 1 : (rnd() * lanes) | 0, p = ePos(e, s, dir, edgeEnd(e, n).p.off - 3.5 * k);
     const d = Math.hypot(p.x - P.x, p.y - P.y);
     if (d < (near ? 40 : 120) || d > 380) continue;
     if (TF.cars.some((o) => o.active && Math.hypot(o.x - p.x, o.y - p.y) < 14) || Math.hypot(p.x - P.x, p.y - P.y) < 30) continue;
@@ -887,10 +941,11 @@ function updateAgents(dt) {
 // LIGHTS (traffic signals)
 // =====================================================================
 // free drive: every light junction runs a fixed cycle; north-south and east-west roads take turns
-function cycleSt(n, e) {
-  const ns = Math.abs(Math.sin(edgeEnd(e, n).hIn)) < 0.7, t = (RUN.t + n.nid * 7 + (ns ? 0 : 16)) % 32;
-  return t < 12 ? "green" : t < 15 ? "amber" : "red";
-}
+// 34 s cycle: green 12, amber 3, then 2 s all-red before the other road gets green
+function cyclePhase(n, e) { const ns = Math.abs(Math.sin(edgeEnd(e, n).hIn)) < 0.7; return (RUN.t + n.nid * 7 + (ns ? 0 : 17)) % 34; }
+function cycleSt(n, e) { const t = cyclePhase(n, e); return t < 12 ? "green" : t < 15 ? "amber" : "red"; }
+// seconds since the light turned amber (for judging whether you could have stopped)
+function amberAge(n, e) { return n.cycle ? cyclePhase(n, e) - 12 : n.light && n.light.st === "amber" ? n.light.t : 0; }
 function updateLights(dt) {
   WORLD.lights.forEach((L) => {
     const J = L.J;
@@ -983,7 +1038,11 @@ function lineCheck(n, e) {   // crossing the stop line of this approach
   if (ctl === "stop" && (n.minV ?? 99) > 1.5) fine("stop", { once: "stop" + n.nid });
   const st = ctl === "light" ? (n.cycle ? cycleSt(n, e) : n.light && n.light.st) : null;
   if (st === "red") fine("redlight", { once: "rl" + n.nid });
-  else if (st === "amber") mistake("amber", { once: "am" + n.nid });
+  else if (st === "amber") {
+    // only a mistake if you could have stopped when it turned amber (reaction 0.8 s + braking at 5 m/s²)
+    const v = Math.abs(P.v), dWhenAmber = 1.2 + v * amberAge(n, e), need = v * 0.8 + (v * v) / 10;
+    if (dWhenAmber > need) mistake("amber", { once: "am" + n.nid });
+  }
 }
 function onEnterNode(n) {
   NP.liIn = NP.li; NP.lanesIn = NP.lanes;
@@ -1052,7 +1111,12 @@ function onExitNode(n, E) {
   }
 }
 function networkRules(dt, kmh) {
+  const pe = NP.e, ps = NP.s, pn = NP.node;
   const prevNode = netTrack();
+  if (NP.e && NP.e === pe && !NP.node && !pn && ps !== NP.s) {   // passing a zebra crossing or a speed bump on this road
+    for (const c of NP.e.crossings || []) if ((ps - c.s) * (NP.s - c.s) <= 0 && c.walker && c.walker.onRoad()) fine("pedestrian", { once: "pd" + NP.e.id + ":" + Math.round(c.s) });
+    for (const b of NP.e.bumps || []) if ((ps - b.s) * (NP.s - b.s) <= 0) { bump = 0.35; bumpAmp = clamp((kmh - 6) / 30, 0, 1.4); if (kmh > 30) mistake("bump", { once: "bp" + NP.e.id + ":" + Math.round(b.s) }); }
+  }
   if (NP.node && NP.node !== prevNode) onEnterNode(NP.node);
   if (!NP.node && prevNode) NP.pend = prevNode;
   // exit of a junction/roundabout is decided once you are clearly on a road leaving it
@@ -1864,6 +1928,10 @@ function autopilot(dt) {
     if (o.role === "truck" && o.st === "go") { const gap = o.ts - P.s - 8; if (gap > -2 && gap < 70) target = Math.min(target, Math.max(0, (o.v * 3.6) - 2 + (gap - 18) * 1.5)); }
   });
   if (WORLD.finish && P.s > WORLD.finish.s - 70) stopAt(WORLD.finish.s, "fin");
+  if (FREE && NP.e && !NP.node) {   // zebra crossings and speed bumps on the road ahead
+    for (const c of NP.e.crossings || []) { const d = (c.s - NP.s) * NP.dir; if (d > 0 && d < 45 && c.walker && c.walker.onRoad() && !AP.skip.has("ped")) stopAt(P.s + d - 3.5, "ped"); }
+    for (const b of NP.e.bumps || []) { const d = (b.s - NP.s) * NP.dir; if (d > -1 && d < 40) target = Math.min(target, 18 + d * 0.8); }
+  }
   if (TF.on && TF.V) {   // network traffic: keep distance, give way, wait for oncoming before turning left
     const me = TF.V.find((o) => o.isPlayer);
     const { g } = tfGap(me, TF.V, P.x, P.y, P.a);
@@ -1875,6 +1943,8 @@ function autopilot(dt) {
       const minorGo = ctl === "none" || ctl === "ring" || (ctl === "stop" && (n.minV ?? 99) <= 1);
       if (minorGo && tfPrioConflict(n, ap.e, me, TF.V)) stopAt(P.s + ap.dn - 1.6, "tf");
       if (W && W.turn === "L" && (ctl === "light" || ctl === "prio") && ap.dn < 8 && tfOncoming(n, ap.e, me, TF.V)) stopAt(P.s + ap.dn - 1.6, "tf");
+      if ((ctl === "light" || ctl === "prio") && ap.dn < 14 && boxBusy(n, ap.e, me, TF.V)) stopAt(P.s + ap.dn - 1.6, "tf");
+      if (ctl === "light" && n.cycle && ap.dn > 0.9 && !AP.skip.has("light")) { const st = cycleSt(n, ap.e); if (st === "red" || (st === "amber" && ap.dn > (P.v * P.v) / 12 + 2)) stopAt(P.s + ap.dn - 1.6, "light"); }
     }
     // already in the roundabout's entry stub, not yet on the circle: keep checking the ring
     if (NP.node && NP.node.kind === "ring" && NP.from && Math.hypot(P.x - NP.node.cx, P.y - NP.node.cy) > NP.node.Ro + 0.8) {
@@ -1885,11 +1955,26 @@ function autopilot(dt) {
   // works lane
   let wantD = 0;
   if (zoneAt(P.s + 25, "works")) wantD = -3.5;
+  // changing lanes: if a car is alongside in the lane you want, keep your lane and let it pass first
+  AP.blocked = 0;
+  if (TF.on && TF.V) {
+    const q = pointAt(P.s + 22, 0), r = RT(P.a), lat = (q.x - P.x) * r[0] + (q.y - P.y) * r[1];
+    if (Math.abs(lat) > 0.9) {
+      const f = F(P.a), side = Math.sign(lat);
+      const beside = TF.V.find((o) => { if (o.isPlayer) return false; const dx = o.x - P.x, dy = o.y - P.y, al = dx * f[0] + dy * f[1], la = (dx * r[0] + dy * r[1]) * side; return la > 1.2 && la < 5.5 && al > -9 && al < 7; });
+      if (beside) {
+        const r0 = pointAt(P.s, 0), look = 6 + Math.abs(P.v) * 0.55, r1 = pointAt(P.s + look, 0), rr = RT(r0.a);
+        wantD = P.d - ((r1.x - r0.x) * rr[0] + (r1.y - r0.y) * rr[1]);   // hold the current lane for now
+        target = Math.min(target, Math.max(10, (beside.v || 0) * 3.6 - 12)); AP.blocked = side;
+      }
+    }
+  }
   // signal before a lane change (route lanes or road works), cancel when done; straight road only
   {
     const q = pointAt(P.s + 25, wantD), q0 = pointAt(P.s, wantD), r = RT(P.a);
     const lat = (q.x - P.x) * r[0] + (q.y - P.y) * r[1], straight = Math.abs(wrapA(q.a - q0.a)) < 0.06 && p.kind === "road";
-    if (straight && Math.abs(lat) > 1.2 && !AP.skip.has("sig")) { P.ind = lat > 0 ? 1 : -1; AP.laneSig = true; }
+    if (AP.blocked && !AP.skip.has("sig")) { P.ind = AP.blocked; AP.laneSig = true; }   // keep signalling while waiting for a gap
+    else if (straight && Math.abs(lat) > 1.2 && !AP.skip.has("sig")) { P.ind = lat > 0 ? 1 : -1; AP.laneSig = true; }
     else if (AP.laneSig && straight && Math.abs(lat) < 0.5) { AP.laneSig = false; const ap = approachOf(); if (!ap || ap.dn > 45) P.ind = 0; }
   }
   // steering: pure pursuit
