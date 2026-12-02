@@ -220,7 +220,7 @@ export function findRoute(net, start, target) {
     const n = d > 0 ? e.n1 : e.n0;
     if (n.kind !== "junction" && n.kind !== "ring") continue;
     for (const o of n.edges) {
-      if (o === e) continue;
+      if (o === e && !(n.kind === "ring" && n.edges.length === 1)) continue;   // U-turn only round a turnaround roundabout
       const away = edgeEnd(o, n).away;
       if (o.oneway && o.oneway !== away) continue;
       if (n.bans.some((b) => b.from === e && b.to === o)) continue;
@@ -278,7 +278,7 @@ export function buildNetRoute(net, items, start, target) {
         const hin = edgeEnd(it.from, n).hIn, u = RT(hin), v = F(hin);
         const th = (e) => { const f = F(edgeEnd(e, n).hIn + Math.PI); let a = Math.atan2(f[0] * v[0] + f[1] * v[1], f[0] * u[0] + f[1] * u[1]); if (a <= -Math.PI / 2 + 0.05) a += 2 * Math.PI; return a; };
         const arms = n.edges.filter((e) => e !== it.from).sort((p, q) => th(p) - th(q));
-        W.k = arms.indexOf(it.to) + 1; W.u = u; W.v = v; W.thE = -Math.PI / 2;
+        W.k = it.to === it.from ? 1 : arms.indexOf(it.to) + 1; W.u = u; W.v = v; W.thE = -Math.PI / 2;
         W.loc = (a, rad) => [n.cx + u[0] * rad * Math.cos(a) + v[0] * rad * Math.sin(a), n.cy + u[1] * rad * Math.cos(a) + v[1] * rad * Math.sin(a)];
         rings.push(W);
       }

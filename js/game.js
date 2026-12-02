@@ -682,7 +682,7 @@ function makeAgents() {
 // distance, obey lights and STOP signs, give way at give-way lines and roundabouts, and let the player go first
 // when the player has priority. A pool of cars is kept around the player (spawn 120–380 m away, removed > 480 m).
 // =====================================================================
-const TF = { on: false, max: TOUCH ? 14 : 20, spawnT: 0, cars: [] };
+const TF = { on: false, max: TOUCH ? 17 : 26, spawnT: 0, cars: [] };
 const lanesOf = (p) => Math.max(1, Math.round(p.hw / 3.5));
 function ePos(e, s, dir, off) {   // point on an edge: s along it, 'off' metres right of the centre in the driving direction
   const n = e.pts.length - 1, f = clamp((s / (e.len || 1)) * n, 0, n), i = Math.min(n - 1, Math.floor(f)), t = f - i;
@@ -700,7 +700,7 @@ const turnOf = (n, from, to) => { const t = wrapA(edgeEnd(to, n).hIn + Math.PI -
 function tfPlan(c) {
   const n = c.dir > 0 ? c.e.n1 : c.e.n0;
   if (n.kind !== "junction" && n.kind !== "ring") return null;
-  const opts = n.edges.filter((o) => o !== c.e && !(o.oneway && o.oneway !== edgeEnd(o, n).away) && !n.bans.some((b) => b.from === c.e && b.to === o));
+  const opts = n.edges.filter((o) => (o !== c.e || (n.kind === "ring" && n.edges.length === 1)) && !(o.oneway && o.oneway !== edgeEnd(o, n).away) && !n.bans.some((b) => b.from === c.e && b.to === o));
   if (!opts.length) return null;
   const w = opts.map((o) => (n.kind === "ring" ? 1 : { S: 3, R: 2, L: 1.4 }[turnOf(n, c.e, o)] || 0.5));
   let r = rnd() * w.reduce((a, b) => a + b, 0), to = opts[0];
@@ -1226,6 +1226,25 @@ function setRoute(from) {
   P.loc = locate(P.x, P.y, null); P.idx = P.loc.i; P.s = P.loc.s;
   return true;
 }
+// Out of bounds: drive too far away from the map and you are put back without a word —
+// Training route: last checkpoint; Jeddah: the last place you were driving properly on a road.
+const BOUNDS = (() => {
+  const xs = [], ys = [];
+  if (FREE) NET.nodes.forEach((n) => { xs.push(n.x ?? n.cx); ys.push(n.y ?? n.cy); }); else R.forEach((p) => { xs.push(p.x); ys.push(p.y); });
+  const m = FREE ? 220 : 260;
+  return { x0: Math.min(...xs) - m, x1: Math.max(...xs) + m, y0: Math.min(...ys) - m, y1: Math.max(...ys) + m };
+})();
+const CRUMB = { t: 0, at: null };
+function checkBounds(dt) {
+  CRUMB.t -= dt;
+  if (CRUMB.t <= 0 && NP.e && !NP.node && NP.dist < NP.p.hw && Math.abs(P.v) > 1 && P.dot !== undefined) { CRUMB.t = 2; CRUMB.at = { e: NP.e, s: NP.s, dir: NP.e.oneway || NP.dir }; }
+  const out = P.x < BOUNDS.x0 || P.x > BOUNDS.x1 || P.y < BOUNDS.y0 || P.y > BOUNDS.y1 || (FREE && !nodeAt(NET, P.x, P.y) && !nearestEdge(NET, P.x, P.y));
+  if (!out) return false;
+  if (!FREE) { respawn(); return true; }
+  const c = CRUMB.at || { e: NET.spawn.e, s: NET.spawn.s, dir: NET.spawn.dir };
+  placeCar(c.e, c.s, edgeEnd(c.e, c.dir > 0 ? c.e.n1 : c.e.n0).p.off, c.dir);
+  return true;
+}
 let offT = 0, rerouteCD = 0;
 function checkReroute(dt) {   // left the GPS route? find a new one (no checkpoint, no fine)
   rerouteCD -= dt;
@@ -1727,6 +1746,7 @@ function step(dt) {
   const prevS = physics(dt);
   updateLights(dt);
   updateAgents(dt);
+  if (checkBounds(dt)) return;
   checkRules(dt, prevS);
   if (JM) checkReroute(dt);
 }
@@ -1947,7 +1967,7 @@ function tryFull() { if (TOUCH && document.documentElement.requestFullscreen) do
 
 // headless test hooks
 window.SDZ = {
-  P, RUN, RT: RT_, NET, NP, JM, AG, TF, start: startRun, respawn, IN, AP,
+  P, RUN, RT: RT_, NET, NP, JM, AG, TF, findRoute: (a, b) => findRoute(NET, a, b), start: startRun, respawn, IN, AP,
   setAuto(v) { AUTO = v; if (v) P.belt = true; },
   // put the car on any road of the network: edge id, metres along it, metres right of the centre (in the driving direction), direction +1/-1
   place(eid, s, dl = 1.75, dir = 1, kmh = 0) {

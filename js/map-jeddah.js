@@ -38,18 +38,27 @@ window.JEDDAH = (() => {
   N(800, 800, { kind: "ring", cars: 4, name: "Tahlia roundabout" });
   N(-800, -480, { stop: "EW" }); N(800, 160, { stop: "EW" });
   // roads leaving the area (dead ends for now; the city grows here later)
-  for (const [x, y] of [[-800, -1060], [-800, 1060], [-1060, -800], [1060, -800], [160, -1060], [160, 1060], [800, -1060], [800, 1060], [-1060, 800], [1060, 800]]) N(x, y, { kind: "end" });
+  // the big roads run on out of the district and end in small turnaround roundabouts (no dead-end walls)
+  const E = 1460;
+  for (const [x, y] of [[-800, -E], [-800, E], [-E, -800], [160, -E], [160, E], [800, -E], [800, E], [-E, 800], [E, 800]]) N(x, y, { kind: "ring", cars: 1, name: "Turnaround roundabout" });
+  // east: Palestine Street meets the road to Makkah at a roundabout; a 2 km highway with stepped limits (patience!)
+  N(E, -800, { kind: "ring", cars: 3, name: "Makkah Road roundabout" });
+  N(3460, -800, { kind: "ring", cars: 1, name: "Highway turnaround" });
   const R = (a, b, o) => roads.push(Object.assign({ from: id(...a), to: id(...b) }, o));
   const chain = (pts, o) => { for (let i = 0; i < pts.length - 1; i++) R(pts[i], pts[i + 1], typeof o === "function" ? o(i) : o); };
   // outer big roads
-  chain([[-800, -1060], [-800, -800], [-800, -480], [-800, -160], [-800, 800], [-800, 1060]], (i) => ({ type: "avenue3", name: "King Abdulaziz Road", limit: 80,
+  chain([[-800, -E], [-800, -800], [-800, -480], [-800, -160], [-800, 800], [-800, E]], (i) => ({ type: "avenue3", name: "King Abdulaziz Road", limit: 80,
     zones: i === 3 ? [{ z: "uopen", at: 300, len: 14 }, { z: "uopen", at: 640, len: 14 }] : i === 1 ? [{ z: "uopen", at: 150, len: 14 }] : [] }));
-  chain([[-1060, -800], [-800, -800], [160, -800], [800, -800], [1060, -800]], (i) => ({ type: "avenue3", name: "Palestine Street", limit: 80,
+  chain([[-E, -800], [-800, -800], [160, -800], [800, -800], [E, -800]], (i) => ({ type: "avenue3", name: "Palestine Street", limit: 80,
     zones: i === 1 ? [{ z: "uopen", at: 460, len: 14 }] : i === 2 ? [{ z: "uopen", at: 300, len: 14 }] : [] }));
-  chain([[800, -1060], [800, -800], [800, -160], [800, 160], [800, 800], [800, 1060]], { type: "avenue", name: "Tahlia Street", limit: 70 });
-  chain([[-1060, 800], [-800, 800], [160, 800], [800, 800], [1060, 800]], { type: "avenue", name: "Quraish Street", limit: 70 });
+  chain([[800, -E], [800, -800], [800, -160], [800, 160], [800, 800], [800, E]], { type: "avenue", name: "Tahlia Street", limit: 70 });
+  chain([[-E, 800], [-800, 800], [160, 800], [800, 800], [E, 800]], { type: "avenue", name: "Quraish Street", limit: 70 });
+  chain([[E, -800], [3460, -800]], { type: "highway", name: "Makkah Road", limit: 120,
+    zones: [{ z: "limit", at: 0, len: 260, limit: 80 }, { z: "limit", at: 260, len: 300, limit: 100 }, { z: "minspeed", at: 700, len: 600 },
+            { z: "limit", at: 1460, len: 270, limit: 100 }, { z: "limit", at: 1730, len: 300, limit: 80 }],
+    signs: [{ id: "m_minspeed", at: 700, dir: 1 }, { id: "w_camel", at: 1000, dir: 1 }, { id: "w_dunes", at: 500, dir: -1 }] });
   // inner avenues (now joined to the outer roads)
-  chain([[160, -1060], [160, -800], [160, -480], [160, -160], [160, 160], [160, 480], [160, 800], [160, 1060]], { type: "avenue", name: "Prince Sultan Road", limit: 70 });
+  chain([[160, -E], [160, -800], [160, -480], [160, -160], [160, 160], [160, 480], [160, 800], [160, E]], { type: "avenue", name: "Prince Sultan Road", limit: 70 });
   chain([[-800, -160], [-480, -160], [-160, -160], [160, -160], [480, -160], [800, -160]], { type: "avenue", name: "Sari Street", limit: 70 });
   // local streets
   chain([[-800, -480], [-480, -480], [-160, -480], [160, -480], [480, -480]], { type: "city", name: "Ibn Zaidoun Street", limit: 50 });
