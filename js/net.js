@@ -201,6 +201,98 @@ export function freeRoute(net) {
 }
 
 // =====================================================================
+// MISSIONS ON A NETWORK: shortest route (Dijkstra over road + direction) and the GPS driving line
+// =====================================================================
+// start / target: {e, dir, s}. No U-turns at junctions; one-way roads and banned turns respected.
+export function findRoute(net, start, target) {
+  const key = (e, d) => e.id * 2 + (d > 0 ? 1 : 0);
+  const dist = new Map(), prev = new Map(), Q = [];
+  const toEnd = (e, d, s) => (d > 0 ? e.len - s : s);
+  const push = (e, d, c, from) => { const k = key(e, d); if (dist.has(k) && dist.get(k) <= c) return; dist.set(k, c); prev.set(k, from); Q.push([c, e, d]); };
+  // direct: target ahead on the same road in the same direction
+  if (start.e === target.e && (target.dir == null || target.dir === start.dir) && (target.s - start.s) * start.dir > 5) return [{ e: start.e, dir: start.dir }];
+  push(start.e, start.dir, toEnd(start.e, start.dir, start.s), null);
+  let best = null;
+  while (Q.length) {
+    Q.sort((p, q) => p[0] - q[0]); const [c, e, d] = Q.shift();
+    if (c > dist.get(key(e, d))) continue;
+    if (best && c > best.c) break;
+    const n = d > 0 ? e.n1 : e.n0;
+    if (n.kind !== "junction" && n.kind !== "ring") continue;
+    for (const o of n.edges) {
+      if (o === e) continue;
+      const away = edgeEnd(o, n).away;
+      if (o.oneway && o.oneway !== away) continue;
+      if (n.bans.some((b) => b.from === e && b.to === o)) continue;
+      const t = wrapA(edgeEnd(o, n).hIn + Math.PI - edgeEnd(e, n).hIn), pen = n.kind === "ring" ? 15 : t < -0.6 ? 25 : t > 0.6 ? 10 : 0;
+      if (o === target.e && (target.dir == null || target.dir === away)) {
+        const cc = c + pen + (away > 0 ? target.s : o.len - target.s);
+        if (!best || cc < best.c) best = { c: cc, e: o, d: away, from: [e, d, n] };
+      }
+      push(o, away, c + pen + o.len, [e, d, n]);
+    }
+  }
+  if (!best) return null;
+  const items = [{ e: best.e, dir: best.d }];
+  let cur = best.from;
+  while (cur) { const [e, d, n] = cur; items.unshift({ n }); items.unshift({ e, dir: d }); cur = prev.get(key(e, d)); }
+  items.forEach((it, i) => { if (it.n) { it.from = items[i - 1].e; it.to = items[i + 1].e; } });
+  return items;
+}
+// driving line for a route on a hand-made map; route items are wrapped so the autopilot/GPS get per-pass data
+export function buildNetRoute(net, items, start, target) {
+  const R = [];
+  const add = (px, py, o) => { const l = R[R.length - 1]; if (l && Math.hypot(px - l.x, py - l.y) < 0.2) return; R.push(Object.assign({ x: px, y: py }, o)); };
+  const juncs = [], rings = [], mans = [];
+  items.forEach((it, idx) => {
+    if (it.e) {
+      let pts = it.dir > 0 ? it.e.pts : it.e.pts.slice().reverse();
+      if (idx === 0) pts = pts.filter((p) => (p.s - start.s) * it.dir >= -0.5);
+      pts.forEach((p) => { const r = RT(p.a + (it.dir > 0 ? 0 : Math.PI)); add(p.x + r[0] * p.off, p.y + r[1] * p.off, { kind: "road", pi: p.pi, hw: p.hw, off: p.off, type: p.type, e: it.e, ei: p.i, limit: it.e.lim[p.i], lz: 0 }); });
+    } else {
+      const n = it.n, i0 = R.length;
+      const path = n.kind === "ring" ? ringPath(n, it.from, it.to) : junctionPath(n, it.from, it.to);
+      const W = Object.create(n); W.n = n; W.inE = it.from; W.outE = it.to; W.i0 = i0;
+      path.forEach((q) => add(q[0], q[1], { kind: n.kind === "ring" ? (Math.hypot(q[0] - n.cx, q[1] - n.cy) < RING.Ro + 0.3 ? "ring" : "road") : "jn", pi: n.pi, hw: n.hw, off: n.off, type: n.type, j: n.kind === "junction" ? W : undefined, g: n.kind === "ring" ? W : undefined, limit: R.length ? R[R.length - 1].limit : 50, lz: 0 }));
+      W.i1 = R.length;
+      if (n.kind === "junction") {
+        const t = wrapA(edgeEnd(it.to, n).hIn + Math.PI - edgeEnd(it.from, n).hIn);
+        W.turn = t > 0.6 ? "R" : t < -0.6 ? "L" : "S"; W.control = n.ctl[it.from.id] || "prio"; W.cross = false;
+        juncs.push(W);
+      } else {
+        // exit number: count the arms anticlockwise from where you come in
+        const hin = edgeEnd(it.from, n).hIn, u = RT(hin), v = F(hin);
+        const th = (e) => { const f = F(edgeEnd(e, n).hIn + Math.PI); let a = Math.atan2(f[0] * v[0] + f[1] * v[1], f[0] * u[0] + f[1] * u[1]); if (a <= -Math.PI / 2 + 0.05) a += 2 * Math.PI; return a; };
+        const arms = n.edges.filter((e) => e !== it.from).sort((p, q) => th(p) - th(q));
+        W.k = arms.indexOf(it.to) + 1; W.u = u; W.v = v; W.thE = -Math.PI / 2;
+        W.loc = (a, rad) => [n.cx + u[0] * rad * Math.cos(a) + v[0] * rad * Math.sin(a), n.cy + u[1] * rad * Math.cos(a) + v[1] * rad * Math.sin(a)];
+        rings.push(W);
+      }
+    }
+  });
+  let s = 0;
+  R.forEach((p, i) => { if (i) s += Math.hypot(p.x - R[i - 1].x, p.y - R[i - 1].y); p.s = s; p.i = i; });
+  R.forEach((p, i) => {
+    const A = R[Math.max(0, i - 1)], B = R[Math.min(R.length - 1, i + 1)];
+    p.ta = Math.atan2(B.x - A.x, B.y - A.y);
+    if (p.kind === "ring") { p.dmin = RING.Ri - RING.Rl; p.dmax = RING.Ro - RING.Rl; } else { p.dmin = -p.off; p.dmax = p.hw - p.off; }
+  });
+  juncs.forEach((J) => { J.s0 = R[J.i0].s; J.s1 = R[Math.min(J.i1, R.length - 1)].s; J.stopS = J.s0 - 1.2; if (J.turn !== "S") mans.push({ s: J.s0, kind: "turn", dir: J.turn, J }); });
+  rings.forEach((G) => {
+    const rs = R.slice(G.i0, G.i1).filter((p) => p.kind === "ring");
+    G.s0 = R[G.i0].s; G.sIn = rs[0].s; G.sOut = rs[rs.length - 1].s; G.s1 = R[Math.min(G.i1, R.length - 1)].s; G.sSig = G.sOut - 14;
+    mans.push({ s: G.sIn, kind: "ring", exit: G.k, G });
+  });
+  // finish: the route point on the target road nearest the target spot
+  const last = items[items.length - 1];
+  let fq = null; R.forEach((p) => { if (p.e === last.e && (!fq || Math.abs(p.e.pts[p.ei].s - target.s) < Math.abs(fq.e.pts[fq.ei].s - target.s))) fq = p; });
+  const fs = fq ? fq.s : s;
+  mans.push({ s: fs, kind: "finish" });
+  mans.sort((a, b) => a.s - b.s);
+  return { R, juncs, rings, EV: [{ k: "finish", s: fs }], zones: [], mans, cps: [0], total: s, pS: [], net, finishS: fs };
+}
+
+// =====================================================================
 // turn paths through nodes (used for the route line; later also for network traffic)
 // =====================================================================
 // lane point at the node end of an edge, for traffic driving INTO the node (inbound) or OUT of it

@@ -67,5 +67,21 @@ window.JEDDAH = (() => {
     name: "Jeddah — Al-Rawdah district", arabic: "جدة — حي الروضة",
     nodes, roads,
     spawn: { road: roads.findIndex((r) => r.name === "Hira Street"), at: 40, dir: 1 },
+    // GPS missions on this map (stage 3). from/to = a road given by its two end nodes (driving from -> to), at = metres from 'from'.
+    // The shortest legal route is found automatically; leave it and the GPS re-routes (no checkpoints).
+    missions: [
+      { name: "Hira Street to the restaurant", level: "Easy",
+        brief: "Short city drive: give way, a one-way street, then park at the restaurant on Al-Khalidiyah Street.",
+        from: { from: "n-480_160", to: "n-160_160", at: 40 }, to: { from: "n-160_480", to: "n-480_480", at: 160 } },
+      { name: "School run on Al-Andalus", level: "Easy",
+        brief: "Sari Street through the traffic lights, then into the 30 km/h school zone.",
+        from: { from: "n480_-160", to: "n160_-160", at: 90 }, to: { from: "n-480_-160", to: "n-480_160", at: 260 } },
+      { name: "Roundabout and lights to Quraish Street", level: "Medium",
+        brief: "Round Al-Rawdah roundabout, lights on Prince Sultan Road, then Quraish Street.",
+        from: { from: "n-160_480", to: "n160_480", at: 60 }, to: { from: "n160_800", to: "n800_800", at: 420 } },
+      { name: "Big roads: Palestine and Tahlia", level: "Hard",
+        brief: "3-lane Palestine Street and three light junctions with turns. Keep to 80.",
+        from: { from: "n160_-160", to: "n160_-480", at: 60 }, to: { from: "n800_-160", to: "n800_160", at: 200 } },
+    ],
   };
 })();

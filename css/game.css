@@ -71,7 +71,7 @@ body.touch #touch{display:flex}
 .gear{width:62px;height:62px;border-radius:50%;font-size:24px;border-color:var(--a)}.gear.rev{background:#fff;color:#111}
 /* ---------- panels ---------- */
 .panel{position:fixed;inset:0;display:none;place-items:center;background:rgba(0,40,20,.55);backdrop-filter:blur(3px);z-index:20;padding:16px;overflow:auto}
-body[data-state=menu] #menu,body[data-state=pause] #pause,body[data-state=result] #result{display:grid}
+body[data-state=missions] #missions,body[data-state=menu] #menu,body[data-state=pause] #pause,body[data-state=result] #result{display:grid}
 .mcard{background:var(--g);border:3px solid #fff;box-shadow:inset 0 0 0 6px var(--g),inset 0 0 0 8px rgba(255,255,255,.35);border-radius:18px;padding:clamp(18px,4vw,30px);width:min(620px,100%);max-height:100%;overflow:auto}
 .mk{font-family:var(--ar);font-weight:700;font-size:20px;text-align:right}
 .mcard h1{font-size:clamp(30px,5vw,44px);line-height:1.05;margin:4px 0 10px;font-stretch:112%;font-weight:800}
@@ -137,3 +137,4 @@ body.wheelmode #tLeft,body.wheelmode #tRight{display:none}
 .horn{width:56px;height:56px;border-radius:50%;font-size:22px}.horn.on{background:rgba(255,204,0,.6)}
 
 .freeonly{display:none}body.free .freeonly{display:block}
+.mlist{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:2px;width:100%}.mlist small{font-weight:400;opacity:.85;font-size:12px}.mlist.cur{outline:3px solid #ffcc00}

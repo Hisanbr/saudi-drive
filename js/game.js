@@ -7,7 +7,7 @@ import * as THREE from "three";
 
 const LV = window.LEVEL, FINES = window.FINES, MIST = window.MISTAKES, SIGNS = window.SIGNS, SNAMES = window.SIGN_NAMES;
 const $ = (s) => document.querySelector(s);
-import { D2R, F, RT, clamp, wrapA, TYPES, RING, ZB, URBAN, MEDIAN, levelToNet, mapToNet, freeRoute, buildRouteLine, indexNet, nodeAt, nearestEdge, edgeEnd } from "./net.js";
+import { D2R, F, RT, clamp, wrapA, TYPES, RING, ZB, URBAN, MEDIAN, levelToNet, mapToNet, freeRoute, buildRouteLine, findRoute, buildNetRoute, indexNet, nodeAt, nearestEdge, edgeEnd } from "./net.js";
 const V3 = (x, y, h = 0) => new THREE.Vector3(x, h, -y);
 const fmt = (n) => n.toLocaleString("en-US");
 
@@ -23,13 +23,27 @@ const TOUCH = matchMedia("(pointer: coarse)").matches || "ontouchstart" in windo
 // =====================================================================
 // Game mode: "mission" (level.js route, checkpoints) or "free" (Jeddah district, drive anywhere, fines but no checkpoints).
 // Chosen in the menu; the page reloads into the other mode. #free in the address also opens free drive.
+// MODE: "mission" = Training route (level.js), "free" = Jeddah free drive, "jm:N" = Jeddah mission N (map-jeddah.js).
+// Chosen in the menu; changing it reloads the page (#<mode>-go starts straight away). #free / #jm:0 in the address work too.
 const MODE = (() => {
-  const h = location.hash; if (/free/.test(h)) return "free"; if (/go|mission/.test(h)) return "mission";
+  const h = decodeURIComponent(location.hash); const m = h.match(/(free|jm:\d+|mission)/); if (m) return m[1]; if (/go/.test(h)) return "mission";
   try { return localStorage.getItem("sdz.mode") || "mission"; } catch (e) { return "mission"; }
 })();
-const FREE = MODE === "free" && !!window.JEDDAH;
+const FREE = (MODE === "free" || MODE.startsWith("jm:")) && !!window.JEDDAH;             // Jeddah world: no checkpoints
+const JM = FREE && MODE.startsWith("jm:") ? (window.JEDDAH.missions || [])[+MODE.slice(3)] || null : null;   // Jeddah mission
 const NET = FREE ? mapToNet(window.JEDDAH) : levelToNet(LV);   // the map as a road network (see net.js)
-const RT_ = FREE ? freeRoute(NET) : buildRouteLine(NET, LV);    // mission = one route on it (free drive: just the start road)
+// a place on a hand-made map: {from: node id, to: node id, at: metres from 'from'} -> {e, dir, s}
+const spot = (d) => {
+  for (const e of NET.edges) {
+    if (e.n0.def.id === d.from && e.n1.def.id === d.to) return { e, dir: 1, s: clamp(d.at, 2, e.len - 2) };
+    if (e.n1.def.id === d.from && e.n0.def.id === d.to) return { e, dir: -1, s: clamp(e.len - d.at, 2, e.len - 2) };
+  }
+  throw new Error("map-jeddah.js: no road from " + d.from + " to " + d.to);
+};
+const TARGET = JM ? spot(JM.to) : null;
+if (JM) NET.spawn = spot(JM.from);
+const RT_ = JM ? buildNetRoute(NET, findRoute(NET, NET.spawn, TARGET), NET.spawn, TARGET)   // Jeddah mission: GPS route
+  : FREE ? freeRoute(NET) : buildRouteLine(NET, LV);                                          // free drive / Training route
 indexNet(NET);
 const { R } = RT_;
 const zoneAt = (s, z) => RT_.zones.some((q) => q.z === z && s >= q.s0 && s <= q.s1);
@@ -525,8 +539,8 @@ function circlesOf(o) {
 }
 const CAR_COLS = [0x9aa4ad, 0x2b2f36, 0xb8322f, 0xe9e9e9, 0x3c6ea6, 0xc9b28d, 0x6b6f2a];
 function makeAgents() {
-  // ring cars
-  RT_.rings.forEach((G) => {
+  // ring cars (Jeddah: every roundabout of the map, not only those on the route)
+  (FREE ? NET.rings : RT_.rings).forEach((G) => {
     for (let i = 0; i < G.cars; i++) {
       const m = carMesh(CAR_COLS[(i + G.id * 2) % CAR_COLS.length]); scene.add(m);
       AG.push({ kind: "car", role: "ring", G, th0: 0.4 + i * 0.8, th: 0, w: 0, mesh: m, x: 0, y: 0, a: 0,
@@ -934,6 +948,26 @@ function checkRules(dt, prevS) {
 let respawnT = 0, respawnMsg = "";
 function respawnSoon(msg) { if (FREE) { HUD.banner(msg.replace(/ ?Back to the checkpoint\.?/, ""), 2.2); return; } if (respawnT > 0) return; respawnT = 1.3; respawnMsg = msg; HUD.banner(msg, 2.2); P.v *= 0.3; }
 
+// Jeddah missions: (re)build the GPS route from a place on the network to the mission target
+function setRoute(from) {
+  let items = findRoute(NET, from, TARGET);
+  if (!items) items = findRoute(NET, { e: from.e, dir: -from.dir, s: from.s }, TARGET);   // dead end ahead: turn around
+  if (!items) return false;
+  const nr = buildNetRoute(NET, items, items[0].dir === from.dir ? from : { e: from.e, dir: -from.dir, s: from.s }, TARGET);
+  nr.rings.forEach((G) => { const f = F(edgeEnd(G.inE, G.n).hIn + Math.PI); G.thN = Math.atan2(f[0] * G.n.v[0] + f[1] * G.n.v[1], f[0] * G.n.u[0] + f[1] * G.n.u[1]); });
+  R.length = 0; nr.R.forEach((p) => R.push(p));
+  Object.assign(RT_, { juncs: nr.juncs, rings: nr.rings, mans: nr.mans, total: nr.total });
+  if (WORLD.finish) WORLD.finish.s = nr.finishS;
+  P.loc = locate(P.x, P.y, null); P.idx = P.loc.i; P.s = P.loc.s;
+  return true;
+}
+let offT = 0, rerouteCD = 0;
+function checkReroute(dt) {   // left the GPS route? find a new one (no checkpoint, no fine)
+  rerouteCD -= dt;
+  const off = !NP.node && NP.e && P.loc.dist > 8 && T.accident <= 0;
+  offT = off ? offT + dt : 0;
+  if (offT > 0.6 && rerouteCD <= 0) { offT = 0; rerouteCD = 2; if (setRoute({ e: NP.e, dir: NP.dir, s: NP.s })) HUD.banner("Rerouting…", 1.6); }
+}
 // put the car on a road of the network: edge, metres along it, metres right of the centre, direction
 function placeCar(e, s, dl, dir) {
   const p = e.pts.reduce((b, q) => (Math.abs(q.s - s) < Math.abs(b.s - s) ? q : b), e.pts[0]);
@@ -951,7 +985,7 @@ function recover() {
   placeCar(e, s, e.pts[0].off, dir);
 }
 function respawn(cpIndex = RUN.cp) {
-  if (FREE) { const sp = NET.spawn; placeCar(sp.e, sp.s, sp.e.pts[0].off, sp.dir); AG.forEach((o) => { if (o.role !== "ring") o.reset(); }); return; }
+  if (FREE) { const sp = NET.spawn; placeCar(sp.e, sp.s, sp.e.pts[0].off, sp.dir); if (JM) setRoute(sp); AG.forEach((o) => { if (o.role !== "ring") o.reset(); }); return; }
   const s = RT_.cps[cpIndex] ?? 0, q = pointAt(s, 0);
   Object.assign(P, { x: q.x, y: q.y, a: q.a, v: 0, steer: 0, gear: 1, ind: 0 });
   P.idx = q.p.i; P.loc = locate(P.x, P.y, P.idx); P.s = P.loc.s;
@@ -1019,7 +1053,7 @@ const HUD = {
     // GPS
     const m = RT_.mans.find((q) => q.s > P.s - 4);
     let t = "Follow the road", ic = "↑", dist = "";
-    if (FREE) { t = pieceName() || "Free drive"; ic = "🧭"; dist = "Free drive"; }
+    if (FREE && !JM) { t = pieceName() || "Free drive"; ic = "🧭"; dist = "Free drive"; }
     else if (P.dot < -0.3 && P.gear > 0) { t = "Turn around"; ic = "↺"; }
     else if (m) {
       const dd = m.s - P.s; dist = dd > 5 ? `${Math.max(10, Math.round(dd / 10) * 10)} m` : "now";
@@ -1043,7 +1077,7 @@ const HUD = {
     RT_.EV.forEach((e) => { if (e.k === "msg" && !e.shown && P.s > e.s) { e.shown = true; HUD.banner(e.text, 5); } });
     drawMinimap();
     // progress
-    if (!FREE) $("#prog").style.width = (clamp(P.s / (WORLD.finish ? WORLD.finish.s : RT_.total), 0, 1) * 100).toFixed(1) + "%";
+    if (!FREE || JM) $("#prog").style.width = (clamp(P.s / (WORLD.finish ? WORLD.finish.s : RT_.total), 0, 1) * 100).toFixed(1) + "%";
   },
 };
 const mm = $("#mini"), mctx = mm.getContext("2d");
@@ -1336,6 +1370,7 @@ function step(dt) {
   updateLights(dt);
   updateAgents(dt);
   checkRules(dt, prevS);
+  if (JM) checkReroute(dt);
 }
 function loop(t) {
   requestAnimationFrame(loop);
@@ -1354,13 +1389,14 @@ function loop(t) {
 function startRun() {
   RUN.fines = []; RUN.mistakes = []; RUN.spd = {}; RUN.done = new Set(); RUN.doneT = {}; RUN.t = 0; RUN.over = false; RUN.cp = 0; RUN.finished = false;
   WORLD.signs.forEach((g) => (g.shown = false)); RT_.EV.forEach((e) => (e.shown = false));
-  RT_.juncs.forEach((J) => { J.light = null; J.sigL = J.sigR = false; J.minV = 99; });
+  RT_.juncs.forEach((J) => { const N = J.n || J; N.light = null; N.sigL = N.sigR = false; N.minV = 99; });
   WORLD.cones.forEach((c) => (c.hit = false));
   const m4 = new THREE.Matrix4();
   WORLD.cones.forEach((c, i) => { m4.makeTranslation(c.x, 0.38, -c.y); WORLD.coneMesh.setMatrixAt(i, m4); }); WORLD.coneMesh.instanceMatrix.needsUpdate = true;
   P.belt = false; respawn(0); AG.forEach((o) => o.reset());
   HUD.update(); state = "play";
-  if (FREE) HUD.banner("Free drive in Jeddah: go anywhere. Fasten your seat belt. Fines still count!", 5);
+  if (JM) HUD.banner(JM.name + ": " + JM.brief + " Fasten your seat belt.", 6);
+  else if (FREE) HUD.banner("Free drive in Jeddah: go anywhere. Fasten your seat belt. Fines still count!", 5);
   document.body.dataset.state = "play";
   FPS.warm = 3;
 }
@@ -1420,8 +1456,12 @@ function autopilot(dt) {
   }
   const stopAt = (x, why) => { const dd = x - P.s; if (dd > -0.5 && dd < 60) target = Math.min(target, dd < 1.2 ? 0 : Math.max(0, Math.sqrt(2 * 3.2 * Math.max(0, dd - 1.2)) * 3.6)); };
   RT_.juncs.forEach((J) => {
-    if (!AP.skip.has("stop") && J.control === "stop" && (J.minV ?? 99) > 1 && P.s < J.stopS) stopAt(J.stopS, "stop");
-    if (!AP.skip.has("light") && J.control === "light" && J.light && J.light.st !== "green" && P.s < J.stopS) stopAt(J.stopS, "light");
+    const N = J.n || J;   // Jeddah routes wrap the junction node
+    if (!AP.skip.has("stop") && J.control === "stop" && (N.minV ?? 99) > 1 && P.s < J.stopS) stopAt(J.stopS, "stop");
+    if (!AP.skip.has("light") && J.control === "light" && P.s < J.stopS) {
+      if (N.cycle) { const st = cycleSt(N, J.inE), dd = J.stopS - P.s; if (st === "red" || (st === "amber" && dd > (P.v * P.v) / 12 + 2)) stopAt(J.stopS, "light"); }
+      else if (N.light && N.light.st !== "green") stopAt(J.stopS, "light");
+    }
     if (J.cross && J.control !== "light" && P.s < J.s0 && P.s > J.s0 - 15) {
       const conflict = AG.some((o) => o.role === "cross" && o.J === J && o.active && o.p > -30 && o.p < J.B + 2.5 && (o.v > 1 || o.p > -J.B - 1));   // a car already waiting for us is no conflict
       if (conflict) stopAt(J.s0 - 0.5, "gw");
@@ -1430,8 +1470,8 @@ function autopilot(dt) {
   });
   RT_.rings.forEach((G) => {
     if (P.s < G.sIn && P.s > G.sIn - 25) {
-      const thE = -Math.PI / 2;
-      const conflict = AG.some((o) => o.role === "ring" && o.G === G && (() => { const dl = wrapA(thE - o.th); return dl > -0.45 && dl < 1.25; })());
+      const thE = G.thN ?? -Math.PI / 2, GN = G.n || G;
+      const conflict = AG.some((o) => o.role === "ring" && o.G === GN && (() => { const dl = wrapA(thE - o.th); return dl > -0.45 && dl < 1.25; })());
       if (conflict && !AP.skip.has("ring")) stopAt(G.sIn - 2, "ring");
     }
     if (!AP.skip.has("sig") && P.s > G.sSig + 1 && P.s < G.sOut) P.ind = 1;
@@ -1482,14 +1522,24 @@ function boot() {
 }
 // menu buttons: the two modes build different worlds, so switching mode reloads the page and starts straight away
 function chooseMode(m) {
-  if ((m === "free") === FREE) { startRun(); tryFull(); return; }
+  if (m === MODE || (m === "mission" && !FREE && !JM)) { startRun(); tryFull(); return; }
   try { localStorage.setItem("sdz.mode", m); } catch (e) {}
-  location.hash = m === "free" ? "free-go" : "mission-go"; location.reload();
+  location.hash = m + "-go"; location.reload();
 }
-$("#startBtn").onclick = () => chooseMode("mission");
+$("#startBtn").onclick = () => { document.body.dataset.state = "missions"; state = "missions"; };
+$("#mBack").onclick = () => { document.body.dataset.state = "menu"; state = "menu"; };
+(() => {   // mission list: the Training route first, then the Jeddah missions
+  const list = [{ m: "mission", name: "Training route", sub: "Town, highway & desert · checkpoints" }]
+    .concat(((window.JEDDAH && window.JEDDAH.missions) || []).map((q, i) => ({ m: "jm:" + i, name: "Jeddah · " + q.name, sub: q.level + " · " + q.brief })));
+  list.forEach((q) => {
+    const b = document.createElement("button"); b.className = "mlist" + (q.m === MODE ? " cur" : "");
+    b.innerHTML = "<b></b><small></small>"; b.querySelector("b").textContent = q.name; b.querySelector("small").textContent = q.sub;
+    b.onclick = () => chooseMode(q.m); $("#mList").appendChild(b);
+  });
+})();
 $("#freeBtn").onclick = () => chooseMode("free");
 $("#endFree").onclick = () => { finishRun(); };
-if (FREE) { document.body.classList.add("free"); $("#toCp").textContent = "Put my car back on the road"; $("#restart").textContent = "Restart free drive"; }
+if (FREE) { document.body.classList.add("free"); $("#toCp").textContent = "Put my car back on the road"; $("#restart").textContent = JM ? "Restart mission" : "Restart free drive"; }
 $("#againBtn").onclick = () => startRun();
 $("#resume").onclick = () => togglePause();
 $("#restart").onclick = () => startRun();
@@ -1509,7 +1559,7 @@ function tryFull() { if (TOUCH && document.documentElement.requestFullscreen) do
 
 // headless test hooks
 window.SDZ = {
-  P, RUN, RT: RT_, NET, NP, start: startRun, respawn, IN, AP,
+  P, RUN, RT: RT_, NET, NP, JM, start: startRun, respawn, IN, AP,
   setAuto(v) { AUTO = v; if (v) P.belt = true; },
   // put the car on any road of the network: edge id, metres along it, metres right of the centre (in the driving direction), direction +1/-1
   place(eid, s, dl = 1.75, dir = 1, kmh = 0) {
