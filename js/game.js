@@ -1084,25 +1084,36 @@ function refreshHeld() {
   CTL.forEach((c) => { if (!c.tap) c.node.classList.toggle("on", !!IN[c.k]); });
 }
 const EDIT = { drag: null };
+// Look around: swipe on any empty part of the screen to turn your head left/right; let go and the view returns.
+const LOOK = { id: null, x0: 0, yaw: 0, target: 0 };
+const lookStart = (e) => { LOOK.id = e.pointerId; LOOK.x0 = e.clientX; LOOK.base = LOOK.target; };
+const lookMove = (e) => { if (LOOK.id !== e.pointerId) return false; LOOK.target = clamp(LOOK.base + ((e.clientX - LOOK.x0) / innerWidth) * 3.4, -1.75, 1.75); return true; };
+const lookEnd = (e) => { if (LOOK.id !== e.pointerId) return false; LOOK.id = null; LOOK.target = 0; return true; };
 layer.addEventListener("pointerdown", (e) => {
   e.preventDefault();
   if (state === "edit") { const c = hitCtl(e.clientX, e.clientY); if (c) { EDIT.drag = { c, id: e.pointerId }; try { layer.setPointerCapture(e.pointerId); } catch (x) {} } return; }
   const c = hitCtl(e.clientX, e.clientY);
-  if (!c) return;
+  if (!c) { lookStart(e); try { layer.setPointerCapture(e.pointerId); } catch (x) {} return; }
   if (c.tap) { c.tap(); vibrate(10); c.node.classList.add("on"); setTimeout(() => c.node.classList.remove("on"), 150); return; }
   ptrs.set(e.pointerId, c); try { layer.setPointerCapture(e.pointerId); } catch (x) {}
   vibrate(8); refreshHeld();
 });
 layer.addEventListener("pointermove", (e) => {
   if (state === "edit") { if (EDIT.drag && EDIT.drag.id === e.pointerId) placeCtl(EDIT.drag.c, e.clientX / innerWidth, e.clientY / innerHeight); return; }
+  if (lookMove(e)) return;
   if (!ptrs.has(e.pointerId)) return;
   const c = hitCtl(e.clientX, e.clientY, true);
   if (c && c !== ptrs.get(e.pointerId)) { ptrs.set(e.pointerId, c); vibrate(5); refreshHeld(); }
 });
 const lift = (e) => {
   if (EDIT.drag && EDIT.drag.id === e.pointerId) { const c = EDIT.drag.c; EDIT.drag = null; saveLayout(); return; }
+  if (lookEnd(e)) return;
   if (ptrs.delete(e.pointerId)) refreshHeld();
 };
+// mouse on PC: drag on the road to look around
+canvas.addEventListener("pointerdown", (e) => { if (e.pointerType === "mouse" && state === "play") { lookStart(e); try { canvas.setPointerCapture(e.pointerId); } catch (x) {} } });
+canvas.addEventListener("pointermove", (e) => lookMove(e));
+canvas.addEventListener("pointerup", (e) => lookEnd(e)); canvas.addEventListener("pointercancel", (e) => lookEnd(e));
 layer.addEventListener("pointerup", lift); layer.addEventListener("pointercancel", lift); layer.addEventListener("lostpointercapture", lift);
 layer.addEventListener("contextmenu", (e) => e.preventDefault());
 
@@ -1189,7 +1200,8 @@ function updateCamera(dt) {
   INDL.forEach((m) => m.material.color.setHex(P.ind && m.userData.side === P.ind && Math.floor(performance.now() / 380) % 2 === 0 ? 0xffa000 : 0x5a3a10));
   BL[0].color.setHex(P.braking ? 0xff2020 : 0x7a0f14); REV.color.setHex(P.gear < 0 ? 0xffffff : 0x555555);
   if (WHEEL) WHEEL.rotation.z = -P.steer * 1.6;
-  const f = F(P.a);
+  LOOK.yaw += (LOOK.target - LOOK.yaw) * (1 - Math.exp(-(LOOK.id === null ? 5 : 14) * dt));
+  const f = F(P.a), fl = F(P.a + LOOK.yaw);
   let sh = 0;
   if (shake > 0) { shake -= dt; sh = shake * 0.4; }
   if (bump > 0) bump -= dt;
@@ -1197,14 +1209,15 @@ function updateCamera(dt) {
   if (SET.cam === "driver") {
     const r = RT(P.a);
     camera.position.copy(V3(P.x + r[0] * -0.38 + f[0] * -0.15, P.y + r[1] * -0.38 + f[1] * -0.15, 1.36 + bob));
-    camera.lookAt(V3(P.x + f[0] * 20 + r[0] * -0.38, P.y + f[1] * 20 + r[1] * -0.38, 1.05));
+    camera.lookAt(V3(P.x + fl[0] * 20 + r[0] * -0.38, P.y + fl[1] * 20 + r[1] * -0.38, 1.05));
   } else {
     const back = P.gear < 0 ? -1 : 1;
-    const want = V3(P.x - f[0] * 7.2 * back, P.y - f[1] * 7.2 * back, 3.1);
+    const fb = Math.abs(LOOK.yaw) > 0.02 ? fl : f;
+    const want = V3(P.x - fb[0] * 7.2 * back, P.y - fb[1] * 7.2 * back, 3.1);
     if (camPos.lengthSq() === 0) camPos.copy(want);
     camPos.lerp(want, 1 - Math.exp(-11 * dt));
     camera.position.copy(camPos);
-    camLook.copy(V3(P.x + f[0] * 5 * back, P.y + f[1] * 5 * back, 1.1 + bob));
+    camLook.copy(V3(P.x + fb[0] * 5 * back, P.y + fb[1] * 5 * back, 1.1 + bob));
     camera.lookAt(camLook);
   }
   if (sh) { camera.position.x += (Math.random() - 0.5) * sh; camera.position.y += (Math.random() - 0.5) * sh; }
