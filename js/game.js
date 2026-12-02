@@ -190,7 +190,7 @@ function locate(px, py, hint) {
 const canvas = $("#c");
 let renderer, scene, camera, sun;
 const QL = [{ pr: 2, fog: 430, aa: true }, { pr: 1.5, fog: 330, aa: false }, { pr: 1, fog: 250, aa: false }, { pr: 0.75, fog: 190, aa: false }];
-let qLevel = SET.quality === "auto" ? (TOUCH ? 1 : 0) : +SET.quality;
+let qLevel = SET.quality === "auto" ? (TOUCH ? 2 : 0) : +SET.quality;
 
 const MAT = {};
 const lam = (c, o = {}) => new THREE.MeshLambertMaterial(Object.assign({ color: c }, o));
@@ -1084,15 +1084,14 @@ let shake = 0, bump = 0;
 function physics(dt) {
   const ctl = AUTO ? autopilot(dt) : { gas: IN.gas, brake: IN.brake, steer: (IN.right - IN.left) * SET.steer };
   const target = clamp(ctl.steer, -1, 1);
-  const rate = Math.abs(target) > Math.abs(P.steer) ? 3.2 : 5;
-  P.steer += clamp(target - P.steer, -rate * dt, rate * dt);
+  P.steer += (target - P.steer) * (1 - Math.exp(-(target === 0 ? 14 : 11) * dt));
   let v = P.v;
-  if (ctl.brake) { const b = 9 * dt; v = Math.abs(v) <= b ? 0 : v - Math.sign(v) * b; }
+  if (ctl.brake) { const b = 14 * dt; v = Math.abs(v) <= b ? 0 : v - Math.sign(v) * b; }
   else if (ctl.gas) {
     if (P.gear > 0) { if (v < 0) v = Math.min(0, v + 9 * dt); else v += 3.6 * (1 - v / 42) * dt; }
     else { if (v > 0) v = Math.max(0, v - 9 * dt); else v = Math.max(-5, v - 2.4 * dt); }
   } else {
-    const drag = (0.35 + 0.0009 * v * v) * dt; v = Math.abs(v) <= drag ? 0 : v - Math.sign(v) * drag;
+    const drag = (1.3 + 0.0012 * v * v) * dt; v = Math.abs(v) <= drag ? 0 : v - Math.sign(v) * drag;
   }
   P.v = v; P.braking = !!ctl.brake;
   const av = Math.abs(v);
@@ -1135,7 +1134,7 @@ function updateCamera(dt) {
     const back = P.gear < 0 ? -1 : 1;
     const want = V3(P.x - f[0] * 7.2 * back, P.y - f[1] * 7.2 * back, 3.1);
     if (camPos.lengthSq() === 0) camPos.copy(want);
-    camPos.lerp(want, 1 - Math.exp(-6 * dt));
+    camPos.lerp(want, 1 - Math.exp(-11 * dt));
     camera.position.copy(camPos);
     camLook.copy(V3(P.x + f[0] * 5 * back, P.y + f[1] * 5 * back, 1.1 + bob));
     camera.lookAt(camLook);
@@ -1146,7 +1145,8 @@ function updateCamera(dt) {
 // =====================================================================
 // GAME STATES, LOOP, AUTO-QUALITY
 // =====================================================================
-let state = "menu", last = 0;
+let state = "menu", last = 0, ACC = 0;
+const STEP = 1 / 90;   // physics runs at a fixed 90 steps per second, whatever the screen speed
 function setQuality(l) {
   qLevel = clamp(l, 0, 3); const q = QL[qLevel];
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, q.pr));
@@ -1174,10 +1174,12 @@ function step(dt) {
 }
 function loop(t) {
   requestAnimationFrame(loop);
-  const dt = Math.min(0.05, (t - last) / 1000 || 0.016); last = t;
+  const dt = Math.min(0.1, (t - last) / 1000 || 0.016); last = t;
   if (state === "play") {
-    const n = TEST.fast ? 4 : 1;
-    for (let i = 0; i < n; i++) step(dt);
+    ACC += dt * (TEST.fast ? 4 : 1);
+    let n = 0;
+    while (ACC >= STEP && n < 24) { step(STEP); ACC -= STEP; n++; }
+    if (n >= 24) ACC = 0;
     HUD.frame(); TEST.frame();
   }
   autoQuality(dt);
@@ -1323,6 +1325,7 @@ $("#sCam2").onclick = () => toggleCam();
 $("#homeBtn").onclick = () => { state = "menu"; document.body.dataset.state = "menu"; };
 const bindSet = (id, key, fmtv) => { const el = $(id); const show = () => (el.textContent = fmtv(SET[key])); show(); el.onclick = () => { SET[key] = el.dataset.next ? JSON.parse(el.dataset.next)[String(SET[key])] ?? SET[key] : !SET[key]; saveSet(); show(); if (key === "cam") applyCam(); if (key === "quality") setQuality(SET.quality === "auto" ? qLevel : +SET.quality); }; };
 bindSet("#sVib", "vib", (v) => `Vibration: ${v ? "on" : "off"}`);
+bindSet("#sSteer", "steer", (v) => `Steering: ${v <= 0.8 ? "gentle" : v >= 1.25 ? "sharp" : "normal"}`);
 bindSet("#sCards", "cards", (v) => `Sign cards: ${v ? "on" : "off"}`);
 bindSet("#sCam", "cam", (v) => `Camera: ${v === "driver" ? "driver's eye" : "behind car"}`);
 bindSet("#sQ", "quality", (v) => `Graphics: ${v === "auto" ? "auto" : ["high", "medium", "low", "lowest"][+v]}`);
