@@ -38,6 +38,7 @@ Keeping it in sync is optional; the website is the main version.
 - Physics: fixed timestep 1/90 s (`STEP`), arcade tuning (accel 5.2, brake 17, coast drag 1.3, steering gain `STEER_GAIN`).
 - Pedals are progressive (sdz-9, tuned sdz-11): `IN.gas`/`IN.brake` are 0..1 from the finger height on the pedal (bottom 5 %, full in the top 10 %, shown as a fill; keyboard ramps from 5 %). sdz-11: tall pedals side by side like a real car (brake left, gas right, ridged pads); keyboard W/S build up from 35 % to full in ~0.5 s. Physics scales acceleration/braking by the amount.
 - Touch: one full-screen `#touchLayer` picks the nearest control with a generous margin; fingers can slide between hold buttons; taps (gear, signals) need a direct touch. Steering: on-screen wheel (default) or buttons. The wheel is turned incrementally (each finger move adds its angle, `WHEEL_LOCK` 110° = full lock), so you can keep turning round for sharp turns and it reacts at once when turning back (sdz-11). `STEER_GAIN` raised a little for tighter turns. Swipe on empty screen = look left/right. Layout editor (move/size/visibility) saved in localStorage `sdz.settings`.
+- Cameras (sdz-17): chase, driver, **bonnet** (low camera behind the bonnet, cab hidden). Feel pack: `FEEL` (smoothed sideways/forward acceleration) → body roll/pitch (`PM.rotation.order = YXZ`), camera roll, FOV +0–9° with speed, vibration on hard braking; `engineAudio()` = Web Audio engine (saw + square through a low-pass, fake 6-gear rpm, louder with gas) + tyre squeal (band-passed noise when sideways acceleration > ~5.5 m/s²); setting Sound on/off (`SET.snd`). Result screen shows stars: 3 = no fines and no mistakes, 2 = no fines, 1 = finished.
 - Auto quality: 4 levels (pixel ratio + fog distance), measured every 2.5 s, like Baper Rasta.
 - Test mode: open with `#test` or press backquote. Autopilot, no-fines, x4, jump to checkpoint.
 - `window.SDZ` exposes state for headless tests: `start()`, `sim(seconds)`, `setAuto()`, `respawn(i)`, `place(edgeId, s, dl, dir, kmh)` (put the car on any road), `IN`, `AP.skip`, `P`, `RUN`, `RT`, `NET`, `NP`.
@@ -71,16 +72,10 @@ Headless Chrome uses software rendering: fine for logic, not for judging smoothn
 5. **Grow**: Corniche, Madinah Road / King Abdulaziz Road, Al-Balad old town, highway toward Makkah (Muslims-only/non-Muslims signs), more districts.
 Small "feel" fixes (controls, camera, HUD) carry over; fixes tied to the current route do not — batch them.
 
-## Agreed plan after stage 4 ("the cart", decided 3 Dec 2026 — not started yet)
+## Agreed plan after stage 4 ("the cart", updated 3 Dec 2026)
 Purpose stays: **muscle memory for Saudi roads**. No racing, no crime/GTA, no money, no chores.
-1. **Feel pack**: engine sound made in code (pitch follows speed + pedal), body lean in turns / nose-dip on braking, slight camera lag + tilt, tyre squeal when turning too fast, view widens a little with speed, short vibration on hard brake/bump.
-2. **Night mode**: dark sky, headlight beams, lit street lamps; practise headlight use.
-3. **Taxi + delivery modes** on the missions system: random pickups/drops, chained stops (longer drives = patience), passenger-comfort score (no hard braking/sharp turns), timers that never reward speeding.
-4. **Garage of cars with character** (no money): e.g. sedan, pickup, big SUV, small hatchback — different acceleration, braking distance, turning circle, body roll, size, engine sound.
-5. **Parking-lot mode**: reverse, parallel and angle parking that needs real skill (licence-test style).
-6. **Calm police**: sometimes follows, flashes for a pull-over after a fine; test = stop properly on the right. Never a chase.
-7. **Fuel station areas**: decoration only (canopy, pumps, sign), no function.
-- No detailed dashboard (speedometer can't be seen anyway).
-- **Jeddah airport** = a big update for the native version, closer to the real airport roads.
-- **Native app later**: keep game data (maps, missions, rules, signs, cars) in separate data files and the engine free of browser-only tricks, so it can be wrapped (Capacitor) or ported (e.g. Godot) without redoing the content.
-
+Now (in this order): 1) **bonnet camera** + **feel pack** (engine sound made in code, body lean / nose-dip, camera sway, tyre squeal, view widens with speed, vibration on hard brake) + **stars** on the result screen; 2) **rear-view mirror** (on/off) + **traffic that reacts** (AI turn signals, honk if you block a green light); 3) **lane discipline** (signal before lane changes, no crossing solid lane lines before junctions, turn from the correct lane; GPS line + autopilot use the right lanes).
+Then: night mode; taxi + delivery modes (chained stops, passenger-comfort score); parking-lot mode; calm police (follow / pull-over, never a chase); fuel stations as decoration only.
+Later (cart): short goal missions ("3 km without hard braking" etc.).
+Big updates (around the native version): **garage of cars with character** (no money) and the **Jeddah airport** close to the real roads — garage before or after the airport.
+No detailed dashboard. Native app: Claude decides how/when; keep data (maps, missions, rules, signs, cars) in separate files and the engine free of browser-only tricks.

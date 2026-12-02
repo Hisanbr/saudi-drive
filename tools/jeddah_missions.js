@@ -4,12 +4,12 @@ const puppeteer = require('puppeteer-core');
   const b = await puppeteer.launch({executablePath: '/usr/bin/google-chrome', headless: 'new', args: ['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
   const p = await b.newPage(); await p.setViewport({width: 800, height: 450});
   p.on('pageerror', e => console.log('PAGEERR '+e.message));
-  for (let i = 0; i < 9; i++) {
+  for (const dt of [1 / 60, 1 / 47]) for (let i = 0; i < 9; i++) {   // two step sizes = two different traffic situations
     await p.goto('about:blank'); await p.goto(`http://localhost:8766/index.html#jm:${i}`, {waitUntil:'load'}); await new Promise(r=>setTimeout(r,2500));
-    const r = await p.evaluate(() => { if (!window.SDZ || !SDZ.JM) return null; SDZ.start(); SDZ.setAuto(true); let o; for (let t = 0; t < 900; t += 10) { o = SDZ.sim(10); if (o.state !== 'play') break; }
-      return { name: SDZ.JM.name, route: Math.round(SDZ.RT.total) + ' m, ' + SDZ.RT.mans.map(m => m.kind === 'turn' ? m.dir : m.kind === 'ring' ? 'ring' + m.exit : 'P').join(' '), state: o.state, fines: o.fines, mistakes: o.mistakes }; });
+    const r = await p.evaluate((DT) => { if (!window.SDZ || !SDZ.JM) return null; SDZ.start(); SDZ.setAuto(true); let o; for (let t = 0; t < 900; t += 10) { o = SDZ.sim(10, DT); if (o.state !== 'play') break; }
+      return { name: SDZ.JM.name, route: Math.round(SDZ.RT.total) + ' m, ' + SDZ.RT.mans.map(m => m.kind === 'turn' ? m.dir : m.kind === 'ring' ? 'ring' + m.exit : 'P').join(' '), state: o.state, fines: o.fines, mistakes: o.mistakes }; }, dt);
     if (!r) break;
-    console.log(`mission ${i}:`, JSON.stringify(r));
+    console.log(`mission ${i} (step 1/${Math.round(1 / dt)}):`, JSON.stringify(r));
   }
   // wrong turn: in mission 0 drive straight past the first turn -> GPS re-routes, still a mission, no reset
   await p.goto('about:blank'); await p.goto('http://localhost:8766/index.html#jm:0', {waitUntil:'load'}); await new Promise(r=>setTimeout(r,2500));

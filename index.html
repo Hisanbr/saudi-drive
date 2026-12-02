@@ -54,7 +54,7 @@
       <span><kbd>Q</kbd><kbd>E</kbd> signals</span><span><kbd>B</kbd> seat belt</span><span><kbd>H</kbd> horn</span><span><kbd>C</kbd> camera</span><span>drag mouse = look around</span><span><kbd>Esc</kbd> pause</span></div>
     <div class="mrow"><button id="startBtn" class="big">▶ Missions</button><button id="freeBtn" class="big">🧭 Free drive · Jeddah</button></div>
     <p class="note" id="modeNote">Mission: follow the GPS route, wrong turns go back to a checkpoint. Free drive: go anywhere in a Jeddah district; every fine still counts.</p>
-    <div class="mrow small"><button id="sCam" class="opt" data-next='{"chase":"driver","driver":"chase"}'></button><button id="sQ" class="opt" data-next='{"auto":"0","0":"1","1":"2","2":"3","3":"auto"}'></button></div>
+    <div class="mrow small"><button id="sCam" class="opt" data-next='{"chase":"driver","driver":"bonnet","bonnet":"chase"}'></button><button id="sQ" class="opt" data-next='{"auto":"0","0":"1","1":"2","2":"3","3":"auto"}'></button></div>
     <p class="note">Fines are approximate (late 2025–2026 sources). Check Absher for current amounts.</p>
   </div>
 </div>
@@ -65,10 +65,10 @@
   <div class="mcard"><h2>Paused</h2>
     <div class="mcol"><button id="resume" class="big">Resume</button><button id="toCp">Back to last checkpoint</button><button id="restart">Restart mission</button><button id="endFree" class="freeonly">End drive · see my fines</button>
     <button id="sCam2" class="opt">Switch camera</button>
-    <button id="editCtl" class="opt touchonly">Edit controls (move, size, transparency)</button><button id="sCtl" class="opt touchonly" data-next='{"wheel":"buttons","buttons":"wheel"}'></button><button id="sSteer" class="opt" data-next='{"0.8":1,"1":1.25,"1.25":0.8}'></button><button id="sVib" class="opt"></button><button id="sCards" class="opt"></button><button id="quit">Main menu</button></div></div>
+    <button id="editCtl" class="opt touchonly">Edit controls (move, size, transparency)</button><button id="sCtl" class="opt touchonly" data-next='{"wheel":"buttons","buttons":"wheel"}'></button><button id="sSteer" class="opt" data-next='{"0.8":1,"1":1.25,"1.25":0.8}'></button><button id="sVib" class="opt"></button><button id="sSnd" class="opt" data-next='{"true":false,"false":true,"undefined":false}'></button><button id="sCards" class="opt"></button><button id="quit">Main menu</button></div></div>
 </div>
 <div id="result" class="panel">
-  <div class="mcard"><div class="mk" dir="rtl" lang="ar">النتيجة</div><h2 id="resHead">Done</h2><div id="resSum">SAR 0</div><div id="resTime"></div><ul id="resList"></ul>
+  <div class="mcard"><div class="mk" dir="rtl" lang="ar">النتيجة</div><div id="resStars" class="stars">★★★</div><h2 id="resHead">Done</h2><div id="resSum">SAR 0</div><div id="resTime"></div><ul id="resList"></ul>
     <div class="mrow"><button id="againBtn" class="big">Drive again</button><button id="homeBtn">Menu</button></div></div>
 </div>
 <div id="editPanel"><b>Drag any button to move it</b>

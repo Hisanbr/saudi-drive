@@ -509,6 +509,7 @@ const P = { x: 0, y: 0, a: 0, v: 0, steer: 0, gear: 1, belt: false, ind: 0, indT
 let PM, DASH, WHEEL, BL = [], INDL = [], REV;
 function buildPlayer() {
   PM = carMesh(0xf7f7f7);
+  PM.rotation.order = "YXZ";   // heading, then pitch, then roll (for body lean)
   const ind = new THREE.MeshBasicMaterial({ color: 0x5a3a10 });
   for (const [x, z, side] of [[-0.86, -2.1, -1], [0.86, -2.1, 1], [-0.86, 2.1, -1], [0.86, 2.1, 1]]) {
     const m = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.12), ind.clone()); m.position.set(x, 0.75, z); m.userData.side = side; PM.add(m); INDL.push(m);
@@ -1326,6 +1327,41 @@ function hornAudio(on) {
     try { h.g.gain.exponentialRampToValueAtTime(0.0001, AC.currentTime + 0.06); setTimeout(() => { h.o1.stop(); h.o2.stop(); }, 120); } catch (e) {}
   }
 }
+// ---- feel state + engine sound (made in code: no sound files) ----
+const FEEL = { lat: 0, lon: 0, gas: 0, vibT: 0, fov0: 62 };
+let ENG = null;
+function engineAudio(dt) {
+  const on = SET.snd !== false && state === "play" && !document.hidden;
+  if (!on) { if (ENG) ENG.g.gain.setTargetAtTime(0, AC.currentTime, 0.05); if (ENG) ENG.sq.gain.setTargetAtTime(0, AC.currentTime, 0.05); return; }
+  try {
+    AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+    if (AC.state === "suspended") AC.resume();
+    if (!ENG) {
+      const g = AC.createGain(); g.gain.value = 0;
+      const lp = AC.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 700; lp.Q.value = 2;
+      const o1 = AC.createOscillator(), o2 = AC.createOscillator(); o1.type = "sawtooth"; o2.type = "square";
+      const g2 = AC.createGain(); g2.gain.value = 0.35;
+      o1.connect(lp); o2.connect(g2); g2.connect(lp); lp.connect(g); g.connect(AC.destination); o1.start(); o2.start();
+      // tyre squeal: filtered noise, only heard when you turn too hard for the speed
+      const nb = AC.createBuffer(1, AC.sampleRate, AC.sampleRate), d = nb.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      const ns = AC.createBufferSource(); ns.buffer = nb; ns.loop = true;
+      const bp = AC.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 2300; bp.Q.value = 6;
+      const sq = AC.createGain(); sq.gain.value = 0; ns.connect(bp); bp.connect(sq); sq.connect(AC.destination); ns.start();
+      ENG = { g, o1, o2, lp, sq };
+    }
+    // a simple automatic gearbox: rpm climbs inside each gear, drops at the shift
+    const kmh = Math.abs(P.v) * 3.6, tops = [0, 22, 42, 66, 95, 130, 999];
+    let gi = 1; while (kmh > tops[gi] && gi < tops.length - 1) gi++;
+    const frac = clamp((kmh - tops[gi - 1]) / (tops[gi] - tops[gi - 1]), 0, 1);
+    const rpm = 850 + frac * 3600 * (gi === 1 ? 0.9 : 0.75) + FEEL.gas * 500, f0 = (rpm / 60) * 2;
+    const t = AC.currentTime;
+    ENG.o1.frequency.setTargetAtTime(f0, t, 0.05); ENG.o2.frequency.setTargetAtTime(f0 * 0.5, t, 0.05);
+    ENG.lp.frequency.setTargetAtTime(400 + FEEL.gas * 900 + rpm * 0.12, t, 0.08);
+    ENG.g.gain.setTargetAtTime(0.035 + FEEL.gas * 0.05 + Math.min(kmh, 120) * 0.0002, t, 0.08);
+    const slip = clamp((Math.abs(FEEL.lat) - 5.5) / 4, 0, 1) * (kmh > 15 ? 1 : 0);
+    ENG.sq.gain.setTargetAtTime(slip * 0.07, t, 0.05);
+  } catch (e) {}
+}
 function vibrate(p) { if (SET.vib && navigator.vibrate) try { navigator.vibrate(p); } catch (e) {} }
 
 // =====================================================================
@@ -1471,7 +1507,8 @@ function toggleGear() {
 }
 function toggleInd(d) { P.ind = P.ind === d ? 0 : d; P.indT = 0; }
 function toggleBelt() { P.belt = !P.belt; HUD.banner(P.belt ? "Seat belt on ✓" : "Seat belt off", 1.4); }
-function toggleCam() { SET.cam = SET.cam === "chase" ? "driver" : "chase"; saveSet(); applyCam(); }
+const CAMS = ["chase", "driver", "bonnet"];
+function toggleCam() { SET.cam = CAMS[(CAMS.indexOf(SET.cam) + 1) % CAMS.length]; saveSet(); applyCam(); }
 
 // =====================================================================
 // PHYSICS
@@ -1496,10 +1533,16 @@ function physics(dt) {
   } else {
     const drag = (1.3 + 0.0012 * v * v) * dt; v = Math.abs(v) <= drag ? 0 : v - Math.sign(v) * drag;
   }
+  // feel: smoothed sideways and forward acceleration (for lean, camera sway, tyre squeal, vibration)
+  const lonA = (v - P.v) / dt;
+  FEEL.lon += (lonA - FEEL.lon) * (1 - Math.exp(-6 * dt));
+  if (lonA < -11 && Math.abs(v) > 6 && FEEL.vibT <= 0) { vibrate(35); FEEL.vibT = 1.2; }
+  FEEL.vibT -= dt; FEEL.gas = ctl.gas ? +ctl.gas : 0;
   P.v = v; P.braking = !!ctl.brake;
   const av = Math.abs(v);
   const yawRate = P.steer * STEER_GAIN(av) * Math.sign(v || 1);
   P.a = wrapA(P.a + yawRate * dt);
+  FEEL.lat += (v * yawRate - FEEL.lat) * (1 - Math.exp(-8 * dt));
   const f = F(P.a); P.x += f[0] * v * dt; P.y += f[1] * v * dt;
   P.loc = locate(P.x, P.y, P.idx); P.idx = P.loc.i;
   const prevS = P.s; P.s = P.loc.s; P.d = P.loc.d;
@@ -1512,11 +1555,11 @@ function physics(dt) {
 // =====================================================================
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
 function applyCam() {
-  const drv = SET.cam === "driver";
+  const drv = SET.cam === "driver", bon = SET.cam === "bonnet";
   if (!PM) return;
-  PM.userData.cab.visible = !drv; PM.userData.roof.visible = !drv; DASH.visible = drv;
-  camera.fov = drv ? 72 : 62; camera.near = drv ? 0.05 : 0.3; camera.updateProjectionMatrix();
-  $("#camBtn").textContent = drv ? "👁 Driver" : "🚗 Chase";
+  PM.userData.cab.visible = !(drv || bon); PM.userData.roof.visible = !(drv || bon); DASH.visible = drv;
+  FEEL.fov0 = drv ? 72 : bon ? 68 : 62; camera.fov = FEEL.fov0; camera.near = drv || bon ? 0.05 : 0.3; camera.updateProjectionMatrix();
+  $("#camBtn").textContent = drv ? "👁 Driver" : bon ? "🔺 Bonnet" : "🚗 Chase";
   camPos.set(0, 0, 0);
 }
 function updateCamera(dt) {
@@ -1530,7 +1573,15 @@ function updateCamera(dt) {
   if (shake > 0) { shake -= dt; sh = shake * 0.4; }
   if (bump > 0) bump -= dt;
   const bob = bump > 0 ? Math.sin(bump * 30) * 0.07 * bumpAmp : 0;
-  if (SET.cam === "driver") {
+  // feel: the body leans out of turns and dips its nose under braking; the camera sways a little and widens with speed
+  PM.rotation.z = clamp(FEEL.lat * 0.009, -0.07, 0.07); PM.rotation.x = clamp(FEEL.lon * 0.006, -0.05, 0.04);
+  const fovW = FEEL.fov0 + clamp(Math.abs(P.v) * 0.22, 0, 9);
+  if (Math.abs(camera.fov - fovW) > 0.05) { camera.fov += (fovW - camera.fov) * (1 - Math.exp(-3 * dt)); camera.updateProjectionMatrix(); }
+  if (SET.cam === "bonnet") {
+    const r = RT(P.a);
+    camera.position.copy(V3(P.x - f[0] * 0.4, P.y - f[1] * 0.4, 1.3 + bob));      // low, just behind the bonnet: the bonnet shows at the bottom
+    camera.lookAt(V3(P.x + fl[0] * 16, P.y + fl[1] * 16, 0.5));
+  } else if (SET.cam === "driver") {
     const r = RT(P.a);
     camera.position.copy(V3(P.x + r[0] * -0.38 + f[0] * -0.15, P.y + r[1] * -0.38 + f[1] * -0.15, 1.36 + bob));
     camera.lookAt(V3(P.x + fl[0] * 20 + r[0] * -0.38, P.y + fl[1] * 20 + r[1] * -0.38, 1.05));
@@ -1545,6 +1596,8 @@ function updateCamera(dt) {
     camera.lookAt(camLook);
   }
   if (sh) { camera.position.x += (Math.random() - 0.5) * sh; camera.position.y += (Math.random() - 0.5) * sh; }
+  camera.rotateZ(clamp(FEEL.lat * (SET.cam === "chase" ? 0.004 : 0.0025), -0.04, 0.04));
+  engineAudio(dt);
 }
 
 // =====================================================================
@@ -1610,6 +1663,8 @@ function finishRun() {
   RUN.finished = true; RUN.over = true; state = "result"; document.body.dataset.state = "result";
   const mn = RUN.fines.reduce((a, f) => a + f.min, 0), mx = RUN.fines.reduce((a, f) => a + f.max, 0);
   const perfect = !RUN.fines.length && !RUN.mistakes.length;
+  const stars = perfect ? 3 : !RUN.fines.length ? 2 : 1;   // 3 = no fines, no mistakes; 2 = no fines; 1 = finished
+  $("#resStars").textContent = "★".repeat(stars) + "☆".repeat(3 - stars);
   $("#resHead").textContent = perfect ? "Perfect drive!" : RUN.fines.length ? (FREE ? "Drive finished — with fines" : "Mission complete — with fines") : "Zero fines!";
   $("#resSum").textContent = mn ? `SAR ${fmt(mn)}${mx > mn ? " – " + fmt(mx) : ""}` : "SAR 0";
   $("#resSum").classList.toggle("bad", mn > 0);
@@ -1701,6 +1756,11 @@ function autopilot(dt) {
       if (minorGo && tfPrioConflict(n, ap.e, me, TF.V)) stopAt(P.s + ap.dn - 1.6, "tf");
       if (W && W.turn === "L" && (ctl === "light" || ctl === "prio") && ap.dn < 8 && tfOncoming(n, ap.e, me, TF.V)) stopAt(P.s + ap.dn - 1.6, "tf");
     }
+    // already in the roundabout's entry stub, not yet on the circle: keep checking the ring
+    if (NP.node && NP.node.kind === "ring" && NP.from && Math.hypot(P.x - NP.node.cx, P.y - NP.node.cy) > NP.node.Ro + 0.8) {
+      const G = RT_.rings.find((q) => q.n === NP.node && q.inE === NP.from);
+      if (G && tfPrioConflict(NP.node, NP.from, me, TF.V)) stopAt(G.sIn - 2, "tf");
+    }
   }
   // works lane
   let wantD = 0;
@@ -1772,7 +1832,8 @@ bindSet("#sCtl", "ctl", (v) => `Steering control: ${(v || "wheel") === "wheel" ?
 $("#sCtl").addEventListener("click", applyCtlMode);
 bindSet("#sSteer", "steer", (v) => `Steering: ${v <= 0.8 ? "gentle" : v >= 1.25 ? "sharp" : "normal"}`);
 bindSet("#sCards", "cards", (v) => `Sign cards: ${v ? "on" : "off"}`);
-bindSet("#sCam", "cam", (v) => `Camera: ${v === "driver" ? "driver's eye" : "behind car"}`);
+bindSet("#sCam", "cam", (v) => `Camera: ${v === "driver" ? "driver's eye" : v === "bonnet" ? "bonnet" : "behind car"}`);
+bindSet("#sSnd", "snd", (v) => `Sound: ${v === false ? "off" : "on"}`);
 bindSet("#sQ", "quality", (v) => `Graphics: ${v === "auto" ? "auto" : ["high", "medium", "low", "lowest"][+v]}`);
 function tryFull() { if (TOUCH && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); }
 
