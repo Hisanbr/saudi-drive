@@ -23,5 +23,15 @@ const puppeteer = require('puppeteer-core');
     }
     return `cars ${active().length}/${SDZ.TF.max}, moving ${(100 * moved / samples).toFixed(0)}% of the time, stuck >60 s: ${stuck}, NaN: ${nan}, player fines ${JSON.stringify(SDZ.RUN.fines.map(f => f.en))}`;
   }));
+  // blocking a green light: the car behind honks; at red it waits quietly
+  console.log('honk test =>', await p.evaluate(() => {
+    SDZ.start(); SDZ.P.belt = true; const e = SDZ.NET.edges.find(e => e.name === 'Sari Street' && e.n1.cycle);
+    SDZ.place(e.id, e.len - 14, 5.25, 1, 0);
+    SDZ.TF.cars.forEach(c => c.reset()); const c = SDZ.TF.cars[0];
+    Object.assign(c, { active: true, e, dir: 1, k: 0, s: e.len - 40, mode: 'edge', nx: null, v: 0, v0: 0.85, stopped: false, stopT: 0 }); c.mesh.visible = true;
+    SDZ.TF.honks = 0; SDZ.IN.brake = 1; let green = 0, red = 0;
+    const st = () => { const n = e.n1; const ns = Math.abs(Math.sin(e.pts[e.pts.length - 1].a)) < 0.7, t = (SDZ.RUN.t + n.nid * 7 + (ns ? 0 : 16)) % 32; return t < 12 ? 'g' : t < 15 ? 'a' : 'r'; };
+    for (let t = 0; t < 40; t += 0.25) { const h0 = SDZ.TF.honks; SDZ.sim(0.25); if (SDZ.TF.honks > h0) { if (st() === 'g') green++; else red++; } }
+    SDZ.IN.brake = 0; return `honks on green: ${green}, on red: ${red}, gap kept: ${(Math.hypot(c.x - SDZ.P.x, c.y - SDZ.P.y)).toFixed(1)} m`; }));
   await b.close();
 })();

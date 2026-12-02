@@ -695,14 +695,14 @@ function tfVehicles() {
 }
 // gap to the nearest vehicle in front (in a narrow cone ahead), or 99
 function tfGap(me, V, x, y, h) {
-  const f = F(h), r = RT(h); let g = 99, lv = 0;
+  const f = F(h), r = RT(h); let g = 99, lv = 0, lead = null;
   for (const o of V) {
     if (o === me) continue;
     const dx = o.x - x, dy = o.y - y; if (Math.abs(dx) > 45 || Math.abs(dy) > 45) continue;
     const al = dx * f[0] + dy * f[1], lat = dx * r[0] + dy * r[1];
-    if (al > 0.5 && al < 45 && Math.abs(lat) < 1.9 && al - 4.6 < g) { g = al - 4.6; lv = o.v || 0; }
+    if (al > 0.5 && al < 45 && Math.abs(lat) < 1.9 && al - 4.6 < g) { g = al - 4.6; lv = o.v || 0; lead = o; }
   }
-  return { g, lv };
+  return { g, lv, lead };
 }
 // is there a vehicle with priority over someone entering node n from road e? (cautious: used by traffic and autopilot)
 function tfPrioConflict(n, e, me, V) {
@@ -741,6 +741,8 @@ function tfOncoming(n, e, me, V) {
 }
 function tfMakeCar(i) {
   const m = carMesh(CAR_COLS[(i * 5 + 3) % CAR_COLS.length]); m.visible = false; scene.add(m);
+  const ind = [];   // turn signals: front + back, left (-1) and right (+1)
+  for (const [x, z, side] of [[-0.86, -2.1, -1], [0.86, -2.1, 1], [-0.86, 2.1, -1], [0.86, 2.1, 1]]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 0.12), new THREE.MeshBasicMaterial({ color: 0x5a3a10 })); b.position.set(x, 0.75, z); b.userData.side = side; m.add(b); ind.push(b); }
   const c = { kind: "car", role: "net", mesh: m, active: false, x: 0, y: 0, a: 0, v: 0, e: null, dir: 1, s: 0, k: 0, mode: "edge", u: 0, nx: null, stopT: 0, stopped: false, v0: 0.85,
     reset() { this.active = false; this.mesh.visible = false; },
     update(dt) {
@@ -769,7 +771,14 @@ function tfMakeCar(i) {
         lim = this.nx.turn === "S" ? 50 / 3.6 : 25 / 3.6;
       }
       // follow: keep distance to the vehicle ahead and to a stop line
-      const { g, lv } = tfGap(this, V, pos.x, pos.y, pos.h);
+      const { g, lv, lead } = tfGap(this, V, pos.x, pos.y, pos.h);
+      // you are in its way although it could go (e.g. you wait at a green light): it honks
+      this.blockT = lead && lead.isPlayer && g < 9 && dStop > 60 && this.v < 0.5 && Math.abs(P.v) < 0.5 ? (this.blockT || 0) + dt : 0;
+      if (this.blockT > 3) { this.blockT = -6; honkAt(this.x, this.y); }
+      // turn signals: ~40 m before a turn and through the junction
+      const sig = this.nx && (this.mode === "node" || (this.dir > 0 ? this.e.len - this.s : this.s) < 40) ? (this.nx.turn === "R" ? 1 : this.nx.turn === "L" ? -1 : 0) : 0;
+      const blink = sig && Math.floor(performance.now() / 380) % 2 === 0;
+      if (this.sigShown !== (blink ? sig : 0)) { this.sigShown = blink ? sig : 0; ind.forEach((b) => b.material.color.setHex(b.userData.side === this.sigShown ? 0xffa000 : 0x5a3a10)); }
       const gap = Math.min(g, dStop), v0 = lim * this.v0;
       const sStar = 2 + this.v * 1.1 + (this.v * (this.v - (gap === g ? lv : 0))) / 6;
       let acc = 2.2 * (1 - Math.pow(this.v / Math.max(v0, 0.1), 4) - Math.pow(Math.max(sStar, 0) / Math.max(gap, 0.1), 2));
@@ -1362,6 +1371,20 @@ function engineAudio(dt) {
     ENG.sq.gain.setTargetAtTime(slip * 0.07, t, 0.05);
   } catch (e) {}
 }
+// a traffic car honks: short two-tone beep, quieter when further away; a hint the first time
+let honkHintT = -99;
+function honkAt(x, y) {
+  const d = Math.hypot(x - P.x, y - P.y); if (d > 60) return;
+  TF.honks = (TF.honks || 0) + 1;
+  if (RUN.t - honkHintT > 60) { honkHintT = RUN.t; HUD.banner("📯 The car behind you is honking: go when it is safe.", 2.5); }
+  if (SET.snd === false || !AC) return;
+  try {
+    const g = AC.createGain(), t = AC.currentTime, vol = 0.12 * clamp(1 - d / 60, 0.15, 1);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.02); g.gain.setValueAtTime(vol, t + 0.28); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.36);
+    g.connect(AC.destination);
+    for (const fq of [370, 465]) { const o = AC.createOscillator(); o.type = "square"; o.frequency.value = fq; o.connect(g); o.start(t); o.stop(t + 0.4); }
+  } catch (e) {}
+}
 function vibrate(p) { if (SET.vib && navigator.vibrate) try { navigator.vibrate(p); } catch (e) {} }
 
 // =====================================================================
@@ -1605,6 +1628,32 @@ function updateCamera(dt) {
 // =====================================================================
 let state = "menu", last = 0, ACC = 0;
 const STEP = 1 / 90;   // physics runs at a fixed 90 steps per second, whatever the screen speed
+// ---- rear-view mirror (driver and bonnet cameras): the scene seen backwards into a small texture, shown mirrored ----
+const MIR = { n: 0, rect: null };
+function initMirror() {
+  MIR.rt = new THREE.WebGLRenderTarget(384, 96);
+  MIR.cam = new THREE.PerspectiveCamera(42, 4, 0.3, 170);
+  MIR.sc = new THREE.Scene(); MIR.oc = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 2);
+  const tex = MIR.rt.texture; tex.repeat.set(-1, 1); tex.offset.set(1, 0);   // flip left-right like a real mirror
+  const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map: tex, depthTest: false, depthWrite: false })); q.position.z = -1; MIR.sc.add(q);
+  addEventListener("resize", () => (MIR.rect = null));
+}
+function renderMirror() {
+  const on = SET.mirror !== false && (state === "play" || state === "pause") && SET.cam !== "chase";
+  if (document.body.classList.contains("mirror") !== on) { document.body.classList.toggle("mirror", on); MIR.rect = null; }
+  if (!on || !MIR.rt) return;
+  if (!MIR.rect) { const r = $("#mirror").getBoundingClientRect(); if (!r.width) return; MIR.rect = r; MIR.cam.aspect = r.width / r.height; MIR.cam.updateProjectionMatrix(); }
+  if (!(TOUCH && ++MIR.n % 2)) {   // phones: refresh the mirror every second frame
+    const f = F(P.a);
+    MIR.cam.position.copy(V3(P.x + f[0] * 0.2, P.y + f[1] * 0.2, 1.3)); MIR.cam.lookAt(V3(P.x - f[0] * 30, P.y - f[1] * 30, 1.0));
+    PM.visible = false; renderer.setRenderTarget(MIR.rt); renderer.render(scene, MIR.cam); renderer.setRenderTarget(null); PM.visible = true;
+  }
+  const r = MIR.rect;
+  renderer.autoClear = false;
+  renderer.setViewport(r.left, innerHeight - r.bottom, r.width, r.height); renderer.setScissor(r.left, innerHeight - r.bottom, r.width, r.height); renderer.setScissorTest(true);
+  renderer.render(MIR.sc, MIR.oc);
+  renderer.setScissorTest(false); renderer.setViewport(0, 0, innerWidth, innerHeight); renderer.autoClear = true;
+}
 function setQuality(l) {
   qLevel = clamp(l, 0, 3); const q = QL[qLevel];
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, q.pr));
@@ -1644,6 +1693,7 @@ function loop(t) {
   autoQuality(dt);
   if (PM) updateCamera(dt);
   renderer.render(scene, camera);
+  renderMirror();
 }
 function startRun() {
   RUN.fines = []; RUN.mistakes = []; RUN.spd = {}; RUN.done = new Set(); RUN.doneT = {}; RUN.t = 0; RUN.over = false; RUN.cp = 0; RUN.finished = false;
@@ -1789,7 +1839,7 @@ function boot() {
   camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.3, 400);
   scene.add(new THREE.HemisphereLight(0xffffff, 0xc9a877, 1.15));
   sun = new THREE.DirectionalLight(0xffffff, 1.5); sun.position.set(80, 140, 60); scene.add(sun);
-  initMats(); initGeo(); buildWorld(); buildPlayer(); makeAgents();
+  initMats(); initGeo(); buildWorld(); buildPlayer(); makeAgents(); initMirror();
   setQuality(qLevel); applyCam();
   addEventListener("resize", () => { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
   respawn(0); updateCamera(0.016);
@@ -1834,6 +1884,7 @@ bindSet("#sSteer", "steer", (v) => `Steering: ${v <= 0.8 ? "gentle" : v >= 1.25 
 bindSet("#sCards", "cards", (v) => `Sign cards: ${v ? "on" : "off"}`);
 bindSet("#sCam", "cam", (v) => `Camera: ${v === "driver" ? "driver's eye" : v === "bonnet" ? "bonnet" : "behind car"}`);
 bindSet("#sSnd", "snd", (v) => `Sound: ${v === false ? "off" : "on"}`);
+bindSet("#sMir", "mirror", (v) => `Rear-view mirror: ${v === false ? "off" : "on"} (driver/bonnet view)`);
 bindSet("#sQ", "quality", (v) => `Graphics: ${v === "auto" ? "auto" : ["high", "medium", "low", "lowest"][+v]}`);
 function tryFull() { if (TOUCH && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); }
 
