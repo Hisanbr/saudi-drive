@@ -14,7 +14,7 @@ const puppeteer = require('puppeteer-core');
   // wrong turn tests: jump to checkpoint before no-left junction and steer left manually
   const wt = await p.evaluate(()=>{ SDZ.start(); SDZ.setAuto(false); SDZ.P.belt=true;
      const J=SDZ.RT.juncs[2]; const cpi=SDZ.RT.cps.findIndex(c=>c>=J.s0-50); SDZ.respawn(cpi-0); 
-     SDZ.IN.gas=1; let o; for(let t=0;t<30;t+=0.5){ o=SDZ.sim(0.5); if(SDZ.P.s>J.s0-1) {SDZ.IN.left=1;} if (SDZ.P.v*3.6>30) SDZ.IN.gas=0; else SDZ.IN.gas=1; }
+     SDZ.IN.gas=1; let o, a0=null, done=false; for(let t=0;t<12;t+=0.25){ o=SDZ.sim(0.25); if(SDZ.P.s>J.s0-1 && a0===null) a0=SDZ.P.a; if (a0!==null && Math.cos(SDZ.P.a-a0) < 0.15) done=true; SDZ.IN.left = a0!==null && !done ? 1 : 0; if (SDZ.P.v*3.6>30) SDZ.IN.gas=0; else SDZ.IN.gas=1; }
      SDZ.IN.left=0; SDZ.IN.gas=0; return o; });
   console.log('left at no-left junction =>', JSON.stringify(wt));
   const ne = await p.evaluate(()=>{ SDZ.start(); SDZ.setAuto(false); SDZ.P.belt=true;

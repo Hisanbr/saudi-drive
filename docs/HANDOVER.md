@@ -14,7 +14,8 @@ red flash + vibration. Installable as an app (manifest + service worker), works 
 | `js/level.js` | The map: pieces (road/curve/junction/roundabout) + events (signs, limits, zones, crossings, camel, truck, cones, finish). Format documented at the top. | changing the route or situations |
 | `js/rules.js` | `FINES` (SAR min/max, English, Arabic, sign), `SPEED_TABLE`, `MISTAKES` (no-fine errors) | changing amounts or wording |
 | `js/signs.js` | 104 sign SVGs + names (generated from the signs guide) + `speedSvg()` | adding sign drawings |
-| `js/game.js` | Engine: route builder, world, agents, physics, rules engine, HUD, touch layer, camera, auto-quality, test mode + autopilot | anything about behaviour |
+| `js/net.js` | **Road network** (stage 1): nodes (junction / ring / end) + edges (roads), `levelToNet()` converter from level.js, turn paths, `buildRouteLine()` (mission route → driving line `R[]`), spatial index, `nodeAt()` / `nearestEdge()` | the map structure, junction/roundabout paths |
+| `js/game.js` | Engine: world drawing (from the network), agents, physics, rules engine, HUD, touch layer, camera, auto-quality, test mode + autopilot | anything about behaviour |
 | `css/game.css` | HUD, toasts, touch controls, menus | look of the interface |
 | `index.html` | DOM for HUD/menus/controls | new buttons or panels |
 | `sw.js` | Offline cache. **Bump `VERSION` on every release** or installed apps keep old files | every release |
@@ -27,18 +28,23 @@ Keeping it in sync is optional; the website is the main version.
 
 ## Engine notes (game.js)
 - Coordinates: 2D (x, y) ground plane, heading `a` (0 = north, + clockwise). `F(a)` forward, `RT(a)` right. Three.js uses (x, h, -y).
-- `buildRoute()` turns level pieces into the **driving line** `R[]` (samples ~1 m) with s, tangent, lane limits `dmin/dmax`, speed limit, kind (`road`/`jn`/`ring`). Everything (rules, GPS, autopilot, agents) is measured as (s, d) along this single line. **This is the thing to replace for open world** (road graph instead of one line).
+- **Two layers (since stage 1, 3 Dec 2026):**
+  - `NET` = the road network (net.js). Edges hold centre-line points (~1 m) with per-point `lim`, `lz` (limit-zone key), `zone` bits (`ZB`), `oneway`, `rule`; nodes hold `ctl{edgeId: stop|light|none}` per approach and `bans[{from,to}]` (banned turns). Side roads are real edges now (dead ends with a wall).
+  - `RT_` = the mission route on that network, turned into the driving line `R[]` (s, d). Used only for mission things: GPS, checkpoints, autopilot, scripted traffic, signs/events placement, finish.
+- **Rules read the network, not the route** (`networkRules()` in game.js, tracker `NP`): lane side `NP.dl` (metres right of centre in *your* direction), speed limit/zones of the road you are on, wrong way (one-way edges, long time in the opposite half), U-turn = direction flip on the same road in a no-U-turn zone, stop line/lights per approach, give way on entering a node, signals judged at the exit from the actual turn angle, no-entry (oneway), banned turn (`bans`), wrong turn = mission only (`node.out`). Roundabout: island, kerbs between arms, clockwise = wrong way, right signal within the last 16 m before leaving.
+- Known simplifications to fix in later stages: both directions of a road share the same limit/zones (copied from the route); signs, crossings, kids, camel, truck, cones and oncoming/cross traffic are still placed along the route; junction boxes are square (aligned with the route approach).
 - Physics: fixed timestep 1/90 s (`STEP`), arcade tuning (accel 5.2, brake 17, coast drag 1.3, steering gain `STEER_GAIN`).
 - Touch: one full-screen `#touchLayer` picks the nearest control with a generous margin; fingers can slide between hold buttons; taps (gear, signals) need a direct touch. Steering: on-screen wheel (default) or buttons. Swipe on empty screen = look left/right. Layout editor (move/size/visibility) saved in localStorage `sdz.settings`.
 - Auto quality: 4 levels (pixel ratio + fog distance), measured every 2.5 s, like Baper Rasta.
 - Test mode: open with `#test` or press backquote. Autopilot, no-fines, x4, jump to checkpoint.
-- `window.SDZ` exposes state for headless tests: `start()`, `sim(seconds)`, `setAuto()`, `respawn(i)`, `IN`, `AP.skip`, `P`, `RUN`, `RT`.
+- `window.SDZ` exposes state for headless tests: `start()`, `sim(seconds)`, `setAuto()`, `respawn(i)`, `place(edgeId, s, dl, dir, kmh)` (put the car on any road), `IN`, `AP.skip`, `P`, `RUN`, `RT`, `NET`, `NP`.
 
 ## Testing (do before every release)
 `sh tools/run-tests.sh` — needs Chrome + `npm i puppeteer-core@22`. Expect:
 - mission: `state: result`, no fines, no mistakes (autopilot drives legally end to end)
 - violations: no-belt, STOP, signals, red light, speeding, banned left turn, no entry all fined
 - touch: gas from outside its edge, slide gas→brake, steer, editor saves layout
+- network: side roads both ways clean, speeding on a side road, wrong side / opposite carriageway / one-way against flow = wrong way, U-turn ban
 - saved_layout: moved buttons still respond (bug fixed 2 Dec 2026)
 Headless Chrome uses software rendering: fine for logic, not for judging smoothness.
 
@@ -54,7 +60,7 @@ Headless Chrome uses software rendering: fine for logic, not for judging smoothn
 - Confirm before heavy work (usage limits). Replies in English when they write English.
 
 ## Roadmap
-1. **Foundation**: replace the single driving line with a road network (graph of roads + junctions); rules work on any road and direction; current mission becomes one route on it.
+1. ~~**Foundation**~~ — DONE 3 Dec 2026 (sdz-8): network layer + rules on any road/direction; mission = route on it. Next step inside stage 2: author nodes/edges directly (a `js/map-*.js` file filling `addNode`/`addEdge`), per-direction limits/events on edges, generic junction box shapes for non-90° arms.
 2. **Jeddah district** (~2×2 km, inspired, not exact): 3-lane avenues with median, lane arrows + solid lines before junctions, U-turn openings, 2-lane roundabouts with sculptures, traffic lights, service roads.
 3. **Missions + free drive**: pick a destination, GPS routes you; fines anywhere.
 4. **Network traffic**: cars that turn, give way, change lanes.

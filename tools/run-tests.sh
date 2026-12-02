@@ -6,6 +6,7 @@ python3 -m http.server 8766 --directory . >/tmp/sdz_server.log 2>&1 &
 SRV=$!; sleep 1
 echo "== full mission on autopilot (must end: state result, fines [], mistakes []) =="; node tools/mission.js run | grep -E "result|PAGEERR" | tail -2
 echo "== violations (each line must show the expected fine) =="; node tools/violations.js
+echo "== road network: rules on any road, either direction =="; node tools/network.js
 echo "== touch: buttons, sliding, editor =="; node tools/touch.js | grep -vE "DBG|top element"
 echo "== moved buttons still work =="; node tools/saved_layout.js | tail -1
 echo "== wheel + horn rule =="; node tools/wheel_horn.js

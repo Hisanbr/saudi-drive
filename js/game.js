@@ -7,15 +7,9 @@ import * as THREE from "three";
 
 const LV = window.LEVEL, FINES = window.FINES, MIST = window.MISTAKES, SIGNS = window.SIGNS, SNAMES = window.SIGN_NAMES;
 const $ = (s) => document.querySelector(s);
-const D2R = Math.PI / 180;
-const F = (a) => [Math.sin(a), Math.cos(a)];      // forward (a=0 north, + clockwise)
-const RT = (a) => [Math.cos(a), -Math.sin(a)];    // right
-const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
-const wrapA = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
+import { D2R, F, RT, clamp, wrapA, TYPES, RING, ZB, levelToNet, buildRouteLine, indexNet, nodeAt, nearestEdge, edgeEnd } from "./net.js";
 const V3 = (x, y, h = 0) => new THREE.Vector3(x, h, -y);
 const fmt = (n) => n.toLocaleString("en-US");
-const TYPES = { city: { hw: 3.5, off: 1.75 }, rural: { hw: 3.5, off: 1.75 }, highway: { hw: 7, off: 5.25 } };
-const RING = { Ro: 17, Ri: 8.5, Rl: 12.75, ST: 8 };
 
 // ---------------- settings (remembered on this device) ----------------
 const SET = Object.assign({ ctl: "wheel", cam: "chase", vib: true, cards: true, quality: "auto", steer: 1 }, (() => {
@@ -25,135 +19,11 @@ const saveSet = () => { try { localStorage.setItem("sdz.settings", JSON.stringif
 const TOUCH = matchMedia("(pointer: coarse)").matches || "ontouchstart" in window;
 
 // =====================================================================
-// ROUTE BUILDER  — turns level pieces into the driving line R[] + road geometry
+// NETWORK + MISSION ROUTE  (built in net.js)
 // =====================================================================
-function chaikin(P, it) {
-  for (let k = 0; k < it; k++) {
-    const Q = [P[0]];
-    for (let i = 0; i < P.length - 1; i++) {
-      const a = P[i], b = P[i + 1];
-      Q.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]);
-    }
-    Q.push(P[P.length - 1]); P = Q;
-  }
-  return P;
-}
-
-function buildRoute(L) {
-  const R = [], roads = [], juncs = [], rings = [], pieceStart = [];
-  let x = L.start.x, y = L.start.y, a = (L.start.a || 0) * D2R;
-  let cur = { hw: 3.5, off: 1.75, type: "city" };
-  const add = (px, py, o) => {
-    const l = R[R.length - 1];
-    if (l && Math.hypot(px - l.x, py - l.y) < 0.2) return;
-    R.push(Object.assign({ x: px, y: py }, o));
-  };
-  L.pieces.forEach((p, pi) => {
-    pieceStart[pi] = R.length;
-    if (p.t === "road" || p.t === "curve") {
-      const type = p.type || "city", T = TYPES[type], prev = { ...cur };
-      const len = p.t === "road" ? p.len : Math.abs(p.angle) * D2R * p.r;
-      const n = Math.max(1, Math.round(len));
-      const seg = { pts: [], type, center: p.center || (type === "highway" ? "double" : "broken"), pi };
-      const x0 = x, y0 = y, a0 = a;
-      let tc = null, sg = 0;
-      if (p.t === "curve") { sg = Math.sign(p.angle); const r = RT(a); tc = [x + r[0] * p.r * sg, y + r[1] * p.r * sg]; }
-      for (let i = 0; i <= n; i++) {
-        const dist = (i / n) * len;
-        let px, py, pa;
-        if (p.t === "road") { const f = F(a0); px = x0 + f[0] * dist; py = y0 + f[1] * dist; pa = a0; }
-        else { pa = a0 + (sg * dist) / p.r; const r = RT(pa); px = tc[0] - r[0] * p.r * sg; py = tc[1] - r[1] * p.r * sg; }
-        const k = Math.min(1, dist / 40), e = k * k * (3 - 2 * k);
-        const hw = prev.hw + (T.hw - prev.hw) * e, off = prev.off + (T.off - prev.off) * e;
-        seg.pts.push({ x: px, y: py, a: pa, hw });
-        const r = RT(pa);
-        add(px + r[0] * off, py + r[1] * off, { kind: "road", pi, hw, off, type });
-      }
-      roads.push(seg);
-      const l = seg.pts[seg.pts.length - 1]; x = l.x; y = l.y; a = l.a;
-      cur = { hw: T.hw, off: T.off, type };
-    } else if (p.t === "junction") {
-      const B = cur.hw + 3.5, f = F(a), r = RT(a);
-      const J = { id: juncs.length, pi, cx: x + f[0] * B, cy: y + f[1] * B, a, B, hw: cur.hw, off: cur.off, type: cur.type,
-        turn: p.turn, control: p.control || "none", cross: !!p.cross || p.control === "light", arms: Object.assign({}, p.arms || {}), name: p.name || "Junction" };
-      const d0 = [x + r[0] * cur.off, y + r[1] * cur.off];
-      if (p.turn === "S") { for (let i = 0; i <= 2 * B; i++) add(d0[0] + f[0] * i, d0[1] + f[1] * i, { kind: "jn", pi, hw: cur.hw, off: cur.off, type: cur.type, j: J }); }
-      else {
-        const sg = p.turn === "R" ? 1 : -1, rad = p.turn === "R" ? B - cur.off : B + cur.off;
-        const tc = [d0[0] + r[0] * rad * sg, d0[1] + r[1] * rad * sg], n = Math.ceil((rad * Math.PI) / 2);
-        for (let i = 0; i <= n; i++) {
-          const pa = a + (sg * (Math.PI / 2) * i) / n, rr = RT(pa);
-          add(tc[0] - rr[0] * rad * sg, tc[1] - rr[1] * rad * sg, { kind: "jn", pi, hw: cur.hw, off: cur.off, type: cur.type, j: J });
-        }
-      }
-      J.exitA = a + (p.turn === "R" ? Math.PI / 2 : p.turn === "L" ? -Math.PI / 2 : 0);
-      const fe = F(J.exitA); x = J.cx + fe[0] * B; y = J.cy + fe[1] * B; a = J.exitA;
-      juncs.push(J);
-    } else if (p.t === "roundabout") {
-      const { Ro, Ri, Rl, ST } = RING, f = F(a), r = RT(a), D = Ro + ST;
-      const C = [x + f[0] * D, y + f[1] * D], k = p.exit;
-      const exitA = a + ((2 - k) * Math.PI) / 2, e = F(exitA), re = RT(exitA);
-      const G = { id: rings.length, pi, cx: C[0], cy: C[1], a, k, exitA, Ro, Ri, Rl, ST, arms: Object.assign({}, p.arms || {}), cars: p.cars || 3, name: p.name || "Roundabout", off: cur.off, hw: cur.hw };
-      const loc = (th, rad) => [C[0] + r[0] * rad * Math.cos(th) + f[0] * rad * Math.sin(th), C[1] + r[1] * rad * Math.cos(th) + f[1] * rad * Math.sin(th)];
-      const A0 = [x + r[0] * cur.off, y + r[1] * cur.off], A1 = [A0[0] + f[0] * ST, A0[1] + f[1] * ST];
-      const th0 = -62 * D2R, th1 = ((k - 1) * 90 - 28) * D2R;
-      const P = [A0, A1];
-      for (let th = th0; th < th1; th += 4 * D2R) P.push(loc(th, Rl));
-      P.push(loc(th1, Rl));
-      const B1 = [C[0] + e[0] * Ro + re[0] * cur.off, C[1] + e[1] * Ro + re[1] * cur.off], B2 = [B1[0] + e[0] * ST, B1[1] + e[1] * ST];
-      P.push(B1, B2);
-      chaikin(P, 3).forEach((q) => {
-        const inRing = Math.hypot(q[0] - C[0], q[1] - C[1]) < Ro + 0.3;
-        add(q[0], q[1], { kind: inRing ? "ring" : "road", pi, hw: cur.hw, off: cur.off, type: cur.type, g: G });
-      });
-      G.C = C; G.u = r; G.v = f; G.e = e; G.loc = loc;
-      x = C[0] + e[0] * D; y = C[1] + e[1] * D; a = exitA;
-      rings.push(G);
-    }
-  });
-  // s, tangent, lateral limits
-  let s = 0;
-  R.forEach((p, i) => {
-    if (i) s += Math.hypot(p.x - R[i - 1].x, p.y - R[i - 1].y);
-    p.s = s; p.i = i;
-  });
-  R.forEach((p, i) => {
-    const A = R[Math.max(0, i - 1)], B = R[Math.min(R.length - 1, i + 1)];
-    p.ta = Math.atan2(B.x - A.x, B.y - A.y);
-    if (p.kind === "ring") { p.dmin = RING.Ri - RING.Rl; p.dmax = RING.Ro - RING.Rl; }
-    else { p.dmin = -p.off; p.dmax = p.hw - p.off; }
-  });
-  const pS = pieceStart.map((ix) => R[Math.min(ix, R.length - 1)].s);
-  juncs.forEach((J) => { J.s0 = pS[J.pi]; J.s1 = pS[J.pi + 1] ?? s; J.stopS = J.s0 - 1.2; });
-  rings.forEach((G) => {
-    const rs = R.filter((p) => p.kind === "ring" && p.g === G);
-    G.s0 = pS[G.pi]; G.sIn = rs[0].s; G.sOut = rs[rs.length - 1].s; G.s1 = pS[G.pi + 1] ?? s;
-    G.sSig = G.sOut - 14;
-  });
-  // events, limits, zones, manoeuvres, checkpoints
-  const EV = [], zones = [], limits = [], mans = [], cps = [0];
-  L.pieces.forEach((p, pi) => {
-    if (p.limit) limits.push({ s: pS[pi], v: p.limit });
-    (p.ev || []).forEach((e) => {
-      const ee = Object.assign({ s: pS[pi] + e.at, pi }, e);
-      EV.push(ee);
-      if (e.k === "limit") limits.push({ s: ee.s, v: e.v });
-      if (e.k === "zone") zones.push({ z: e.z, s0: ee.s, s1: ee.s + e.len });
-      if (e.k === "finish") mans.push({ s: ee.s, kind: "finish" });
-    });
-    if (p.t === "road" || p.t === "curve") cps.push(pS[pi]);
-    if (p.t === "junction" || p.t === "roundabout") cps.push(Math.max(0, pS[pi] - 45));
-  });
-  juncs.forEach((J) => mans.push({ s: J.s0, kind: "turn", dir: J.turn, J }));
-  rings.forEach((G) => mans.push({ s: G.sIn, kind: "ring", exit: G.k, G }));
-  limits.sort((a, b) => a.s - b.s); mans.sort((a, b) => a.s - b.s); EV.sort((a, b) => a.s - b.s);
-  let li = 0, lim = limits.length ? limits[0].v : 50;
-  R.forEach((p) => { while (li < limits.length && limits[li].s <= p.s) lim = limits[li++].v; p.limit = lim; p.lz = li; });
-  const cpUniq = [...new Set(cps.map((v) => Math.round(v)))].sort((a, b) => a - b);
-  return { R, roads, juncs, rings, EV, zones, mans, cps: cpUniq, total: s, pS };
-}
-
-const RT_ = buildRoute(LV);
+const NET = levelToNet(LV);          // the map as a road network (see net.js)
+const RT_ = buildRouteLine(NET, LV);  // the mission = one route on it
+indexNet(NET);
 const { R } = RT_;
 const zoneAt = (s, z) => RT_.zones.some((q) => q.z === z && s >= q.s0 && s <= q.s1);
 const sampleAt = (s) => {
@@ -282,68 +152,62 @@ const straightPts = (x, y, a, len, hw) => {
 
 function buildWorld() {
   const B = { asphalt: new MB(), white: new MB(), yellow: new MB(), walk: new MB(), curb: new MB(), island: new MB(), green: new MB(), bump: new MB() };
-  RT_.roads.forEach((seg) => drawRoad(B, seg));
-  // junctions
-  RT_.juncs.forEach((J) => {
-    const city = J.type === "city";
-    B.asphalt.quad(...box2(J.cx, J.cy, J.a, -J.B, J.B, -J.B, J.B), 0.02);
-    roadPts.push({ x: J.cx, y: J.cy, hw: J.B + 3 });
-    // stop / give-way line on the approach
-    if (J.control === "stop" || J.control === "light") B.white.quad(...box2(J.cx, J.cy, J.a, 0, J.hw, -J.B - 0.55, -J.B - 0.05), 0.045);
-    if (J.control === "none") for (let u = 0.2; u < J.hw; u += 1) B.white.quad(...box2(J.cx, J.cy, J.a, u, u + 0.55, -J.B - 0.45, -J.B - 0.1), 0.045);
-    // arms that are not on the route
-    const dirs = { L: J.a - Math.PI / 2, S: J.a, R: J.a + Math.PI / 2 };
-    J.armDirs = dirs;
-    for (const k of ["L", "S", "R"]) {
-      if (k === J.turn) continue;
-      const rule = J.arms[k];
-      if (!rule || rule === "none") continue;
-      const da = dirs[k], f = F(da);
-      const seg = { pts: straightPts(J.cx + f[0] * J.B, J.cy + f[1] * J.B, da, 48, J.hw), type: J.type, center: "broken" };
-      drawRoad(B, seg);
-      WORLD.solids.push({ x: J.cx + f[0] * (J.B + 52), y: J.cy + f[1] * (J.B + 52), a: da, w: 2 * J.hw + 10, d: 6, h: 9 });
-      if (rule === "noentry") {
-        const r = RT(da);
-        WORLD.signs.push({ id: "r_noentry", x: J.cx + f[0] * (J.B + 1.5) - r[0] * (J.hw + 1.2), y: J.cy + f[1] * (J.B + 1.5) - r[1] * (J.hw + 1.2), face: da + Math.PI });
-        WORLD.signs.push({ id: "r_noentry", x: J.cx + f[0] * (J.B + 1.5) + r[0] * (J.hw + 1.2), y: J.cy + f[1] * (J.B + 1.5) + r[1] * (J.hw + 1.2), face: da + Math.PI });
+  // roads (every edge of the network, route or not)
+  NET.edges.forEach((e) => e.segs.forEach((seg) => drawRoad(B, seg)));
+  // junction / roundabout approaches: stop, give-way and lights, by the control set for that approach
+  const approach = (n, e) => { const E = edgeEnd(e, n), r = RT(E.hIn); return { E, f: F(E.hIn), r, x: E.p.x, y: E.p.y, hw: E.p.hw, a: E.hIn }; };
+  NET.nodes.forEach((n) => {
+    if (n.kind === "junction") {
+      // asphalt: convex shape through the mouths of all arms (+ the corner between neighbouring arms)
+      const P = [];
+      const arms = n.edges.map((e) => approach(n, e)).sort((p, q) => wrapA(p.a - n.a) - wrapA(q.a - n.a));
+      arms.forEach((A) => { P.push([A.x - A.r[0] * A.hw, A.y - A.r[1] * A.hw], [A.x + A.r[0] * A.hw, A.y + A.r[1] * A.hw]); });
+      arms.forEach((A, i) => {
+        const Bn = arms[(i + 1) % arms.length];
+        if (Bn === A || Math.abs(Math.abs(wrapA(Bn.a - A.a)) - Math.PI / 2) > 0.6) return;   // only neighbours at about 90°
+        // corner = where the kerb line of A (on B's side) meets the kerb line of B (on A's side)
+        const kerb = (X, Y) => { const s = Math.hypot(X.x + X.r[0] * X.hw - Y.x, X.y + X.r[1] * X.hw - Y.y) < Math.hypot(X.x - X.r[0] * X.hw - Y.x, X.y - X.r[1] * X.hw - Y.y) ? 1 : -1; return [X.x + X.r[0] * X.hw * s, X.y + X.r[1] * X.hw * s]; };
+        const a0 = kerb(A, Bn), b0 = kerb(Bn, A), den = A.f[0] * Bn.f[1] - A.f[1] * Bn.f[0];
+        if (Math.abs(den) < 0.2) return;
+        const t = ((b0[0] - a0[0]) * Bn.f[1] - (b0[1] - a0[1]) * Bn.f[0]) / den, q = [a0[0] + A.f[0] * t, a0[1] + A.f[1] * t];
+        if (Math.hypot(q[0] - n.cx, q[1] - n.cy) < 2 * n.B) P.push(q);
+      });
+      P.sort((p, q) => Math.atan2(p[0] - n.cx, p[1] - n.cy) - Math.atan2(q[0] - n.cx, q[1] - n.cy));
+      for (let i = 0; i < P.length; i++) { const p = P[i], q = P[(i + 1) % P.length]; B.asphalt.quad([n.cx, n.cy], p, q, q, 0.02); }
+      roadPts.push({ x: n.cx, y: n.cy, hw: n.B + 3 });
+      n.edges.forEach((e) => {
+        const ctl = n.ctl[e.id]; if (!ctl) return;
+        const A = approach(n, e), c = [A.x, A.y];
+        if (ctl === "stop" || ctl === "light") B.white.quad(...box2(c[0], c[1], A.a, 0, A.hw, -0.55, -0.05), 0.045);
+        if (ctl === "none") for (let u = 0.2; u < A.hw; u += 1) B.white.quad(...box2(c[0], c[1], A.a, u, u + 0.55, -0.45, -0.1), 0.045);
+        const sx = A.x - A.f[0] * 1 + A.r[0] * (A.hw + 1.3), sy = A.y - A.f[1] * 1 + A.r[1] * (A.hw + 1.3);
+        if (ctl === "stop") WORLD.signs.push({ id: "p_stop", x: sx, y: sy, face: A.a });
+        if (ctl === "light") WORLD.lights.push({ J: n, x: sx, y: sy, a: A.a, far: [A.x + A.f[0] * (2 * n.B + 1) - A.r[0] * (A.hw + 1.3), A.y + A.f[1] * (2 * n.B + 1) - A.r[1] * (A.hw + 1.3)] });
+      });
+    } else if (n.kind === "ring") {
+      const { Ro, Ri, ST } = RING, N = 56;
+      for (let i = 0; i < N; i++) {
+        const t0 = (i / N) * 2 * Math.PI, t1 = ((i + 1) / N) * 2 * Math.PI, P = (t, rad) => n.loc(t, rad);
+        B.asphalt.quad(P(t0, Ri), P(t0, Ro), P(t1, Ro), P(t1, Ri), 0.02);
+        B.curb.quad(P(t0, Ri - 0.35), P(t0, Ri), P(t1, Ri), P(t1, Ri - 0.35), 0.2);
+        B.island.quad(P(t0, 0), P(t0, Ri - 0.35), P(t1, Ri - 0.35), P(t1, 0), 0.18);
       }
+      roadPts.push({ x: n.cx, y: n.cy, hw: Ro + 4 });
+      n.edges.forEach((e) => {
+        const da = edgeEnd(e, n).hIn + Math.PI, f = F(da);   // arm direction, pointing out of the roundabout
+        drawRoad(B, { pts: straightPts(n.cx + f[0] * Ro, n.cy + f[1] * Ro, da, ST, n.hw), type: "city", center: "broken" });
+        for (let u = 0.3; u < n.hw; u += 1) B.white.quad(...box2(n.cx + f[0] * (Ro + 0.6), n.cy + f[1] * (Ro + 0.6), da, -u - 0.55, -u, -0.2, 0.25), 0.045);
+      });
+    } else if (n.kind === "end" && n.wall) {
+      const e = n.edges[0], E = edgeEnd(e, n), f = F(E.hIn);
+      WORLD.solids.push({ x: E.p.x + f[0] * 4, y: E.p.y + f[1] * 4, a: E.hIn, w: 2 * E.p.hw + 10, d: 6, h: 9 });
     }
-    // control signs / lights on the approach (right side)
-    const f = F(J.a), r = RT(J.a), sx = J.cx - f[0] * (J.B + 1) + r[0] * (J.hw + 1.3), sy = J.cy - f[1] * (J.B + 1) + r[1] * (J.hw + 1.3);
-    if (J.control === "stop") WORLD.signs.push({ id: "p_stop", x: sx, y: sy, face: J.a });
-    if (J.control === "light") WORLD.lights.push({ J, x: sx, y: sy, a: J.a });
   });
-  // roundabouts
-  RT_.rings.forEach((G) => {
-    const { Ro, Ri, ST } = RING, n = 56;
-    for (let i = 0; i < n; i++) {
-      const t0 = (i / n) * 2 * Math.PI, t1 = ((i + 1) / n) * 2 * Math.PI;
-      const P = (t, rad) => G.loc(t, rad);
-      B.asphalt.quad(P(t0, Ri), P(t0, Ro), P(t1, Ro), P(t1, Ri), 0.02);
-      B.curb.quad(P(t0, Ri - 0.35), P(t0, Ri), P(t1, Ri), P(t1, Ri - 0.35), 0.2);
-      B.island.quad(P(t0, 0), P(t0, Ri - 0.35), P(t1, Ri - 0.35), P(t1, 0), 0.18);
-    }
-    roadPts.push({ x: G.cx, y: G.cy, hw: Ro + 4 });
-    // arm directions (1 right, 2 ahead, 3 left, 0 = the way we came)
-    const armA = { 0: G.a + Math.PI, 1: G.a + Math.PI / 2, 2: G.a, 3: G.a - Math.PI / 2 };
-    G.armA = armA;
-    for (const k of [0, 1, 2, 3]) {
-      const da = armA[k], f = F(da), r = RT(da);
-      const isRoute = k === 0 || k === G.k;
-      const rule = isRoute ? "route" : G.arms[k];
-      if (!rule || rule === "none") continue;
-      const len = isRoute ? ST : 48;
-      const pts = straightPts(G.cx + f[0] * Ro, G.cy + f[1] * Ro, da, len, G.hw);
-      drawRoad(B, { pts, type: "city", center: "broken" });
-      // give-way dashes where traffic enters (right side of an incoming road = left side of outgoing direction)
-      for (let u = 0.3; u < G.hw; u += 1) B.white.quad(...box2(G.cx + f[0] * (Ro + 0.6), G.cy + f[1] * (Ro + 0.6), da, -u - 0.55, -u, -0.2, 0.25), 0.045);
-      if (!isRoute) {
-        WORLD.solids.push({ x: G.cx + f[0] * (Ro + 54), y: G.cy + f[1] * (Ro + 54), a: da, w: 2 * G.hw + 10, d: 6, h: 9 });
-        if (rule === "noentry") {
-          WORLD.signs.push({ id: "r_noentry", x: G.cx + f[0] * (Ro + 2) - r[0] * (G.hw + 1.2), y: G.cy + f[1] * (Ro + 2) - r[1] * (G.hw + 1.2), face: da + Math.PI });
-        }
-      }
-    }
+  // one-way roads: No Entry signs where you would enter against the flow
+  NET.edges.forEach((e) => {
+    if (!e.oneway) return;
+    const n = e.oneway > 0 ? e.n1 : e.n0, E = edgeEnd(e, n), f = F(E.hIn), r = RT(E.hIn), b = E.p, k = 1.5;
+    for (const sd of [-1, 1]) WORLD.signs.push({ id: "r_noentry", x: b.x - f[0] * k + r[0] * (b.hw + 1.2) * sd, y: b.y - f[1] * k + r[1] * (b.hw + 1.2) * sd, face: E.hIn + Math.PI });
   });
   // events that leave marks on the road
   RT_.EV.forEach((e) => {
@@ -390,7 +254,7 @@ const nearRoad = (x, y, rad) => roadPts.some((p) => Math.abs(p.x - x) < 80 && Ma
 function buildScenery() {
   const blds = [], palms = [], lamps = [], dunes = [];
   const pal = [0xe9e1d0, 0xd9c8a8, 0xf2ede3, 0xc9b28d, 0xe3d3b6, 0xbfb3a0];
-  RT_.roads.forEach((seg) => {
+  NET.edges.forEach((e) => e.segs.forEach((seg) => {
     const pts = seg.pts;
     for (let i = 6; i < pts.length - 6; i++) {
       const p = pts[i];
@@ -413,7 +277,8 @@ function buildScenery() {
         }
       }
     }
-  });
+  }));
+
   WORLD.solids.forEach((s) => blds.push({ x: s.x, y: s.y, a: s.a, w: s.w, d: s.d, h: s.h, c: 0xd9c8a8 }));
   RT_.rings.forEach((G) => { for (let i = 0; i < 5; i++) { const t = (i / 5) * 6.283; palms.push({ x: G.cx + Math.cos(t) * 4.5, y: G.cy + Math.sin(t) * 4.5, s: 1.1 }); } });
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), col = new THREE.Color();
@@ -497,8 +362,7 @@ function buildSigns() {
     });
     g.position.copy(V3(L.x, L.y, 0)); g.rotation.y = -L.a; scene.add(g);
     // second head on the far left corner, facing the driver
-    const J = L.J, f = F(J.a), r = RT(J.a);
-    const g2 = g.clone(); g2.position.copy(V3(J.cx + f[0] * (J.B + 1) - r[0] * (J.hw + 1.3), J.cy + f[1] * (J.B + 1) - r[1] * (J.hw + 1.3), 0)); scene.add(g2);
+    const g2 = g.clone(); g2.position.copy(V3(L.far[0], L.far[1], 0)); scene.add(g2);
     L.lamps2 = []; g2.traverse((o) => { if (o.material && o.material.userData && o.material.userData.on) { o.material = o.material.clone(); L.lamps2.push(o.material); } });
   });
 }
@@ -625,7 +489,7 @@ function makeAgents() {
           if (!this.active) { this.mesh.visible = false; return; }
           const u = RT(J.a), f = F(J.a), lane = -this.dir * J.off;
           let tv = 10;
-          const inBox = Math.abs(P.s - J.s0 - J.B) < J.B + 1 && P.idx && R[P.idx].kind === "jn";
+          const inBox = NP.node === J;
           if (inBox && this.p < -J.B - 1 && this.p > -J.B - 22) tv = 0;
           this.v += clamp(tv - this.v, -12 * dt, 4 * dt); this.p += this.v * dt;
           const along = this.p * this.dir;
@@ -782,13 +646,158 @@ function speedTier(lim, over) {
   let t = null; tab.forEach((r) => { if (over >= r.over) t = r; });
   return t;
 }
+// ---------------------------------------------------------------------
+// Where the car is on the ROAD NETWORK (any road, either direction) — the road rules use only this.
+// NP.e/i/s = road + point, NP.dl = metres right of the road centre in YOUR direction of travel,
+// NP.node = junction/roundabout you are inside, NP.from = road you came in on.
+// ---------------------------------------------------------------------
+const NP = { e: null, i: 0, s: 0, d: 0, dl: 0, dir: 1, dist: 0, p: null, node: null, from: null, pend: null, ap: null, lim: 50, lz: "z0", zone: 0, flip: false, cancel: 0, ringT: 0, ringSig: -1e9, r: 99 };
+const touches = (e, n) => e && (e.n0 === n || e.n1 === n);
+function netReset() {
+  Object.assign(NP, { e: null, node: null, from: null, pend: null, ap: null, flip: false, cancel: 0, r: 99 });
+  netTrack();
+}
+function netTrack() {
+  const prev = NP.node, n = nodeAt(NET, P.x, P.y);
+  NP.node = n; NP.flip = false;
+  if (!n) {
+    const L = nearestEdge(NET, P.x, P.y);
+    if (L) {
+      const c = Math.cos(P.a - L.p.a);
+      let dir = NP.e === L.e ? NP.dir : c >= 0 ? 1 : -1;
+      if (c > 0.3) dir = 1; else if (c < -0.3) dir = -1;          // hysteresis: no flicker when sideways
+      NP.flip = NP.e === L.e && dir !== NP.dir;
+      Object.assign(NP, { e: L.e, i: L.i, s: L.s, d: L.d, dist: L.dist, p: L.p, dir, dl: L.d * dir, lim: L.e.lim[L.p.i], lz: L.e.lz[L.p.i], zone: L.e.zone[L.p.i] });
+    } else { NP.dist = 1e9; }
+  }
+  return prev;
+}
+// distance to the junction/roundabout you are driving towards on this road (null if driving away from it)
+function approachOf() {
+  if (!NP.e || NP.node) return null;
+  const e = NP.e, n = NP.dir > 0 ? e.n1 : e.n0;
+  if (n.kind !== "junction" && n.kind !== "ring") return null;
+  return { n, e, dn: NP.dir > 0 ? e.len - NP.s : NP.s };
+}
+function lineCheck(n, e) {   // crossing the stop line of this approach
+  const ctl = n.ctl[e.id];
+  if (ctl === "stop" && (n.minV ?? 99) > 1.5) fine("stop", { once: "stop" + n.nid });
+  if (ctl === "light" && n.light) {
+    if (n.light.st === "red") fine("redlight", { once: "rl" + n.nid });
+    else if (n.light.st === "amber") mistake("amber", { once: "am" + n.nid });
+  }
+}
+function onEnterNode(n) {
+  if (NP.pend !== n) NP.from = touches(NP.e, n) ? NP.e : null;
+  NP.pend = null;
+  if (NP.ap && NP.ap.n === n && !NP.ap.line) { NP.ap.line = true; lineCheck(n, NP.ap.e); }
+  if (n.kind === "junction" && n.cross && NP.from && n.ctl[NP.from.id] !== "light") {
+    const conflict = AG.some((o) => o.role === "cross" && o.J === n && o.active && o.p > -22 && o.p < n.B + 1);
+    if (conflict) fine("giveway", { once: "gw" + n.nid });
+  }
+  if (n.kind === "ring") { NP.ringT = 0; NP.ringSig = -1e9; }
+}
+function onExitNode(n, E) {
+  NP.pend = null;
+  const from = NP.from, away = edgeEnd(E, n).away;
+  if (n.kind === "junction" && from) {
+    const turn = wrapA(edgeEnd(E, n).hIn + Math.PI - edgeEnd(from, n).hIn);
+    const tk = Math.abs(turn) > 2.6 ? "U" : turn > 0.6 ? "R" : turn < -0.6 ? "L" : "S";
+    if ((tk === "R" && !n.sigR) || (tk === "L" && !n.sigL)) fine("signal", { once: "sg" + n.nid, en: `No ${tk === "R" ? "right" : "left"} signal before turning` });
+    if (tk !== "S") NP.cancel = 6;
+  }
+  if (n.kind === "ring") {
+    if (from && NP.ringT - NP.ringSig > 16) fine("signal", { once: "rs" + n.nid, en: "No right signal when leaving the roundabout" });
+    NP.cancel = 2;
+  }
+  // road rules of the road you turned into
+  if (E.oneway && E.oneway !== away) { fine("noentry", { once: "ne" + E.id }); respawnSoon("No entry! Back to the checkpoint."); return; }
+  if (from && n.bans.some((b) => b.from === from && b.to === E)) { fine("noturn", { once: "nt" + n.nid }); respawnSoon("That turn is banned. Back to the checkpoint."); return; }
+  // mission: did you leave the route?
+  if (n.out && E !== n.out) {
+    mistake("wrongturn", { once: "wt" + n.nid + ":" + RUN.t.toFixed(0) });
+    respawnSoon(n.kind === "ring" ? `Wrong exit — the GPS said exit ${n.k}.` : "Wrong turn. Back to the checkpoint.");
+  }
+}
+function networkRules(dt, kmh) {
+  const prevNode = netTrack();
+  if (NP.node && NP.node !== prevNode) onEnterNode(NP.node);
+  if (!NP.node && prevNode) NP.pend = prevNode;
+  // exit of a junction/roundabout is decided once you are clearly on a road leaving it
+  if (NP.pend && NP.e) {
+    const n = NP.pend;
+    if (touches(NP.e, n) && NP.dist < NP.p.hw + 1.5 && edgeEnd(NP.e, n).away === NP.dir) onExitNode(n, NP.e);
+    else if (Math.hypot(P.x - (n.cx ?? n.x), P.y - (n.cy ?? n.y)) > 60) NP.pend = null;
+  }
+  // approaching a junction/roundabout: stop line, speed before it, indicators
+  const ap = approachOf();
+  if (ap && ap.dn < 60) {
+    const n = ap.n;
+    if (!NP.ap || NP.ap.n !== n || NP.ap.e !== ap.e) { NP.ap = { n, e: ap.e, line: false, dn: ap.dn }; n.minV = 99; n.sigL = n.sigR = false; }
+    if (ap.dn >= 0.7 && ap.dn < 13.2) n.minV = Math.min(n.minV ?? 99, kmh);
+    if (NP.ap.dn > 1.2 && ap.dn <= 1.2 && !NP.ap.line) { NP.ap.line = true; lineCheck(n, ap.e); }
+    NP.ap.dn = ap.dn;
+  }
+  const sigNode = NP.node || (ap && ap.dn < 50 ? ap.n : null);
+  if (sigNode) { if (P.ind === 1) sigNode.sigR = true; if (P.ind === -1) sigNode.sigL = true; }
+  if (NP.cancel > 0 && !NP.node) { NP.cancel -= Math.abs(P.v) * dt; if (NP.cancel <= 0) P.ind = 0; }
+  const fwd = P.gear > 0 && Math.abs(P.v) > 0.3;
+  // ---- inside a roundabout
+  if (NP.node && NP.node.kind === "ring") {
+    const G = NP.node, dx = P.x - G.cx, dy = P.y - G.cy, r = Math.hypot(dx, dy);
+    if (NP.r > G.Ro + 0.8 && r <= G.Ro + 0.8 && NP.from) {   // entering the circle: give way to cars already on it
+      const fa = edgeEnd(NP.from, G).hIn + Math.PI, fv = F(fa), thE = Math.atan2(fv[0] * G.v[0] + fv[1] * G.v[1], fv[0] * G.u[0] + fv[1] * G.u[1]);
+      const conflict = AG.some((o) => o.role === "ring" && o.G === G && (() => { const dl = wrapA(thE - o.th); return dl > -0.2 && dl < 0.9; })());
+      if (conflict) fine("ringway", { once: "rg" + G.nid });
+    }
+    NP.r = r;
+    if (r < G.Ro + 0.5) { NP.ringT += Math.abs(P.v) * dt; if (P.ind === 1) NP.ringSig = NP.ringT; }
+    const corridor = G.edges.some((e) => { const f = F(edgeEnd(e, G).hIn + Math.PI), rr = RT(edgeEnd(e, G).hIn); return dx * f[0] + dy * f[1] > G.Ro - 1 && Math.abs(dx * rr[0] + dy * rr[1]) < G.hw + 1; });
+    if (r < G.Ri + 0.95) accident("You hit the roundabout island");
+    T.shoulder = !corridor && r > G.Ro + 0.55 ? T.shoulder + dt : 0;
+    if (T.shoulder > 0.7) fine("shoulder", { once: "sh" + G.pi });
+    if (!corridor && r > G.Ro + 4) accident("You hit the kerb and a wall");
+    const ht = Math.atan2(dx, dy) - Math.PI / 2;   // anticlockwise travel direction here
+    T.wrong = r < G.Ro + 0.5 && fwd && Math.abs(P.v) > 1.5 && Math.cos(P.a - ht) < -0.3 ? T.wrong + dt : 0;
+    if (T.wrong > 1.4) fine("wrongway", { once: "ww" + G.pi });
+    return;
+  }
+  NP.r = 99;
+  if (respawnT > 0) { T.shoulder = T.cross = T.left = T.wrong = T.opp = 0; return; }   // already going back to a checkpoint
+  if (NP.node || !NP.e || NP.dist > 1e8) { T.shoulder = T.cross = T.left = T.wrong = 0; if (!NP.node && NP.dist > 1e8) accident("You drove off the road"); return; }
+  // ---- on a road (route or not, either direction)
+  const p = NP.p, e = NP.e, dl = NP.dl, hw = p.hw, pid = p.pi;
+  const nearCorner = NP.dist > hw && NET.nodes.some((n) => (n.kind === "junction" && Math.hypot(P.x - n.cx, P.y - n.cy) < n.B * 1.45 + 6) || (n.kind === "ring" && Math.hypot(P.x - n.cx, P.y - n.cy) < n.Ro + n.ST + 6));
+  if (!nearCorner) {
+    T.shoulder = dl > hw + 0.55 ? T.shoulder + dt : 0;
+    if (T.shoulder > 0.7) fine("shoulder", { once: "sh" + pid });
+    if (dl > (p.type === "city" ? hw + 4.2 : hw + 22)) accident(p.type === "city" ? "You hit the kerb and a wall" : "You drove off the road");
+    if (p.type === "city" && dl < -hw - 4.5) accident("You hit the kerb on the other side");
+  }
+  // one-way road against the flow
+  T.wrong = e.oneway && e.oneway !== NP.dir && fwd ? T.wrong + dt : 0;
+  // left of the centre line
+  const overLine = fwd && dl < -0.15, deep = dl < -1.0;
+  const banned = (NP.zone & ZB.noovertake) || p.center === "solid" || p.center === "double" || p.type === "highway";
+  T.cross = overLine && banned ? T.cross + dt : 0;
+  if (T.cross > 0.5) fine("overtake", { once: "ov" + pid });
+  T.left = overLine && !banned ? T.left + dt : 0;
+  if (T.left > 3) mistake("keepright", { once: "kr" + pid });
+  T.opp = overLine && deep ? (T.opp || 0) + dt : 0;
+  if (T.wrong > 1 || T.opp > (p.type === "highway" ? 1.4 : 6)) fine("wrongway", { once: "ww" + pid });
+  // U-turn: your direction on the same road flipped
+  if (NP.flip && fwd && Math.abs(P.v) > 1 && (NP.zone & ZB.nouturn)) fine("uturn", { once: "ut" + pid });
+}
+
 function checkRules(dt, prevS) {
-  const L = P.loc, p = R[L.i], s = P.s, kmh = Math.abs(P.v) * 3.6, d = P.d;
+  const L = P.loc, s = P.s, kmh = Math.abs(P.v) * 3.6, d = P.d;
   const crossed = (x) => prevS < x && s >= x;
   // seat belt
   if (!P.belt && kmh > 5) fine("seatbelt");
-  // speed
-  const lim = p.limit, zk = "z" + p.lz;
+  // road rules from the network: lanes, wrong way, junctions, roundabouts, signals, no entry, banned turns
+  networkRules(dt, kmh);
+  // speed (limit of the road you are on)
+  const lim = NP.lim, zk = NP.lz;
   const over = kmh - lim;
   T.over = over > 2 ? T.over + dt : 0;
   if (T.over > 1.2) {
@@ -800,87 +809,6 @@ function checkRules(dt, prevS) {
     }
     else if (over > 5 && !RUN.spd[zk]) mistake("overlimit", { once: "ovl" + zk });
   }
-  // lateral position (skipped when off the route near a junction: the side-road check decides there)
-  const nearNode = L.dist > 5 && (RT_.juncs.some((J) => Math.hypot(P.x - J.cx, P.y - J.cy) < J.B + 62) || RT_.rings.some((G) => Math.hypot(P.x - G.cx, P.y - G.cy) < RING.Ro + 62));
-  if (!nearNode && (p.kind === "road" || p.kind === "ring")) {
-    const oneSide = p.dmax + 0.55;
-    T.shoulder = d > oneSide ? T.shoulder + dt : 0;
-    if (T.shoulder > 0.7) fine("shoulder", { once: "sh" + p.pi });
-    const wall = p.kind === "ring" ? p.dmax + 4 : p.type === "city" ? p.dmax + 4.2 : p.dmax + 22;
-    if (d > wall) accident(p.type === "city" ? "You hit the kerb and a wall" : "You drove off the road");
-    if (p.kind === "ring" && d < p.dmin + 0.95) accident("You hit the roundabout island");
-    if (p.kind === "road") {
-      const fwd = P.dot > 0.3 && P.gear > 0;
-      const overLine = d < p.dmin - 0.15;
-      const banned = zoneAt(s, "noovertake") || (LV.pieces[p.pi] && LV.pieces[p.pi].center === "solid") || p.type === "highway";
-      T.cross = fwd && overLine && banned ? T.cross + dt : 0;
-      if (T.cross > 0.5) fine("overtake", { once: "ov" + p.pi });
-      T.left = fwd && overLine && !banned ? T.left + dt : 0;
-      if (T.left > 3) mistake("keepright", { once: "kr" + p.pi });
-      const farOpp = d < p.dmin - p.hw - 4.5;
-      if (farOpp && p.type === "city") accident("You hit the kerb on the other side");
-    }
-  }
-  // wrong way / U-turn (only when facing backwards in drive)
-  const facingBack = P.dot < -0.3 && P.gear > 0 && Math.abs(P.v) > 1.5;
-  if (facingBack && zoneAt(s, "nouturn")) fine("uturn", { once: "ut" + p.pi });
-  T.wrong = facingBack && (p.kind === "ring" || d > p.dmin + 0.3) ? T.wrong + dt : 0;
-  if (T.wrong > 1.4) fine("wrongway", { once: "ww" + p.pi });
-  // junctions
-  RT_.juncs.forEach((J) => {
-    if (s > J.s0 - 60 && s < J.s1 + 5) {
-      if (s > J.stopS - 12 && s <= J.stopS + 0.5) J.minV = Math.min(J.minV ?? 99, kmh);
-      if (crossed(J.stopS)) {
-        if (J.control === "stop" && (J.minV ?? 99) > 1.5) fine("stop", { once: "stop" + J.id });
-        if (J.control === "light" && J.light) {
-          if (J.light.st === "red") fine("redlight", { once: "rl" + J.id });
-          else if (J.light.st === "amber") mistake("amber", { once: "am" + J.id });
-        }
-      }
-      if (crossed(J.s0) && J.cross && J.control !== "light") {
-        const conflict = AG.some((o) => o.role === "cross" && o.J === J && o.active && o.p > -22 && o.p < J.B + 1);
-        if (conflict) fine("giveway", { once: "gw" + J.id });
-      }
-      if (J.turn !== "S") {
-        const dir = J.turn === "R" ? 1 : -1;
-        if (s > J.s0 - 50 && s < J.s0 + J.B && P.ind === dir) J.sig = true;
-        if (crossed(J.s0 + J.B * 0.6) && !J.sig) fine("signal", { once: "sg" + J.id, en: `No ${J.turn === "R" ? "right" : "left"} signal before turning` });
-      }
-    }
-    // left the route into a side road?
-    const dc = Math.hypot(P.x - J.cx, P.y - J.cy);
-    if (dc < 60 && dc > J.B + 4 && L.dist > 6 && !T.accident) {
-      let best = null, bd = -2;
-      for (const k of ["L", "S", "R"]) { const f = F(J.armDirs[k]); const dd = ((P.x - J.cx) * f[0] + (P.y - J.cy) * f[1]) / dc; if (dd > bd) { bd = dd; best = k; } }
-      if (best && best !== J.turn && bd > 0.8) {
-        const rule = J.arms[best];
-        if (rule === "noentry") { fine("noentry", { once: "ne" + J.id }); respawnSoon("No entry! Back to the checkpoint."); }
-        else if (rule === "noturn") { fine("noturn", { once: "nt" + J.id }); respawnSoon("That turn is banned. Back to the checkpoint."); }
-        else if (rule === "legal") { mistake("wrongturn", { once: "wt" + J.id + ":" + RUN.t.toFixed(0) }); respawnSoon("Wrong turn. Back to the checkpoint."); }
-      }
-    }
-  });
-  // roundabouts
-  RT_.rings.forEach((G) => {
-    if (crossed(G.sIn - 0.5)) {
-      const thE = -Math.PI / 2;
-      const conflict = AG.some((o) => o.role === "ring" && o.G === G && (() => { const dl = wrapA(thE - o.th); return dl > -0.2 && dl < 0.9; })());
-      if (conflict) fine("ringway", { once: "rg" + G.id });
-    }
-    if (s > G.sSig && s < G.sOut + 2 && P.ind === 1) G.sig = true;
-    if (crossed(G.sOut) && !G.sig) fine("signal", { once: "rs" + G.id, en: "No right signal when leaving the roundabout" });
-    const dc = Math.hypot(P.x - G.cx, P.y - G.cy);
-    if (dc > RING.Ro + 4 && dc < RING.Ro + 60 && L.dist > 6 && !T.accident) {
-      let best = null, bd = -2;
-      for (const k of [1, 2, 3]) { const f = F(G.armA[k]); const dd = ((P.x - G.cx) * f[0] + (P.y - G.cy) * f[1]) / dc; if (dd > bd) { bd = dd; best = k; } }
-      if (best && best !== G.k && bd > 0.85) {
-        const rule = G.arms[best];
-        if (rule === "noentry") { fine("noentry", { once: "rne" + G.id }); respawnSoon("No entry! Back to the checkpoint."); }
-        else if (rule === "legal") { mistake("wrongturn", { once: "rwt" + G.id + ":" + RUN.t.toFixed(0) }); respawnSoon(`Wrong exit — the GPS said exit ${G.k}.`); }
-        else respawnSoon("No road there. Back to the checkpoint.");
-      }
-    }
-  });
   // crossings, bumps
   WORLD.crossings.forEach((c) => {
     if (crossed(c.s - 1.5)) { const w = AG.find((o) => o.role === "walker" && o.c === c); if (w && w.onRoad()) fine("pedestrian", { once: "pd" + c.s }); }
@@ -888,12 +816,12 @@ function checkRules(dt, prevS) {
   WORLD.bumps.forEach((b) => { if (crossed(b.s)) { bump = 0.35; bumpAmp = clamp((kmh - 6) / 30, 0, 1.4); if (kmh > 30) mistake("bump", { once: "bp" + b.s }); } });
   // horn
   hornAudio(IN.horn && state === "play");
-  if (IN.horn && zoneAt(s, "nohorn")) fine("horn", { once: "hn" + p.pi });
+  if (IN.horn && (NP.zone & ZB.nohorn)) fine("horn", { once: "hn" + (NP.p ? NP.p.pi : 0) });
   // no stopping
-  T.nostop = zoneAt(s, "nostop") && kmh < 1 ? T.nostop + dt : 0;
-  if (T.nostop > 2.5) fine("nostop", { once: "ns" + Math.round(s / 50) });
+  T.nostop = (NP.zone & ZB.nostop) && !NP.node && kmh < 1 ? T.nostop + dt : 0;
+  if (T.nostop > 2.5) fine("nostop", { once: "ns" + (NP.e ? NP.e.id : 0) + ":" + Math.round(NP.s / 50) });
   // minimum speed
-  T.min = zoneAt(s, "minspeed") && kmh < 60 && kmh > 0 ? T.min + dt : 0;
+  T.min = (NP.zone & ZB.minspeed) && kmh < 60 && kmh > 0 ? T.min + dt : 0;
   if (T.min > 6) mistake("minspeed", { once: "ms" });
   // collisions
   const me = circlesOf({ kind: "car", x: P.x, y: P.y, a: P.a });
@@ -917,13 +845,8 @@ function checkRules(dt, prevS) {
   if (WORLD.finish && Math.abs(s - WORLD.finish.s) < 3.5 && Math.abs(d) < 1.6 && kmh < 1 && !RUN.finished) finishRun();
   // checkpoints
   RT_.cps.forEach((c, i) => { if (s >= c + 2 && i > RUN.cp && !T.accident) RUN.cp = i; });
-  // indicator auto-cancel after a manoeuvre
-  if (P.ind) {
-    P.indT += dt;
-    const doneJ = RT_.juncs.some((J) => J.turn !== "S" && crossed(J.s1 + 6));
-    const doneG = RT_.rings.some((G) => crossed(G.s1 + 2));
-    if (doneJ || doneG || P.indT > 30) P.ind = 0;
-  }
+  // indicator: cancelled by the network tracker after a turn; safety cut-off
+  if (P.ind) { P.indT += dt; if (P.indT > 30) P.ind = 0; }
 }
 let respawnT = 0, respawnMsg = "";
 function respawnSoon(msg) { if (respawnT > 0) return; respawnT = 1.3; respawnMsg = msg; HUD.banner(msg, 2.2); P.v *= 0.3; }
@@ -932,8 +855,8 @@ function respawn(cpIndex = RUN.cp) {
   const s = RT_.cps[cpIndex] ?? 0, q = pointAt(s, 0);
   Object.assign(P, { x: q.x, y: q.y, a: q.a, v: 0, steer: 0, gear: 1, ind: 0 });
   P.idx = q.p.i; P.loc = locate(P.x, P.y, P.idx); P.s = P.loc.s;
-  RT_.juncs.forEach((J) => { if (J.s0 > s) { J.minV = 99; J.sig = false; if (J.light) J.light = null; } });
-  RT_.rings.forEach((G) => { if (G.s0 > s) G.sig = false; });
+  RT_.juncs.forEach((J) => { if (J.s0 > s) { J.minV = 99; J.sigL = J.sigR = false; if (J.light) J.light = null; } });
+  netReset();
   AG.forEach((o) => { if (o.role !== "ring") o.reset(); });
   T.accident = 0; respawnT = 0;
 }
@@ -981,7 +904,7 @@ const HUD = {
     c.classList.add("show"); clearTimeout(this.st); this.st = setTimeout(() => c.classList.remove("show"), 3400);
   },
   frame() {
-    const kmh = Math.abs(P.v) * 3.6, p = R[P.loc.i];
+    const kmh = Math.abs(P.v) * 3.6, p = { limit: NP.lim };
     $("#spd").textContent = Math.round(kmh);
     $("#gear").textContent = P.gear > 0 ? "D" : "R";
     $("#gearBtn").textContent = P.gear > 0 ? "D" : "R";
@@ -1027,9 +950,11 @@ function drawMinimap() {
   mctx.lineCap = "round"; mctx.lineJoin = "round";
   mctx.strokeStyle = "#8d949a"; mctx.lineWidth = 9;
   const drawPts = (pts) => { mctx.beginPath(); let st = false; for (let i = 0; i < pts.length; i += 3) { const p = pts[i]; if (Math.abs(p.x - P.x) > 150 || Math.abs(p.y - P.y) > 150) { st = false; continue; } const [a, b] = tr(p.x, p.y); if (!st) { mctx.moveTo(a, b); st = true; } else mctx.lineTo(a, b); } mctx.stroke(); };
-  RT_.roads.forEach((s) => drawPts(s.pts));
-  RT_.juncs.forEach((J) => { for (const k of ["L", "S", "R"]) if (J.arms[k] && J.arms[k] !== "none" && k !== J.turn) { const f = F(J.armDirs[k]); drawPts([{ x: J.cx, y: J.cy }, { x: J.cx + f[0] * 50, y: J.cy + f[1] * 50 }, { x: J.cx + f[0] * 50, y: J.cy + f[1] * 50 }, { x: J.cx + f[0] * 50, y: J.cy + f[1] * 50 }]); } });
-  RT_.rings.forEach((G) => { const [a, b] = tr(G.cx, G.cy); mctx.beginPath(); mctx.arc(a, b, RING.Rl, 0, 7); mctx.stroke(); for (const k of [1, 2, 3]) if (G.arms[k] && G.arms[k] !== "none") { const f = F(G.armA[k]); drawPts([{ x: G.cx + f[0] * RING.Ro, y: G.cy + f[1] * RING.Ro }, 0, 0, { x: G.cx + f[0] * 65, y: G.cy + f[1] * 65 }].map((q) => q || { x: G.cx + f[0] * 40, y: G.cy + f[1] * 40 })); } });
+  NET.edges.forEach((e) => drawPts(e.pts.length % 3 === 1 ? e.pts : e.pts.concat([e.pts[e.pts.length - 1], e.pts[e.pts.length - 1]])));
+  NET.nodes.forEach((n) => {
+    if (n.kind === "junction") n.edges.forEach((e) => { const p = edgeEnd(e, n).p; drawPts([{ x: n.cx, y: n.cy }, 0, 0, p].map((q) => q || p)); });
+    if (n.kind === "ring") { const [a, b] = tr(n.cx, n.cy); mctx.beginPath(); mctx.arc(a, b, RING.Rl, 0, 7); mctx.stroke(); n.edges.forEach((e) => { const p = edgeEnd(e, n).p, q = { x: n.cx + (p.x - n.cx) * 0.6, y: n.cy + (p.y - n.cy) * 0.6 }; drawPts([q, 0, 0, p].map((z) => z || p)); }); }
+  });
   mctx.strokeStyle = "#3fa9f5"; mctx.lineWidth = 3.5; mctx.beginPath();
   let started = false;
   for (let i = Math.max(0, P.loc.i); i < R.length; i += 2) { const p = R[i]; if (p.s > P.s + 180) break; const [a, b] = tr(p.x, p.y); if (!started) { mctx.moveTo(a, b); started = true; } else mctx.lineTo(a, b); }
@@ -1304,8 +1229,7 @@ function loop(t) {
 function startRun() {
   RUN.fines = []; RUN.mistakes = []; RUN.spd = {}; RUN.done = new Set(); RUN.t = 0; RUN.over = false; RUN.cp = 0; RUN.finished = false;
   WORLD.signs.forEach((g) => (g.shown = false)); RT_.EV.forEach((e) => (e.shown = false));
-  RT_.juncs.forEach((J) => { J.light = null; J.sig = false; J.minV = 99; });
-  RT_.rings.forEach((G) => (G.sig = false));
+  RT_.juncs.forEach((J) => { J.light = null; J.sigL = J.sigR = false; J.minV = 99; });
   WORLD.cones.forEach((c) => (c.hit = false));
   const m4 = new THREE.Matrix4();
   WORLD.cones.forEach((c, i) => { m4.makeTranslation(c.x, 0.38, -c.y); WORLD.coneMesh.setMatrixAt(i, m4); }); WORLD.coneMesh.instanceMatrix.needsUpdate = true;
@@ -1348,7 +1272,7 @@ const TEST = {
     if (!this.on) return;
     const p = R[P.loc.i];
     $("#tInfo").textContent = `s ${P.s.toFixed(1)} / ${RT_.total.toFixed(0)}  d ${P.d.toFixed(2)} [${p.dmin.toFixed(1)}, ${p.dmax.toFixed(1)}]  ${p.kind}  dist ${P.loc.dist.toFixed(1)}\n` +
-      `v ${(P.v * 3.6).toFixed(0)} lim ${p.limit}  dot ${P.dot.toFixed(2)}  cp ${RUN.cp}  q ${qLevel} fps ${FPS.fps.toFixed(0)}  auto ${AUTO} god ${RUN.god}`;
+      `net ${NP.node ? NP.node.kind + NP.node.nid : "road" + (NP.e ? NP.e.id : "-") + (NP.dir > 0 ? "+" : "-")} dl ${NP.dl.toFixed(2)}  v ${(P.v * 3.6).toFixed(0)} lim ${NP.lim}  dot ${P.dot.toFixed(2)}  cp ${RUN.cp}  q ${qLevel} fps ${FPS.fps.toFixed(0)}  auto ${AUTO} god ${RUN.god}`;
   },
 };
 $("#tAuto").onclick = () => { AUTO = !AUTO; if (AUTO) P.belt = true; };
@@ -1450,8 +1374,16 @@ function tryFull() { if (TOUCH && document.documentElement.requestFullscreen) do
 
 // headless test hooks
 window.SDZ = {
-  P, RUN, RT: RT_, start: startRun, respawn, IN, AP,
+  P, RUN, RT: RT_, NET, NP, start: startRun, respawn, IN, AP,
   setAuto(v) { AUTO = v; if (v) P.belt = true; },
+  // put the car on any road of the network: edge id, metres along it, metres right of the centre (in the driving direction), direction +1/-1
+  place(eid, s, dl = 1.75, dir = 1, kmh = 0) {
+    const e = NET.edges[eid], p = e.pts.reduce((b, q) => (Math.abs(q.s - s) < Math.abs(b.s - s) ? q : b), e.pts[0]);
+    const h = p.a + (dir > 0 ? 0 : Math.PI), r = RT(h);
+    Object.assign(P, { x: p.x + r[0] * dl, y: p.y + r[1] * dl, a: h, v: kmh / 3.6, gear: 1, steer: 0, ind: 0 });
+    P.loc = locate(P.x, P.y, null); P.idx = P.loc.i; P.s = P.loc.s; netReset();
+    return { e: e.id, kind: e.route ? "route" : "side", lim: NP.lim };
+  },
   sim(sec, dt = 1 / 60) { for (let t = 0; t < sec && state === "play"; t += dt) step(dt); return { s: P.s, fines: RUN.fines.map((f) => f.en), mistakes: RUN.mistakes.map((m) => m.en + " @" + m.where), state, v: P.v }; },
 };
 try { boot(); } catch (e) { $("#bootMsg").textContent = "Could not start 3D: " + e.message; console.error(e); }
