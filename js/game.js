@@ -507,6 +507,7 @@ const place = (obj, x, y, a, h = 0) => { obj.position.set(x, h, -y); obj.rotatio
 // =====================================================================
 const P = { x: 0, y: 0, a: 0, v: 0, steer: 0, gear: 1, belt: false, ind: 0, indT: 0, braking: false, idx: 0, s: 0, d: 0, dot: 1, loc: null };
 let PM, DASH, WHEEL, BL = [], INDL = [], REV;
+const SEAT = new THREE.Vector3(-0.38, 1.24, 0.02);   // driver's eye in the car
 function buildPlayer() {
   PM = carMesh(0xf7f7f7);
   PM.rotation.order = "YXZ";   // heading, then pitch, then roll (for body lean)
@@ -517,14 +518,39 @@ function buildPlayer() {
   BL = [PM.userData.tail];
   REV = new THREE.MeshBasicMaterial({ color: 0x555555 });
   const rv = new THREE.Mesh(GEO.lamp, REV); rv.position.set(0, 0.62, 2.16); PM.add(rv);
-  // driver's-eye parts (Saudi cars are left-hand drive)
+  // driver's-eye cockpit (Saudi cars are left-hand drive): dashboard, windscreen frame, doors, mirrors, big wheel.
+  // Car-local coordinates: x right, y up, front = -z. The driver's eye is at SEAT.
   DASH = new THREE.Group();
-  const dash = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.5, 0.6), MAT.dark); dash.position.set(0, 0.74, -1.05); DASH.add(dash);
-  const dashTop = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.04, 0.5), lam(0x3a3f45)); dashTop.position.set(0, 1.0, -1.08); DASH.add(dashTop);
-  for (const x of [-0.95, 0.95]) { const pl = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.8, 0.035), MAT.dark); pl.position.set(x, 1.38, -0.98); pl.rotation.x = -0.55; pl.rotation.z = x < 0 ? 0.25 : -0.25; DASH.add(pl); }
-  WHEEL = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.022, 6, 20), MAT.dark); WHEEL.position.set(-0.38, 0.98, -0.72); WHEEL.rotation.x = -0.55; DASH.add(WHEEL);
-  const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.025, 0.02), MAT.dark); WHEEL.add(spoke);
-  for (const x of [-0.9, 0.9]) { const door = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.55, 1.9), MAT.dark); door.position.set(x, 0.78, -0.3); DASH.add(door); }
+  const cDash = lam(0x24282d), cTop = lam(0x1b1e22), cTrim = lam(0x3b4148), cDoor = lam(0x30353b);
+  const box = (w, h, d, m, x, y, z, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); DASH.add(o); return o; };
+  const beam = (p, q, t, m) => {   // a bar from point p to point q (car-local)
+    const A = new THREE.Vector3(...p), B = new THREE.Vector3(...q), L = A.distanceTo(B);
+    const o = new THREE.Mesh(new THREE.BoxGeometry(t, L, t * 1.4), m); o.position.copy(A).add(B).multiplyScalar(0.5);
+    o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize()); DASH.add(o); return o;
+  };
+  box(1.74, 0.42, 0.62, cDash, 0, 0.74, -1.02);                 // dashboard body
+  box(1.74, 0.05, 0.55, cTop, 0, 0.97, -1.06, 0.12);            // dashboard top, sloping towards the windscreen
+  box(0.56, 0.1, 0.22, cTop, -0.38, 1.0, -0.82, 0.25);          // hood over the instruments (driver side)
+  box(0.3, 0.36, 0.5, cDash, 0, 0.62, -0.62);                   // centre console
+  // windscreen frame: A-pillars, header, and the roof lining above you
+  beam([-0.8, 0.98, -1.18], [-0.66, 1.5, -0.38], 0.05, cTrim); beam([0.8, 0.98, -1.18], [0.66, 1.5, -0.38], 0.05, cTrim);
+  box(1.66, 0.02, 1.5, cDash, 0, 0.93, -0.05);                  // cabin floor / seats area (hides the car body below you)
+  box(1.4, 0.07, 0.12, cTrim, 0, 1.5, -0.38);
+  box(1.5, 0.04, 1.0, cDoor, 0, 1.55, 0.12);
+  // doors with window sill, and the door mirrors outside
+  for (const sd of [-1, 1]) {
+    box(0.07, 0.5, 1.6, cDoor, sd * 0.86, 0.72, -0.1);
+    box(0.12, 0.05, 1.6, cTrim, sd * 0.84, 0.98, -0.1);
+    box(0.06, 0.13, 0.2, cTop, sd * 1.0, 1.06, -0.86, 0, sd * 0.3);
+    box(0.012, 0.1, 0.17, lam(0x8fa3b3), sd * 0.97 + sd * -0.03, 1.06, -0.86, 0, sd * 0.3);
+  }
+  // steering wheel: rim, hub and three spokes, in a tilted holder so it turns about its own axis
+  const holder = new THREE.Group(); holder.position.set(-0.38, 0.9, -0.56); holder.rotation.x = -0.5; DASH.add(holder);
+  WHEEL = new THREE.Group(); holder.add(WHEEL);
+  WHEEL.add(new THREE.Mesh(new THREE.TorusGeometry(0.175, 0.027, 8, 28), cTop));
+  WHEEL.add(new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.05, 14).rotateX(Math.PI / 2), cTrim));
+  for (const ang of [0, Math.PI, -Math.PI / 2]) { const sp = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.035, 0.03), cTop); sp.position.set(Math.cos(ang) * 0.1, Math.sin(ang) * 0.1, 0); sp.rotation.z = ang; WHEEL.add(sp); }   // left, right, down
+  const column = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 0.3, 8).rotateX(Math.PI / 2), cDash); column.position.set(0, 0, -0.16); holder.add(column);
   PM.add(DASH);
   scene.add(PM);
 }
@@ -1628,9 +1654,10 @@ function updateCamera(dt) {
     camera.position.copy(V3(P.x - f[0] * 0.4, P.y - f[1] * 0.4, 1.3 + bob));      // low, just behind the bonnet: the bonnet shows at the bottom
     camera.lookAt(V3(P.x + fl[0] * 16, P.y + fl[1] * 16, 0.5));
   } else if (SET.cam === "driver") {
-    const r = RT(P.a);
-    camera.position.copy(V3(P.x + r[0] * -0.38 + f[0] * -0.15, P.y + r[1] * -0.38 + f[1] * -0.15, 1.36 + bob));
-    camera.lookAt(V3(P.x + fl[0] * 20 + r[0] * -0.38, P.y + fl[1] * 20 + r[1] * -0.38, 1.05));
+    // the eye sits in the car (moves with its lean), looks over the bonnet; swipe turns the head
+    PM.updateMatrixWorld(true);
+    camera.position.copy(PM.localToWorld(SEAT.clone())); camera.position.y += bob;
+    camera.lookAt(PM.localToWorld(new THREE.Vector3(SEAT.x + Math.sin(LOOK.yaw) * 20, 0.75, SEAT.z - Math.cos(LOOK.yaw) * 20)));
   } else {
     const back = P.gear < 0 ? -1 : 1;
     const fb = Math.abs(LOOK.yaw) > 0.02 ? fl : f;

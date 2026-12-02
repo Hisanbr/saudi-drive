@@ -41,6 +41,7 @@ Keeping it in sync is optional; the website is the main version.
 - Cameras (sdz-17): chase, driver, **bonnet** (low camera behind the bonnet, cab hidden). Feel pack: `FEEL` (smoothed sideways/forward acceleration) → body roll/pitch (`PM.rotation.order = YXZ`), camera roll, FOV +0–9° with speed, vibration on hard braking; `engineAudio()` = Web Audio engine (saw + square through a low-pass, fake 6-gear rpm, louder with gas) + tyre squeal (band-passed noise when sideways acceleration > ~5.5 m/s²); setting Sound on/off (`SET.snd`). Result screen shows stars: 3 = no fines and no mistakes, 2 = no fines, 1 = finished.
 - Rear-view mirror (sdz-18): driver/bonnet cameras, `renderMirror()` renders a backward camera into a 384×96 render target (every 2nd frame on phones) and draws it flipped into the `#mirror` box; setting `SET.mirror`. Traffic cars blink turn signals ~40 m before a turn, and honk (`honkAt`, hint banner once a minute) if you block them when they could go (e.g. green light).
 - Lane discipline (sdz-19), roads with 2+ lanes each way at full width: lane index `NP.li` (0 = next to the centre/median, last = right lane); changing lane without that side's signal in the last 3 s = fine *No signal when changing lanes*; in the last 30 m before a junction = mistake `solidlane`; turning left not from lane 0 / right not from the right lane = mistake `wronglane`. Not judged while turning across the road or for 4 s after a U-turn / leaving a junction (settling in). GPS route (`buildNetRoute`) puts left turns in the inner lane (lane change done 40 m before the junction, back to the right lane after); autopilot signals its own lane changes.
+- Driver camera (sdz-20): real cockpit built in `buildPlayer()` — sloping dashboard, instrument hood, centre console, thin A-pillars + header + roof lining, doors with sills, door mirrors, cabin floor, 3-spoke wheel in a tilted holder (turns with steering). The eye `SEAT` is car-local, so the view moves with the body lean; swipe turns the head.
 - Auto quality: 4 levels (pixel ratio + fog distance), measured every 2.5 s, like Baper Rasta.
 - Test mode: open with `#test` or press backquote. Autopilot, no-fines, x4, jump to checkpoint.
 - `window.SDZ` exposes state for headless tests: `start()`, `sim(seconds)`, `setAuto()`, `respawn(i)`, `place(edgeId, s, dl, dir, kmh)` (put the car on any road), `IN`, `AP.skip`, `P`, `RUN`, `RT`, `NET`, `NP`.
@@ -81,3 +82,11 @@ Next: night mode; taxi + delivery modes (chained stops, passenger-comfort score)
 Later (cart): short goal missions ("3 km without hard braking" etc.).
 Big updates (around the native version): **garage of cars with character** (no money) and the **Jeddah airport** close to the real roads — garage before or after the airport.
 No detailed dashboard. Native app: Claude decides how/when; keep data (maps, missions, rules, signs, cars) in separate files and the engine free of browser-only tricks.
+
+## Starting a new chat (transfer)
+Say: *"Continue Saudi Drive"* (or use the saudi-drive-release skill). The new chat should:
+1. Attach + clone `Hisanbr/saudi-drive` (push access), read this file first.
+2. Install the test tools: `npm i puppeteer-core@22` in a scratch folder, then from the repo root `NODE_PATH=<that>/node_modules sh tools/run-tests.sh` — everything must pass before and after changes (Training route + Jeddah missions SAR 0, violations, network, free drive, traffic, touch, wheel/horn).
+3. Release = bump `VERSION` in `sw.js`, commit, push to `main`, check the live `sw.js`, tell the owner to close and reopen the app.
+State at transfer (3 Dec 2026): version **sdz-20**. Next item: **night mode**, then taxi + delivery, parking lot, calm police, fuel stations (decoration only). See "Agreed plan" above. Owner: replies in English when they write English; confirm before heavy work; muscle-memory trainer, no racing/crime/money/chores.
+
