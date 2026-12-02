@@ -19,6 +19,7 @@
 <div id="loading"><div class="lt">Saudi Drive</div><div id="bootMsg">Loading the road…</div></div>
 
 <!-- ============ HUD ============ -->
+<div id="touchLayer"></div>
 <div id="hud">
   <div id="fineTotal"><small>Total fines</small><b id="fineSum">SAR 0</b><span id="mistakeN">No mistakes</span></div>
   <div id="gps"><span id="gpsI">↑</span><div><b id="gpsT">Follow the road</b><small id="gpsD"></small></div></div>
@@ -60,12 +61,16 @@
   <div class="mcard"><h2>Paused</h2>
     <div class="mcol"><button id="resume" class="big">Resume</button><button id="toCp">Back to last checkpoint</button><button id="restart">Restart mission</button>
     <button id="sCam2" class="opt">Switch camera</button>
-    <button id="sSteer" class="opt" data-next='{"0.8":1,"1":1.25,"1.25":0.8}'></button><button id="sVib" class="opt"></button><button id="sCards" class="opt"></button><button id="quit">Main menu</button></div></div>
+    <button id="editCtl" class="opt touchonly">Edit controls (move, size, transparency)</button><button id="sSteer" class="opt" data-next='{"0.8":1,"1":1.25,"1.25":0.8}'></button><button id="sVib" class="opt"></button><button id="sCards" class="opt"></button><button id="quit">Main menu</button></div></div>
 </div>
 <div id="result" class="panel">
   <div class="mcard"><div class="mk" dir="rtl" lang="ar">النتيجة</div><h2 id="resHead">Done</h2><div id="resSum">SAR 0</div><div id="resTime"></div><ul id="resList"></ul>
     <div class="mrow"><button id="againBtn" class="big">Drive again</button><button id="homeBtn">Menu</button></div></div>
 </div>
+<div id="editPanel"><b>Drag any button to move it</b>
+  <label>Size <input id="szR" type="range" min="0.6" max="1.7" step="0.05"></label>
+  <label>Visibility <input id="opR" type="range" min="0.15" max="1" step="0.05"></label>
+  <div class="row"><button id="editReset">Reset</button><button id="editDone">Done</button></div></div>
 <div id="rotate">Turn your phone sideways for the best view ↻</div>
 
 <!-- ============ TEST MODE (hidden; press ` or add #test) ============ -->

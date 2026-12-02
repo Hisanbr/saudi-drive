@@ -57,7 +57,7 @@ body.touch #touch{display:flex}
 .grp{display:flex;flex-direction:column;gap:10px}
 .left{align-items:flex-start}.right{flex-direction:row;align-items:flex-end;gap:12px}
 .row{display:flex;gap:12px}
-.tb{pointer-events:auto;background:rgba(20,26,22,.45);border:2px solid rgba(255,255,255,.55);border-radius:18px;color:#fff;font-weight:800;touch-action:none;transition:background .1s}
+.tb{pointer-events:none;opacity:var(--tbo,.9);transform:scale(var(--tbs,1));background:rgba(20,26,22,.45);border:2px solid rgba(255,255,255,.55);border-radius:18px;color:#fff;font-weight:800;touch-action:none;transition:background .1s}
 .tb.on{background:rgba(255,255,255,.4)}
 .round{width:min(78px,19vw);height:min(78px,19vw);border-radius:50%;display:grid;place-items:center}.round svg{width:34px;height:34px}
 .small{min-width:66px;height:40px;font-size:13px;border-radius:12px}
@@ -96,3 +96,20 @@ body.touch .keys{display:none}
 #test pre{margin:0 0 6px;white-space:pre-wrap;font:11px monospace}
 #test button,#test select{font-size:12px;margin:2px;padding:4px 8px;background:#333;border:1px solid #666;border-radius:4px;color:#fff}
 @media (prefers-reduced-motion:reduce){#beltBtn.need{animation:none}body.flash::after{animation-duration:.01s}}
+
+/* touch layer + editable controls */
+#touchLayer{position:fixed;inset:0;z-index:1;display:none;touch-action:none}
+body.touch[data-state=play] #touchLayer,body.touch[data-state=edit] #touchLayer{display:block}
+#hud{z-index:2}#hud #touch{pointer-events:none}
+.tb.free{position:fixed;transform:translate(-50%,-50%) scale(var(--tbs,1));margin:0}
+body[data-state=edit] #hud{display:block}
+body[data-state=edit] #hud > :not(#touch){visibility:hidden}
+body[data-state=edit] .tb{outline:2px dashed #ffcc00;outline-offset:4px}
+#editPanel{display:none;position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:30;background:rgba(0,40,20,.92);border:2px solid #fff;border-radius:14px;padding:10px 14px;gap:8px;flex-direction:column;min-width:min(340px,90vw);font-size:14px}
+body[data-state=edit] #editPanel{display:flex}
+#editPanel label{display:flex;gap:10px;align-items:center;justify-content:space-between}
+#editPanel input{flex:1;accent-color:#ffcc00;min-height:32px}
+#editPanel button{flex:1;min-height:42px;border-radius:10px;border:2px solid #fff;background:transparent;color:#fff;font-weight:700}
+#editPanel #editDone{background:#fff;color:#006c35}
+.touchonly{display:none}body.touch .touchonly{display:block}
+#hud .tb{pointer-events:none}

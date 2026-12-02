@@ -1057,17 +1057,83 @@ addEventListener("keydown", (e) => {
   if (e.code === "Backquote") TEST.toggle();
 });
 addEventListener("keyup", (e) => { if (KEYS[e.code]) IN[KEYS[e.code]] = 0; });
-addEventListener("blur", () => { for (const k in IN) IN[k] = 0; });
-function hold(id, key) {
-  const el = $(id);
-  const on = (e) => { e.preventDefault(); IN[key] = 1; el.classList.add("on"); vibrate(8); try { el.setPointerCapture(e.pointerId); } catch (x) {} };
-  const off = (e) => { e.preventDefault(); IN[key] = 0; el.classList.remove("on"); };
-  el.addEventListener("pointerdown", on); el.addEventListener("pointerup", off); el.addEventListener("pointercancel", off); el.addEventListener("lostpointercapture", off);
-  el.addEventListener("contextmenu", (e) => e.preventDefault());
+addEventListener("blur", () => { for (const k in IN) IN[k] = 0; if (typeof ptrs !== "undefined") ptrs.clear(); });
+// Touch controls: one invisible layer catches every finger and picks the nearest control,
+// with a generous margin, so fingers don't have to land exactly on a button and can slide between buttons.
+const CTL = [
+  { id: "#tLeft", k: "left" }, { id: "#tRight", k: "right" }, { id: "#tGas", k: "gas" }, { id: "#tBrake", k: "brake" },
+  { id: "#gearBtn", tap: () => toggleGear() }, { id: "#bL", tap: () => toggleInd(-1) }, { id: "#bR", tap: () => toggleInd(1) },
+];
+CTL.forEach((c) => (c.node = $(c.id)));
+const layer = $("#touchLayer"), ptrs = new Map();
+function hitCtl(x, y, holdOnly) {
+  let best = null, bd = 1e9;
+  for (const c of CTL) {
+    if (holdOnly && c.tap) continue;
+    const r = c.node.getBoundingClientRect(); if (!r.width) continue;
+    const d = Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
+    const pad = c.tap ? 6 : Math.max(34, Math.min(r.width, r.height) * 0.55);   // taps need a real touch; holds are forgiving
+    const score = c.tap ? d - 1000 * (d === 0) : d;                                 // a direct hit on a tap button still wins
+    if (d < pad && score < bd) { bd = score; best = c; }
+  }
+  return best;
 }
-hold("#tGas", "gas"); hold("#tBrake", "brake"); hold("#tLeft", "left"); hold("#tRight", "right");
+function refreshHeld() {
+  IN.gas = IN.brake = IN.left = IN.right = 0;
+  for (const c of ptrs.values()) IN[c.k] = 1;
+  CTL.forEach((c) => { if (!c.tap) c.node.classList.toggle("on", !!IN[c.k]); });
+}
+const EDIT = { drag: null };
+layer.addEventListener("pointerdown", (e) => {
+  e.preventDefault();
+  if (state === "edit") { const c = hitCtl(e.clientX, e.clientY); if (c) { EDIT.drag = { c, id: e.pointerId }; try { layer.setPointerCapture(e.pointerId); } catch (x) {} } return; }
+  const c = hitCtl(e.clientX, e.clientY);
+  if (!c) return;
+  if (c.tap) { c.tap(); vibrate(10); c.node.classList.add("on"); setTimeout(() => c.node.classList.remove("on"), 150); return; }
+  ptrs.set(e.pointerId, c); try { layer.setPointerCapture(e.pointerId); } catch (x) {}
+  vibrate(8); refreshHeld();
+});
+layer.addEventListener("pointermove", (e) => {
+  if (state === "edit") { if (EDIT.drag && EDIT.drag.id === e.pointerId) placeCtl(EDIT.drag.c, e.clientX / innerWidth, e.clientY / innerHeight); return; }
+  if (!ptrs.has(e.pointerId)) return;
+  const c = hitCtl(e.clientX, e.clientY, true);
+  if (c && c !== ptrs.get(e.pointerId)) { ptrs.set(e.pointerId, c); vibrate(5); refreshHeld(); }
+});
+const lift = (e) => {
+  if (EDIT.drag && EDIT.drag.id === e.pointerId) { const c = EDIT.drag.c; EDIT.drag = null; saveLayout(); return; }
+  if (ptrs.delete(e.pointerId)) refreshHeld();
+};
+layer.addEventListener("pointerup", lift); layer.addEventListener("pointercancel", lift); layer.addEventListener("lostpointercapture", lift);
+layer.addEventListener("contextmenu", (e) => e.preventDefault());
+
+// ---- control layout: position, size, transparency (saved on this device)
+function placeCtl(c, fx, fy) {
+  c.node.classList.add("free");
+  c.node.style.left = (clamp(fx, 0.03, 0.97) * 100).toFixed(2) + "vw";
+  c.node.style.top = (clamp(fy, 0.05, 0.97) * 100).toFixed(2) + "vh";
+}
+function freeAll() {
+  const pos = CTL.map((c) => { const r = c.node.getBoundingClientRect(); return [(r.left + r.width / 2) / innerWidth, (r.top + r.height / 2) / innerHeight]; });
+  CTL.forEach((c, i) => placeCtl(c, pos[i][0], pos[i][1]));
+}
+function saveLayout() {
+  SET.layout = {};
+  CTL.forEach((c) => { if (c.node.classList.contains("free")) SET.layout[c.id] = [parseFloat(c.node.style.left) / 100, parseFloat(c.node.style.top) / 100]; });
+  saveSet();
+}
+function applyLayout() {
+  document.documentElement.style.setProperty("--tbs", SET.btnSize ?? 1);
+  document.documentElement.style.setProperty("--tbo", SET.btnAlpha ?? 0.9);
+  CTL.forEach((c) => { const p = SET.layout && SET.layout[c.id]; if (p) placeCtl(c, p[0], p[1]); else { c.node.classList.remove("free"); c.node.style.left = c.node.style.top = ""; } });
+  $("#szR").value = SET.btnSize ?? 1; $("#opR").value = SET.btnAlpha ?? 0.9;
+}
+$("#editCtl").onclick = () => { state = "edit"; document.body.dataset.state = "edit"; for (const k in IN) IN[k] = 0; ptrs.clear(); refreshHeld(); freeAll(); };
+$("#editDone").onclick = () => { saveLayout(); state = "pause"; document.body.dataset.state = "pause"; };
+$("#editReset").onclick = () => { SET.layout = {}; SET.btnSize = 1; SET.btnAlpha = 0.9; saveSet(); applyLayout(); requestAnimationFrame(freeAll); };
+$("#szR").oninput = (e) => { SET.btnSize = +e.target.value; document.documentElement.style.setProperty("--tbs", SET.btnSize); saveSet(); };
+$("#opR").oninput = (e) => { SET.btnAlpha = +e.target.value; document.documentElement.style.setProperty("--tbo", SET.btnAlpha); saveSet(); };
+applyLayout();
 const tap = (id, fn) => $(id).addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); fn(); vibrate(8); });
-tap("#gearBtn", () => toggleGear()); tap("#bL", () => toggleInd(-1)); tap("#bR", () => toggleInd(1));
 tap("#beltBtn", () => toggleBelt()); tap("#camBtn", () => toggleCam()); tap("#pauseBtn", () => togglePause());
 function toggleGear() {
   if (Math.abs(P.v) > 0.6) { HUD.banner("Stop first, then change gear", 1.6); return; }
@@ -1081,21 +1147,23 @@ function toggleCam() { SET.cam = SET.cam === "chase" ? "driver" : "chase"; saveS
 // PHYSICS
 // =====================================================================
 let shake = 0, bump = 0;
+// how fast the car turns at a given speed (m/s): strong at low speed, calmer on the highway
+const STEER_GAIN = (av) => 2.0 * clamp(av / 1.5, 0, 1) / (1 + av * 0.075);
 function physics(dt) {
   const ctl = AUTO ? autopilot(dt) : { gas: IN.gas, brake: IN.brake, steer: (IN.right - IN.left) * SET.steer };
   const target = clamp(ctl.steer, -1, 1);
   P.steer += (target - P.steer) * (1 - Math.exp(-(target === 0 ? 14 : 11) * dt));
   let v = P.v;
-  if (ctl.brake) { const b = 14 * dt; v = Math.abs(v) <= b ? 0 : v - Math.sign(v) * b; }
+  if (ctl.brake) { const b = 17 * dt; v = Math.abs(v) <= b ? 0 : v - Math.sign(v) * b; }
   else if (ctl.gas) {
-    if (P.gear > 0) { if (v < 0) v = Math.min(0, v + 9 * dt); else v += 3.6 * (1 - v / 42) * dt; }
+    if (P.gear > 0) { if (v < 0) v = Math.min(0, v + 9 * dt); else v += 5.2 * (1 - v / 45) * dt; }
     else { if (v > 0) v = Math.max(0, v - 9 * dt); else v = Math.max(-5, v - 2.4 * dt); }
   } else {
     const drag = (1.3 + 0.0012 * v * v) * dt; v = Math.abs(v) <= drag ? 0 : v - Math.sign(v) * drag;
   }
   P.v = v; P.braking = !!ctl.brake;
   const av = Math.abs(v);
-  const yawRate = P.steer * 1.65 * clamp(av / 2.5, 0, 1) / (1 + av * 0.085) * Math.sign(v || 1);
+  const yawRate = P.steer * STEER_GAIN(av) * Math.sign(v || 1);
   P.a = wrapA(P.a + yawRate * dt);
   const f = F(P.a); P.x += f[0] * v * dt; P.y += f[1] * v * dt;
   P.loc = locate(P.x, P.y, P.idx); P.idx = P.loc.i;
@@ -1287,7 +1355,7 @@ function autopilot(dt) {
   const ang = wrapA(Math.atan2(tp.x - P.x, tp.y - P.y) - P.a);
   const curv = (2 * Math.sin(ang)) / look;
   const av = Math.max(1, Math.abs(P.v));
-  const yaw = av * curv, gain = 1.65 * clamp(av / 2.5, 0, 1) / (1 + av * 0.085);
+  const yaw = av * curv, gain = STEER_GAIN(av);
   const steer = clamp(yaw / gain, -1, 1);
   const gas = kmh < target - 1.5, brake = kmh > target + 3 || (target === 0 && kmh > 0.3);
   return { gas: gas ? 1 : 0, brake: brake ? 1 : 0, steer };
