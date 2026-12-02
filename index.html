@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Saudi Drive: Zero Fine</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,500..800&family=Noto+Kufi+Arabic:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/game.css">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#006c35">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Saudi Drive">
+<link rel="apple-touch-icon" href="icons/icon-192.png"><link rel="icon" href="icons/icon-192.png">
+<script type="importmap">{"imports":{"three":"./js/three.module.min.js"}}</script>
+</head>
+<body data-state="loading">
+<canvas id="c"></canvas>
+<div id="loading"><div class="lt">Saudi Drive</div><div id="bootMsg">Loading the road…</div></div>
+
+<!-- ============ HUD ============ -->
+<div id="hud">
+  <div id="fineTotal"><small>Total fines</small><b id="fineSum">SAR 0</b><span id="mistakeN">No mistakes</span></div>
+  <div id="gps"><span id="gpsI">↑</span><div><b id="gpsT">Follow the road</b><small id="gpsD"></small></div></div>
+  <div id="topR"><canvas id="mini" width="132" height="132"></canvas>
+    <div class="col"><button id="pauseBtn" class="chip" aria-label="Pause">❚❚</button><button id="camBtn" class="chip">🚗 Chase</button><button id="beltBtn" class="chip">Belt</button></div></div>
+  <div id="spdBox"><span id="indL" class="ind">◀</span><div id="limit"></div><div><b id="spd">0</b><small>km/h · <em id="gear">D</em></small></div><span id="indR" class="ind">▶</span></div>
+  <div id="progBar"><div id="prog"></div></div>
+  <div id="banner"></div>
+  <div id="fineCard"></div>
+  <div id="mistakeCard"></div>
+  <div id="signCard"></div>
+  <div id="touch">
+    <div class="grp left">
+      <div class="row"><button id="bL" class="tb small" aria-label="Left signal">◀ sig</button><button id="bR" class="tb small" aria-label="Right signal">sig ▶</button></div>
+      <div class="row"><button id="tLeft" class="tb round" aria-label="Steer left"><svg viewBox="0 0 24 24"><path d="M15 5 8 12l7 7" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button id="tRight" class="tb round" aria-label="Steer right"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+    </div>
+    <div class="grp right">
+      <button id="gearBtn" class="tb gear" aria-label="Gear D or R">D</button>
+      <div class="pedals"><button id="tGas" class="tb gas">GAS</button><button id="tBrake" class="tb brake">BRAKE</button></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ MENU ============ -->
+<div id="menu" class="panel">
+  <div class="mcard">
+    <div class="mk" dir="rtl" lang="ar">مهمة صفر مخالفات</div>
+    <h1>Saudi Drive<br>Zero-Fine Mission</h1>
+    <p>One drive through a Saudi district, a highway and back into town. Stop at STOP signs, give way at roundabouts, signal, keep to the limits. Every mistake shows its fine. Finish with <b>SAR 0</b>.</p>
+    <div class="keys"><span><kbd>↑</kbd><kbd>W</kbd> gas</span><span><kbd>↓</kbd><kbd>S</kbd> brake</span><span><kbd>←</kbd><kbd>→</kbd> steer</span><span><kbd>R</kbd> D/R gear</span>
+      <span><kbd>Q</kbd><kbd>E</kbd> signals</span><span><kbd>B</kbd> seat belt</span><span><kbd>C</kbd> camera</span><span><kbd>Esc</kbd> pause</span></div>
+    <div class="mrow"><button id="startBtn" class="big">Start driving</button></div>
+    <div class="mrow small"><button id="sCam" class="opt" data-next='{"chase":"driver","driver":"chase"}'></button><button id="sQ" class="opt" data-next='{"auto":"0","0":"1","1":"2","2":"3","3":"auto"}'></button></div>
+    <p class="note">Fines are approximate (late 2025–2026 sources). Check Absher for current amounts.</p>
+  </div>
+</div>
+<div id="pause" class="panel">
+  <div class="mcard"><h2>Paused</h2>
+    <div class="mcol"><button id="resume" class="big">Resume</button><button id="toCp">Back to last checkpoint</button><button id="restart">Restart mission</button>
+    <button id="sCam2" class="opt">Switch camera</button>
+    <button id="sVib" class="opt"></button><button id="sCards" class="opt"></button><button id="quit">Main menu</button></div></div>
+</div>
+<div id="result" class="panel">
+  <div class="mcard"><div class="mk" dir="rtl" lang="ar">النتيجة</div><h2 id="resHead">Done</h2><div id="resSum">SAR 0</div><div id="resTime"></div><ul id="resList"></ul>
+    <div class="mrow"><button id="againBtn" class="big">Drive again</button><button id="homeBtn">Menu</button></div></div>
+</div>
+<div id="rotate">Turn your phone sideways for the best view ↻</div>
+
+<!-- ============ TEST MODE (hidden; press ` or add #test) ============ -->
+<div id="test" hidden><pre id="tInfo"></pre>
+  <button id="tAuto">Autopilot</button><button id="tGod">No fines</button><button id="tFast">x4</button><button id="tQ">Quality</button>
+  <select id="tJump"></select><button id="tGo">Jump</button></div>
+
+<script src="js/signs.js"></script>
+<script src="js/rules.js"></script>
+<script src="js/level.js"></script>
+<script type="module" src="js/game.js"></script>
+<script>if("serviceWorker" in navigator) addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));</script>
+</body>
+</html>
