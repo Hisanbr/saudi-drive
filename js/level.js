@@ -13,7 +13,7 @@
    Events (ev) — 'at' is metres from the start of the piece (negative = before it):
      {at, k:'sign', id, side:'R'|'L'}     place a sign (ids from SIGNS in signs.js)
      {at, k:'limit', v}                   speed limit sign + new limit from here
-     {at, k:'zone', z, len}               z = 'school','nouturn','noovertake','nostop','minspeed','works'
+     {at, k:'zone', z, len}               z = 'school','nouturn','noovertake','nostop','minspeed','works','nohorn'
      {at, k:'bump'} {at, k:'crossing'} {at, k:'camel'} {at, k:'kids'}
      {at, k:'truck', v}                   slow truck ahead in your lane (v km/h)
      {at, k:'cones', len}                 cones closing the right lane (highway)
@@ -58,6 +58,7 @@ window.LEVEL = {
       { at: 30, k: "zone", z: "nouturn", len: 110 },
       { at: 60, k: "sign", id: "i_hospital" },
       { at: 85, k: "sign", id: "r_nohorn" },
+      { at: 85, k: "zone", z: "nohorn", len: 70 },
       { at: 110, k: "sign", id: "w_round" },
       { at: 150, k: "sign", id: "m_round" },
       { at: 162, k: "sign", id: "p_yield" },
@@ -70,7 +71,6 @@ window.LEVEL = {
       { at: 40, k: "sign", id: "i_fuel" },
       { at: 70, k: "sign", id: "w_cross" },
       { at: 120, k: "sign", id: "r_noleft" },
-      { at: 135, k: "zone", z: "nostop", len: 0 },
     ]},
     { t: "junction", turn: "S", control: "none", arms: { L: "noturn", R: "legal" }, name: "No-left-turn junction" },
     // ---------- 8. Leaving town -> highway ----------

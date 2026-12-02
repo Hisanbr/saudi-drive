@@ -18,7 +18,7 @@ const TYPES = { city: { hw: 3.5, off: 1.75 }, rural: { hw: 3.5, off: 1.75 }, hig
 const RING = { Ro: 17, Ri: 8.5, Rl: 12.75, ST: 8 };
 
 // ---------------- settings (remembered on this device) ----------------
-const SET = Object.assign({ cam: "chase", vib: true, cards: true, quality: "auto", steer: 1 }, (() => {
+const SET = Object.assign({ ctl: "wheel", cam: "chase", vib: true, cards: true, quality: "auto", steer: 1 }, (() => {
   try { return JSON.parse(localStorage.getItem("sdz.settings") || "{}"); } catch (e) { return {}; }
 })());
 const saveSet = () => { try { localStorage.setItem("sdz.settings", JSON.stringify(SET)); } catch (e) {} };
@@ -572,12 +572,10 @@ function buildPlayer() {
   DASH = new THREE.Group();
   const dash = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.5, 0.6), MAT.dark); dash.position.set(0, 0.74, -1.05); DASH.add(dash);
   const dashTop = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.04, 0.5), lam(0x3a3f45)); dashTop.position.set(0, 1.0, -1.08); DASH.add(dashTop);
-  for (const x of [-0.84, 0.84]) { const pl = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.8, 0.06), MAT.dark); pl.position.set(x, 1.38, -0.98); pl.rotation.x = -0.5; DASH.add(pl); }
-  const top = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.05, 0.1), MAT.dark); top.position.set(0, 1.74, -0.66); DASH.add(top);
+  for (const x of [-0.95, 0.95]) { const pl = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.8, 0.035), MAT.dark); pl.position.set(x, 1.38, -0.98); pl.rotation.x = -0.55; pl.rotation.z = x < 0 ? 0.25 : -0.25; DASH.add(pl); }
   WHEEL = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.022, 6, 20), MAT.dark); WHEEL.position.set(-0.38, 0.98, -0.72); WHEEL.rotation.x = -0.55; DASH.add(WHEEL);
   const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.025, 0.02), MAT.dark); WHEEL.add(spoke);
   for (const x of [-0.9, 0.9]) { const door = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.55, 1.9), MAT.dark); door.position.set(x, 0.78, -0.3); DASH.add(door); }
-  const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.07, 0.03), MAT.dark); mirror.position.set(0, 1.62, -0.78); DASH.add(mirror);
   PM.add(DASH);
   scene.add(PM);
 }
@@ -800,7 +798,7 @@ function checkRules(dt, prevS) {
       if (!old) { fine("speed", { once: "spd" + zk, en: `Speeding: ${Math.round(kmh)} in a ${lim} zone`, min: tier.min, max: tier.max, sign: "speed:" + lim }); RUN.spd[zk] = RUN.fines[RUN.fines.length - 1]; }
       else if (old.key === "speed" && tier.min > old.min) { old.min = tier.min; old.max = tier.max; old.en = `Speeding: ${Math.round(kmh)} in a ${lim} zone`; HUD.fine(old); vibrate([90, 50, 160]); }
     }
-    else mistake("overlimit", { once: "ovl" + zk });
+    else if (over > 5 && !RUN.spd[zk]) mistake("overlimit", { once: "ovl" + zk });
   }
   // lateral position (skipped when off the route near a junction: the side-road check decides there)
   const nearNode = L.dist > 5 && (RT_.juncs.some((J) => Math.hypot(P.x - J.cx, P.y - J.cy) < J.B + 62) || RT_.rings.some((G) => Math.hypot(P.x - G.cx, P.y - G.cy) < RING.Ro + 62));
@@ -887,7 +885,10 @@ function checkRules(dt, prevS) {
   WORLD.crossings.forEach((c) => {
     if (crossed(c.s - 1.5)) { const w = AG.find((o) => o.role === "walker" && o.c === c); if (w && w.onRoad()) fine("pedestrian", { once: "pd" + c.s }); }
   });
-  WORLD.bumps.forEach((b) => { if (crossed(b.s)) { bump = 0.35; if (kmh > 30) mistake("bump", { once: "bp" + b.s }); } });
+  WORLD.bumps.forEach((b) => { if (crossed(b.s)) { bump = 0.35; bumpAmp = clamp((kmh - 6) / 30, 0, 1.4); if (kmh > 30) mistake("bump", { once: "bp" + b.s }); } });
+  // horn
+  hornAudio(IN.horn && state === "play");
+  if (IN.horn && zoneAt(s, "nohorn")) fine("horn", { once: "hn" + p.pi });
   // no stopping
   T.nostop = zoneAt(s, "nostop") && kmh < 1 ? T.nostop + dt : 0;
   if (T.nostop > 2.5) fine("nostop", { once: "ns" + Math.round(s / 50) });
@@ -948,23 +949,22 @@ const HUD = {
     $("#mistakeN").textContent = RUN.mistakes.length ? `${RUN.mistakes.length} mistake${RUN.mistakes.length > 1 ? "s" : ""}` : "No mistakes";
     $("#fineTotal").classList.toggle("bad", RUN.fines.length > 0);
   },
+  toast(html, cls, ms) {
+    const box = $("#toasts"), el = document.createElement("div");
+    el.className = "toast " + cls; el.innerHTML = html; box.prepend(el);
+    while (box.children.length > 2) box.lastChild.remove();
+    setTimeout(() => { el.classList.add("out"); setTimeout(() => el.remove(), 300); }, ms);
+  },
   fine(f) {
     const svg = f.sign && f.sign.startsWith("speed:") ? window.speedSvg(+f.sign.split(":")[1]) : f.sign ? SIGNS[f.sign] : "";
-    const c = $("#fineCard");
-    c.innerHTML = `${svg ? `<div class="fi">${svg}</div>` : ""}<div><div class="ft">FINE</div><div class="fe"></div><div class="fa" dir="rtl" lang="ar"></div><div class="fs"></div></div>`;
-    c.querySelector(".fe").textContent = f.en; c.querySelector(".fa").textContent = f.ar;
-    c.querySelector(".fs").textContent = `SAR ${fmt(f.min)}${f.max > f.min ? " – " + fmt(f.max) : ""}`;
-    c.classList.remove("show"); void c.offsetWidth; c.classList.add("show");
-    clearTimeout(this.ft); this.ft = setTimeout(() => c.classList.remove("show"), 3200);
+    const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+    this.toast(`${svg ? `<span class="ti">${svg}</span>` : ""}<span class="tt"><b>${esc(f.en)}</b><small dir="rtl" lang="ar">${esc(f.ar)}</small></span><span class="tm">SAR ${fmt(f.min)}${f.max > f.min ? "–" + fmt(f.max) : ""}</span>`, "fine", 2600);
     document.body.classList.remove("flash"); void document.body.offsetWidth; document.body.classList.add("flash");
     this.update();
   },
   mistake(m, big) {
-    const c = $("#mistakeCard");
-    c.innerHTML = `<b></b><span></span>`; c.querySelector("b").textContent = m.en; c.querySelector("span").textContent = m.tip || "";
-    c.classList.toggle("acc", !!big);
-    c.classList.remove("show"); void c.offsetWidth; c.classList.add("show");
-    clearTimeout(this.mt); this.mt = setTimeout(() => c.classList.remove("show"), 2600);
+    const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+    this.toast(`<span class="tt"><b>${esc(m.en)}</b><small>${esc(m.tip || "")}</small></span>`, big ? "acc" : "mis", big ? 2200 : 1800);
     this.update();
   },
   banner(t, dur = 4) {
@@ -992,6 +992,7 @@ const HUD = {
     $("#indL").classList.toggle("on", P.ind === -1 && blink); $("#indR").classList.toggle("on", P.ind === 1 && blink);
     $("#bL").classList.toggle("on", P.ind === -1); $("#bR").classList.toggle("on", P.ind === 1);
     $("#beltBtn").classList.toggle("need", !P.belt);
+    $("#tWheel svg").style.transform = `rotate(${(WHL.v * 135).toFixed(1)}deg)`;
     // GPS
     const m = RT_.mans.find((q) => q.s > P.s - 4);
     let t = "Follow the road", ic = "↑", dist = "";
@@ -1036,14 +1037,32 @@ function drawMinimap() {
   mctx.restore();
   mctx.fillStyle = "#fff"; mctx.beginPath(); const cx = W / 2, cy = H / 2 + W * 0.18; mctx.moveTo(cx, cy - 8); mctx.lineTo(cx + 6, cy + 6); mctx.lineTo(cx - 6, cy + 6); mctx.closePath(); mctx.fill();
 }
+// simple two-tone car horn made with Web Audio (no sound files needed)
+let AC = null, HN = null;
+function hornAudio(on) {
+  if (on && !HN) {
+    try {
+      AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+      const g = AC.createGain(); g.gain.value = 0.0001; g.connect(AC.destination);
+      const o1 = AC.createOscillator(), o2 = AC.createOscillator(); o1.type = o2.type = "square"; o1.frequency.value = 415; o2.frequency.value = 523;
+      const f = AC.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 1800; o1.connect(f); o2.connect(f); f.connect(g);
+      o1.start(); o2.start(); g.gain.exponentialRampToValueAtTime(0.18, AC.currentTime + 0.03);
+      HN = { g, o1, o2 };
+    } catch (e) {}
+  } else if (!on && HN) {
+    const h = HN; HN = null;
+    try { h.g.gain.exponentialRampToValueAtTime(0.0001, AC.currentTime + 0.06); setTimeout(() => { h.o1.stop(); h.o2.stop(); }, 120); } catch (e) {}
+  }
+}
 function vibrate(p) { if (SET.vib && navigator.vibrate) try { navigator.vibrate(p); } catch (e) {} }
 
 // =====================================================================
 // INPUT
 // =====================================================================
-const IN = { gas: 0, brake: 0, left: 0, right: 0 };
+const IN = { gas: 0, brake: 0, left: 0, right: 0, horn: 0 };
+const WHL = { id: null, v: 0, a0: 0, base: 0 };   // on-screen steering wheel (Dr. Driving style)
 let AUTO = false;
-const KEYS = { ArrowUp: "gas", KeyW: "gas", ArrowDown: "brake", KeyS: "brake", ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right" };
+const KEYS = { KeyH: "horn", ArrowUp: "gas", KeyW: "gas", ArrowDown: "brake", KeyS: "brake", ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right" };
 addEventListener("keydown", (e) => {
   if (e.repeat) return;
   if (KEYS[e.code]) { IN[KEYS[e.code]] = 1; e.preventDefault(); }
@@ -1061,7 +1080,7 @@ addEventListener("blur", () => { for (const k in IN) IN[k] = 0; if (typeof ptrs 
 // Touch controls: one invisible layer catches every finger and picks the nearest control,
 // with a generous margin, so fingers don't have to land exactly on a button and can slide between buttons.
 const CTL = [
-  { id: "#tLeft", k: "left" }, { id: "#tRight", k: "right" }, { id: "#tGas", k: "gas" }, { id: "#tBrake", k: "brake" },
+  { id: "#tWheel", k: "wheel" }, { id: "#hornBtn", k: "horn" }, { id: "#tLeft", k: "left" }, { id: "#tRight", k: "right" }, { id: "#tGas", k: "gas" }, { id: "#tBrake", k: "brake" },
   { id: "#gearBtn", tap: () => toggleGear() }, { id: "#bL", tap: () => toggleInd(-1) }, { id: "#bR", tap: () => toggleInd(1) },
 ];
 CTL.forEach((c) => (c.node = $(c.id)));
@@ -1069,8 +1088,8 @@ const layer = $("#touchLayer"), ptrs = new Map();
 function hitCtl(x, y, holdOnly) {
   let best = null, bd = 1e9;
   for (const c of CTL) {
-    if (holdOnly && c.tap) continue;
-    const r = c.node.getBoundingClientRect(); if (!r.width) continue;
+    if (holdOnly && (c.tap || c.k === "wheel" || c.k === "horn")) continue;
+    const r = c.node.getBoundingClientRect(); if (!r.width || c.node.offsetParent === null) continue;
     const d = Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
     const pad = c.tap ? 6 : Math.max(34, Math.min(r.width, r.height) * 0.55);   // taps need a real touch; holds are forgiving
     const score = c.tap ? d - 1000 * (d === 0) : d;                                 // a direct hit on a tap button still wins
@@ -1079,9 +1098,9 @@ function hitCtl(x, y, holdOnly) {
   return best;
 }
 function refreshHeld() {
-  IN.gas = IN.brake = IN.left = IN.right = 0;
-  for (const c of ptrs.values()) IN[c.k] = 1;
-  CTL.forEach((c) => { if (!c.tap) c.node.classList.toggle("on", !!IN[c.k]); });
+  IN.gas = IN.brake = IN.left = IN.right = IN.horn = 0;
+  for (const c of ptrs.values()) if (c.k !== "wheel") IN[c.k] = 1;
+  CTL.forEach((c) => { if (!c.tap && c.k !== "wheel") c.node.classList.toggle("on", !!IN[c.k]); });
 }
 const EDIT = { drag: null };
 // Look around: swipe on any empty part of the screen to turn your head left/right; let go and the view returns.
@@ -1094,6 +1113,7 @@ layer.addEventListener("pointerdown", (e) => {
   if (state === "edit") { const c = hitCtl(e.clientX, e.clientY); if (c) { EDIT.drag = { c, id: e.pointerId }; try { layer.setPointerCapture(e.pointerId); } catch (x) {} } return; }
   const c = hitCtl(e.clientX, e.clientY);
   if (!c) { lookStart(e); try { layer.setPointerCapture(e.pointerId); } catch (x) {} return; }
+  if (c.k === "wheel") { const r = c.node.getBoundingClientRect(); WHL.id = e.pointerId; WHL.cx = r.left + r.width / 2; WHL.cy = r.top + r.height / 2; WHL.r = r.width / 2; WHL.x0 = e.clientX; WHL.a0 = Math.atan2(e.clientY - WHL.cy, e.clientX - WHL.cx); WHL.base = WHL.v; try { layer.setPointerCapture(e.pointerId); } catch (x) {} vibrate(6); return; }
   if (c.tap) { c.tap(); vibrate(10); c.node.classList.add("on"); setTimeout(() => c.node.classList.remove("on"), 150); return; }
   ptrs.set(e.pointerId, c); try { layer.setPointerCapture(e.pointerId); } catch (x) {}
   vibrate(8); refreshHeld();
@@ -1101,6 +1121,15 @@ layer.addEventListener("pointerdown", (e) => {
 layer.addEventListener("pointermove", (e) => {
   if (state === "edit") { if (EDIT.drag && EDIT.drag.id === e.pointerId) placeCtl(EDIT.drag.c, e.clientX / innerWidth, e.clientY / innerHeight); return; }
   if (lookMove(e)) return;
+  if (WHL.id === e.pointerId) {
+    // turn the wheel: angle around its centre (or sideways drag near the centre), full lock = 135°
+    const dx = e.clientX - WHL.cx, dy = e.clientY - WHL.cy, near = Math.hypot(dx, dy) < WHL.r * 0.35;
+    let v;
+    if (near) v = WHL.base + (e.clientX - WHL.x0) / (WHL.r * 1.3);
+    else { let da = Math.atan2(dy, dx) - WHL.a0; da = wrapA(da); v = WHL.base + da / (Math.PI * 0.75); }
+    WHL.v = clamp(v, -1, 1);
+    return;
+  }
   if (!ptrs.has(e.pointerId)) return;
   const c = hitCtl(e.clientX, e.clientY, true);
   if (c && c !== ptrs.get(e.pointerId)) { ptrs.set(e.pointerId, c); vibrate(5); refreshHeld(); }
@@ -1108,6 +1137,7 @@ layer.addEventListener("pointermove", (e) => {
 const lift = (e) => {
   if (EDIT.drag && EDIT.drag.id === e.pointerId) { const c = EDIT.drag.c; EDIT.drag = null; saveLayout(); return; }
   if (lookEnd(e)) return;
+  if (WHL.id === e.pointerId) { WHL.id = null; return; }
   if (ptrs.delete(e.pointerId)) refreshHeld();
 };
 // mouse on PC: drag on the road to look around
@@ -1132,7 +1162,9 @@ function saveLayout() {
   CTL.forEach((c) => { if (c.node.classList.contains("free")) SET.layout[c.id] = [parseFloat(c.node.style.left) / 100, parseFloat(c.node.style.top) / 100]; });
   saveSet();
 }
+function applyCtlMode() { document.body.classList.toggle("wheelmode", (SET.ctl || "wheel") === "wheel"); }
 function applyLayout() {
+  applyCtlMode();
   document.documentElement.style.setProperty("--tbs", SET.btnSize ?? 1);
   document.documentElement.style.setProperty("--tbo", SET.btnAlpha ?? 0.9);
   CTL.forEach((c) => { const p = SET.layout && SET.layout[c.id]; if (p) placeCtl(c, p[0], p[1]); else { c.node.classList.remove("free"); c.node.style.left = c.node.style.top = ""; } });
@@ -1157,11 +1189,13 @@ function toggleCam() { SET.cam = SET.cam === "chase" ? "driver" : "chase"; saveS
 // =====================================================================
 // PHYSICS
 // =====================================================================
-let shake = 0, bump = 0;
+let shake = 0, bump = 0, bumpAmp = 1;
 // how fast the car turns at a given speed (m/s): strong at low speed, calmer on the highway
 const STEER_GAIN = (av) => 2.0 * clamp(av / 1.5, 0, 1) / (1 + av * 0.075);
 function physics(dt) {
-  const ctl = AUTO ? autopilot(dt) : { gas: IN.gas, brake: IN.brake, steer: (IN.right - IN.left) * SET.steer };
+  if (!WHL.id && WHL.v !== 0) { WHL.v *= Math.exp(-9 * dt); if (Math.abs(WHL.v) < 0.01) WHL.v = 0; }   // wheel springs back
+  const digital = (IN.right - IN.left) * SET.steer;
+  const ctl = AUTO ? autopilot(dt) : { gas: IN.gas, brake: IN.brake, steer: digital || WHL.v * SET.steer };
   const target = clamp(ctl.steer, -1, 1);
   P.steer += (target - P.steer) * (1 - Math.exp(-(target === 0 ? 14 : 11) * dt));
   let v = P.v;
@@ -1205,7 +1239,7 @@ function updateCamera(dt) {
   let sh = 0;
   if (shake > 0) { shake -= dt; sh = shake * 0.4; }
   if (bump > 0) bump -= dt;
-  const bob = bump > 0 ? Math.sin(bump * 30) * 0.06 : 0;
+  const bob = bump > 0 ? Math.sin(bump * 30) * 0.07 * bumpAmp : 0;
   if (SET.cam === "driver") {
     const r = RT(P.a);
     camera.position.copy(V3(P.x + r[0] * -0.38 + f[0] * -0.15, P.y + r[1] * -0.38 + f[1] * -0.15, 1.36 + bob));
@@ -1295,7 +1329,7 @@ function finishRun() {
   if (perfect) { const li = document.createElement("li"); li.textContent = "Not a single mistake. That's the habit you want."; ul.appendChild(li); }
 }
 function togglePause() {
-  if (state === "play") { state = "pause"; document.body.dataset.state = "pause"; for (const k in IN) IN[k] = 0; }
+  if (state === "play") { hornAudio(false); state = "pause"; document.body.dataset.state = "pause"; for (const k in IN) IN[k] = 0; }
   else if (state === "pause") { state = "play"; document.body.dataset.state = "play"; }
 }
 document.addEventListener("visibilitychange", () => { if (document.hidden && state === "play") togglePause(); });
@@ -1406,6 +1440,8 @@ $("#sCam2").onclick = () => toggleCam();
 $("#homeBtn").onclick = () => { state = "menu"; document.body.dataset.state = "menu"; };
 const bindSet = (id, key, fmtv) => { const el = $(id); const show = () => (el.textContent = fmtv(SET[key])); show(); el.onclick = () => { SET[key] = el.dataset.next ? JSON.parse(el.dataset.next)[String(SET[key])] ?? SET[key] : !SET[key]; saveSet(); show(); if (key === "cam") applyCam(); if (key === "quality") setQuality(SET.quality === "auto" ? qLevel : +SET.quality); }; };
 bindSet("#sVib", "vib", (v) => `Vibration: ${v ? "on" : "off"}`);
+bindSet("#sCtl", "ctl", (v) => `Steering control: ${(v || "wheel") === "wheel" ? "wheel" : "buttons"}`);
+$("#sCtl").addEventListener("click", applyCtlMode);
 bindSet("#sSteer", "steer", (v) => `Steering: ${v <= 0.8 ? "gentle" : v >= 1.25 ? "sharp" : "normal"}`);
 bindSet("#sCards", "cards", (v) => `Sign cards: ${v ? "on" : "off"}`);
 bindSet("#sCam", "cam", (v) => `Camera: ${v === "driver" ? "driver's eye" : "behind car"}`);

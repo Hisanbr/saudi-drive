@@ -18,6 +18,7 @@ window.FINES = {
   overtake:   { en: "Overtaking / crossing a solid line where banned", ar: "التجاوز في الأماكن الممنوعة", min: 1000, max: 2000, sign: "r_noovertake" },
   shoulder:   { en: "Driving on the shoulder or pavement",   ar: "القيادة على الأكتاف أو الأرصفة",     min: 1000, max: 2000, sign: null },
   signal:     { en: "No turn signal",                        ar: "عدم استخدام إشارات الانعطاف",       min: 150,  max: 300,  sign: null },
+  horn:       { en: "Horn used in a no-horn zone",           ar: "استخدام المنبه في مكان ممنوع",       min: 300,  max: 500,  sign: "r_nohorn" },
   nostop:     { en: "Stopping in a no-stopping zone",        ar: "التوقف في مكان ممنوع",              min: 100,  max: 150,  sign: "r_nostop" },
   speed:      { en: "Speeding",                              ar: "تجاوز السرعة المحددة",              min: 0,    max: 0,    sign: "speed" },
 };
