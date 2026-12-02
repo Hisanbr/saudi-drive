@@ -70,3 +70,17 @@ Headless Chrome uses software rendering: fine for logic, not for judging smoothn
 4. **Network traffic** — DONE (first version) 3 Dec 2026 (sdz-16), Jeddah maps only (Training route keeps its scripted traffic). Section "NETWORK TRAFFIC" in game.js: pool `TF` (20 PC / 14 phone) kept 120–480 m around the player; each car drives edge → node path (`junctionPath`/`ringPath` with lane offsets) → edge, picks turns at random (no U-turns, one-way/bans respected), uses 1–3 lanes (right turns from the right lane, left from the inner), IDM-style following (`tfGap`: cone ahead, includes the player), stops for red/amber, full stop at STOP, gives way at give-way lines/roundabouts (`tfPrioConflict`), waits for oncoming before turning left (`tfOncoming`), lets the player go first when the player has priority. Player rules: give-way fine at STOP/give-way only if a car with priority is < 2 s away AND its path meets yours (path test); roundabout entry checks network cars too. Autopilot follows traffic and gives way the same way. Tests: tools/traffic.js (3 min, nothing stuck), Jeddah missions with traffic still SAR 0. Not yet: lane changes on straights, indicators on AI cars, AI-AI collision avoidance in boxes beyond the rules.
 5. **Grow**: Corniche, Madinah Road / King Abdulaziz Road, Al-Balad old town, highway toward Makkah (Muslims-only/non-Muslims signs), more districts.
 Small "feel" fixes (controls, camera, HUD) carry over; fixes tied to the current route do not — batch them.
+
+## Agreed plan after stage 4 ("the cart", decided 3 Dec 2026 — not started yet)
+Purpose stays: **muscle memory for Saudi roads**. No racing, no crime/GTA, no money, no chores.
+1. **Feel pack**: engine sound made in code (pitch follows speed + pedal), body lean in turns / nose-dip on braking, slight camera lag + tilt, tyre squeal when turning too fast, view widens a little with speed, short vibration on hard brake/bump.
+2. **Night mode**: dark sky, headlight beams, lit street lamps; practise headlight use.
+3. **Taxi + delivery modes** on the missions system: random pickups/drops, chained stops (longer drives = patience), passenger-comfort score (no hard braking/sharp turns), timers that never reward speeding.
+4. **Garage of cars with character** (no money): e.g. sedan, pickup, big SUV, small hatchback — different acceleration, braking distance, turning circle, body roll, size, engine sound.
+5. **Parking-lot mode**: reverse, parallel and angle parking that needs real skill (licence-test style).
+6. **Calm police**: sometimes follows, flashes for a pull-over after a fine; test = stop properly on the right. Never a chase.
+7. **Fuel station areas**: decoration only (canopy, pumps, sign), no function.
+- No detailed dashboard (speedometer can't be seen anyway).
+- **Jeddah airport** = a big update for the native version, closer to the real airport roads.
+- **Native app later**: keep game data (maps, missions, rules, signs, cars) in separate data files and the engine free of browser-only tricks, so it can be wrapped (Capacitor) or ported (e.g. Godot) without redoing the content.
+
