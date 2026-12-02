@@ -7,7 +7,7 @@ import * as THREE from "three";
 
 const LV = window.LEVEL, FINES = window.FINES, MIST = window.MISTAKES, SIGNS = window.SIGNS, SNAMES = window.SIGN_NAMES;
 const $ = (s) => document.querySelector(s);
-import { D2R, F, RT, clamp, wrapA, TYPES, RING, ZB, URBAN, levelToNet, mapToNet, freeRoute, buildRouteLine, indexNet, nodeAt, nearestEdge, edgeEnd } from "./net.js";
+import { D2R, F, RT, clamp, wrapA, TYPES, RING, ZB, URBAN, MEDIAN, levelToNet, mapToNet, freeRoute, buildRouteLine, indexNet, nodeAt, nearestEdge, edgeEnd } from "./net.js";
 const V3 = (x, y, h = 0) => new THREE.Vector3(x, h, -y);
 const fmt = (n) => n.toLocaleString("en-US");
 
@@ -93,18 +93,26 @@ function initMats() {
   MAT.shadow = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.25, depthWrite: false });
 }
 
+// mesh builder, split into 300 m squares so the 3D engine skips squares that are out of view (big maps stay fast)
+const CHUNK = 300;
 class MB {
-  constructor() { this.p = []; this.i = []; }
+  constructor() { this.c = new Map(); }
   quad(a, b, c, d, h) {
-    const n = this.p.length / 3;
-    for (const q of [a, b, c, d]) this.p.push(q[0], q[2] ?? h, -q[1]);
-    this.i.push(n, n + 1, n + 2, n, n + 2, n + 3);
+    const k = Math.floor(a[0] / CHUNK) + "," + Math.floor(a[1] / CHUNK);
+    let m = this.c.get(k); if (!m) this.c.set(k, (m = { p: [], i: [] }));
+    const n = m.p.length / 3;
+    for (const q of [a, b, c, d]) m.p.push(q[0], q[2] ?? h, -q[1]);
+    m.i.push(n, n + 1, n + 2, n, n + 2, n + 3);
   }
   mesh(mat) {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(this.p, 3));
-    g.setIndex(this.i); g.computeVertexNormals();
-    const m = new THREE.Mesh(g, mat); m.matrixAutoUpdate = false; return m;
+    const grp = new THREE.Group();
+    for (const m of this.c.values()) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute(m.p, 3));
+      g.setIndex(m.i); g.computeVertexNormals(); g.computeBoundingSphere();
+      const ms = new THREE.Mesh(g, mat); ms.matrixAutoUpdate = false; grp.add(ms);
+    }
+    return grp;
   }
 }
 const off2 = (p, d) => { const r = RT(p.a); return [p.x + r[0] * d, p.y + r[1] * d]; };
@@ -129,16 +137,18 @@ const WORLD = { solids: [], cones: [], bumps: [], crossings: [], lights: [], sig
 const roadPts = [];  // for building placement
 
 function drawRoad(B, seg, opts = {}) {
-  const pts = seg.pts, city = URBAN(seg.type), hwy = seg.type === "highway" || seg.type === "avenue", ave = seg.type === "avenue";
+  const pts = seg.pts, city = URBAN(seg.type), ave = MEDIAN(seg.type), hwy = seg.type === "highway" || ave;
   ribbon(B.asphalt, pts, (p) => -p.hw, (p) => p.hw, 0.02);
-  if (ave) {   // Jeddah-style raised median with planting
-    ribbon(B.curb, pts, -0.6, 0.6, 0.17); ribbon(B.island, pts.slice(1, -1), -0.45, 0.45, 0.19);
+  if (ave) {   // Jeddah-style raised median with planting, open where a U-turn opening is
+    let run = [];
+    const flush = () => { if (run.length > 3) { ribbon(B.curb, run, -0.6, 0.6, 0.17); ribbon(B.island, run.slice(1, -1), -0.45, 0.45, 0.19); } run = []; };
+    pts.forEach((p) => { if (p.uo) flush(); else run.push(p); }); flush();
   } else if (seg.center === "double") { ribbon(B.white, pts, -0.28, -0.12, 0.04); ribbon(B.white, pts, 0.12, 0.28, 0.04); }
   else if (seg.center === "solid") ribbon(B.white, pts, -0.08, 0.08, 0.04);
   else ribbon(B.white, pts, -0.08, 0.08, 0.04, [9, 4]);
   if (hwy) {
-    ribbon(B.white, pts, (p) => -p.hw / 2 - 0.07, (p) => -p.hw / 2 + 0.07, 0.04, [9, 4]);
-    ribbon(B.white, pts, (p) => p.hw / 2 - 0.07, (p) => p.hw / 2 + 0.07, 0.04, [9, 4]);
+    const lanes = Math.max(2, Math.round(pts[pts.length >> 1].hw / 3.5));
+    for (let k = 1; k < lanes; k++) for (const sd of [-1, 1]) ribbon(B.white, pts, (p) => sd * (p.hw * k) / lanes - 0.07, (p) => sd * (p.hw * k) / lanes + 0.07, 0.04, [9, 4]);
     if (!ave) { ribbon(B.yellow, pts, (p) => -p.hw + 0.2, (p) => -p.hw + 0.35, 0.04); ribbon(B.yellow, pts, (p) => p.hw - 0.35, (p) => p.hw - 0.2, 0.04); }
   } else if (!city) {
     ribbon(B.white, pts, (p) => -p.hw + 0.15, (p) => -p.hw + 0.3, 0.04);
@@ -211,6 +221,31 @@ function buildWorld() {
       const e = n.edges[0], E = edgeEnd(e, n), f = F(E.hIn);
       WORLD.solids.push({ x: E.p.x + f[0] * 4, y: E.p.y + f[1] * 4, a: E.hIn, w: 2 * E.p.hw + 10, d: 6, h: 9 });
     }
+  });
+  // multi-lane roads: solid lane lines and lane arrows in the last 30 m before a junction
+  const arrow = (mb, x, y, h, kinds) => {
+    const f = F(h), r = RT(h), L = (u, v) => [x + r[0] * u + f[0] * v, y + r[1] * u + f[1] * v], q = (a, b, c, d) => mb.quad(L(...a), L(...b), L(...c), L(...d), 0.045);
+    q([-0.15, -2.6], [0.15, -2.6], [0.15, 0.4], [-0.15, 0.4]);
+    if (kinds.includes("S")) { q([-0.15, 0.4], [0.15, 0.4], [0.15, 1.2], [-0.15, 1.2]); q([-0.6, 1.2], [0.6, 1.2], [0, 2.4], [0, 2.4]); }
+    for (const [k, sd] of [["R", 1], ["L", -1]]) if (kinds.includes(k)) {
+      q([0, 0.1], [0, 0.4], [sd * 0.9, 0.4], [sd * 0.9, 0.1]); q([sd * 0.9, -0.35], [sd * 0.9, 0.85], [sd * 1.9, 0.25], [sd * 1.9, 0.25]);
+    }
+  };
+  NET.nodes.forEach((n) => {
+    if (n.kind !== "junction") return;
+    n.edges.forEach((e) => {
+      const E = edgeEnd(e, n), p = E.p; if (!MEDIAN(p.type) || e.len < 45) return;
+      if (e.oneway && e.oneway === E.away) return;                    // nobody drives into the junction on this road
+      const lanes = Math.round(p.hw / 3.5), f = F(E.hIn), r = RT(E.hIn);
+      const turns = new Set(n.edges.filter((o) => o !== e && !(o.oneway && o.oneway !== edgeEnd(o, n).away)).map((o) => { const t = wrapA(edgeEnd(o, n).hIn + Math.PI - E.hIn); return t > 0.6 ? "R" : t < -0.6 ? "L" : "S"; }));
+      for (let k = 1; k < lanes; k++) { const u = k * 3.5; B.white.quad(...box2(p.x, p.y, E.hIn, u - 0.08, u + 0.08, -30, -0.6), 0.046); }
+      for (let k = 0; k < lanes; k++) {
+        let kinds = k === 0 ? ["L", lanes === 2 ? "S" : ""] : k === lanes - 1 ? ["R", "S"] : ["S"];
+        kinds = kinds.filter((t) => turns.has(t)); if (!kinds.length) kinds = [...turns].filter((t) => t !== "L" || k === 0).slice(0, 1);
+        const u = 1.75 + 3.5 * k, c = [p.x - f[0] * 14 + r[0] * u, p.y - f[1] * 14 + r[1] * u];
+        if (kinds.length) arrow(B.white, c[0], c[1], E.hIn, kinds);
+      }
+    });
   });
   // one-way roads: No Entry signs where you would enter against the flow
   NET.edges.forEach((e) => {
@@ -820,13 +855,19 @@ function networkRules(dt, kmh) {
   T.wrong = e.oneway && e.oneway !== NP.dir && fwd ? T.wrong + dt : 0;
   // left of the centre line
   const overLine = fwd && dl < -0.15, deep = dl < -1.0;
-  const banned = (NP.zone & ZB.noovertake) || p.center === "solid" || p.center === "double" || p.type === "highway";
+  const uo = NP.zone & ZB.uopen;   // U-turn opening in the median: crossing here is allowed
+  const banned = !uo && ((NP.zone & ZB.noovertake) || p.center === "solid" || p.center === "double" || p.type === "highway");
   T.cross = overLine && banned ? T.cross + dt : 0;
   if (T.cross > 0.5) fine("overtake", { once: "ov" + pid });
-  T.left = overLine && !banned ? T.left + dt : 0;
+  T.left = overLine && !banned && !uo ? T.left + dt : 0;
   if (T.left > 3) mistake("keepright", { once: "kr" + pid });
-  T.opp = overLine && deep ? (T.opp || 0) + dt : 0;
-  if (T.wrong > 1 || T.opp > (p.type === "highway" || p.type === "avenue" ? 1.4 : 6)) fine("wrongway", { once: "ww" + pid });
+  // crossing a solid/double centre line or a median from one side to the other (whatever the time it takes)
+  const side = NP.d > 0.4 ? 1 : NP.d < -0.4 ? -1 : 0;
+  if (side && NP.sideE === e && NP.side && side !== NP.side && fwd && Math.abs(P.v) > 0.5 && !uo && (p.center === "solid" || p.center === "double" || (NP.zone & ZB.noovertake)))
+    MEDIAN(p.type) ? fine("uturn", { once: "md" + pid, en: "Crossed the median (U-turn only at openings)", sign: "r_nou" }) : fine("overtake", { once: "ov" + pid });
+  if (side) { NP.side = side; NP.sideE = e; }
+  T.opp = overLine && deep && !uo ? (T.opp || 0) + dt : 0;
+  if (T.wrong > 1 || T.opp > (p.type === "highway" || MEDIAN(p.type) ? 1.4 : 6)) fine("wrongway", { once: "ww" + pid });
   // U-turn: your direction on the same road flipped
   if (NP.flip && fwd && Math.abs(P.v) > 1 && (NP.zone & ZB.nouturn)) fine("uturn", { once: "ut" + pid });
 }

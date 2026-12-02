@@ -28,6 +28,11 @@ const puppeteer = require('puppeteer-core');
     let o; for (let t = 0; t < 12; t += 0.25) { SDZ.IN.gas = SDZ.P.v * 3.6 < 30 ? 1 : 0; o = SDZ.sim(0.25); }
     return JSON.stringify({ fines: o.fines, on: SDZ.NP.e && SDZ.NP.e.name, x: Math.round(SDZ.P.x), state: o.state });
   }));
+  const uturn = (at) => p.evaluate((at) => { SDZ.start(); SDZ.P.belt = true; const e = SDZ.NET.edges.find(e => e.name === 'King Abdulaziz Road' && e.n0.def.id === 'n-800_-160');
+    SDZ.place(e.id, at, 1.75, 1, 10); let o; for (let t = 0; t < 9; t += 0.1) { SDZ.IN.gas = SDZ.P.v*3.6 < 12 ? 1 : 0; SDZ.IN.left = Math.cos(SDZ.P.a - e.pts[0].a) > -0.97 ? 1 : 0; o = SDZ.sim(0.1); } SDZ.IN.left = 0; SDZ.IN.gas = 0;
+    return JSON.stringify({fines: o.fines, mistakes: o.mistakes}); }, at);
+  console.log('U-turn at a median opening (expect nothing) =>', await uturn(302));
+  console.log('U-turn across the median (expect median fine) =>', await uturn(450));
   console.log('lights cycle =>', await p.evaluate(() => { const L = SDZ.NET.juncs.find(j => j.cycle); return L ? 'light junction ' + L.name : 'none'; }));
   // screenshot near the roundabout and the light junction
   await p.evaluate(() => { SDZ.start(); const e = SDZ.NET.edges.find(e => e.name === 'Prince Sultan Road' && e.n1.kind === 'ring'); SDZ.place(e.id, e.len - 45, 5.25, 1, 0); SDZ.sim(0.1); });

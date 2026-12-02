@@ -18,10 +18,11 @@ export const F = (a) => [Math.sin(a), Math.cos(a)];      // forward (a=0 north, 
 export const RT = (a) => [Math.cos(a), -Math.sin(a)];    // right
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const wrapA = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
-export const TYPES = { city: { hw: 3.5, off: 1.75 }, rural: { hw: 3.5, off: 1.75 }, highway: { hw: 7, off: 5.25 }, avenue: { hw: 7, off: 5.25 } };
-export const URBAN = (t) => t === "city" || t === "avenue";   // kerbs, pavements, buildings
+export const TYPES = { city: { hw: 3.5, off: 1.75 }, rural: { hw: 3.5, off: 1.75 }, highway: { hw: 7, off: 5.25 }, avenue: { hw: 7, off: 5.25 }, avenue3: { hw: 10.5, off: 8.75 } };
+export const URBAN = (t) => t === "city" || t === "avenue" || t === "avenue3";
+export const MEDIAN = (t) => t === "avenue" || t === "avenue3";   // raised median in the middle   // kerbs, pavements, buildings
 export const RING = { Ro: 17, Ri: 8.5, Rl: 12.75, ST: 8 };
-export const ZB = { school: 1, nouturn: 2, noovertake: 4, nostop: 8, minspeed: 16, works: 32, nohorn: 64 };
+export const ZB = { school: 1, nouturn: 2, noovertake: 4, nostop: 8, minspeed: 16, works: 32, nohorn: 64, uopen: 128 };   // uopen = U-turn opening in the median
 
 function chaikin(P, it) {
   for (let k = 0; k < it; k++) {
@@ -153,7 +154,7 @@ export function levelToNet(L) {
 // =====================================================================
 // hand-made map (e.g. map-jeddah.js)  ->  network.  No route: free drive.
 // =====================================================================
-const DEF_LIM = { city: 50, avenue: 70, rural: 80, highway: 100 };
+const DEF_LIM = { city: 50, avenue: 70, avenue3: 80, rural: 80, highway: 100 };
 export function mapToNet(M) {
   const net = { nodes: [], edges: [], juncs: [], rings: [], free: true, name: M.name };
   const by = {}, T = (r) => TYPES[r.type || "city"];
@@ -176,10 +177,10 @@ export function mapToNet(M) {
     const A = by[r.from], B = by[r.to], t = T(r), type = r.type || "city";
     const a = Math.atan2(B.x - A.x, B.y - A.y), f = F(a), L = Math.hypot(B.x - A.x, B.y - A.y) - trim(A) - trim(B), n = Math.max(1, Math.round(L));
     const x0 = A.x + f[0] * trim(A), y0 = A.y + f[1] * trim(A), pts = [];
-    for (let i = 0; i <= n; i++) pts.push({ x: x0 + f[0] * (L * i) / n, y: y0 + f[1] * (L * i) / n, a, hw: t.hw, off: t.off, type, center: r.center || (type === "avenue" || type === "highway" ? "double" : "broken"), pi: "r" + ri, name: r.name || "" });
+    for (let i = 0; i <= n; i++) pts.push({ x: x0 + f[0] * (L * i) / n, y: y0 + f[1] * (L * i) / n, a, hw: t.hw, off: t.off, type, center: r.center || (type === "avenue" || type === "avenue3" || type === "highway" ? "double" : "broken"), pi: "r" + ri, name: r.name || "" });
     const e = addEdge(net, { pts, n0: A, n1: B, route: false, oneway: r.oneway || 0, name: r.name || "", def: r });
     e.lim.fill(r.limit || DEF_LIM[type] || 50); e.lz.fill("e" + e.id);
-    (r.zones || []).forEach((z, zi) => e.pts.forEach((p, i) => { if (p.s >= z.at && p.s <= z.at + z.len) { e.zone[i] |= ZB[z.z] || 0; if (z.limit) { e.lim[i] = z.limit; e.lz[i] = "e" + e.id + "z" + zi; } } }));
+    (r.zones || []).forEach((z, zi) => e.pts.forEach((p, i) => { if (p.s >= z.at && p.s <= z.at + z.len) { e.zone[i] |= ZB[z.z] || 0; if (z.z === "uopen") p.uo = true; if (z.limit) { e.lim[i] = z.limit; e.lz[i] = "e" + e.id + "z" + zi; } } }));
     // controls for the approaches into each end
     for (const [n, other] of [[A, B], [B, A]]) {
       if (n.kind !== "junction") continue;

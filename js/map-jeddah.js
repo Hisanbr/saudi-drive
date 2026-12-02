@@ -7,37 +7,53 @@
            stop: 'NS' | 'EW'      STOP sign + line for roads arriving from north/south (NS) or east/west (EW)
            yield: 'NS' | 'EW'     give-way line for those roads
            cars: n                (roundabout) cars already circulating }
-   roads: {from, to, type: 'avenue' (2 lanes each way) | 'city' (1 lane each way) | 'rural' | 'highway',
+   roads: {from, to, type: 'avenue3' (3 lanes each way) | 'avenue' (2 lanes each way) | 'city' (1 lane each way) | 'rural' | 'highway',
            name, limit (km/h), oneway: 1 (only from -> to), center: 'broken'|'solid'|'double',
-           zones: [{z: 'school'|'nouturn'|'noovertake'|'nostop'|'nohorn'|'minspeed'|'works', at, len, limit?}]   (at = metres from 'from')
+           zones: [{z: 'uopen' (U-turn opening in the median) | 'school'|'nouturn'|'noovertake'|'nostop'|'nohorn'|'minspeed'|'works', at, len, limit?}]   (at = metres from 'from')
            signs: [{id, at, dir: 1 | -1}] }   extra signs (dir 1 = for traffic going from -> to; at measured from that direction's start)
    Speed-limit signs, STOP / give-way, No Entry, roundabout and traffic-light warnings are placed automatically.
    ===================================================================== */
 window.JEDDAH = (() => {
+  // ---- inner district (Al-Rawdah): 4 x 4 grid, 320 m blocks
   const X = [-480, -160, 160, 480], Y = [-480, -160, 160, 480];
   const id = (x, y) => `n${x}_${y}`;
   const nodes = [], roads = [];
   const N = (x, y, o = {}) => nodes.push(Object.assign({ id: id(x, y), x, y, kind: "junction" }, o));
-  // grid junctions
   for (const x of X) for (const y of Y) {
     const o = {};
     if (x === 160 && y === -160) { o.light = true; o.name = "Prince Sultan Rd / Sari St"; }
     else if (x === 160 && y === 480) { o.kind = "ring"; o.cars = 4; o.name = "Al-Rawdah roundabout"; }
     else if (x === 160) o.stop = "EW";                     // side streets meeting Prince Sultan Road
     else if (y === -160) o.stop = "NS";                    // side streets meeting Sari Street
-    else if (Math.abs(x) !== 480 || Math.abs(y) !== 480) o.yield = "NS";   // local crossings: north-south gives way
+    else if (Math.abs(x) === 480 && Math.abs(y) === 480 && !(x === -480 && y === -480)) {}   // plain corners
+    else o.yield = "NS";                                   // local crossings: north-south gives way
     N(x, y, o);
   }
-  // avenue ends (leave the district: dead ends for now)
-  N(160, -760, { kind: "end" }); N(160, 760, { kind: "end" }); N(-760, -160, { kind: "end" }); N(760, -160, { kind: "end" });
+  // ---- outer ring of big roads, 1.6 km square (stage 2): King Abdulaziz Rd (west, 3 lanes), Palestine St (south, 3 lanes),
+  //      Tahlia St (east), Quraish St (north). Junctions with the inner avenues have lights.
+  const L = (x, y, name) => N(x, y, { light: true, name });
+  L(-800, -800, "King Abdulaziz Rd / Palestine St"); L(160, -800, "Prince Sultan Rd / Palestine St"); L(800, -800, "Tahlia St / Palestine St");
+  L(-800, -160, "King Abdulaziz Rd / Sari St"); L(800, -160, "Tahlia St / Sari St");
+  L(-800, 800, "King Abdulaziz Rd / Quraish St"); L(160, 800, "Prince Sultan Rd / Quraish St");
+  N(800, 800, { kind: "ring", cars: 4, name: "Tahlia roundabout" });
+  N(-800, -480, { stop: "EW" }); N(800, 160, { stop: "EW" });
+  // roads leaving the area (dead ends for now; the city grows here later)
+  for (const [x, y] of [[-800, -1060], [-800, 1060], [-1060, -800], [1060, -800], [160, -1060], [160, 1060], [800, -1060], [800, 1060], [-1060, 800], [1060, 800]]) N(x, y, { kind: "end" });
   const R = (a, b, o) => roads.push(Object.assign({ from: id(...a), to: id(...b) }, o));
   const chain = (pts, o) => { for (let i = 0; i < pts.length - 1; i++) R(pts[i], pts[i + 1], typeof o === "function" ? o(i) : o); };
-  // avenues
-  chain([[160, -760], [160, -480], [160, -160], [160, 160], [160, 480], [160, 760]], { type: "avenue", name: "Prince Sultan Road", limit: 70 });
-  chain([[-760, -160], [-480, -160], [-160, -160], [160, -160], [480, -160], [760, -160]], { type: "avenue", name: "Sari Street", limit: 70 });
+  // outer big roads
+  chain([[-800, -1060], [-800, -800], [-800, -480], [-800, -160], [-800, 800], [-800, 1060]], (i) => ({ type: "avenue3", name: "King Abdulaziz Road", limit: 80,
+    zones: i === 3 ? [{ z: "uopen", at: 300, len: 14 }, { z: "uopen", at: 640, len: 14 }] : i === 1 ? [{ z: "uopen", at: 150, len: 14 }] : [] }));
+  chain([[-1060, -800], [-800, -800], [160, -800], [800, -800], [1060, -800]], (i) => ({ type: "avenue3", name: "Palestine Street", limit: 80,
+    zones: i === 1 ? [{ z: "uopen", at: 460, len: 14 }] : i === 2 ? [{ z: "uopen", at: 300, len: 14 }] : [] }));
+  chain([[800, -1060], [800, -800], [800, -160], [800, 160], [800, 800], [800, 1060]], { type: "avenue", name: "Tahlia Street", limit: 70 });
+  chain([[-1060, 800], [-800, 800], [160, 800], [800, 800], [1060, 800]], { type: "avenue", name: "Quraish Street", limit: 70 });
+  // inner avenues (now joined to the outer roads)
+  chain([[160, -1060], [160, -800], [160, -480], [160, -160], [160, 160], [160, 480], [160, 800], [160, 1060]], { type: "avenue", name: "Prince Sultan Road", limit: 70 });
+  chain([[-800, -160], [-480, -160], [-160, -160], [160, -160], [480, -160], [800, -160]], { type: "avenue", name: "Sari Street", limit: 70 });
   // local streets
-  chain([[-480, -480], [-160, -480], [160, -480], [480, -480]], { type: "city", name: "Ibn Zaidoun Street", limit: 50 });
-  chain([[-480, 160], [-160, 160], [160, 160], [480, 160]], (i) => ({ type: "city", name: "Hira Street", limit: 50,
+  chain([[-800, -480], [-480, -480], [-160, -480], [160, -480], [480, -480]], { type: "city", name: "Ibn Zaidoun Street", limit: 50 });
+  chain([[-480, 160], [-160, 160], [160, 160], [480, 160], [800, 160]], (i) => ({ type: "city", name: "Hira Street", limit: 50,
     signs: i === 0 ? [{ id: "i_mosque", at: 90, dir: 1 }] : i === 2 ? [{ id: "i_hospital", at: 120, dir: 1 }, { id: "r_nohorn", at: 130, dir: 1 }] : [],
     zones: i === 2 ? [{ z: "nohorn", at: 130, len: 120 }] : [] }));
   chain([[-480, 480], [-160, 480], [160, 480], [480, 480]], (i) => ({ type: "city", name: "Al-Khalidiyah Street", limit: 50,
