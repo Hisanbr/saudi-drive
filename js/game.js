@@ -1037,7 +1037,7 @@ function accident(what) {
   T.accident = 1.6;
   RUN.mistakes.push({ key: "accident", en: "Accident — " + what, where: pieceName(P.s) });
   HUD.mistake({ en: "Accident!", tip: what + (FREE ? ". Your car is put back on the road." : ". Back to the last checkpoint.") }, true);
-  vibrate([200, 80, 200]); shake = 0.6; P.v = 0;
+  vibrate([200, 80, 200]); shake = 0.6; playOnce("impact", 0.6); P.v = 0;
 }
 function speedTier(lim, over) {
   const tab = lim >= 140 ? window.SPEED_TABLE.B : window.SPEED_TABLE.A;
@@ -1515,12 +1515,27 @@ function hornAudio(on) {
 // ---- feel state + engine sound (made in code: no sound files) ----
 const FEEL = { lat: 0, lon: 0, gas: 0, vibT: 0, fov0: 62 };
 let ENG = null;
+// recorded sounds (CC0, Kenney "Starter Kit Racing"): engine loop, tyre skid, impact — see docs/CREDITS.md
+const SND = {};
+function loadSounds() {
+  if (SND.loading || !AC) return; SND.loading = true;
+  for (const k of ["engine", "skid", "impact"]) fetch("audio/" + k + ".mp3").then((r) => r.arrayBuffer()).then((b) => AC.decodeAudioData(b)).then((buf) => (SND[k] = buf)).catch(() => {});
+}
+function playOnce(k, vol = 0.5, rate = 1) { if (!SND[k] || SET.snd === false) return; try { const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = SND[k]; s.playbackRate.value = rate; g.gain.value = vol; s.connect(g); g.connect(AC.destination); s.start(); } catch (e) {} }
 function engineAudio(dt) {
   const on = SET.snd !== false && state === "play" && !document.hidden;
-  if (!on) { if (ENG) ENG.g.gain.setTargetAtTime(0, AC.currentTime, 0.05); if (ENG) ENG.sq.gain.setTargetAtTime(0, AC.currentTime, 0.05); return; }
+  if (!on) { if (ENG) { const t = AC.currentTime; ENG.g.gain.setTargetAtTime(0, t, 0.05); ENG.sq.gain.setTargetAtTime(0, t, 0.05); if (ENG.smp) ENG.smp.sg.gain.setTargetAtTime(0, t, 0.05); if (ENG.skid) ENG.skid.sg.gain.setTargetAtTime(0, t, 0.05); } return; }
   try {
     AC = AC || new (window.AudioContext || window.webkitAudioContext)();
     if (AC.state === "suspended") AC.resume();
+    loadSounds();
+    if (ENG && !ENG.smp && SND.engine) {   // the recorded engine arrived: loop it, pitch follows rpm
+      const s = AC.createBufferSource(), sg = AC.createGain(); s.buffer = SND.engine; s.loop = true; s.loopStart = 0.06; s.loopEnd = SND.engine.duration - 0.06;
+      sg.gain.value = 0; s.connect(sg); sg.connect(AC.destination); s.start(); ENG.smp = { s, sg };
+    }
+    if (ENG && !ENG.skid && SND.skid) {
+      const s = AC.createBufferSource(), sg = AC.createGain(); s.buffer = SND.skid; s.loop = true; sg.gain.value = 0; s.connect(sg); sg.connect(AC.destination); s.start(); ENG.skid = { s, sg };
+    }
     if (!ENG) {
       const g = AC.createGain(); g.gain.value = 0;
       const lp = AC.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 700; lp.Q.value = 2;
@@ -1543,9 +1558,15 @@ function engineAudio(dt) {
     const t = AC.currentTime;
     ENG.o1.frequency.setTargetAtTime(f0, t, 0.05); ENG.o2.frequency.setTargetAtTime(f0 * 0.5, t, 0.05);
     ENG.lp.frequency.setTargetAtTime(400 + FEEL.gas * 900 + rpm * 0.12, t, 0.08);
-    ENG.g.gain.setTargetAtTime(0.035 + FEEL.gas * 0.05 + Math.min(kmh, 120) * 0.0002, t, 0.08);
+    const loud = 0.035 + FEEL.gas * 0.05 + Math.min(kmh, 120) * 0.0002;
+    if (ENG.smp) {   // recorded engine carries the sound; the made-up one adds this car's character underneath
+      const rate = clamp((0.42 + ((rpm - 850) / (SD.redline - 850)) * 1.25) * Math.sqrt(SD.base), 0.35, 2.1);
+      ENG.smp.s.playbackRate.setTargetAtTime(rate, t, 0.06); ENG.smp.sg.gain.setTargetAtTime(loud * 3.2, t, 0.08);
+      ENG.g.gain.setTargetAtTime(loud * 0.35 * (0.4 + SD.rough), t, 0.08);
+    } else ENG.g.gain.setTargetAtTime(loud, t, 0.08);
     const slip = clamp((Math.abs(FEEL.lat) - 5.5) / 4, 0, 1) * (kmh > 15 ? 1 : 0);
-    ENG.sq.gain.setTargetAtTime(slip * 0.07, t, 0.05);
+    if (ENG.skid) { ENG.skid.sg.gain.setTargetAtTime(slip * 0.45, t, 0.05); ENG.sq.gain.setTargetAtTime(0, t, 0.05); }
+    else ENG.sq.gain.setTargetAtTime(slip * 0.07, t, 0.05);
   } catch (e) {}
 }
 // a traffic car honks: short two-tone beep, quieter when further away; a hint the first time
