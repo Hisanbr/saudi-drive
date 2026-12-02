@@ -45,7 +45,7 @@ Keeping it in sync is optional; the website is the main version.
 ## Testing (do before every release)
 `sh tools/run-tests.sh` — needs Chrome + `npm i puppeteer-core@22`. Expect:
 - mission: `state: result`, no fines, no mistakes (autopilot drives legally end to end)
-- violations: no-belt, STOP, signals, red light, speeding, banned left turn, no entry all fined
+- violations: no-belt, STOP, signals, red light, speeding, banned left turn, no entry all fined; give way at STOP turning right: car from the right (far lane) = no fine, from the left = fine (`giveWayConflict()` checks only cars whose lane your path meets, by turn)
 - touch: progressive gas (bottom ≈0.3, top ≈1), gas from outside its edge, slide gas→brake, steer, editor saves layout
 - free drive: avenue clean at 60, speeding, crossing the median, one-way against flow, school zone, STOP run without reset
 - network: side roads both ways clean, speeding on a side road, wrong side / opposite carriageway / one-way against flow = wrong way, U-turn ban

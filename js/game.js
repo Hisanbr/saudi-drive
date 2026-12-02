@@ -783,10 +783,25 @@ function onEnterNode(n) {
   NP.pend = null;
   if (NP.ap && NP.ap.n === n && !NP.ap.line) { NP.ap.line = true; lineCheck(n, NP.ap.e); }
   if (n.kind === "junction" && n.cross && NP.from && n.ctl[NP.from.id] !== "light") {
-    const conflict = AG.some((o) => o.role === "cross" && o.J === n && o.active && o.p > -22 && o.p < n.B + 1 && (o.v > 1 || o.p > -n.B - 1));
-    if (conflict) fine("giveway", { once: "gw" + n.nid });
+    // which way are you going? the route's turn at mission junctions, otherwise your indicator
+    const turn = n.turn && NP.from === n.inE ? n.turn : P.ind === 1 ? "R" : P.ind === -1 ? "L" : "S";
+    const o = giveWayConflict(n, turn);
+    if (o) fine("giveway", { once: "gw" + n.nid, en: `Did not give way to the car from the ${o.dir > 0 ? "left" : "right"}` });
   }
   if (n.kind === "ring") { NP.ringT = 0; NP.ringSig = -1e9; }
+}
+// A cross car you must give way to: one that has not yet reached the spot where your path meets its lane,
+// is less than ~2 s away from it and is really coming (moving, or already in the box).
+// Cars from the RIGHT drive in the far lane, so they do not meet you when you turn right.
+// dir +1 = from your left (near lane), -1 = from your right (far lane); o.p = metres along its way, 0 = junction centre.
+function giveWayConflict(J, turn) {
+  const pcOf = (o) => (turn === "R" ? (o.dir > 0 ? J.B : null) : turn === "L" ? (o.dir > 0 ? 0 : J.B) : o.dir > 0 ? J.off : -J.off);
+  return AG.find((o) => {
+    if (o.role !== "cross" || o.J !== J || !o.active) return false;
+    const pc = pcOf(o); if (pc == null) return false;
+    const gap = pc - o.p;
+    return gap > 1 && gap < 22 && (o.v > 1 || o.p > -J.B - 1);
+  }) || null;
 }
 function onExitNode(n, E) {
   NP.pend = null;
@@ -1464,7 +1479,7 @@ function autopilot(dt) {
     }
     if (J.cross && J.control !== "light" && P.s < J.s0 && P.s > J.s0 - 15) {
       const conflict = AG.some((o) => o.role === "cross" && o.J === J && o.active && o.p > -30 && o.p < J.B + 2.5 && (o.v > 1 || o.p > -J.B - 1));   // a car already waiting for us is no conflict
-      if (conflict) stopAt(J.s0 - 0.5, "gw");
+      if (conflict && !AP.skip.has("gw")) stopAt(J.s0 - 0.5, "gw");
     }
     if (!AP.skip.has("sig") && J.turn !== "S" && P.s > J.s0 - 45 && P.s < J.s0) P.ind = J.turn === "R" ? 1 : -1;
   });
@@ -1559,7 +1574,7 @@ function tryFull() { if (TOUCH && document.documentElement.requestFullscreen) do
 
 // headless test hooks
 window.SDZ = {
-  P, RUN, RT: RT_, NET, NP, JM, start: startRun, respawn, IN, AP,
+  P, RUN, RT: RT_, NET, NP, JM, AG, start: startRun, respawn, IN, AP,
   setAuto(v) { AUTO = v; if (v) P.belt = true; },
   // put the car on any road of the network: edge id, metres along it, metres right of the centre (in the driving direction), direction +1/-1
   place(eid, s, dl = 1.75, dir = 1, kmh = 0) {

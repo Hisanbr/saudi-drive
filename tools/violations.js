@@ -21,5 +21,16 @@ const puppeteer = require('puppeteer-core');
      const J=SDZ.RT.juncs[1]; const cpi=SDZ.RT.cps.findIndex(c=>c>=J.s0-50); SDZ.respawn(cpi);
      let o; for(let t=0;t<30;t+=0.5){ SDZ.IN.gas = SDZ.P.v*3.6<25?1:0; o=SDZ.sim(0.5);} SDZ.IN.gas=0; return o; });
   console.log('straight into no-entry at lights =>', JSON.stringify(ne));
+  // give way at the STOP junction (turn right): a car from the RIGHT is in the far lane -> no fine; from the LEFT -> fine
+  const gw = (dir) => p.evaluate((dir) => { SDZ.start(); SDZ.AP.skip = new Set(['gw']); SDZ.setAuto(true);
+     const J = SDZ.RT.juncs[0]; let o;
+     for (let t = 0; t < 60 && !(SDZ.P.s > J.stopS - 8 && SDZ.P.s < J.s0 && SDZ.P.v < 0.3); t += 0.02) o = SDZ.sim(0.02);   // autopilot stops at the line
+     SDZ.setAuto(false); SDZ.IN.brake = 1; for (let t = 0; t < 1; t += 0.1) o = SDZ.sim(0.1); SDZ.IN.brake = 0; SDZ.setAuto(true);
+     const c = SDZ.AG.find(a => a.role === 'cross' && a.J === J); SDZ.AG.filter(a => a.role === 'cross').forEach(a => { a.active = false; });
+     J.spawnT = 99; c.active = true; c.dir = dir; c.p = -14; c.v = 10;
+     for (let t = 0; t < 6; t += 0.1) o = SDZ.sim(0.1);
+     SDZ.AP.skip = new Set(); return JSON.stringify(o.fines.filter(f => /give way/.test(f))) + ' cars ' + SDZ.AG.filter(a => a.role === 'cross' && a.active).map(a => a.dir + '@' + a.p.toFixed(0)).join(','); }, dir);
+  console.log('STOP, turn right, car from the right (expect none) =>', await gw(-1));
+  console.log('STOP, turn right, car from the left (expect give-way fine) =>', await gw(1));
   await b.close();
 })();
