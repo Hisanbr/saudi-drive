@@ -63,8 +63,8 @@ body.touch #touch{display:flex}
 .small{min-width:66px;height:40px;font-size:13px;border-radius:12px}
 #bL.on,#bR.on{background:var(--a);color:#1d1600;border-color:#fff}
 .pedals{display:flex;flex-direction:column;gap:10px;align-items:flex-end}
-.gas{width:min(100px,24vw);height:min(126px,30vh);border-color:rgba(70,230,150,.9);font-size:16px}.gas.on{background:rgba(40,200,120,.65)}
-.brake{width:min(100px,24vw);height:66px;border-color:rgba(255,92,108,.9);font-size:15px}.brake.on{background:rgba(220,40,60,.65)}
+.gas{width:min(100px,24vw);height:min(126px,30vh);border-color:rgba(70,230,150,.9);font-size:16px}.gas.on{background:linear-gradient(to top,rgba(40,200,120,.75) calc(var(--p,1)*100%),rgba(40,200,120,.18) calc(var(--p,1)*100%))}
+.brake{width:min(100px,24vw);height:66px;border-color:rgba(255,92,108,.9);font-size:15px}.brake.on{background:linear-gradient(to top,rgba(220,40,60,.75) calc(var(--p,1)*100%),rgba(220,40,60,.18) calc(var(--p,1)*100%))}
 .gear{width:62px;height:62px;border-radius:50%;font-size:24px;border-color:var(--a)}.gear.rev{background:#fff;color:#111}
 /* ---------- panels ---------- */
 .panel{position:fixed;inset:0;display:none;place-items:center;background:rgba(0,40,20,.55);backdrop-filter:blur(3px);z-index:20;padding:16px;overflow:auto}

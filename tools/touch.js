@@ -14,6 +14,12 @@ const puppeteer = require('puppeteer-core');
   await touch('touchStart', [{x:g.x+g.w/2, y:g.y+g.h/2, id:1}]);
   await new Promise(r=>setTimeout(r,1500));
   const v1 = await p.evaluate(()=>[SDZ.IN.gas, SDZ.P.v*3.6]);
+  // progressive gas: bottom of the pedal = gentle, slide to the top = full
+  await touch('touchMove', [{x:g.x+g.w/2, y:g.y+g.h-3, id:1}]); await new Promise(r=>setTimeout(r,150));
+  const pg1 = await p.evaluate(()=>SDZ.IN.gas.toFixed(2));
+  await touch('touchMove', [{x:g.x+g.w/2, y:g.y+3, id:1}]); await new Promise(r=>setTimeout(r,150));
+  const pg2 = await p.evaluate(()=>SDZ.IN.gas.toFixed(2));
+  console.log('progressive gas bottom -> top:', pg1, '->', pg2);
   // slide down to brake without lifting
   await touch('touchMove', [{x:br.x+br.w/2, y:br.y+br.h/2, id:1}]);
   await new Promise(r=>setTimeout(r,400));

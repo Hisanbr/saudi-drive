@@ -984,13 +984,14 @@ function vibrate(p) { if (SET.vib && navigator.vibrate) try { navigator.vibrate(
 // =====================================================================
 // INPUT
 // =====================================================================
-const IN = { gas: 0, brake: 0, left: 0, right: 0, horn: 0 };
+const IN = { gas: 0, brake: 0, left: 0, right: 0, horn: 0 };   // gas/brake: 0..1 (progressive)
+const KB = { gas: 0, brake: 0, g: 0, b: 0 };                  // keyboard pedals: press builds up over about half a second
 const WHL = { id: null, v: 0, a0: 0, base: 0 };   // on-screen steering wheel (Dr. Driving style)
 let AUTO = false;
 const KEYS = { KeyH: "horn", ArrowUp: "gas", KeyW: "gas", ArrowDown: "brake", KeyS: "brake", ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right" };
 addEventListener("keydown", (e) => {
   if (e.repeat) return;
-  if (KEYS[e.code]) { IN[KEYS[e.code]] = 1; e.preventDefault(); }
+  if (KEYS[e.code]) { const k = KEYS[e.code]; if (k === "gas" || k === "brake") KB[k] = 1; else IN[k] = 1; e.preventDefault(); }
   if (e.code === "KeyR") toggleGear();
   if (e.code === "KeyQ" || e.code === "KeyZ") toggleInd(-1);
   if (e.code === "KeyE" || e.code === "KeyX") toggleInd(1);
@@ -1000,8 +1001,8 @@ addEventListener("keydown", (e) => {
   if (e.code === "Escape" || e.code === "KeyP") togglePause();
   if (e.code === "Backquote") TEST.toggle();
 });
-addEventListener("keyup", (e) => { if (KEYS[e.code]) IN[KEYS[e.code]] = 0; });
-addEventListener("blur", () => { for (const k in IN) IN[k] = 0; if (typeof ptrs !== "undefined") ptrs.clear(); });
+addEventListener("keyup", (e) => { if (KEYS[e.code]) { const k = KEYS[e.code]; if (k === "gas" || k === "brake") KB[k] = 0; else IN[k] = 0; } });
+addEventListener("blur", () => { for (const k in IN) IN[k] = 0; KB.gas = KB.brake = 0; if (typeof ptrs !== "undefined") ptrs.clear(); });
 // Touch controls: one invisible layer catches every finger and picks the nearest control,
 // with a generous margin, so fingers don't have to land exactly on a button and can slide between buttons.
 const CTL = [
@@ -1022,9 +1023,17 @@ function hitCtl(x, y, holdOnly) {
   }
   return best;
 }
+// Progressive pedals: how hard you press = how high your finger is on the pedal
+// (bottom edge = gentle 30 %, top = full). Slide up/down to press harder/softer.
+const PY = new Map();
+function pedalAmt(c, y) {
+  const r = c.node.getBoundingClientRect(); if (!r.height) return 1;
+  return 0.3 + 0.7 * clamp((r.bottom - y) / r.height, 0, 1);
+}
 function refreshHeld() {
   IN.gas = IN.brake = IN.left = IN.right = IN.horn = 0;
-  for (const c of ptrs.values()) if (c.k !== "wheel") IN[c.k] = 1;
+  for (const [id, c] of ptrs) { if (c.k === "wheel") continue; IN[c.k] = c.k === "gas" || c.k === "brake" ? Math.max(IN[c.k], pedalAmt(c, PY.get(id))) : 1; }
+  for (const k of ["gas", "brake"]) { const n = k === "gas" ? $("#tGas") : $("#tBrake"); n.style.setProperty("--p", IN[k].toFixed(2)); }
   CTL.forEach((c) => { if (!c.tap && c.k !== "wheel") c.node.classList.toggle("on", !!IN[c.k]); });
 }
 const EDIT = { drag: null };
@@ -1040,7 +1049,7 @@ layer.addEventListener("pointerdown", (e) => {
   if (!c) { lookStart(e); try { layer.setPointerCapture(e.pointerId); } catch (x) {} return; }
   if (c.k === "wheel") { const r = c.node.getBoundingClientRect(); WHL.id = e.pointerId; WHL.cx = r.left + r.width / 2; WHL.cy = r.top + r.height / 2; WHL.r = r.width / 2; WHL.x0 = e.clientX; WHL.a0 = Math.atan2(e.clientY - WHL.cy, e.clientX - WHL.cx); WHL.base = WHL.v; try { layer.setPointerCapture(e.pointerId); } catch (x) {} vibrate(6); return; }
   if (c.tap) { c.tap(); vibrate(10); c.node.classList.add("on"); setTimeout(() => c.node.classList.remove("on"), 150); return; }
-  ptrs.set(e.pointerId, c); try { layer.setPointerCapture(e.pointerId); } catch (x) {}
+  ptrs.set(e.pointerId, c); PY.set(e.pointerId, e.clientY); try { layer.setPointerCapture(e.pointerId); } catch (x) {}
   vibrate(8); refreshHeld();
 });
 layer.addEventListener("pointermove", (e) => {
@@ -1057,12 +1066,15 @@ layer.addEventListener("pointermove", (e) => {
   }
   if (!ptrs.has(e.pointerId)) return;
   const c = hitCtl(e.clientX, e.clientY, true);
+  PY.set(e.pointerId, e.clientY);
   if (c && c !== ptrs.get(e.pointerId)) { ptrs.set(e.pointerId, c); vibrate(5); refreshHeld(); }
+  else if (c && (c.k === "gas" || c.k === "brake")) refreshHeld();
 });
 const lift = (e) => {
   if (EDIT.drag && EDIT.drag.id === e.pointerId) { const c = EDIT.drag.c; EDIT.drag = null; saveLayout(); return; }
   if (lookEnd(e)) return;
   if (WHL.id === e.pointerId) { WHL.id = null; return; }
+  PY.delete(e.pointerId);
   if (ptrs.delete(e.pointerId)) refreshHeld();
 };
 // mouse on PC: drag on the road to look around
@@ -1120,14 +1132,17 @@ const STEER_GAIN = (av) => 2.0 * clamp(av / 1.5, 0, 1) / (1 + av * 0.075);
 function physics(dt) {
   if (!WHL.id && WHL.v !== 0) { WHL.v *= Math.exp(-9 * dt); if (Math.abs(WHL.v) < 0.01) WHL.v = 0; }   // wheel springs back
   const digital = (IN.right - IN.left) * SET.steer;
-  const ctl = AUTO ? autopilot(dt) : { gas: IN.gas, brake: IN.brake, steer: digital || WHL.v * SET.steer };
+  const ramp = (on, v) => (on ? Math.min(1, Math.max(0.35, v + 1.4 * dt)) : 0);
+  KB.g = ramp(KB.gas, KB.g); KB.b = ramp(KB.brake, KB.b);
+  const ctl = AUTO ? autopilot(dt) : { gas: Math.max(IN.gas, KB.g), brake: Math.max(IN.brake, KB.b), steer: digital || WHL.v * SET.steer };
   const target = clamp(ctl.steer, -1, 1);
   P.steer += (target - P.steer) * (1 - Math.exp(-(target === 0 ? 14 : 11) * dt));
   let v = P.v;
-  if (ctl.brake) { const b = 17 * dt; v = Math.abs(v) <= b ? 0 : v - Math.sign(v) * b; }
-  else if (ctl.gas) {
-    if (P.gear > 0) { if (v < 0) v = Math.min(0, v + 9 * dt); else v += 5.2 * (1 - v / 45) * dt; }
-    else { if (v > 0) v = Math.max(0, v - 9 * dt); else v = Math.max(-5, v - 2.4 * dt); }
+  const g = clamp(+ctl.gas || 0, 0, 1), br = clamp(+ctl.brake || 0, 0, 1);
+  if (br) { const b = (17 * br + 1.3 * (1 - br)) * dt; v = Math.abs(v) <= b ? 0 : v - Math.sign(v) * b; }
+  else if (g) {
+    if (P.gear > 0) { if (v < 0) v = Math.min(0, v + 9 * g * dt); else v += (5.2 * g * (1 - v / 45) - (1 - g) * (1.3 + 0.0012 * v * v)) * dt; }
+    else { if (v > 0) v = Math.max(0, v - 9 * g * dt); else v = Math.max(-5, v - 2.4 * g * dt); }
   } else {
     const drag = (1.3 + 0.0012 * v * v) * dt; v = Math.abs(v) <= drag ? 0 : v - Math.sign(v) * drag;
   }
@@ -1253,7 +1268,7 @@ function finishRun() {
   if (perfect) { const li = document.createElement("li"); li.textContent = "Not a single mistake. That's the habit you want."; ul.appendChild(li); }
 }
 function togglePause() {
-  if (state === "play") { hornAudio(false); state = "pause"; document.body.dataset.state = "pause"; for (const k in IN) IN[k] = 0; }
+  if (state === "play") { hornAudio(false); state = "pause"; document.body.dataset.state = "pause"; for (const k in IN) IN[k] = 0; KB.gas = KB.brake = 0; }
   else if (state === "pause") { state = "play"; document.body.dataset.state = "play"; }
 }
 document.addEventListener("visibilitychange", () => { if (document.hidden && state === "play") togglePause(); });

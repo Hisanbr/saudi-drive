@@ -34,6 +34,7 @@ Keeping it in sync is optional; the website is the main version.
 - **Rules read the network, not the route** (`networkRules()` in game.js, tracker `NP`): lane side `NP.dl` (metres right of centre in *your* direction), speed limit/zones of the road you are on, wrong way (one-way edges, long time in the opposite half), U-turn = direction flip on the same road in a no-U-turn zone, stop line/lights per approach, give way on entering a node, signals judged at the exit from the actual turn angle, no-entry (oneway), banned turn (`bans`), wrong turn = mission only (`node.out`). Roundabout: island, kerbs between arms, clockwise = wrong way, right signal within the last 16 m before leaving.
 - Known simplifications to fix in later stages: both directions of a road share the same limit/zones (copied from the route); signs, crossings, kids, camel, truck, cones and oncoming/cross traffic are still placed along the route; junction boxes are square (aligned with the route approach).
 - Physics: fixed timestep 1/90 s (`STEP`), arcade tuning (accel 5.2, brake 17, coast drag 1.3, steering gain `STEER_GAIN`).
+- Pedals are progressive (sdz-9): `IN.gas`/`IN.brake` are 0..1 from the finger height on the pedal (bottom 30 %, top 100 %, shown as a fill); keyboard W/S build up from 35 % to full in ~0.5 s. Physics scales acceleration/braking by the amount.
 - Touch: one full-screen `#touchLayer` picks the nearest control with a generous margin; fingers can slide between hold buttons; taps (gear, signals) need a direct touch. Steering: on-screen wheel (default) or buttons. Swipe on empty screen = look left/right. Layout editor (move/size/visibility) saved in localStorage `sdz.settings`.
 - Auto quality: 4 levels (pixel ratio + fog distance), measured every 2.5 s, like Baper Rasta.
 - Test mode: open with `#test` or press backquote. Autopilot, no-fines, x4, jump to checkpoint.
@@ -43,7 +44,7 @@ Keeping it in sync is optional; the website is the main version.
 `sh tools/run-tests.sh` — needs Chrome + `npm i puppeteer-core@22`. Expect:
 - mission: `state: result`, no fines, no mistakes (autopilot drives legally end to end)
 - violations: no-belt, STOP, signals, red light, speeding, banned left turn, no entry all fined
-- touch: gas from outside its edge, slide gas→brake, steer, editor saves layout
+- touch: progressive gas (bottom ≈0.3, top ≈1), gas from outside its edge, slide gas→brake, steer, editor saves layout
 - network: side roads both ways clean, speeding on a side road, wrong side / opposite carriageway / one-way against flow = wrong way, U-turn ban
 - saved_layout: moved buttons still respond (bug fixed 2 Dec 2026)
 Headless Chrome uses software rendering: fine for logic, not for judging smoothness.
