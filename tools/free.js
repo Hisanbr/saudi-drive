@@ -33,6 +33,18 @@ const puppeteer = require('puppeteer-core');
     return JSON.stringify({fines: o.fines, mistakes: o.mistakes}); }, at);
   console.log('U-turn at a median opening (expect nothing) =>', await uturn(302));
   console.log('U-turn across the median (expect median fine) =>', await uturn(450));
+  // lane discipline (Sari Street, 2 lanes each way): move one lane left with / without signal, and on the solid lines
+  const lane = (at, sig) => p.evaluate((at, sig) => { SDZ.start(); SDZ.P.belt = true; const e = SDZ.NET.edges.find(e => e.name === 'Sari Street' && e.len > 250 && e.oneway === 0);
+    SDZ.place(e.id, at, 5.25, 1, 40); let o; for (let t = 0; t < 1; t += 0.25) { SDZ.IN.gas = 1; o = SDZ.sim(0.25); }
+    if (sig) SDZ.P.ind = -1; o = SDZ.sim(0.5);
+    const r = [Math.cos(SDZ.P.a), -Math.sin(SDZ.P.a)]; SDZ.P.x -= r[0] * 3.5; SDZ.P.y -= r[1] * 3.5;   // one lane to the left
+    for (let t = 0; t < 1.5; t += 0.25) { SDZ.IN.gas = SDZ.P.v * 3.6 < 40 ? 1 : 0; o = SDZ.sim(0.25); } SDZ.IN.gas = 0; SDZ.P.ind = 0;
+    return JSON.stringify({ fines: o.fines, mistakes: o.mistakes.map(m => m.split(' @')[0]) }); }, at, sig);
+  console.log('lane change, no signal (expect signal fine) =>', await lane(60, false));
+  console.log('lane change with signal (expect nothing) =>', await lane(60, true));
+  console.log('lane change on the solid lines (expect solid-line mistake) =>', await p.evaluate(() => { SDZ.start(); SDZ.P.belt = true; const e = SDZ.NET.edges.find(e => e.name === 'Sari Street' && e.len > 250 && e.oneway === 0);
+    SDZ.place(e.id, e.len - 26, 5.25, 1, 20); SDZ.P.ind = -1; let o = SDZ.sim(0.6); const r = [Math.cos(SDZ.P.a), -Math.sin(SDZ.P.a)]; SDZ.P.x -= r[0] * 3.5; SDZ.P.y -= r[1] * 3.5; o = SDZ.sim(0.5); SDZ.P.ind = 0;
+    return JSON.stringify({ fines: o.fines, mistakes: o.mistakes.map(m => m.split(' @')[0]) }); }));
   console.log('lights cycle =>', await p.evaluate(() => { const L = SDZ.NET.juncs.find(j => j.cycle); return L ? 'light junction ' + L.name : 'none'; }));
   // screenshot near the roundabout and the light junction
   await p.evaluate(() => { SDZ.start(); const e = SDZ.NET.edges.find(e => e.name === 'Prince Sultan Road' && e.n1.kind === 'ring'); SDZ.place(e.id, e.len - 45, 5.25, 1, 0); SDZ.sim(0.1); });

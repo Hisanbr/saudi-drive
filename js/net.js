@@ -244,14 +244,28 @@ export function buildNetRoute(net, items, start, target) {
   const R = [];
   const add = (px, py, o) => { const l = R[R.length - 1]; if (l && Math.hypot(px - l.x, py - l.y) < 0.2) return; R.push(Object.assign({ x: px, y: py }, o)); };
   const juncs = [], rings = [], mans = [];
+  // lanes: turn left from the inner lane, right/straight/roundabout from the right lane; after a left turn
+  // you arrive in the inner lane and move back to the right. Lane changes end 40 m before a junction (solid lines).
+  const nodeTurn = (it) => (it.n.kind === "ring" ? "ring" : (() => { const t = wrapA(edgeEnd(it.to, it.n).hIn + Math.PI - edgeEnd(it.from, it.n).hIn); return t > 0.6 ? "R" : t < -0.6 ? "L" : "S"; })());
+  const laneOff = (e, inner) => { const p = e.pts[0], lanes = Math.max(1, Math.round(p.hw / 3.5)); return inner ? p.off - 3.5 * (lanes - 1) : p.off; };
+  items.forEach((it, idx) => { if (it.n) { it.turn = nodeTurn(it); it.offIn = laneOff(it.from, it.turn === "L"); it.offOut = laneOff(it.to, it.turn === "L"); } });
+  const sm = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
   items.forEach((it, idx) => {
     if (it.e) {
       let pts = it.dir > 0 ? it.e.pts : it.e.pts.slice().reverse();
       if (idx === 0) pts = pts.filter((p) => (p.s - start.s) * it.dir >= -0.5);
-      pts.forEach((p) => { const r = RT(p.a + (it.dir > 0 ? 0 : Math.PI)); add(p.x + r[0] * p.off, p.y + r[1] * p.off, { kind: "road", pi: p.pi, hw: p.hw, off: p.off, type: p.type, e: it.e, ei: p.i, limit: it.e.lim[p.i], lz: 0 }); });
+      const right = pts.length ? pts[0].off : 0, prev = items[idx - 1], next = items[idx + 1];
+      const o0 = prev ? prev.offOut : right, o1 = next ? next.offIn : right, L = pts.length ? Math.abs(pts[pts.length - 1].s - pts[0].s) : 0;
+      pts.forEach((p) => {
+        const a = Math.abs(p.s - pts[0].s), b = L - a;
+        let off = o0 + (right - o0) * sm((a - 25) / 30);          // leave the lane you arrived in
+        if (o1 !== right) off = off + (o1 - off) * sm((70 - b) / 30); // be in the turning lane 40 m before the junction
+        const r = RT(p.a + (it.dir > 0 ? 0 : Math.PI));
+        add(p.x + r[0] * off, p.y + r[1] * off, { kind: "road", pi: p.pi, hw: p.hw, off, type: p.type, e: it.e, ei: p.i, limit: it.e.lim[p.i], lz: 0 });
+      });
     } else {
       const n = it.n, i0 = R.length;
-      const path = n.kind === "ring" ? ringPath(n, it.from, it.to) : junctionPath(n, it.from, it.to);
+      const path = n.kind === "ring" ? ringPath(n, it.from, it.to) : junctionPath(n, it.from, it.to, it.offIn, it.offOut);
       const W = Object.create(n); W.n = n; W.inE = it.from; W.outE = it.to; W.i0 = i0;
       path.forEach((q) => add(q[0], q[1], { kind: n.kind === "ring" ? (Math.hypot(q[0] - n.cx, q[1] - n.cy) < RING.Ro + 0.3 ? "ring" : "road") : "jn", pi: n.pi, hw: n.hw, off: n.off, type: n.type, j: n.kind === "junction" ? W : undefined, g: n.kind === "ring" ? W : undefined, limit: R.length ? R[R.length - 1].limit : 50, lz: 0 }));
       W.i1 = R.length;

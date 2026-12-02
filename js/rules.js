@@ -41,4 +41,6 @@ window.MISTAKES = {
   minspeed:  { en: "Too slow for the minimum speed",    tip: "Blue circle = minimum speed." },
   cone:      { en: "Hit a cone",                        tip: "Change lane early at road works." },
   offroad:   { en: "Left the road",                     tip: "Stay on the asphalt." },
+  solidlane: { en: "Changed lane over a solid line",    tip: "The lines go solid before a junction: choose your lane earlier." },
+  wronglane: { en: "Turned from the wrong lane",        tip: "Left turns from the left lane, right turns from the right lane." },
 };

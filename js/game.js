@@ -924,10 +924,10 @@ function speedTier(lim, over) {
 // NP.e/i/s = road + point, NP.dl = metres right of the road centre in YOUR direction of travel,
 // NP.node = junction/roundabout you are inside, NP.from = road you came in on.
 // ---------------------------------------------------------------------
-const NP = { e: null, i: 0, s: 0, d: 0, dl: 0, dir: 1, dist: 0, p: null, node: null, from: null, pend: null, ap: null, lim: 50, lz: "z0", zone: 0, flip: false, cancel: 0, ringT: 0, ringSig: -1e9, r: 99 };
+const NP = { sigT: { 1: -99, "-1": -99 }, li: null, lanes: 1, e: null, i: 0, s: 0, d: 0, dl: 0, dir: 1, dist: 0, p: null, node: null, from: null, pend: null, ap: null, lim: 50, lz: "z0", zone: 0, flip: false, cancel: 0, ringT: 0, ringSig: -1e9, r: 99 };
 const touches = (e, n) => e && (e.n0 === n || e.n1 === n);
 function netReset() {
-  Object.assign(NP, { e: null, node: null, from: null, pend: null, ap: null, flip: false, cancel: 0, r: 99 });
+  Object.assign(NP, { e: null, node: null, from: null, pend: null, ap: null, flip: false, cancel: 0, r: 99, li: null, liE: null, side: 0, sideE: null, settleT: -99 });
   netTrack();
 }
 function netTrack() {
@@ -960,6 +960,7 @@ function lineCheck(n, e) {   // crossing the stop line of this approach
   else if (st === "amber") mistake("amber", { once: "am" + n.nid });
 }
 function onEnterNode(n) {
+  NP.liIn = NP.li; NP.lanesIn = NP.lanes;
   if (NP.pend !== n) NP.from = touches(NP.e, n) ? NP.e : null;
   NP.pend = null;
   if (NP.ap && NP.ap.n === n && !NP.ap.line) { NP.ap.line = true; lineCheck(n, NP.ap.e); }
@@ -1002,11 +1003,13 @@ function giveWayConflict(J, turn) {
 }
 function onExitNode(n, E) {
   NP.pend = null;
+  NP.settleT = RUN.t;
   const from = NP.from, away = edgeEnd(E, n).away;
   if (n.kind === "junction" && from) {
     const turn = wrapA(edgeEnd(E, n).hIn + Math.PI - edgeEnd(from, n).hIn);
     const tk = Math.abs(turn) > 2.6 ? "U" : turn > 0.6 ? "R" : turn < -0.6 ? "L" : "S";
     if ((tk === "R" && !n.sigR) || (tk === "L" && !n.sigL)) fine("signal", { once: "sg" + n.nid, en: `No ${tk === "R" ? "right" : "left"} signal before turning` });
+    if (NP.lanesIn >= 2 && NP.liIn != null && ((tk === "L" && NP.liIn !== 0) || (tk === "R" && NP.liIn !== NP.lanesIn - 1))) mistake("wronglane", { once: "wl" + n.nid + ":" + RUN.t.toFixed(0) });
     if (tk !== "S") NP.cancel = 6;
   }
   if (n.kind === "ring") {
@@ -1098,8 +1101,28 @@ function networkRules(dt, kmh) {
   if (side) { NP.side = side; NP.sideE = e; }
   T.opp = overLine && deep && !uo ? (T.opp || 0) + dt : 0;
   if (T.wrong > 1 || T.opp > (p.type === "highway" || MEDIAN(p.type) ? 1.4 : 6)) fine("wrongway", { once: "ww" + pid });
+  // lane discipline on roads with 2+ lanes each way: signal before changing lanes; no lane change on the solid lines
+  // in the last 30 m before a junction. Lane 0 = next to the centre/median, last lane = the right lane.
+  const lanes = Math.max(1, Math.round(hw / 3.5));
+  if (P.ind) NP.sigT[P.ind] = RUN.t;
+  if (lanes >= 2 && Math.abs(hw - lanes * 3.5) > 0.2) NP.li = null;   // road still widening/narrowing: no lane judging
+  else if (lanes >= 2 && (Math.abs(Math.cos(P.a - p.a)) < 0.96 || RUN.t - (NP.settleT ?? -99) < 4)) NP.li = null;   // turning across / just turned in: settling into a lane   // turning across the road (e.g. a U-turn): not a lane change
+  else if (lanes >= 2 && dl > 0 && dl < hw && fwd && !uo) {
+    let li = clamp(Math.floor(dl / 3.5), 0, lanes - 1);
+    if (NP.liE === e && NP.liDir === NP.dir && NP.li != null && li !== NP.li) {
+      const edge = li > NP.li ? (NP.li + 1) * 3.5 : NP.li * 3.5;                         // the lane line between them
+      if (Math.abs(dl - edge) < 0.5) li = NP.li;                                         // not clearly over yet
+      else {
+        const side = li > NP.li ? 1 : -1;
+        if (RUN.t - NP.sigT[side] > 3) fine("signal", { once: "lc" + e.id + ":" + Math.round(NP.s / 80), en: "No signal when changing lanes" });
+        const ap = approachOf(); if (ap && ap.dn < 30 && ap.n.kind === "junction") mistake("solidlane", { once: "sl" + ap.n.nid + ":" + RUN.t.toFixed(0) });
+      }
+    }
+    NP.li = li; NP.liE = e; NP.liDir = NP.dir; NP.lanes = lanes;
+  } else if (lanes < 2) { NP.li = null; NP.lanes = 1; }
   // U-turn: your direction on the same road flipped
   if (NP.flip && fwd && Math.abs(P.v) > 1 && (NP.zone & ZB.nouturn)) fine("uturn", { once: "ut" + pid });
+  if (NP.flip) NP.settleT = RUN.t;
 }
 
 function checkRules(dt, prevS) {
@@ -1815,6 +1838,13 @@ function autopilot(dt) {
   // works lane
   let wantD = 0;
   if (zoneAt(P.s + 25, "works")) wantD = -3.5;
+  // signal before a lane change (route lanes or road works), cancel when done; straight road only
+  {
+    const q = pointAt(P.s + 25, wantD), q0 = pointAt(P.s, wantD), r = RT(P.a);
+    const lat = (q.x - P.x) * r[0] + (q.y - P.y) * r[1], straight = Math.abs(wrapA(q.a - q0.a)) < 0.06 && p.kind === "road";
+    if (straight && Math.abs(lat) > 1.2 && !AP.skip.has("sig")) { P.ind = lat > 0 ? 1 : -1; AP.laneSig = true; }
+    else if (AP.laneSig && straight && Math.abs(lat) < 0.5) { AP.laneSig = false; const ap = approachOf(); if (!ap || ap.dn > 45) P.ind = 0; }
+  }
   // steering: pure pursuit
   const look = 6 + Math.abs(P.v) * 0.55;
   const tp = pointAt(P.s + look, wantD);
