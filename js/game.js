@@ -1089,7 +1089,7 @@ function hitCtl(x, y, holdOnly) {
   let best = null, bd = 1e9;
   for (const c of CTL) {
     if (holdOnly && (c.tap || c.k === "wheel" || c.k === "horn")) continue;
-    const r = c.node.getBoundingClientRect(); if (!r.width || c.node.offsetParent === null) continue;
+    const r = c.node.getBoundingClientRect(); if (!r.width || !r.height) continue;   // hidden controls have no size
     const d = Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
     const pad = c.tap ? 6 : Math.max(34, Math.min(r.width, r.height) * 0.55);   // taps need a real touch; holds are forgiving
     const score = c.tap ? d - 1000 * (d === 0) : d;                                 // a direct hit on a tap button still wins
