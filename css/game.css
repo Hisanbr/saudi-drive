@@ -71,7 +71,7 @@ body.touch #touch{display:flex}
 .gear{width:62px;height:62px;border-radius:50%;font-size:24px;border-color:var(--a)}.gear.rev{background:#fff;color:#111}
 /* ---------- panels ---------- */
 .panel{position:fixed;inset:0;display:none;place-items:center;background:rgba(0,40,20,.55);backdrop-filter:blur(3px);z-index:20;padding:16px;overflow:auto}
-body[data-state=missions] #missions,body[data-state=menu] #menu,body[data-state=pause] #pause,body[data-state=result] #result{display:grid}
+body[data-state=garage] #garage,body[data-state=missions] #missions,body[data-state=menu] #menu,body[data-state=pause] #pause,body[data-state=result] #result{display:grid}
 .mcard{background:var(--g);border:3px solid #fff;box-shadow:inset 0 0 0 6px var(--g),inset 0 0 0 8px rgba(255,255,255,.35);border-radius:18px;padding:clamp(18px,4vw,30px);width:min(620px,100%);max-height:100%;overflow:auto}
 .mk{font-family:var(--ar);font-weight:700;font-size:20px;text-align:right}
 .mcard h1{font-size:clamp(30px,5vw,44px);line-height:1.05;margin:4px 0 10px;font-stretch:112%;font-weight:800}
@@ -141,3 +141,8 @@ body.wheelmode #tLeft,body.wheelmode #tRight{display:none}
 .stars{font-size:38px;color:#ffcc00;letter-spacing:6px;text-shadow:0 2px 6px rgba(0,0,0,.35);line-height:1}
 #mirror{display:none;position:absolute;top:calc(max(10px,env(safe-area-inset-top)) + 58px);left:50%;transform:translateX(-50%);width:min(250px,30vw);height:62px;border:3px solid #1d2126;border-radius:10px;box-shadow:0 3px 10px rgba(0,0,0,.35);pointer-events:none}
 body.mirror #mirror{display:block}body.mirror #toasts{top:calc(max(10px,env(safe-area-inset-top)) + 130px)}
+.gstats{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:11px;font-weight:600;opacity:.9;align-items:center;margin-top:3px}.gb{display:inline-block;width:56px;height:6px;background:rgba(255,255,255,.25);border-radius:3px;overflow:hidden;vertical-align:middle}.gb i{display:block;height:100%;background:#ffcc00}
+.gcolrow{display:flex;align-items:center;gap:10px;margin:10px 0;font-weight:700}#gCols{display:flex;gap:8px}.swatch{width:34px;height:34px;border-radius:50%;border:3px solid rgba(255,255,255,.6);padding:0}.swatch.cur{border-color:#ffcc00;transform:scale(1.12)}
+/* phones: speed + limit move to the top-left so the car and the road ahead stay clear */
+body.touch #spdBox{left:max(12px,env(safe-area-inset-left));top:calc(max(10px,env(safe-area-inset-top)) + 72px);bottom:auto;transform:none;padding:4px 10px}
+body.touch #spdBox b{font-size:24px}body.touch #signCard{top:150px}

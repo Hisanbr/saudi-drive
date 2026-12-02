@@ -1,0 +1,46 @@
+/* =====================================================================
+   CARS (garage)  —  each car has its own shape, handling and engine sound. Edit freely.
+   ---------------------------------------------------------------------
+   side:  outline seen from the side, [forward metres (+ = front), height], drawn round and extruded to 'width'
+   glass: outline of the windows (dark), same coordinates
+   wheels: [front axle, rear axle] in 3D-model z (front axle negative), wr = wheel radius
+   seat:  driver's eye height (metres)          len: length (for collisions, signals)
+   accel: strongest pull in m/s² (0–100 km/h ≈ 28 / accel seconds)    top: top speed km/h
+   brake: full braking in m/s²     steer: turning (1 = normal)     roll: body lean (1 = normal)
+   sound: base = engine pitch, rough = harshness 0..1, gears = top speed of each gear (km/h), redline rpm
+   ===================================================================== */
+window.CARS = {
+  sedan: {
+    name: "Family sedan", note: "Camry-style. Smooth and balanced: the everyday Saudi car.",
+    width: 1.8, len: 4.6, seat: 1.3, wr: 0.34, wheels: [-1.42, 1.38],
+    side: [[2.25, 0.32], [2.3, 0.62], [2.18, 0.84], [1.12, 0.97], [0.38, 1.44], [-0.62, 1.47], [-1.38, 1.03], [-2.08, 0.99], [-2.24, 0.66], [-2.2, 0.32]],
+    glass: [[1.08, 1.0], [0.36, 1.43], [-0.6, 1.46], [-1.34, 1.04], [-1.34, 0.99], [1.08, 0.99]],
+    accel: 3.2, top: 185, brake: 9.5, steer: 1.0, roll: 1.0,
+    sound: { base: 1.0, rough: 0.3, gears: [0, 24, 48, 78, 112, 150, 999], redline: 6200 },
+  },
+  hatch: {
+    name: "Small hatchback", note: "Yaris-style. Light, nimble, easy to park; runs out of breath on the highway.",
+    width: 1.72, len: 4.0, seat: 1.25, wr: 0.32, wheels: [-1.28, 1.28],
+    side: [[1.95, 0.32], [2.0, 0.6], [1.9, 0.82], [1.0, 0.95], [0.3, 1.45], [-1.3, 1.48], [-1.95, 1.2], [-2.0, 0.62], [-1.95, 0.32]],
+    glass: [[0.95, 0.98], [0.32, 1.43], [-1.25, 1.46], [-1.86, 1.17], [-1.86, 0.98]],
+    accel: 2.8, top: 170, brake: 9.2, steer: 1.18, roll: 0.9,
+    sound: { base: 1.3, rough: 0.45, gears: [0, 22, 42, 66, 96, 130, 999], redline: 6800 },
+  },
+  suv: {
+    name: "Big SUV", note: "Land Cruiser-style. Strong V8, sits high, leans in turns, long to stop and to park.",
+    width: 1.98, len: 4.95, seat: 1.68, wr: 0.42, wheels: [-1.5, 1.45],
+    side: [[2.4, 0.45], [2.45, 0.82], [2.35, 1.08], [1.3, 1.18], [0.65, 1.82], [-1.95, 1.87], [-2.4, 1.76], [-2.47, 0.82], [-2.42, 0.45]],
+    glass: [[1.25, 1.21], [0.67, 1.8], [-1.9, 1.84], [-2.32, 1.72], [-2.32, 1.2]],
+    accel: 3.0, top: 195, brake: 8.4, steer: 0.86, roll: 1.55,
+    sound: { base: 0.78, rough: 0.55, gears: [0, 26, 52, 84, 120, 160, 999], redline: 5600 },
+  },
+  pickup: {
+    name: "Pickup", note: "Hilux-style diesel. Slow to pull away, long, wide turns and a heavy foot on the brake.",
+    width: 1.86, len: 5.33, seat: 1.62, wr: 0.4, wheels: [-1.65, 1.6],
+    side: [[2.62, 0.46], [2.67, 0.86], [2.52, 1.08], [1.42, 1.16], [0.86, 1.8], [-0.52, 1.84], [-0.62, 1.16], [-2.66, 1.16], [-2.72, 0.86], [-2.66, 0.46]],
+    glass: [[1.36, 1.19], [0.88, 1.77], [-0.47, 1.8], [-0.56, 1.19]],
+    accel: 2.4, top: 165, brake: 8.0, steer: 0.8, roll: 1.35,
+    sound: { base: 0.62, rough: 0.75, gears: [0, 20, 40, 66, 98, 135, 999], redline: 4300 },
+  },
+};
+window.CAR_COLORS = [0xf7f7f7, 0xc9ced3, 0x22262b, 0xb8322f, 0x2f5fa8, 0xd8c3a0];
