@@ -7,7 +7,7 @@ import * as THREE from "three";
 
 const LV = window.LEVEL, FINES = window.FINES, MIST = window.MISTAKES, SIGNS = window.SIGNS, SNAMES = window.SIGN_NAMES;
 const $ = (s) => document.querySelector(s);
-import { D2R, F, RT, clamp, wrapA, TYPES, RING, ZB, URBAN, MEDIAN, levelToNet, mapToNet, freeRoute, buildRouteLine, findRoute, buildNetRoute, indexNet, nodeAt, nearestEdge, edgeEnd, junctionPath, ringPath } from "./net.js";
+import { D2R, F, RT, clamp, wrapA, TYPES, RING, ZB, URBAN, MEDIAN, LANE, lanesOfPt, levelToNet, mapToNet, freeRoute, buildRouteLine, findRoute, buildNetRoute, indexNet, nodeAt, nearestEdge, edgeEnd, junctionPath, ringPath } from "./net.js";
 const V3 = (x, y, h = 0) => new THREE.Vector3(x, h, -y);
 const fmt = (n) => n.toLocaleString("en-US");
 
@@ -150,31 +150,33 @@ const box2 = (cx, cy, a, du0, du1, dv0, dv1) => {   // rectangle in a local fram
 const WORLD = { solids: [], cones: [], bumps: [], crossings: [], lights: [], signs: [], arms: [] };
 const roadPts = [];  // for building placement
 
+const walkW = (t) => (t === "avenue" || t === "avenue3" ? 4.5 : 3.5);   // pavement width
 function drawRoad(B, seg, opts = {}) {
   const pts = seg.pts, city = URBAN(seg.type), ave = MEDIAN(seg.type), hwy = seg.type === "highway" || ave;
   ribbon(B.asphalt, pts, (p) => -p.hw, (p) => p.hw, 0.02);
   if (ave) {   // Jeddah-style raised median with planting, open where a U-turn opening is
     let run = [];
-    const flush = () => { if (run.length > 3) { ribbon(B.curb, run, -0.6, 0.6, 0.17); ribbon(B.island, run.slice(1, -1), -0.45, 0.45, 0.19); } run = []; };
+    const flush = () => { if (run.length > 3) { ribbon(B.curb, run, (p) => -(p.med || 1.2) / 2, (p) => (p.med || 1.2) / 2, 0.17); ribbon(B.island, run.slice(1, -1), (p) => -(p.med || 1.2) / 2 + 0.2, (p) => (p.med || 1.2) / 2 - 0.2, 0.19); } run = []; };
     pts.forEach((p) => { if (p.uo) flush(); else run.push(p); }); flush();
   } else if (seg.center === "double") { ribbon(B.white, pts, -0.28, -0.12, 0.04); ribbon(B.white, pts, 0.12, 0.28, 0.04); }
   else if (seg.center === "solid") ribbon(B.white, pts, -0.08, 0.08, 0.04);
   else ribbon(B.white, pts, -0.08, 0.08, 0.04, [9, 4]);
   if (hwy) {
-    const lanes = Math.max(2, Math.round(pts[pts.length >> 1].hw / 3.5));
-    for (let k = 1; k < lanes; k++) for (const sd of [-1, 1]) ribbon(B.white, pts, (p) => sd * (p.hw * k) / lanes - 0.07, (p) => sd * (p.hw * k) / lanes + 0.07, 0.04, [9, 4]);
+    const lanes = Math.max(2, lanesOfPt(pts[pts.length >> 1]));
+    for (let k = 1; k < lanes; k++) for (const sd of [-1, 1]) ribbon(B.white, pts, (p) => sd * ((p.med || 0) / 2 + k * LANE) - 0.07, (p) => sd * ((p.med || 0) / 2 + k * LANE) + 0.07, 0.04, [9, 4]);
     if (!ave) { ribbon(B.yellow, pts, (p) => -p.hw + 0.2, (p) => -p.hw + 0.35, 0.04); ribbon(B.yellow, pts, (p) => p.hw - 0.35, (p) => p.hw - 0.2, 0.04); }
   } else if (!city) {
     ribbon(B.white, pts, (p) => -p.hw + 0.15, (p) => -p.hw + 0.3, 0.04);
     ribbon(B.white, pts, (p) => p.hw - 0.3, (p) => p.hw - 0.15, 0.04);
   }
+  const W = walkW(seg.type);
   if (city && !opts.noWalk) {
-    ribbon(B.walk, pts, (p) => p.hw, (p) => p.hw + 3, 0.15);
-    ribbon(B.walk, pts, (p) => -p.hw - 3, (p) => -p.hw, 0.15);
+    ribbon(B.walk, pts, (p) => p.hw, (p) => p.hw + W, 0.15);
+    ribbon(B.walk, pts, (p) => -p.hw - W, (p) => -p.hw, 0.15);
     ribbon(B.curb, pts, (p) => p.hw, (p) => p.hw + 0.25, 0.16);
     ribbon(B.curb, pts, (p) => -p.hw - 0.25, (p) => -p.hw, 0.16);
   }
-  pts.forEach((p, i) => { if (i % 4 === 0) roadPts.push({ x: p.x, y: p.y, hw: p.hw + (city ? 3 : 1) }); });
+  pts.forEach((p, i) => { if (i % 4 === 0) roadPts.push({ x: p.x, y: p.y, hw: p.hw + (city ? W : 1) }); });
 }
 const straightPts = (x, y, a, len, hw) => {
   const f = F(a), out = [];
@@ -250,13 +252,13 @@ function buildWorld() {
     n.edges.forEach((e) => {
       const E = edgeEnd(e, n), p = E.p; if (!MEDIAN(p.type) || e.len < 45) return;
       if (e.oneway && e.oneway === E.away) return;                    // nobody drives into the junction on this road
-      const lanes = Math.round(p.hw / 3.5), f = F(E.hIn), r = RT(E.hIn);
+      const lanes = lanesOfPt(p), m2 = (p.med || 0) / 2, f = F(E.hIn), r = RT(E.hIn);
       const turns = new Set(n.edges.filter((o) => o !== e && !(o.oneway && o.oneway !== edgeEnd(o, n).away)).map((o) => { const t = wrapA(edgeEnd(o, n).hIn + Math.PI - E.hIn); return t > 0.6 ? "R" : t < -0.6 ? "L" : "S"; }));
-      for (let k = 1; k < lanes; k++) { const u = k * 3.5; B.white.quad(...box2(p.x, p.y, E.hIn, u - 0.08, u + 0.08, -30, -0.6), 0.046); }
+      for (let k = 1; k < lanes; k++) { const u = m2 + k * LANE; B.white.quad(...box2(p.x, p.y, E.hIn, u - 0.08, u + 0.08, -30, -0.6), 0.046); }
       for (let k = 0; k < lanes; k++) {
         let kinds = k === 0 ? ["L", lanes === 2 ? "S" : ""] : k === lanes - 1 ? ["R", "S"] : ["S"];
         kinds = kinds.filter((t) => turns.has(t)); if (!kinds.length) kinds = [...turns].filter((t) => t !== "L" || k === 0).slice(0, 1);
-        const u = 1.75 + 3.5 * k, c = [p.x - f[0] * 14 + r[0] * u, p.y - f[1] * 14 + r[1] * u];
+        const u = m2 + LANE * (k + 0.5), c = [p.x - f[0] * 14 + r[0] * u, p.y - f[1] * 14 + r[1] * u];
         if (kinds.length) arrow(B.white, c[0], c[1], E.hIn, kinds);
       }
     });
@@ -304,7 +306,7 @@ function buildWorld() {
       for (const dir of [1, -1]) { if (e.oneway && e.oneway !== dir) continue; if ((dir > 0 ? b.s : e.len - b.s) > 45) put("w_bump", b.s - dir * 35, dir); }
     });
     (e.works || []).forEach((w) => {
-      const line = hw - 3.5;   // between the right lane (closed) and the next one, in the works' direction
+      const line = hw - LANE;   // between the right lane (closed) and the next one, in the works' direction
       const at = (d) => w.s0 + w.dir * 0 + d;   // edge s for travel distance d from the works start
       const sAt = (d) => (w.dir > 0 ? w.s0 + d : w.s1 - d), len = w.s1 - w.s0;
       for (let d = -24; d <= len; d += 6) { const q = ePos(e, sAt(d), w.dir, d < 0 ? line + (hw - 0.4 - line) * (-d / 24) : line + 0.25); WORLD.cones.push({ x: q.x, y: q.y, hit: false }); }
@@ -363,7 +365,7 @@ function buildScenery() {
       if (URBAN(seg.type)) {
         if (seg.type === "avenue" && i % 22 === 0 && i > 10 && i < pts.length - 10) palms.push({ x: p.x, y: p.y, s: 1.1 });
         if (i % 15 === 0) for (const sd of [-1, 1]) {
-          const w = 9 + rnd() * 7, dp = 9 + rnd() * 7, h = 5 + rnd() * 14, o = p.hw + 3 + 1.2 + dp / 2;
+          const w = 9 + rnd() * 7, dp = 9 + rnd() * 7, h = 5 + rnd() * 14, o = p.hw + walkW(seg.type) + 1.2 + dp / 2;
           const r = RT(p.a), x = p.x + r[0] * o * sd, y = p.y + r[1] * o * sd;
           if (!nearRoad(x, y, Math.max(w, dp) * 0.5) && !blds.some((b) => Math.hypot(b.x - x, b.y - y) < (Math.max(b.w, b.d) + Math.max(w, dp)) * 0.5))
             blds.push({ x, y, a: p.a, w, d: dp, h, c: pal[(rnd() * pal.length) | 0] });
@@ -689,7 +691,7 @@ function makeAgents() {
         this.ts -= this.v * dt;
         const p = sampleAt(this.ts);
         if (this.ts < P.s - 40 || p.kind !== "road") { this.active = false; this.mesh.visible = false; return; }
-        const dOpp = p.type === "highway" ? -p.off - 5.25 : -2 * p.off;
+        const dOpp = -2 * p.off;
         const q = pointAt(this.ts, dOpp); this.x = q.x; this.y = q.y; this.a = q.a + Math.PI; place(this.mesh, q.x, q.y, this.a); this.mesh.visible = true;
       } });
   }
@@ -718,7 +720,7 @@ function makeAgents() {
 // when the player has priority. A pool of cars is kept around the player (spawn 120–380 m away, removed > 480 m).
 // =====================================================================
 const TF = { on: false, max: TOUCH ? 17 : 26, spawnT: 0, cars: [] };
-const lanesOf = (p) => Math.max(1, Math.round(p.hw / 3.5));
+const lanesOf = lanesOfPt;
 function ePos(e, s, dir, off) {   // point on an edge: s along it, 'off' metres right of the centre in the driving direction
   const n = e.pts.length - 1, f = clamp((s / (e.len || 1)) * n, 0, n), i = Math.min(n - 1, Math.floor(f)), t = f - i;
   const A = e.pts[i], B = e.pts[i + 1], h = A.a + (dir > 0 ? 0 : Math.PI), r = RT(h);
@@ -743,7 +745,7 @@ function tfPlan(c) {
   const tk = turnOf(n, c.e, to), pOut = edgeEnd(to, n).p, lo = lanesOf(pOut);
   let kOut = n.kind === "ring" || tk === "R" ? 0 : tk === "L" ? lo - 1 : Math.min(c.k, lo - 1);
   if (lo >= 2 && (to.works || []).some((w) => w.dir === edgeEnd(to, n).away)) kOut = Math.max(kOut, 1);   // right lane closed by road works
-  const offIn = edgeEnd(c.e, n).p.off - 3.5 * c.k, offOut = pOut.off - 3.5 * kOut;
+  const offIn = edgeEnd(c.e, n).p.off - LANE * c.k, offOut = pOut.off - LANE * kOut;
   const pts = n.kind === "ring" ? ringPath(n, c.e, to, offIn, offOut) : junctionPath(n, c.e, to, offIn, offOut);
   return { n, to, k: kOut, turn: tk, pts, cum: polyLen(pts), away: edgeEnd(to, n).away };
 }
@@ -829,7 +831,7 @@ function tfMakeCar(i) {
       let pos, lim, dStop = 99;
       if (this.mode === "edge") {
         const e = this.e, dn = this.dir > 0 ? e.len - this.s : this.s, n = this.dir > 0 ? e.n1 : e.n0;
-        pos = ePos(e, this.s, this.dir, edgeEnd(e, n).p.off - 3.5 * this.k);
+        pos = ePos(e, this.s, this.dir, edgeEnd(e, n).p.off - LANE * this.k);
         lim = e.lim[pos.p.i] / 3.6;
         if (!this.nx && dn < 70) { this.nx = tfPlan(this); if (!this.nx) { if (dn < 4) { this.reset(); return; } dStop = dn; } }
         for (const c of e.crossings || []) { const d = (c.s - this.s) * this.dir; if (d > 0 && d < 35 && c.walker && c.walker.onRoad()) dStop = Math.min(dStop, d - 2.5); }
@@ -887,7 +889,7 @@ function tfSpawn(near) {
     const e = NET.edges[(rnd() * NET.edges.length) | 0]; if (e.len < 30) continue;
     const s = 8 + rnd() * (e.len - 16);
     let dir = rnd() < 0.5 ? 1 : -1; if (e.oneway) dir = e.oneway;
-    const n = dir > 0 ? e.n1 : e.n0, lanes = lanesOf(e.pts[0]), k = lanes >= 2 && (e.works || []).some((w) => w.dir === dir) ? 1 : (rnd() * lanes) | 0, p = ePos(e, s, dir, edgeEnd(e, n).p.off - 3.5 * k);
+    const n = dir > 0 ? e.n1 : e.n0, lanes = lanesOf(e.pts[0]), k = lanes >= 2 && (e.works || []).some((w) => w.dir === dir) ? 1 : (rnd() * lanes) | 0, p = ePos(e, s, dir, edgeEnd(e, n).p.off - LANE * k);
     const d = Math.hypot(p.x - P.x, p.y - P.y);
     if (d < (near ? 40 : 120) || d > 380) continue;
     if (TF.cars.some((o) => o.active && Math.hypot(o.x - p.x, o.y - p.y) < 14) || Math.hypot(p.x - P.x, p.y - P.y) < 30) continue;
@@ -1008,7 +1010,7 @@ function speedTier(lim, over) {
 const NP = { sigT: { 1: -99, "-1": -99 }, li: null, lanes: 1, e: null, i: 0, s: 0, d: 0, dl: 0, dir: 1, dist: 0, p: null, node: null, from: null, pend: null, ap: null, lim: 50, lz: "z0", zone: 0, flip: false, cancel: 0, ringT: 0, ringSig: -1e9, r: 99 };
 const touches = (e, n) => e && (e.n0 === n || e.n1 === n);
 function netReset() {
-  Object.assign(NP, { e: null, node: null, from: null, pend: null, ap: null, flip: false, cancel: 0, r: 99, li: null, liE: null, side: 0, sideE: null, settleT: -99 });
+  Object.assign(NP, { e: null, node: null, from: null, pend: null, ap: null, flip: false, cancel: 0, r: 99, li: null, liE: null, side: 0, sideE: null, settleT: -99, sigT: { 1: -99, "-1": -99 } });
   netTrack();
 }
 function netTrack() {
@@ -1171,7 +1173,7 @@ function networkRules(dt, kmh) {
   if (!nearCorner) {
     T.shoulder = dl > hw + 0.55 ? T.shoulder + dt : 0;
     if (T.shoulder > 0.7) fine("shoulder", { once: "sh" + pid });
-    if (dl > (URBAN(p.type) ? hw + 4.2 : hw + 22)) accident(URBAN(p.type) ? "You hit the kerb and a wall" : "You drove off the road");
+    if (dl > (URBAN(p.type) ? hw + walkW(p.type) + 1.2 : hw + 22)) accident(URBAN(p.type) ? "You hit the kerb and a wall" : "You drove off the road");
     if (URBAN(p.type) && dl < -hw - 4.5) accident("You hit the kerb on the other side");
   }
   // one-way road against the flow
@@ -1193,14 +1195,14 @@ function networkRules(dt, kmh) {
   if (T.wrong > 1 || T.opp > (p.type === "highway" || MEDIAN(p.type) ? 1.4 : 6)) fine("wrongway", { once: "ww" + pid });
   // lane discipline on roads with 2+ lanes each way: signal before changing lanes; no lane change on the solid lines
   // in the last 30 m before a junction. Lane 0 = next to the centre/median, last lane = the right lane.
-  const lanes = Math.max(1, Math.round(hw / 3.5));
+  const lanes = lanesOfPt(p), m2 = (p.med || 0) / 2;
   if (P.ind) NP.sigT[P.ind] = RUN.t;
-  if (lanes >= 2 && Math.abs(hw - lanes * 3.5) > 0.2) NP.li = null;   // road still widening/narrowing: no lane judging
+  if (lanes >= 2 && Math.abs(hw - m2 - lanes * LANE) > 0.2) NP.li = null;   // road still widening/narrowing: no lane judging
   else if (lanes >= 2 && (Math.abs(Math.cos(P.a - p.a)) < 0.96 || RUN.t - (NP.settleT ?? -99) < 4)) NP.li = null;   // turning across / just turned in: settling into a lane   // turning across the road (e.g. a U-turn): not a lane change
   else if (lanes >= 2 && dl > 0 && dl < hw && fwd && !uo) {
-    let li = clamp(Math.floor(dl / 3.5), 0, lanes - 1);
+    let li = clamp(Math.floor((dl - m2) / LANE), 0, lanes - 1);
     if (NP.liE === e && NP.liDir === NP.dir && NP.li != null && li !== NP.li) {
-      const edge = li > NP.li ? (NP.li + 1) * 3.5 : NP.li * 3.5;                         // the lane line between them
+      const edge = m2 + (li > NP.li ? (NP.li + 1) * LANE : NP.li * LANE);                         // the lane line between them
       if (Math.abs(dl - edge) < 0.5) li = NP.li;                                         // not clearly over yet
       else {
         const side = li > NP.li ? 1 : -1;
@@ -1944,6 +1946,7 @@ function autopilot(dt) {
       if (minorGo && tfPrioConflict(n, ap.e, me, TF.V)) stopAt(P.s + ap.dn - 1.6, "tf");
       if (W && W.turn === "L" && (ctl === "light" || ctl === "prio") && ap.dn < 8 && tfOncoming(n, ap.e, me, TF.V)) stopAt(P.s + ap.dn - 1.6, "tf");
       if ((ctl === "light" || ctl === "prio") && ap.dn < 14 && boxBusy(n, ap.e, me, TF.V)) stopAt(P.s + ap.dn - 1.6, "tf");
+      if (ctl === "stop" && (n.minV ?? 99) > 1 && ap.dn > 0.9 && !AP.skip.has("stop")) stopAt(P.s + ap.dn - 1.6, "stop");
       if (ctl === "light" && n.cycle && ap.dn > 0.9 && !AP.skip.has("light")) { const st = cycleSt(n, ap.e); if (st === "red" || (st === "amber" && ap.dn > (P.v * P.v) / 12 + 2)) stopAt(P.s + ap.dn - 1.6, "light"); }
     }
     // already in the roundabout's entry stub, not yet on the circle: keep checking the ring
@@ -1954,7 +1957,7 @@ function autopilot(dt) {
   }
   // works lane
   let wantD = 0;
-  if (zoneAt(P.s + 25, "works")) wantD = -3.5;
+  if (zoneAt(P.s + 25, "works")) wantD = -LANE;
   // changing lanes: if a car is alongside in the lane you want, keep your lane and let it pass first
   AP.blocked = 0;
   if (TF.on && TF.V) {
@@ -2055,8 +2058,9 @@ window.SDZ = {
   P, RUN, RT: RT_, NET, NP, JM, AG, TF, findRoute: (a, b) => findRoute(NET, a, b), start: startRun, respawn, IN, AP,
   setAuto(v) { AUTO = v; if (v) P.belt = true; },
   // put the car on any road of the network: edge id, metres along it, metres right of the centre (in the driving direction), direction +1/-1
-  place(eid, s, dl = 1.75, dir = 1, kmh = 0) {
+  place(eid, s, dl = "right", dir = 1, kmh = 0) {   // dl: metres right of the centre, or "right" / "inner" lane
     const e = NET.edges[eid], p = e.pts.reduce((b, q) => (Math.abs(q.s - s) < Math.abs(b.s - s) ? q : b), e.pts[0]);
+    if (dl === "right") dl = p.off; else if (dl === "inner") dl = p.off - LANE * (lanesOfPt(p) - 1);
     const h = p.a + (dir > 0 ? 0 : Math.PI), r = RT(h);
     Object.assign(P, { x: p.x + r[0] * dl, y: p.y + r[1] * dl, a: h, v: kmh / 3.6, gear: 1, steer: 0, ind: 0 });
     P.loc = locate(P.x, P.y, null); P.idx = P.loc.i; P.s = P.loc.s; netReset();

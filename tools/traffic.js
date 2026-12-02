@@ -26,7 +26,7 @@ const puppeteer = require('puppeteer-core');
   // blocking a green light: the car behind honks; at red it waits quietly
   console.log('honk test =>', await p.evaluate(() => {
     SDZ.start(); SDZ.P.belt = true; const e = SDZ.NET.edges.find(e => e.name === 'Sari Street' && e.n1.cycle);
-    SDZ.place(e.id, e.len - 14, 5.25, 1, 0);
+    SDZ.place(e.id, e.len - 14, 'right', 1, 0);
     SDZ.TF.cars.forEach(c => c.reset()); const c = SDZ.TF.cars[0];
     Object.assign(c, { active: true, e, dir: 1, k: 0, s: e.len - 40, mode: 'edge', nx: null, v: 0, v0: 0.85, stopped: false, stopT: 0 }); c.mesh.visible = true;
     SDZ.TF.honks = 0; SDZ.IN.brake = 1; let green = 0, red = 0;

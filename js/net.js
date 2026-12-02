@@ -18,7 +18,11 @@ export const F = (a) => [Math.sin(a), Math.cos(a)];      // forward (a=0 north, 
 export const RT = (a) => [Math.cos(a), -Math.sin(a)];    // right
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const wrapA = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
-export const TYPES = { city: { hw: 3.5, off: 1.75 }, rural: { hw: 3.5, off: 1.75 }, highway: { hw: 7, off: 5.25 }, avenue: { hw: 7, off: 5.25 }, avenue3: { hw: 10.5, off: 8.75 } };
+// Saudi roads are generous: 3.75 m lanes; avenues have a wide planted median (med = its full width)
+export const LANE = 3.75;
+const TY = (lanes, med = 0) => ({ hw: med / 2 + lanes * LANE, off: med / 2 + LANE * (lanes - 0.5), med, lanes });
+export const TYPES = { city: TY(1), rural: TY(1), highway: TY(2), avenue: TY(2, 3), avenue3: TY(3, 4) };
+export const lanesOfPt = (p) => Math.max(1, Math.round((p.hw - (p.med || 0) / 2) / LANE));
 export const URBAN = (t) => t === "city" || t === "avenue" || t === "avenue3";
 export const MEDIAN = (t) => t === "avenue" || t === "avenue3";   // raised median in the middle   // kerbs, pavements, buildings
 export const RING = { Ro: 17, Ri: 8.5, Rl: 12.75, ST: 8 };
@@ -69,7 +73,7 @@ const straight = (x, y, a, len, o) => { const f = F(a), out = []; for (let i = 0
 export function levelToNet(L) {
   const net = { nodes: [], edges: [], juncs: [], rings: [] }, route = [];
   let x = L.start.x, y = L.start.y, a = (L.start.a || 0) * D2R;
-  let cur = { hw: 3.5, off: 1.75, type: "city" };
+  let cur = { hw: TYPES.city.hw, off: TYPES.city.off, med: 0, type: "city" };
   let node = addNode(net, { kind: "end", x, y }), open = null;
   const flush = (endNode) => {
     if (!open) throw new Error("level.js: two junctions/roundabouts in a row need a road between them");
@@ -99,14 +103,14 @@ export function levelToNet(L) {
         if (p.t === "road") { const f = F(a0); px = x0 + f[0] * dist; py = y0 + f[1] * dist; pa = a0; }
         else { pa = a0 + (sg * dist) / p.r; const r = RT(pa); px = tc[0] - r[0] * p.r * sg; py = tc[1] - r[1] * p.r * sg; }
         const k = Math.min(1, dist / 40), e = k * k * (3 - 2 * k);
-        const pt = { x: px, y: py, a: pa, hw: prev.hw + (T.hw - prev.hw) * e, off: prev.off + (T.off - prev.off) * e, type, center, pi, name: p.name };
+        const pt = { x: px, y: py, a: pa, hw: prev.hw + (T.hw - prev.hw) * e, off: prev.off + (T.off - prev.off) * e, med: T.med, type, center, pi, name: p.name };
         last = pt;
         const l = open.pts[open.pts.length - 1];
         if (l && Math.hypot(px - l.x, py - l.y) < 0.2) continue;   // joint between pieces: keep the earlier point
         open.pts.push(pt);
       }
       x = last.x; y = last.y; a = last.a;
-      cur = { hw: T.hw, off: T.off, type };
+      cur = { hw: T.hw, off: T.off, med: T.med, type };
     } else if (p.t === "junction") {
       const B = cur.hw + 3.5, f = F(a);
       const J = addNode(net, { kind: "junction", id: net.juncs.length, pi, cx: x + f[0] * B, cy: y + f[1] * B, a, B, hw: cur.hw, off: cur.off, type: cur.type,
@@ -177,7 +181,7 @@ export function mapToNet(M) {
     const A = by[r.from], B = by[r.to], t = T(r), type = r.type || "city";
     const a = Math.atan2(B.x - A.x, B.y - A.y), f = F(a), L = Math.hypot(B.x - A.x, B.y - A.y) - trim(A) - trim(B), n = Math.max(1, Math.round(L));
     const x0 = A.x + f[0] * trim(A), y0 = A.y + f[1] * trim(A), pts = [];
-    for (let i = 0; i <= n; i++) pts.push({ x: x0 + f[0] * (L * i) / n, y: y0 + f[1] * (L * i) / n, a, hw: t.hw, off: t.off, type, center: r.center || (type === "avenue" || type === "avenue3" || type === "highway" ? "double" : "broken"), pi: "r" + ri, name: r.name || "" });
+    for (let i = 0; i <= n; i++) pts.push({ x: x0 + f[0] * (L * i) / n, y: y0 + f[1] * (L * i) / n, a, hw: t.hw, off: t.off, med: t.med, type, center: r.center || (type === "avenue" || type === "avenue3" || type === "highway" ? "double" : "broken"), pi: "r" + ri, name: r.name || "" });
     const e = addEdge(net, { pts, n0: A, n1: B, route: false, oneway: r.oneway || 0, name: r.name || "", def: r });
     e.lim.fill(r.limit || DEF_LIM[type] || 50); e.lz.fill("e" + e.id);
     (r.zones || []).forEach((z, zi) => e.pts.forEach((p, i) => { if (p.s >= z.at && p.s <= z.at + z.len) { e.zone[i] |= ZB[z.z] || 0; if (z.z === "uopen") p.uo = true; if (z.limit) { e.lim[i] = z.limit; e.lz[i] = "e" + e.id + "z" + zi; } } }));
@@ -253,7 +257,7 @@ export function buildNetRoute(net, items, start, target) {
   // lanes: turn left from the inner lane, right/straight/roundabout from the right lane; after a left turn
   // you arrive in the inner lane and move back to the right. Lane changes end 40 m before a junction (solid lines).
   const nodeTurn = (it) => (it.n.kind === "ring" ? "ring" : (() => { const t = wrapA(edgeEnd(it.to, it.n).hIn + Math.PI - edgeEnd(it.from, it.n).hIn); return t > 0.6 ? "R" : t < -0.6 ? "L" : "S"; })());
-  const laneOff = (e, inner) => { const p = e.pts[0], lanes = Math.max(1, Math.round(p.hw / 3.5)); return inner ? p.off - 3.5 * (lanes - 1) : p.off; };
+  const laneOff = (e, inner) => { const p = e.pts[0], lanes = lanesOfPt(p); return inner ? p.off - LANE * (lanes - 1) : p.off; };
   items.forEach((it, idx) => { if (it.n) { it.turn = nodeTurn(it); it.offIn = laneOff(it.from, it.turn === "L"); it.offOut = laneOff(it.to, it.turn === "L"); } });
   const sm = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
   items.forEach((it, idx) => {
@@ -268,13 +272,13 @@ export function buildNetRoute(net, items, start, target) {
         if (o1 !== right) off = off + (o1 - off) * sm((70 - b) / 30); // be in the turning lane 40 m before the junction
         for (const w of it.e.works || []) if (w.dir === it.dir) {   // road works close the right lane: use the next lane
           const dw = it.dir > 0 ? p.s - w.s0 : w.s1 - p.s, k = sm((dw + 80) / 30) * (1 - sm((dw - (w.s1 - w.s0) - 15) / 25));
-          off = off + (laneOff(it.e, false) - 3.5 - off) * k;
+          off = off + (laneOff(it.e, false) - LANE - off) * k;
         }
         const r = RT(p.a + (it.dir > 0 ? 0 : Math.PI));
         add(p.x + r[0] * off, p.y + r[1] * off, { kind: "road", pi: p.pi, hw: p.hw, off, type: p.type, e: it.e, ei: p.i, limit: it.e.lim[p.i], lz: 0 });
       });
     } else {
-      const n = it.n, i0 = R.length;
+      const n = it.n, i0 = Math.max(0, R.length - 1);   // the junction starts at the mouth (= last road point)
       const path = n.kind === "ring" ? ringPath(n, it.from, it.to) : junctionPath(n, it.from, it.to, it.offIn, it.offOut);
       const W = Object.create(n); W.n = n; W.inE = it.from; W.outE = it.to; W.i0 = i0;
       path.forEach((q) => add(q[0], q[1], { kind: n.kind === "ring" ? (Math.hypot(q[0] - n.cx, q[1] - n.cy) < RING.Ro + 0.3 ? "ring" : "road") : "jn", pi: n.pi, hw: n.hw, off: n.off, type: n.type, j: n.kind === "junction" ? W : undefined, g: n.kind === "ring" ? W : undefined, limit: R.length ? R[R.length - 1].limit : 50, lz: 0 }));

@@ -49,10 +49,10 @@ window.JEDDAH = (() => {
   const chain = (pts, o) => { for (let i = 0; i < pts.length - 1; i++) R(pts[i], pts[i + 1], typeof o === "function" ? o(i) : o); };
   // outer big roads
   chain([[-800, -E], [-800, -800], [-800, -480], [-800, -160], [-800, 800], [-800, E]], (i) => ({ type: "avenue3", name: "King Abdulaziz Road", limit: 80,
-    zones: i === 3 ? [{ z: "uopen", at: 300, len: 14 }, { z: "uopen", at: 640, len: 14 }] : i === 1 ? [{ z: "uopen", at: 150, len: 14 }] : [],
+    zones: i === 3 ? [{ z: "uopen", at: 300, len: 22 }, { z: "uopen", at: 640, len: 22 }] : i === 1 ? [{ z: "uopen", at: 150, len: 22 }] : [],
     works: i === 3 ? [{ at: 380, len: 200, dir: -1 }] : [] }));
   chain([[-E, -800], [-800, -800], [160, -800], [800, -800], [E, -800]], (i) => ({ type: "avenue3", name: "Palestine Street", limit: 80,
-    zones: i === 1 ? [{ z: "uopen", at: 460, len: 14 }] : i === 2 ? [{ z: "uopen", at: 420, len: 14 }] : [],
+    zones: i === 1 ? [{ z: "uopen", at: 460, len: 22 }] : i === 2 ? [{ z: "uopen", at: 420, len: 22 }] : [],
     works: i === 2 ? [{ at: 150, len: 200, dir: 1 }] : [] }));
   chain([[800, -E], [800, -800], [800, -160], [800, 160], [800, 800], [800, E]], (i) => ({ type: "avenue", name: "Tahlia Street", limit: 70,
     works: i === 1 ? [{ at: 230, len: 180, dir: 1 }] : [] }));
