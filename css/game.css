@@ -146,3 +146,6 @@ body.mirror #mirror{display:block}body.mirror #toasts{top:calc(max(10px,env(safe
 /* phones: speed + limit move to the top-left so the car and the road ahead stay clear */
 body.touch #spdBox{left:max(12px,env(safe-area-inset-left));top:calc(max(10px,env(safe-area-inset-top)) + 72px);bottom:auto;transform:none;padding:4px 10px}
 body.touch #spdBox b{font-size:24px}body.touch #signCard{top:150px}
+#lightBtn.on{background:#ffcc00;color:#1d1600;border-color:#fff}
+body.night #lightBtn:not(.on){background:var(--r);border-color:#fff}
+@media (max-height:420px){#topR .chip{min-height:30px;padding:2px 9px;font-size:12px}#topR .col{gap:4px}}

@@ -79,7 +79,7 @@ function locate(px, py, hint) {
 // WORLD
 // =====================================================================
 const canvas = $("#c");
-let renderer, scene, camera, sun, SKY;
+let renderer, scene, camera, sun, SKY, HEMI;
 // quality levels: pixel ratio, how far you can see (fog), real shadows
 const QL = [{ pr: 2, fog: 700, aa: true, sh: true }, { pr: 1.5, fog: 560, aa: false, sh: true }, { pr: 1.25, fog: 450, aa: false, sh: false }, { pr: 1, fog: 340, aa: false, sh: false }];
 let qLevel = SET.quality === "auto" ? (TOUCH ? 2 : 0) : +SET.quality;
@@ -378,6 +378,10 @@ function buildScenery() {
           if (!nearRoad(x, y, Math.max(w, dp) * 0.5) && !blds.some((b) => Math.hypot(b.x - x, b.y - y) < (Math.max(b.w, b.d) + Math.max(w, dp)) * 0.5))
             blds.push({ x, y, a: p.a, w, d: dp, h, c: pal[(rnd() * pal.length) | 0] });
         }
+        if (i % 34 === 17) for (const sd of [-1, 1]) {   // street lamps along the kerb
+          const r = RT(p.a), o = p.hw + 0.7, x = p.x + r[0] * o * sd, y = p.y + r[1] * o * sd;
+          if (!NET.nodes.some((n) => n.cx !== undefined && Math.hypot(n.cx - x, n.cy - y) < (n.B || 30) + 6)) lamps.push({ x, y, a: p.a + (sd > 0 ? 0 : Math.PI) });
+        }
         if (i % 22 === 11) for (const sd of [-1, 1]) {
           const r = RT(p.a), o = p.hw + 1.9, x = p.x + r[0] * o * sd, y = p.y + r[1] * o * sd;
           if (!RT_.juncs.some((J) => Math.hypot(J.cx - x, J.cy - y) < J.B + 5) && !RT_.rings.some((G) => Math.hypot(G.cx - x, G.cy - y) < RING.Ro + 6)) palms.push({ x, y, s: 0.85 + rnd() * 0.4 });
@@ -401,7 +405,9 @@ function buildScenery() {
     for (let y = 18; y < h - 20; y += 44) for (let x = 12; x < w - 20; x += 38) { c.fillStyle = "#3d4f5e"; c.fillRect(x, y, 22, 26); c.fillStyle = "rgba(255,255,255,.18)"; c.fillRect(x + 2, y + 2, 8, 22); c.fillStyle = "#cfc4b0"; c.fillRect(x - 2, y + 26, 26, 4); }
     c.fillStyle = "#b5aa96"; c.fillRect(0, h - 10, w, 10);
   });
-  const bm = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), lam(0xffffff, { map: facade }), blds.length);
+  const litWin = canvasTex(128, 256, (c, w, h) => { c.fillStyle = "#000"; c.fillRect(0, 0, w, h); for (let y = 18; y < h - 20; y += 44) for (let x = 12; x < w - 20; x += 38) if (Math.random() < 0.55) { c.fillStyle = Math.random() < 0.7 ? "#ffd58a" : "#bfe3ff"; c.fillRect(x, y, 22, 26); } });
+  const bm = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), lam(0xffffff, { map: facade, emissiveMap: litWin, emissive: 0x000000 }), blds.length);
+  WORLD.bldMat = bm.material;
   bm.castShadow = true; bm.receiveShadow = true;
   blds.forEach((b, i) => {
     q.setFromAxisAngle(up, -b.a); sc.set(b.w, b.h, b.d);
@@ -427,7 +433,14 @@ function buildScenery() {
     m4.compose(V3(l.x, l.y, 4.5), q.identity(), sc.set(1, 1, 1)); lp.setMatrixAt(i, m4);
     const r = RT(l.a); m4.compose(V3(l.x - r[0] * 0.8, l.y - r[1] * 0.8, 9), q.setFromAxisAngle(up, -l.a + Math.PI / 2), sc.set(1, 1, 1)); lh.setMatrixAt(i, m4);
   });
-  scene.add(lp, lh);
+  MAT.lampHead = new THREE.MeshBasicMaterial({ color: 0x8f969c });
+  lh.material = MAT.lampHead;
+  // pools of light under the lamps (only shown at night)
+  const pool = canvasTex(64, 64, (c, w, h) => { const gr = c.createRadialGradient(32, 32, 2, 32, 32, 31); gr.addColorStop(0, "rgba(255,214,150,0.55)"); gr.addColorStop(1, "rgba(255,214,150,0)"); c.fillStyle = gr; c.fillRect(0, 0, w, h); });
+  const pm = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: pool, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }), lamps.length);
+  lamps.forEach((l, i) => { const r = RT(l.a); m4.compose(V3(l.x - r[0] * 1.6, l.y - r[1] * 1.6, 0.06), q.identity(), sc.set(16, 1, 16)); pm.setMatrixAt(i, m4); });
+  pm.visible = false; WORLD.pools = pm;
+  scene.add(lp, lh, pm);
   // dunes
   const dm = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 9, 6), MAT.dune, dunes.length);
   dunes.forEach((d, i) => { m4.compose(V3(d.x, d.y, -0.4), q.setFromAxisAngle(up, d.a), sc.set(d.sx, d.sy, d.sz)); dm.setMatrixAt(i, m4); });
@@ -533,7 +546,7 @@ function carMesh(color, key = "sedan") {
   const grille = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.12, 0.04), MAT.dark); grille.position.set(0, C.wr + 0.26, -front - 0.07); g.add(grille);
   const sh = new THREE.Mesh(GEO.shadow, MAT.shadow); sh.scale.set(C.width / 1.8, 1, C.len / 4.3); sh.position.y = 0.03; g.add(sh);
   g.traverse((o) => { if (o.isMesh && o !== sh) o.castShadow = true; });
-  g.userData = { tail, cab, roof, body, C, front, back };
+  g.userData = { tail, cab, roof, body, C, front, back, headMat: head };
   return g;
 }
 function truckMesh() {
@@ -1264,6 +1277,9 @@ function checkRules(dt, prevS) {
   const crossed = (x) => prevS < x && s >= x;
   // seat belt
   if (!P.belt && kmh > 5) fine("seatbelt");
+  // headlights at night
+  T.dark = SET.night && !P.lights && kmh > 10 ? (T.dark || 0) + dt : 0;
+  if (T.dark > 4) mistake("lightsoff", { once: "lo" + Math.floor(RUN.t / 60) });
   // road rules from the network: lanes, wrong way, junctions, roundabouts, signals, no entry, banned turns
   networkRules(dt, kmh);
   // speed (limit of the road you are on)
@@ -1601,6 +1617,7 @@ addEventListener("keydown", (e) => {
   if (e.code === "KeyQ" || e.code === "KeyZ") toggleInd(-1);
   if (e.code === "KeyE" || e.code === "KeyX") toggleInd(1);
   if (e.code === "KeyB") toggleBelt();
+  if (e.code === "KeyL") toggleLights();
   if (e.code === "KeyC") toggleCam();
   if (e.code === "KeyK" && state === "play") respawn();
   if (e.code === "Escape" || e.code === "KeyP") togglePause();
@@ -1721,7 +1738,7 @@ $("#szR").oninput = (e) => { SET.btnSize = +e.target.value; document.documentEle
 $("#opR").oninput = (e) => { SET.btnAlpha = +e.target.value; document.documentElement.style.setProperty("--tbo", SET.btnAlpha); saveSet(); };
 applyLayout();
 const tap = (id, fn) => $(id).addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); fn(); vibrate(8); });
-tap("#beltBtn", () => toggleBelt()); tap("#camBtn", () => toggleCam()); tap("#pauseBtn", () => togglePause());
+tap("#beltBtn", () => toggleBelt()); tap("#lightBtn", () => toggleLights()); tap("#camBtn", () => toggleCam()); tap("#pauseBtn", () => togglePause());
 function toggleGear() {
   if (Math.abs(P.v) > 0.6) { HUD.banner("Stop first, then change gear", 1.6); return; }
   P.gear = -P.gear;
@@ -1834,6 +1851,32 @@ function updateCamera(dt) {
   camera.rotateZ(clamp(FEEL.lat * (SET.cam === "chase" ? 0.004 : 0.0025), -0.04, 0.04));
   engineAudio(dt);
 }
+
+// =====================================================================
+// DAY / NIGHT — night: dark sky, lit windows and street lamps, headlights (switch yours on!)
+// =====================================================================
+let HEAD = null;
+function applyTime() {
+  const n = SET.night === true;
+  document.body.classList.toggle("night", n);
+  const bg = new THREE.Color(n ? 0x0c1526 : 0xd9ecf7);
+  scene.background = bg; scene.fog.color.copy(bg);
+  HEMI.intensity = n ? 0.32 : 1.05; HEMI.color.setHex(n ? 0x8fa6d6 : 0xffffff); HEMI.groundColor.setHex(n ? 0x2a2418 : 0xc9a877);
+  sun.intensity = n ? 0.12 : 1.65; sun.color.setHex(n ? 0x9fb6ff : 0xfff4e0);
+  if (SKY) { const top = new THREE.Color(n ? 0x050a18 : 0x3f8fd8), hor = new THREE.Color(n ? 0x1c2a48 : 0xd9ecf7), pos = SKY.geometry.attributes.position, col = SKY.geometry.attributes.color;
+    for (let i = 0; i < pos.count; i++) { const c = hor.clone().lerp(top, clamp((pos.getY(i) / 250) * 2.2, 0, 1)); col.setXYZ(i, c.r, c.g, c.b); } col.needsUpdate = true; }
+  if (WORLD.bldMat) { WORLD.bldMat.emissive.setHex(n ? 0xffffff : 0x000000); WORLD.bldMat.emissiveIntensity = n ? 0.85 : 0; }
+  if (WORLD.pools) WORLD.pools.visible = n;
+  if (MAT.lampHead) MAT.lampHead.color.setHex(n ? 0xfff2c8 : 0x8f969c);
+  if (HEAD) applyLights();
+  $("#sTime").textContent = `Time: ${n ? "night" : "day"}`; $("#mTime").textContent = n ? "🌙 Night drive" : "☀️ Day drive";
+}
+function applyLights() {   // your headlights
+  HEAD.visible = !!P.lights; HEAD.intensity = SET.night ? 60 : 8;
+  PM.userData.headMat.color.setHex(P.lights ? 0xffffff : 0xe8e2c8);
+  $("#lightBtn").classList.toggle("on", !!P.lights);
+}
+function toggleLights() { P.lights = !P.lights; applyLights(); HUD.banner(P.lights ? "Headlights on" : "Headlights off", 1.2); }
 
 // =====================================================================
 // GAME STATES, LOOP, AUTO-QUALITY
@@ -2080,7 +2123,7 @@ function boot() {
   scene.background = new THREE.Color(0xd9ecf7);
   scene.fog = new THREE.Fog(0xd9ecf7, 200, 450);
   camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.3, 400);
-  scene.add(new THREE.HemisphereLight(0xffffff, 0xc9a877, 1.05));
+  HEMI = new THREE.HemisphereLight(0xffffff, 0xc9a877, 1.05); scene.add(HEMI);
   sun = new THREE.DirectionalLight(0xfff4e0, 1.65); sun.position.set(80, 140, 60); scene.add(sun); scene.add(sun.target);
   sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 10, far: 400 }); sun.shadow.bias = -0.0008;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -2090,6 +2133,9 @@ function boot() {
   sky.setAttribute("color", new THREE.Float32BufferAttribute(cols, 3));
   SKY = new THREE.Mesh(sky, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false, depthTest: false })); SKY.renderOrder = -1; scene.add(SKY);
   initMats(); initGeo(); buildWorld(); buildPlayer(); makeAgents(); initMirror();
+  // your headlights: one spotlight from the front of the car
+  HEAD = new THREE.SpotLight(0xfff3d6, 60, 90, 0.55, 0.45, 1.2); HEAD.position.set(0, 0.8, -1.8); HEAD.target.position.set(0, 0, -20); PM.add(HEAD); PM.add(HEAD.target);
+  applyTime();
   setQuality(qLevel); applyCam();
   addEventListener("resize", () => { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
   respawn(0); updateCamera(0.016);
@@ -2152,6 +2198,7 @@ bindSet("#sSteer", "steer", (v) => `Steering: ${v <= 0.8 ? "gentle" : v >= 1.25 
 bindSet("#sCards", "cards", (v) => `Sign cards: ${v ? "on" : "off"}`);
 bindSet("#sCam", "cam", (v) => `Camera: ${v === "driver" ? "driver's eye" : v === "bonnet" ? "bonnet" : "behind car"}`);
 bindSet("#sSnd", "snd", (v) => `Sound: ${v === false ? "off" : "on"}`);
+$("#sTime").onclick = $("#mTime").onclick = () => { SET.night = !SET.night; saveSet(); applyTime(); };
 bindSet("#sMir", "mirror", (v) => `Rear-view mirror: ${v === false ? "off" : "on"} (driver/bonnet view)`);
 bindSet("#sQ", "quality", (v) => `Graphics: ${v === "auto" ? "auto" : ["high", "medium", "low", "lowest"][+v]}`);
 function tryFull() { if (TOUCH && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); }
@@ -2159,7 +2206,7 @@ function tryFull() { if (TOUCH && document.documentElement.requestFullscreen) do
 // headless test hooks
 window.SDZ = {
   P, RUN, RT: RT_, NET, NP, JM, AG, TF, findRoute: (a, b) => findRoute(NET, a, b), start: startRun, respawn, IN, AP,
-  setAuto(v) { AUTO = v; if (v) P.belt = true; },
+  setAuto(v) { AUTO = v; if (v) { P.belt = true; if (SET.night) { P.lights = true; applyLights(); } } },
   // put the car on any road of the network: edge id, metres along it, metres right of the centre (in the driving direction), direction +1/-1
   place(eid, s, dl = "right", dir = 1, kmh = 0) {   // dl: metres right of the centre, or "right" / "inner" lane
     const e = NET.edges[eid], p = e.pts.reduce((b, q) => (Math.abs(q.s - s) < Math.abs(b.s - s) ? q : b), e.pts[0]);
