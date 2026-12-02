@@ -974,7 +974,7 @@ const HUD = {
     $("#indL").classList.toggle("on", P.ind === -1 && blink); $("#indR").classList.toggle("on", P.ind === 1 && blink);
     $("#bL").classList.toggle("on", P.ind === -1); $("#bR").classList.toggle("on", P.ind === 1);
     $("#beltBtn").classList.toggle("need", !P.belt);
-    $("#tWheel svg").style.transform = `rotate(${(WHL.v * 135).toFixed(1)}deg)`;
+    $("#tWheel svg").style.transform = `rotate(${(WHL.v * 110).toFixed(1)}deg)`;
     // GPS
     const m = RT_.mans.find((q) => q.s > P.s - 4);
     let t = "Follow the road", ic = "↑", dist = "";
@@ -1052,7 +1052,8 @@ function vibrate(p) { if (SET.vib && navigator.vibrate) try { navigator.vibrate(
 // =====================================================================
 const IN = { gas: 0, brake: 0, left: 0, right: 0, horn: 0 };   // gas/brake: 0..1 (progressive)
 const KB = { gas: 0, brake: 0, g: 0, b: 0 };                  // keyboard pedals: press builds up over about half a second
-const WHL = { id: null, v: 0, a0: 0, base: 0 };   // on-screen steering wheel (Dr. Driving style)
+const WHL = { id: null, v: 0, la: 0, lx: 0 };
+const WHEEL_LOCK = 110 * Math.PI / 180;   // wheel turn for full lock (smaller = quicker sharp turns)   // on-screen steering wheel (Dr. Driving style)
 let AUTO = false;
 const KEYS = { KeyH: "horn", ArrowUp: "gas", KeyW: "gas", ArrowDown: "brake", KeyS: "brake", ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right" };
 addEventListener("keydown", (e) => {
@@ -1090,11 +1091,11 @@ function hitCtl(x, y, holdOnly) {
   return best;
 }
 // Progressive pedals: how hard you press = how high your finger is on the pedal
-// (bottom edge = gentle 30 %, top = full). Slide up/down to press harder/softer.
+// (bottom edge = gentle 40 %, top part = full). Slide up/down to press harder/softer.
 const PY = new Map();
 function pedalAmt(c, y) {
   const r = c.node.getBoundingClientRect(); if (!r.height) return 1;
-  return 0.3 + 0.7 * clamp((r.bottom - y) / r.height, 0, 1);
+  return 0.4 + 0.6 * clamp((r.bottom - y) / (r.height * 0.85), 0, 1);   // bottom 40 %, full from 85 % up
 }
 function refreshHeld() {
   IN.gas = IN.brake = IN.left = IN.right = IN.horn = 0;
@@ -1113,7 +1114,7 @@ layer.addEventListener("pointerdown", (e) => {
   if (state === "edit") { const c = hitCtl(e.clientX, e.clientY); if (c) { EDIT.drag = { c, id: e.pointerId }; try { layer.setPointerCapture(e.pointerId); } catch (x) {} } return; }
   const c = hitCtl(e.clientX, e.clientY);
   if (!c) { lookStart(e); try { layer.setPointerCapture(e.pointerId); } catch (x) {} return; }
-  if (c.k === "wheel") { const r = c.node.getBoundingClientRect(); WHL.id = e.pointerId; WHL.cx = r.left + r.width / 2; WHL.cy = r.top + r.height / 2; WHL.r = r.width / 2; WHL.x0 = e.clientX; WHL.a0 = Math.atan2(e.clientY - WHL.cy, e.clientX - WHL.cx); WHL.base = WHL.v; try { layer.setPointerCapture(e.pointerId); } catch (x) {} vibrate(6); return; }
+  if (c.k === "wheel") { const r = c.node.getBoundingClientRect(); WHL.id = e.pointerId; WHL.cx = r.left + r.width / 2; WHL.cy = r.top + r.height / 2; WHL.r = r.width / 2; WHL.lx = e.clientX; WHL.la = Math.atan2(e.clientY - WHL.cy, e.clientX - WHL.cx); try { layer.setPointerCapture(e.pointerId); } catch (x) {} vibrate(6); return; }
   if (c.tap) { c.tap(); vibrate(10); c.node.classList.add("on"); setTimeout(() => c.node.classList.remove("on"), 150); return; }
   ptrs.set(e.pointerId, c); PY.set(e.pointerId, e.clientY); try { layer.setPointerCapture(e.pointerId); } catch (x) {}
   vibrate(8); refreshHeld();
@@ -1123,11 +1124,12 @@ layer.addEventListener("pointermove", (e) => {
   if (lookMove(e)) return;
   if (WHL.id === e.pointerId) {
     // turn the wheel: angle around its centre (or sideways drag near the centre), full lock = 135°
-    const dx = e.clientX - WHL.cx, dy = e.clientY - WHL.cy, near = Math.hypot(dx, dy) < WHL.r * 0.35;
-    let v;
-    if (near) v = WHL.base + (e.clientX - WHL.x0) / (WHL.r * 1.3);
-    else { let da = Math.atan2(dy, dx) - WHL.a0; da = wrapA(da); v = WHL.base + da / (Math.PI * 0.75); }
-    WHL.v = clamp(v, -1, 1);
+    // turned step by step (each move adds its own small angle), so you can keep turning round for a sharp turn,
+    // go past full lock, and the wheel answers at once when you turn back. Near the centre a sideways drag also works.
+    const dx = e.clientX - WHL.cx, dy = e.clientY - WHL.cy, a = Math.atan2(dy, dx);
+    const step = Math.hypot(dx, dy) < WHL.r * 0.3 ? (e.clientX - WHL.lx) / (WHL.r * 1.1) : wrapA(a - WHL.la) / WHEEL_LOCK;
+    WHL.la = a; WHL.lx = e.clientX;
+    WHL.v = clamp(WHL.v + step, -1, 1);
     return;
   }
   if (!ptrs.has(e.pointerId)) return;
@@ -1194,9 +1196,9 @@ function toggleCam() { SET.cam = SET.cam === "chase" ? "driver" : "chase"; saveS
 // =====================================================================
 let shake = 0, bump = 0, bumpAmp = 1;
 // how fast the car turns at a given speed (m/s): strong at low speed, calmer on the highway
-const STEER_GAIN = (av) => 2.0 * clamp(av / 1.5, 0, 1) / (1 + av * 0.075);
+const STEER_GAIN = (av) => 2.3 * clamp(av / 1.5, 0, 1) / (1 + av * 0.065);
 function physics(dt) {
-  if (!WHL.id && WHL.v !== 0) { WHL.v *= Math.exp(-9 * dt); if (Math.abs(WHL.v) < 0.01) WHL.v = 0; }   // wheel springs back
+  if (WHL.id === null && WHL.v !== 0) { WHL.v *= Math.exp(-9 * dt); if (Math.abs(WHL.v) < 0.01) WHL.v = 0; }   // wheel springs back
   const digital = (IN.right - IN.left) * SET.steer;
   const ramp = (on, v) => (on ? Math.min(1, Math.max(0.35, v + 1.4 * dt)) : 0);
   KB.g = ramp(KB.gas, KB.g); KB.b = ramp(KB.brake, KB.b);
