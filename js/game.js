@@ -769,7 +769,7 @@ function onEnterNode(n) {
   NP.pend = null;
   if (NP.ap && NP.ap.n === n && !NP.ap.line) { NP.ap.line = true; lineCheck(n, NP.ap.e); }
   if (n.kind === "junction" && n.cross && NP.from && n.ctl[NP.from.id] !== "light") {
-    const conflict = AG.some((o) => o.role === "cross" && o.J === n && o.active && o.p > -22 && o.p < n.B + 1);
+    const conflict = AG.some((o) => o.role === "cross" && o.J === n && o.active && o.p > -22 && o.p < n.B + 1 && (o.v > 1 || o.p > -n.B - 1));
     if (conflict) fine("giveway", { once: "gw" + n.nid });
   }
   if (n.kind === "ring") { NP.ringT = 0; NP.ringSig = -1e9; }
@@ -1132,11 +1132,12 @@ function hitCtl(x, y, holdOnly) {
   return best;
 }
 // Progressive pedals: how hard you press = how high your finger is on the pedal
-// (bottom edge = gentle 40 %, top part = full). Slide up/down to press harder/softer.
+// (bottom edge = gentle 5 %, top part = full). Slide up/down to press harder/softer.
 const PY = new Map();
 function pedalAmt(c, y) {
   const r = c.node.getBoundingClientRect(); if (!r.height) return 1;
-  return 0.4 + 0.6 * clamp((r.bottom - y) / (r.height * 0.85), 0, 1);   // bottom 40 %, full from 85 % up
+  const t = clamp((r.bottom - y - r.height * 0.06) / (r.height * 0.84), 0, 1);
+  return 0.05 + 0.95 * t;   // bottom edge = 5 %, rises evenly, full in the top 10 %
 }
 function refreshHeld() {
   IN.gas = IN.brake = IN.left = IN.right = IN.horn = 0;
@@ -1241,7 +1242,7 @@ const STEER_GAIN = (av) => 2.3 * clamp(av / 1.5, 0, 1) / (1 + av * 0.065);
 function physics(dt) {
   if (WHL.id === null && WHL.v !== 0) { WHL.v *= Math.exp(-9 * dt); if (Math.abs(WHL.v) < 0.01) WHL.v = 0; }   // wheel springs back
   const digital = (IN.right - IN.left) * SET.steer;
-  const ramp = (on, v) => (on ? Math.min(1, Math.max(0.35, v + 1.4 * dt)) : 0);
+  const ramp = (on, v) => (on ? Math.min(1, Math.max(0.05, v + 1.2 * dt)) : 0);
   KB.g = ramp(KB.gas, KB.g); KB.b = ramp(KB.brake, KB.b);
   const ctl = AUTO ? autopilot(dt) : { gas: Math.max(IN.gas, KB.g), brake: Math.max(IN.brake, KB.b), steer: digital || WHL.v * SET.steer };
   const target = clamp(ctl.steer, -1, 1);
@@ -1422,7 +1423,7 @@ function autopilot(dt) {
     if (!AP.skip.has("stop") && J.control === "stop" && (J.minV ?? 99) > 1 && P.s < J.stopS) stopAt(J.stopS, "stop");
     if (!AP.skip.has("light") && J.control === "light" && J.light && J.light.st !== "green" && P.s < J.stopS) stopAt(J.stopS, "light");
     if (J.cross && J.control !== "light" && P.s < J.s0 && P.s > J.s0 - 15) {
-      const conflict = AG.some((o) => o.role === "cross" && o.J === J && o.active && o.p > -30 && o.p < J.B + 2.5);
+      const conflict = AG.some((o) => o.role === "cross" && o.J === J && o.active && o.p > -30 && o.p < J.B + 2.5 && (o.v > 1 || o.p > -J.B - 1));   // a car already waiting for us is no conflict
       if (conflict) stopAt(J.s0 - 0.5, "gw");
     }
     if (!AP.skip.has("sig") && J.turn !== "S" && P.s > J.s0 - 45 && P.s < J.s0) P.ind = J.turn === "R" ? 1 : -1;

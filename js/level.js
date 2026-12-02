@@ -74,16 +74,17 @@ window.LEVEL = {
     ]},
     { t: "junction", turn: "S", control: "none", arms: { L: "noturn", R: "legal" }, name: "No-left-turn junction" },
     // ---------- 8. Leaving town -> highway ----------
-    { t: "road", len: 160, type: "city", name: "Leaving town", ev: [
+    // limits rise step by step with room to react: 60 -> 80 (in town) -> 120 (well onto the highway)
+    { t: "road", len: 420, type: "city", name: "Leaving town", ev: [
       { at: 20, k: "sign", id: "i_motorway" },
       { at: 30, k: "sign", id: "g_direction" },
-      { at: 60, k: "limit", v: 80 },
+      { at: 200, k: "limit", v: 80 },
     ]},
-    { t: "road", len: 200, type: "highway", name: "Highway", ev: [
-      { at: 50, k: "limit", v: 120 },
-      { at: 60, k: "sign", id: "m_minspeed" },
-      { at: 60, k: "zone", z: "minspeed", len: 110 },
-      { at: 175, k: "sign", id: "w_curve_r" },
+    { t: "road", len: 520, type: "highway", name: "Highway", ev: [
+      { at: 260, k: "limit", v: 120 },
+      { at: 290, k: "sign", id: "m_minspeed" },
+      { at: 290, k: "zone", z: "minspeed", len: 150 },
+      { at: 495, k: "sign", id: "w_curve_r" },
     ]},
     { t: "curve", angle: 55, r: 260, type: "highway", ev: [] },
     { t: "road", len: 330, type: "highway", name: "Camel country", ev: [
@@ -92,18 +93,21 @@ window.LEVEL = {
       { at: 210, k: "camel" },
       { at: 300, k: "sign", id: "t_works" },
     ]},
-    { t: "road", len: 320, type: "highway", name: "Road works", works: true, ev: [
-      { at: 10, k: "limit", v: 60 },
-      { at: 10, k: "zone", z: "works", len: 250 },
-      { at: 50, k: "sign", id: "t_lane" },
-      { at: 100, k: "cones", len: 130 },
-      { at: 270, k: "sign", id: "r_endall" },
-      { at: 280, k: "limit", v: 100 },
+    // road works: the limit steps down 120 -> 100 -> 80 -> 60, each with time to slow down
+    { t: "road", len: 560, type: "highway", name: "Road works", works: true, ev: [
+      { at: 10, k: "limit", v: 100 },
+      { at: 80, k: "sign", id: "t_lane" },
+      { at: 150, k: "limit", v: 80 },
+      { at: 250, k: "limit", v: 60 },
+      { at: 250, k: "zone", z: "works", len: 260 },
+      { at: 300, k: "cones", len: 130 },
+      { at: 520, k: "sign", id: "r_endall" },
+      { at: 530, k: "limit", v: 100 },
     ]},
     { t: "curve", angle: -45, r: 280, type: "highway", ev: [{ at: -30, k: "sign", id: "w_curve_l" }] },
-    { t: "road", len: 160, type: "highway", name: "Highway exit", ev: [
+    { t: "road", len: 380, type: "highway", name: "Highway exit", ev: [
       { at: 20, k: "sign", id: "i_motorway_end" },
-      { at: 40, k: "limit", v: 80 },
+      { at: 200, k: "limit", v: 80 },
     ]},
     // ---------- 9. Rural road with slow truck, no overtaking ----------
     { t: "road", len: 330, type: "rural", center: "solid", name: "Rural road", ev: [
@@ -117,12 +121,12 @@ window.LEVEL = {
     { t: "curve", angle: 35, r: 110, type: "rural", ev: [] },
     { t: "curve", angle: -35, r: 110, type: "rural", ev: [] },
     // ---------- 10. Back into town, second roundabout ----------
-    { t: "road", len: 170, type: "city", name: "Town entrance", ev: [
+    { t: "road", len: 330, type: "city", name: "Town entrance", ev: [
       { at: 10, k: "limit", v: 60 },
       { at: 40, k: "sign", id: "i_hotel" },
-      { at: 80, k: "limit", v: 50 },
-      { at: 110, k: "sign", id: "w_round" },
-      { at: 162, k: "sign", id: "p_yield" },
+      { at: 210, k: "limit", v: 50 },
+      { at: 270, k: "sign", id: "w_round" },
+      { at: 322, k: "sign", id: "p_yield" },
     ]},
     { t: "roundabout", exit: 3, arms: { 1: "legal", 2: "legal" }, cars: 4, name: "Roundabout 2" },
     // ---------- 11. Destination ----------
