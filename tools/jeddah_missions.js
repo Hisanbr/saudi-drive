@@ -11,6 +11,12 @@ const puppeteer = require('puppeteer-core');
     if (!r) break;
     console.log(`mission ${i} (step 1/${Math.round(1 / dt)}):`, JSON.stringify(r));
   }
+  // taxi shift and delivery run on autopilot: every job reached, no fines, comfort kept
+  for (const m of ['taxi', 'delivery']) {
+    await p.goto('about:blank'); await p.goto(`http://localhost:8766/index.html#${m}`, {waitUntil:'load'}); await new Promise(r=>setTimeout(r,2500));
+    console.log(m, '(autopilot; jobs must progress, no fines) =>', await p.evaluate(() => { SDZ.start(); SDZ.setAuto(true); let o; for (let t = 0; t < 1500; t += 10) { o = SDZ.sim(10); if (o.state !== 'play') break; }
+      return JSON.stringify({ state: o.state, jobs: SDZ.JOB.done, fines: o.fines }); }));
+  }
   // wrong turn: in mission 0 drive straight past the first turn -> GPS re-routes, still a mission, no reset
   await p.goto('about:blank'); await p.goto('http://localhost:8766/index.html#jm:0', {waitUntil:'load'}); await new Promise(r=>setTimeout(r,2500));
   console.log('reroute =>', await p.evaluate(() => { SDZ.start(); SDZ.setAuto(false); SDZ.P.belt = true; const t0 = SDZ.RT.total, first = SDZ.RT.mans[0];

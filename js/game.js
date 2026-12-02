@@ -26,11 +26,14 @@ const TOUCH = matchMedia("(pointer: coarse)").matches || "ontouchstart" in windo
 // MODE: "mission" = Training route (level.js), "free" = Jeddah free drive, "jm:N" = Jeddah mission N (map-jeddah.js).
 // Chosen in the menu; changing it reloads the page (#<mode>-go starts straight away). #free / #jm:0 in the address work too.
 const MODE = (() => {
-  const h = decodeURIComponent(location.hash); const m = h.match(/(free|jm:\d+|mission)/); if (m) return m[1]; if (/go/.test(h)) return "mission";
+  const h = decodeURIComponent(location.hash); const m = h.match(/(free|jm:\d+|mission|taxi|delivery)/); if (m) return m[1]; if (/go/.test(h)) return "mission";
   try { return localStorage.getItem("sdz.mode") || "mission"; } catch (e) { return "mission"; }
 })();
-const FREE = (MODE === "free" || MODE.startsWith("jm:")) && !!window.JEDDAH;             // Jeddah world: no checkpoints
-const JM = FREE && MODE.startsWith("jm:") ? (window.JEDDAH.missions || [])[+MODE.slice(3)] || null : null;   // Jeddah mission
+const FREE = (MODE === "free" || MODE === "taxi" || MODE === "delivery" || MODE.startsWith("jm:")) && !!window.JEDDAH;   // Jeddah world: no checkpoints
+const JOBK = FREE && (MODE === "taxi" || MODE === "delivery") ? MODE : null;   // taxi shift / delivery run: chained random jobs
+const JM = FREE && MODE.startsWith("jm:") ? (window.JEDDAH.missions || [])[+MODE.slice(3)] || null
+  : JOBK === "taxi" ? { name: "Taxi shift", brief: "Pick up 3 passengers and drive them smoothly: no hard braking, no sharp turns.", job: true }
+  : JOBK === "delivery" ? { name: "Delivery run", brief: "4 fragile parcels across Jeddah, then back to the depot. Smooth and legal.", job: true } : null;
 const NET = FREE ? mapToNet(window.JEDDAH) : levelToNet(LV);   // the map as a road network (see net.js)
 // a place on a hand-made map: {from: node id, to: node id, at: metres from 'from'} -> {e, dir, s}
 const spot = (d) => {
@@ -40,8 +43,20 @@ const spot = (d) => {
   }
   throw new Error("map-jeddah.js: no road from " + d.from + " to " + d.to);
 };
-const TARGET = JM ? spot(JM.to) : null;
-if (JM) NET.spawn = spot(JM.from);
+// random place on a city street or avenue, 450-1500 m (straight line) from a point
+let jobSeed = 12345; const jobRnd = () => ((jobSeed = (jobSeed * 16807) % 2147483647) / 2147483647);   // jobs: own random sequence (tests can repeat it)
+const randomSpot = (x, y, min = 450, max = 1500) => {
+  for (let t = 0; t < 400; t++) {
+    const e = NET.edges[(jobRnd() * NET.edges.length) | 0]; if (!URBAN(e.pts[0].type) || e.len < 90) continue;
+    let dir = jobRnd() < 0.5 ? 1 : -1; if (e.oneway) dir = e.oneway;
+    const s = 35 + jobRnd() * (e.len - 70), p = e.pts[Math.round(s / e.len * (e.pts.length - 1))], d = Math.hypot(p.x - x, p.y - y);
+    if (d >= min && d <= max) return { e, dir, s };
+  }
+  return { e: NET.spawn ? NET.spawn.e : NET.edges[0], dir: 1, s: 20 };
+};
+let TARGET = JM && !JM.job ? spot(JM.to) : null;
+if (JM && !JM.job) NET.spawn = spot(JM.from);
+if (JM && JM.job) { NET.spawn = randomSpot(0, 0, 0, 700); TARGET = randomSpot(NET.spawn.e.pts[0].x, NET.spawn.e.pts[0].y); }
 const RT_ = JM ? buildNetRoute(NET, findRoute(NET, NET.spawn, TARGET), NET.spawn, TARGET)   // Jeddah mission: GPS route
   : FREE ? freeRoute(NET) : buildRouteLine(NET, LV);                                          // free drive / Training route
 indexNet(NET);
@@ -345,7 +360,7 @@ function buildWorld() {
     }
     if (e.k === "finish") {
       const c = pointAt(e.s, 0);
-      B.green.quad(...box2(c.x, c.y, P.a, -1.4, 1.4, -3.2, 3.2), 0.05);
+      if (!JOBK) B.green.quad(...box2(c.x, c.y, P.a, -1.4, 1.4, -3.2, 3.2), 0.05);   // jobs use a moving marker instead
       WORLD.finish = { s: e.s };
     }
   });
@@ -1102,6 +1117,7 @@ function lineCheck(n, e) {   // crossing the stop line of this approach
   }
 }
 function onEnterNode(n) {
+  NP.side = 0; NP.sideE = null;   // coming back on the same road after a turnaround is not crossing its median
   NP.liIn = NP.li; NP.lanesIn = NP.lanes;
   if (NP.pend !== n) NP.from = touches(NP.e, n) ? NP.e : null;
   NP.pend = null;
@@ -1328,7 +1344,8 @@ function checkRules(dt, prevS) {
     }
   });
   // finish
-  if (WORLD.finish && Math.abs(s - WORLD.finish.s) < 3.5 && Math.abs(d) < 1.6 && kmh < 1 && !RUN.finished) finishRun();
+  if (WORLD.finish && Math.abs(s - WORLD.finish.s) < 3.5 && Math.abs(d) < 1.6 && kmh < 1 && !RUN.finished) (JOBK ? jobArrive() : finishRun());
+  if (JOBK) jobComfort(dt);
   // checkpoints
   RT_.cps.forEach((c, i) => { if (s >= c + 2 && i > RUN.cp && !T.accident) RUN.cp = i; });
   // indicator: cancelled by the network tracker after a turn; safety cut-off
@@ -1961,16 +1978,58 @@ function startRun() {
   WORLD.cones.forEach((c, i) => { m4.makeTranslation(c.x, 0.38, -c.y); WORLD.coneMesh.setMatrixAt(i, m4); }); WORLD.coneMesh.instanceMatrix.needsUpdate = true;
   P.belt = false; respawn(0); AG.forEach((o) => o.reset()); tfReset();
   HUD.update(); state = "play";
+  if (JOBK) { jobSeed = navigator.webdriver ? 12345 : (Date.now() % 2147483646) + 1; /* automated tests repeat the same jobs */ Object.assign(JOB, { stage: "pickup", done: 0, comfort: 100, roughT: 0 }); TARGET = randomSpot(P.x, P.y); setRoute({ e: NET.spawn.e, dir: NET.spawn.dir, s: NET.spawn.s }); jobMarker(); }
   if (JM) HUD.banner(JM.name + ": " + JM.brief + " Fasten your seat belt.", 6);
   else if (FREE) HUD.banner("Free drive in Jeddah: go anywhere. Fasten your seat belt. Fines still count!", 5);
   document.body.dataset.state = "play";
   FPS.warm = 3;
 }
+// ---- taxi / delivery jobs: arrive in the green box, the next target appears; passenger comfort is scored
+const JOB = { stage: "pickup", done: 0, total: 0, comfort: 100, roughT: 0, marker: null, ped: null };
+function jobMarker() {
+  if (!JOB.marker) {
+    JOB.marker = new THREE.Group();
+    const ring = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.4, 2.2, 24, 1, true), new THREE.MeshBasicMaterial({ color: 0x2fd27a, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false }));
+    ring.position.y = 1.1; JOB.marker.add(ring);
+    const pad = new THREE.Mesh(new THREE.CircleGeometry(2.4, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x2fd27a, transparent: true, opacity: 0.45, depthWrite: false })); pad.position.y = 0.06; JOB.marker.add(pad);
+    scene.add(JOB.marker);
+    JOB.ped = pedMesh(0x2c62b8); scene.add(JOB.ped);
+  }
+  const p = pointAt(WORLD.finish.s, 0); JOB.marker.position.copy(V3(p.x, p.y, 0));
+  const r = RT(p.a), side = p.p.hw - p.p.off + 2.6;
+  place(JOB.ped, p.x + r[0] * side, p.y + r[1] * side, p.a - Math.PI / 2);
+  JOB.ped.visible = JOBK === "taxi" && JOB.stage === "pickup";
+}
+function jobNew() {
+  TARGET = randomSpot(P.x, P.y);
+  setRoute({ e: NP.e || NET.spawn.e, dir: NP.dir || 1, s: NP.e ? NP.s : NET.spawn.s });
+  jobMarker();
+}
+function jobArrive() {
+  if (JOBK === "taxi") {
+    if (JOB.stage === "pickup") { JOB.stage = "drop"; HUD.banner("Passenger in 🙂 Drive smoothly to the green marker.", 3); vibrate(30); jobNew(); return; }
+    JOB.done++; JOB.stage = "pickup";
+    if (JOB.done >= 3) { finishRun(); return; }
+    HUD.banner(`Passenger dropped off (${JOB.done}/3). Next pickup on the map.`, 3); jobNew();
+  } else {
+    JOB.done++;
+    if (JOB.done >= 5) { finishRun(); return; }
+    HUD.banner(JOB.done === 4 ? "Last parcel delivered. Back to the depot." : `Parcel delivered (${JOB.done}/4). Next address on the GPS.`, 3); jobNew();
+  }
+}
+function jobComfort(dt) {   // passenger / fragile parcel aboard: hard braking, hard acceleration or sharp turns cost comfort
+  const aboard = JOBK === "delivery" || JOB.stage === "drop";
+  JOB.roughT -= dt;
+  if (!aboard || JOB.roughT > 0) return;
+  const rough = FEEL.lon < -4.0 ? "hard braking" : FEEL.lon > 2.9 ? "hard acceleration" : Math.abs(FEEL.lat) > 4.2 ? "a sharp turn" : null;
+  if (rough) { JOB.comfort = Math.max(0, JOB.comfort - 8); JOB.roughT = 1.5; HUD.mistake({ en: JOBK === "taxi" ? "Passenger: that was rough!" : "Careful, fragile parcels!", tip: "Too much " + rough + ". Comfort " + JOB.comfort + "%" }); }
+}
 function finishRun() {
   RUN.finished = true; RUN.over = true; state = "result"; document.body.dataset.state = "result";
   const mn = RUN.fines.reduce((a, f) => a + f.min, 0), mx = RUN.fines.reduce((a, f) => a + f.max, 0);
   const perfect = !RUN.fines.length && !RUN.mistakes.length;
-  const stars = perfect ? 3 : !RUN.fines.length ? 2 : 1;   // 3 = no fines, no mistakes; 2 = no fines; 1 = finished
+  let stars = perfect ? 3 : !RUN.fines.length ? 2 : 1;   // 3 = no fines, no mistakes; 2 = no fines; 1 = finished
+  if (JOBK) stars = RUN.fines.length ? 1 : JOB.comfort >= 90 ? 3 : JOB.comfort >= 70 ? 2 : 1;
   $("#resStars").textContent = "★".repeat(stars) + "☆".repeat(3 - stars);
   $("#resHead").textContent = perfect ? "Perfect drive!" : RUN.fines.length ? (FREE ? "Drive finished — with fines" : "Mission complete — with fines") : "Zero fines!";
   $("#resSum").textContent = mn ? `SAR ${fmt(mn)}${mx > mn ? " – " + fmt(mx) : ""}` : "SAR 0";
@@ -1981,6 +2040,7 @@ function finishRun() {
   RUN.fines.forEach((f) => { const li = document.createElement("li"); li.className = "f"; li.textContent = `${f.en} — SAR ${fmt(f.min)}${f.max > f.min ? "–" + fmt(f.max) : ""}${f.where ? " · " + f.where : ""}`; ul.appendChild(li); });
   RUN.mistakes.forEach((f) => { const li = document.createElement("li"); li.textContent = `${f.en}${f.where ? " · " + f.where : ""}`; ul.appendChild(li); });
   if (perfect) { const li = document.createElement("li"); li.textContent = "Not a single mistake. That's the habit you want."; ul.appendChild(li); }
+  if (JOBK) { const li = document.createElement("li"); li.textContent = `${JOBK === "taxi" ? "Passenger" : "Parcel"} comfort: ${JOB.comfort}%`; ul.prepend(li); $("#resHead").textContent = JOBK === "taxi" ? "Shift complete" : "All parcels delivered"; }
 }
 function togglePause() {
   if (state === "play") { hornAudio(false); state = "pause"; document.body.dataset.state = "pause"; for (const k in IN) IN[k] = 0; KB.gas = KB.brake = 0; }
@@ -2110,6 +2170,9 @@ function autopilot(dt) {
   const yaw = av * curv, gain = STEER_GAIN(av);
   const steer = clamp(yaw / gain, -1, 1);
   const gas = kmh < target - 1.5, brake = kmh > target + 3 || (target === 0 && kmh > 0.3);
+  if (JOBK) {   // passengers / fragile parcels: gentle pedals
+    return { gas: gas ? clamp((target - kmh) / 25, 0.15, 0.7) : 0, brake: brake ? clamp((kmh - target) / 18 + (target === 0 ? 0.25 : 0), 0.15, 0.6) : 0, steer: clamp(yaw / gain, -1, 1) };
+  }
   return { gas: gas ? 1 : 0, brake: brake ? 1 : 0, steer };
 }
 
@@ -2153,8 +2216,10 @@ function chooseMode(m) {
 }
 $("#startBtn").onclick = () => { document.body.dataset.state = "missions"; state = "missions"; };
 $("#mBack").onclick = () => { document.body.dataset.state = "menu"; state = "menu"; };
-(() => {   // mission list: the Training route first, then the Jeddah missions
-  const list = [{ m: "mission", name: "Training route", sub: "Town, highway & desert · checkpoints" }]
+(() => {   // mission list: the Training route first, the jobs, then the Jeddah missions
+  const list = [{ m: "mission", name: "Training route", sub: "Town, highway & desert · checkpoints" },
+    { m: "taxi", name: "🚕 Taxi shift (Jeddah)", sub: "3 random passengers · smooth driving scores comfort" },
+    { m: "delivery", name: "📦 Delivery run (Jeddah)", sub: "4 fragile parcels and back to the depot" }]
     .concat(((window.JEDDAH && window.JEDDAH.missions) || []).map((q, i) => ({ m: "jm:" + i, name: "Jeddah · " + q.name, sub: q.level + " · " + q.brief })));
   list.forEach((q) => {
     const b = document.createElement("button"); b.className = "mlist" + (q.m === MODE ? " cur" : "");
@@ -2205,7 +2270,7 @@ function tryFull() { if (TOUCH && document.documentElement.requestFullscreen) do
 
 // headless test hooks
 window.SDZ = {
-  P, RUN, RT: RT_, NET, NP, JM, AG, TF, findRoute: (a, b) => findRoute(NET, a, b), start: startRun, respawn, IN, AP,
+  P, RUN, RT: RT_, NET, NP, JM, JOB, AG, TF, findRoute: (a, b) => findRoute(NET, a, b), start: startRun, respawn, IN, AP,
   setAuto(v) { AUTO = v; if (v) { P.belt = true; if (SET.night) { P.lights = true; applyLights(); } } },
   // put the car on any road of the network: edge id, metres along it, metres right of the centre (in the driving direction), direction +1/-1
   place(eid, s, dl = "right", dir = 1, kmh = 0) {   // dl: metres right of the centre, or "right" / "inner" lane
