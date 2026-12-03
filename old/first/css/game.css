@@ -1,0 +1,98 @@
+/* Saudi Drive — HUD and menus. Colours: sign green #006c35, sign red #d0202e, amber #ffb000. */
+:root{--g:#006c35;--r:#d0202e;--a:#ffb000;--ink:#fff;--glass:rgba(14,20,17,.62);--f:Archivo,Arial,Helvetica,sans-serif;--ar:'Noto Kufi Arabic',Tahoma,sans-serif}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#cfe6f3;font-family:var(--f);color:var(--ink);user-select:none;-webkit-user-select:none;touch-action:none}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+button{font:inherit;color:inherit;cursor:pointer}
+.ar,[lang=ar]{font-family:var(--ar)}
+#loading{position:fixed;inset:0;display:grid;place-content:center;text-align:center;background:var(--g);z-index:50;gap:8px}
+#loading[hidden]{display:none}
+#loading .lt{font-size:34px;font-weight:800;font-stretch:112%}
+/* ---------- HUD ---------- */
+#hud{position:fixed;inset:0;pointer-events:none;display:none}
+body[data-state=play] #hud,body[data-state=pause] #hud{display:block}
+#hud button{pointer-events:auto}
+#fineTotal{position:absolute;top:max(10px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));background:var(--glass);border-radius:12px;padding:6px 12px 7px;line-height:1.1;border:2px solid transparent}
+#fineTotal small{display:block;font-size:11px;opacity:.75}
+#fineTotal b{font-size:24px;font-weight:800;font-stretch:110%;color:#7dffb0}
+#fineTotal.bad{border-color:var(--r)}#fineTotal.bad b{color:#ff8a8a}
+#fineTotal span{display:block;font-size:11px;opacity:.8;margin-top:2px}
+#gps{position:absolute;top:max(10px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;background:var(--g);border:2px solid #fff;border-radius:12px;padding:6px 14px 6px 8px;min-width:200px;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+#gpsI{font-size:28px;width:34px;text-align:center;font-weight:800}
+#gps b{display:block;font-size:16px}#gps small{font-size:13px;opacity:.9}
+#topR{position:absolute;top:max(10px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));display:flex;gap:8px;align-items:flex-start}
+#mini{width:116px;height:116px;border-radius:50%;border:2px solid rgba(255,255,255,.7)}
+.col{display:flex;flex-direction:column;gap:6px}
+.chip{background:var(--glass);border:1px solid rgba(255,255,255,.35);border-radius:10px;min-height:36px;min-width:44px;padding:4px 10px;font-size:13px;font-weight:700}
+#beltBtn.need{background:var(--r);border-color:#fff;animation:pulse 1s infinite}
+@keyframes pulse{50%{transform:scale(1.08)}}
+#spdBox{position:absolute;left:50%;transform:translateX(-50%);bottom:max(14px,env(safe-area-inset-bottom));display:flex;align-items:center;gap:10px;background:var(--glass);border-radius:14px;padding:6px 12px}
+#spdBox b{font-size:30px;font-weight:800;font-stretch:112%;display:block;line-height:1;text-align:center;min-width:56px}
+#spdBox small{font-size:11px;opacity:.85}#spdBox em{font-style:normal;font-weight:800;color:var(--a)}
+#spdBox.over b{color:#ff8a8a}
+#limit{width:42px;height:42px}#limit svg{width:100%;height:100%}
+.ind{font-size:20px;color:#5a4a20}.ind.on{color:var(--a);text-shadow:0 0 10px var(--a)}
+#progBar{position:absolute;left:0;right:0;top:0;height:3px;background:rgba(0,0,0,.2)}#prog{height:100%;background:#7dffb0;width:0}
+#banner{position:absolute;top:84px;left:50%;transform:translate(-50%,-8px);background:rgba(0,0,0,.72);padding:8px 16px;border-radius:10px;font-size:15px;max-width:min(560px,86vw);text-align:center;opacity:0;transition:.25s}
+#banner.show{opacity:1;transform:translate(-50%,0)}
+#fineCard{position:absolute;top:22%;left:50%;transform:translate(-50%,-10px) scale(.9);display:flex;gap:14px;align-items:center;background:#fff;color:#14201a;border:4px solid var(--r);border-radius:16px;padding:12px 18px;min-width:min(420px,86vw);box-shadow:0 10px 40px rgba(0,0,0,.4);opacity:0;transition:.2s}
+#fineCard.show{opacity:1;transform:translate(-50%,0) scale(1)}
+#fineCard .fi{width:64px;height:64px;flex:none}#fineCard .fi svg{width:100%;height:100%}
+#fineCard .ft{font-size:12px;font-weight:800;color:var(--r);letter-spacing:.05em}
+#fineCard .fe{font-size:18px;font-weight:800;line-height:1.2}
+#fineCard .fa{font-size:15px;color:#333}
+#fineCard .fs{font-size:26px;font-weight:800;color:var(--r);font-stretch:110%}
+body.flash::after{content:"";position:fixed;inset:0;pointer-events:none;box-shadow:inset 0 0 120px 30px rgba(208,32,46,.75);animation:fl .9s forwards}
+@keyframes fl{to{opacity:0}}
+#mistakeCard{position:absolute;top:58%;left:50%;transform:translateX(-50%);background:rgba(255,176,0,.95);color:#1d1600;border-radius:12px;padding:8px 16px;text-align:center;opacity:0;transition:.2s;max-width:86vw}
+#mistakeCard.acc{background:var(--r);color:#fff;font-size:18px}
+#mistakeCard.show{opacity:1}#mistakeCard b{display:block;font-size:17px}#mistakeCard span{font-size:13px}
+#signCard{position:absolute;left:max(12px,env(safe-area-inset-left));top:120px;display:flex;gap:10px;align-items:center;background:rgba(255,255,255,.95);color:#14201a;border-radius:12px;padding:8px 12px 8px 8px;max-width:300px;opacity:0;transform:translateX(-12px);transition:.25s}
+#signCard.show{opacity:1;transform:none}
+#signCard .si{width:52px;height:52px;flex:none}#signCard .si svg{width:100%;height:100%}
+#signCard b{display:block;font-size:14px;line-height:1.2}#signCard .ar{font-size:15px;font-weight:700}#signCard i{font-size:12px;color:#555}
+/* ---------- touch controls ---------- */
+#touch{position:absolute;left:0;right:0;bottom:max(14px,env(safe-area-inset-bottom));display:none;justify-content:space-between;align-items:flex-end;padding:0 max(16px,env(safe-area-inset-right)) 0 max(16px,env(safe-area-inset-left))}
+body.touch #touch{display:flex}
+.grp{display:flex;flex-direction:column;gap:10px}
+.left{align-items:flex-start}.right{flex-direction:row;align-items:flex-end;gap:12px}
+.row{display:flex;gap:12px}
+.tb{pointer-events:auto;background:rgba(20,26,22,.45);border:2px solid rgba(255,255,255,.55);border-radius:18px;color:#fff;font-weight:800;touch-action:none;transition:background .1s}
+.tb.on{background:rgba(255,255,255,.4)}
+.round{width:min(78px,19vw);height:min(78px,19vw);border-radius:50%;display:grid;place-items:center}.round svg{width:34px;height:34px}
+.small{min-width:66px;height:40px;font-size:13px;border-radius:12px}
+#bL.on,#bR.on{background:var(--a);color:#1d1600;border-color:#fff}
+.pedals{display:flex;flex-direction:column;gap:10px;align-items:flex-end}
+.gas{width:min(100px,24vw);height:min(126px,30vh);border-color:rgba(70,230,150,.9);font-size:16px}.gas.on{background:rgba(40,200,120,.65)}
+.brake{width:min(100px,24vw);height:66px;border-color:rgba(255,92,108,.9);font-size:15px}.brake.on{background:rgba(220,40,60,.65)}
+.gear{width:62px;height:62px;border-radius:50%;font-size:24px;border-color:var(--a)}.gear.rev{background:#fff;color:#111}
+/* ---------- panels ---------- */
+.panel{position:fixed;inset:0;display:none;place-items:center;background:rgba(0,40,20,.55);backdrop-filter:blur(3px);z-index:20;padding:16px;overflow:auto}
+body[data-state=menu] #menu,body[data-state=pause] #pause,body[data-state=result] #result{display:grid}
+.mcard{background:var(--g);border:3px solid #fff;box-shadow:inset 0 0 0 6px var(--g),inset 0 0 0 8px rgba(255,255,255,.35);border-radius:18px;padding:clamp(18px,4vw,30px);width:min(620px,100%);max-height:100%;overflow:auto}
+.mk{font-family:var(--ar);font-weight:700;font-size:20px;text-align:right}
+.mcard h1{font-size:clamp(30px,5vw,44px);line-height:1.05;margin:4px 0 10px;font-stretch:112%;font-weight:800}
+.mcard h2{font-size:30px;margin:4px 0 8px}
+.mcard p{font-size:16px;line-height:1.5;margin:0 0 14px}
+.keys{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;margin-bottom:16px}
+kbd{display:inline-block;background:#fff;color:#14201a;border-radius:5px;padding:1px 6px;margin-right:3px;font:700 12px var(--f)}
+body.touch .keys{display:none}
+.mrow{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px}.mcol{display:flex;flex-direction:column;gap:8px}
+.mcard button{min-height:46px;border-radius:12px;border:2px solid #fff;background:transparent;padding:8px 16px;font-size:16px;font-weight:700}
+.mcard button.big{background:#fff;color:var(--g);font-size:18px;padding:10px 24px}
+.mcard button.opt{font-size:14px;border-color:rgba(255,255,255,.5)}
+.mcard button:focus-visible{outline:3px solid var(--a);outline-offset:2px}
+.note{font-size:12px!important;opacity:.8;margin-top:12px!important}
+#resSum{font-size:42px;font-weight:800;color:#7dffb0;font-stretch:112%}#resSum.bad{color:#ffb3b3}
+#resTime{opacity:.85;margin-bottom:10px}
+#resList{margin:0 0 12px;padding-left:20px;font-size:15px;line-height:1.5}#resList li.f{color:#ffd0d0}
+#rotate{display:none;position:fixed;bottom:12px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.7);padding:6px 14px;border-radius:999px;font-size:13px;z-index:30}
+@media (orientation:portrait){body.touch[data-state=play] #rotate{display:block}
+  #mini{width:84px;height:84px}#gps{top:auto;bottom:calc(max(14px,env(safe-area-inset-bottom)) + 150px);min-width:0}
+  body.touch #spdBox{bottom:calc(max(14px,env(safe-area-inset-bottom)) + 210px)}}
+@media (max-height:420px){#fineTotal b{font-size:20px}#gps{padding:4px 12px 4px 6px}#gps b{font-size:14px}#mini{width:92px;height:92px}#signCard{top:96px}}
+/* ---------- test panel ---------- */
+#test{position:fixed;left:8px;bottom:8px;z-index:40;background:rgba(0,0,0,.8);padding:8px;border-radius:8px;font-size:12px;max-width:520px;pointer-events:auto}
+#test pre{margin:0 0 6px;white-space:pre-wrap;font:11px monospace}
+#test button,#test select{font-size:12px;margin:2px;padding:4px 8px;background:#333;border:1px solid #666;border-radius:4px;color:#fff}
+@media (prefers-reduced-motion:reduce){#beltBtn.need{animation:none}body.flash::after{animation-duration:.01s}}
