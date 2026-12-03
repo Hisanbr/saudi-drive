@@ -151,6 +151,7 @@ Then: parking-lot mode, calm police.
 
 ## NEW NAME (owner, 3 Dec 2026, apply in the next release)
 Title: **Road to KSA: Rukhsa** (Rukhsa = licence). Credit line: **By Hisan Enterprises** (Hisan with seen, not swad). Change: <title>, manifest name/short_name, menu heading, Android app label (native/), README. Keep the URL/repo name (installed app keeps working).
+Main screen look (owner): very dark forest green background, the title as the main heading, "Hisan Enterprises" small underneath, humble and quiet (no flashy effects).
 Also planned (Godot, with the licence test): Saudi-style **licence points** — each fine adds points, 24 points = licence suspended (retake the test); without a licence only private ground (palace, practice ground) is legal; public roads = heavy fine + sent home; missions, jobs, highway locked until you pass.
 
 ## OWNER NOTES 2 (3 Dec evening) — collected, owner lets Claude decide web-now vs Godot; do the small web items together, then Godot
