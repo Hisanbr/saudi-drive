@@ -59,10 +59,19 @@ function engineAudio(dt) {
     const t = AC.currentTime, SD = CAR.sound, kmh = Math.abs(P.v) * 3.6, tops = SD.gears, gas = FEEL.gas || 0;
     ENG.bus.gain.setTargetAtTime(1, t, 0.05);
     ENG.cabin.frequency.setTargetAtTime(SET.cam === "chase" ? 9000 : 2600, t, 0.1);
-    // automatic gearbox: which gear, how far through it -> target rpm
-    let gi = 1; while (kmh > tops[gi] && gi < tops.length - 1) gi++;
-    const frac = clamp((kmh - tops[gi - 1]) / (tops[gi] - tops[gi - 1]), 0, 1), span = SD.redline - 850;
-    let target = 850 + frac * span * (gi === 1 ? 0.75 : 0.6) + (gi > 1 ? span * 0.22 : 0) * (1 - frac * 0.3) + gas * 450;
+    // automatic gearbox (v0.38): like a real automatic — gentle gas shifts up early (~2,200 rpm, quiet cruising),
+    // flat out shifts near the redline; kickdown to a lower gear when you floor it; a slipping converter when pulling away.
+    // gears[g] = speed (km/h) at the redline in gear g.
+    const span = SD.redline - 850, nG = tops.length - 1, topOf = (g) => (tops[g] >= 900 ? Math.max(CAR.top * 1.12, tops[g - 1] * 1.3) : tops[g]);
+    const rpmAt = (g) => 850 + span * kmh / topOf(g);
+    let gi = clamp(SG.gi || 1, 1, nG);
+    const upAt = 2200 + (SD.redline * 0.93 - 2200) * Math.pow(gas, 1.6);
+    if (P.gear < 0 || kmh < 2) gi = 1;
+    else {
+      while (gi < nG && rpmAt(gi) > upAt && rpmAt(gi + 1) > 1300) gi++;
+      while (gi > 1 && (rpmAt(gi) < 1200 || (gas > 0.85 && rpmAt(gi - 1) < SD.redline * 0.82 && rpmAt(gi) < SD.redline * 0.55))) gi--;
+    }
+    let target = Math.max(rpmAt(gi), gi === 1 ? 850 + gas * 1900 * clamp(1 - kmh / 25, 0, 1) : 0) + gas * 250;
     if (gi !== SG.gi) {   // gear change: short torque cut, rpm drops (up) or blips (down)
       if (gi > SG.gi && gas > 0.3) { SG.cut = 0.13; burst(220, 2, 0.06, 0.12); }
       if (gi < SG.gi && P.braking) { SG.rpm += span * 0.18; }
@@ -104,7 +113,7 @@ function engineAudio(dt) {
     }
     SG.lastGas = gas;
     // wind (grows with speed²) and road rumble (with speed; much more on sand)
-    const sand = FREE ? !NP.node && NP.dist > (NP.p ? NP.p.hw + 5 : 99) : P.loc && P.loc.dist > 14;
+    const sand = FREE ? !NP.node && NP.dist > (NP.p ? NP.p.hw + 5 : 99) && !practiceIn(P.x, P.y) : P.loc && P.loc.dist > 14;
     ENG.wg.gain.setTargetAtTime(Math.min(0.22, Math.pow(kmh / 130, 2) * 0.16), t, 0.2);
     ENG.rg.gain.setTargetAtTime(Math.min(0.5, kmh / 120 * 0.12) * (sand ? 3 : 1), t, 0.1);
     // tyres
@@ -128,5 +137,12 @@ function honkAt(x, y, quiet) {
     for (const fq of [370, 465]) { const o = AC.createOscillator(); o.type = "square"; o.frequency.value = fq; o.connect(g); o.start(t); o.stop(t + 0.4); }
   } catch (e) {}
 }
-function vibrate(p) { if (SET.vib && navigator.vibrate) try { navigator.vibrate(p); } catch (e) {} }
+// v0.38 vibration levels: off · light (default: only fines, crashes, kerb hits — short and soft) · strong (as before)
+function vibrate(p) {
+  const lvl = SET.vib === false ? "off" : SET.vib === "strong" ? "strong" : "light";
+  if (lvl === "off" || !navigator.vibrate) return;
+  let q = Array.isArray(p) ? p : [p];
+  if (lvl === "light") { if (q.reduce((a, b) => a + b, 0) < 40) return; q = q.map((d, i) => (i % 2 ? d : Math.max(12, Math.round(d * 0.35)))); }
+  try { navigator.vibrate(q.length === 1 ? q[0] : q); } catch (e) {}
+}
 

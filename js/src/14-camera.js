@@ -1,4 +1,4 @@
-let CAMA = null;
+let CAMA = null, CAMB = null;
 // =====================================================================
 // CAMERA
 // =====================================================================
@@ -28,7 +28,7 @@ function updateCamera(dt) {
   if (WHEEL) WHEEL.rotation.z = -P.steer * 1.6;
   if (PM.userData.wheels) { const U = PM.userData; U.spin = ((U.spin || 0) + (P.v * dt) / U.wr) % (Math.PI * 2); for (const w of U.wheels) { w.o.rotation.x = U.spin * w.sg; if (w.front) w.o.rotation.y = w.y0 + P.steer * 0.45; } }
   LOOK.yaw += (LOOK.target - LOOK.yaw) * (1 - Math.exp(-(LOOK.id === null ? 5 : 14) * dt));
-  const f = F(P.a), fl = F(P.a + LOOK.yaw); if (SET.cam !== "chase") CAMA = null;
+  const f = F(P.a), fl = F(P.a + LOOK.yaw); if (SET.cam !== "chase") CAMA = null; if (SET.cam !== "bonnet") CAMB = null;
   let sh = 0;
   if (shake > 0) { shake -= dt; sh = shake * 0.4; }
   if (bump > 0) bump -= dt;
@@ -39,9 +39,13 @@ function updateCamera(dt) {
   if (Math.abs(camera.fov - fovW) > 0.05) { camera.fov += (fovW - camera.fov) * (1 - Math.exp(-3 * dt)); camera.updateProjectionMatrix(); }
   if (SET.cam === "bonnet") {
     const r = RT(P.a);
-    PM.updateMatrixWorld(true);   // on the car's centre line just behind the bonnet, moving with the car
-    camera.position.copy(PM.localToWorld(new THREE.Vector3(-0.12, CAR.seat + 0.06, -0.25))); camera.position.y += bob;   // cockpit view: just behind the windscreen, bonnet in front of you
-    camera.lookAt(PM.localToWorld(new THREE.Vector3(-0.12 + Math.sin(LOOK.yaw) * 20, 0.35, -0.25 - Math.cos(LOOK.yaw) * 20)));
+    // v0.38: calmer cockpit — the view follows a lightly smoothed heading and only a little of the body's lean/dip,
+    // so small steering corrections don't shake the picture
+    CAMB = CAMB === null ? P.a : CAMB + wrapA(P.a - CAMB) * (1 - Math.exp(-16 * dt));
+    const f = F(P.a), fl = F(CAMB + LOOK.yaw), h = CAR.seat + 0.06 + bob + clamp(FEEL.lon * 0.0025, -0.03, 0.03);
+    const cx = P.x + f[0] * 0.25 - r[0] * 0.12, cy = P.y + f[1] * 0.25 - r[1] * 0.12;
+    camera.position.copy(V3(cx, cy, h));
+    camera.lookAt(V3(cx + fl[0] * 20, cy + fl[1] * 20, 0.35 + (h - CAR.seat - 0.06)));
   } else if (SET.cam === "driver") {
     // the eye sits in the car (moves with its lean), looks over the bonnet; swipe turns the head
     PM.updateMatrixWorld(true);

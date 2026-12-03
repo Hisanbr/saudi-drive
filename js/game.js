@@ -28,10 +28,12 @@ const TOUCH = matchMedia("(pointer: coarse)").matches || "ontouchstart" in windo
 // MODE: "mission" = Training route (level.js), "free" = Jeddah free drive, "jm:N" = Jeddah mission N (map-jeddah.js).
 // Chosen in the menu; changing it reloads the page (#<mode>-go starts straight away). #free / #jm:0 in the address work too.
 const MODE = (() => {
-  const h = decodeURIComponent(location.hash); const m = h.match(/(free|jm:\d+|mission|taxi|delivery)/); if (m) return m[1]; if (/go/.test(h)) return "mission";
+  const h = decodeURIComponent(location.hash); const m = h.match(/(free|jm:\d+|mission|taxi|delivery|practice)/); if (m) return m[1]; if (/go/.test(h)) return "mission";
   try { return localStorage.getItem("sdz.mode") || "mission"; } catch (e) { return "mission"; }
 })();
-const FREE = (MODE === "free" || MODE === "taxi" || MODE === "delivery" || MODE.startsWith("jm:")) && !!window.JEDDAH;   // Jeddah world: no checkpoints
+const PRACTICE = MODE === "practice" && !!window.JEDDAH;   // v0.38 practice ground (16c-practice.js)
+const PRACT_LOT = [2030, 2530, -1330, -1030];   // x0, x1, y0, y1 of the practice lot (south of Makkah Road)
+const FREE = (MODE === "free" || PRACTICE || MODE === "taxi" || MODE === "delivery" || MODE.startsWith("jm:")) && !!window.JEDDAH;   // Jeddah world: no checkpoints
 const JOBK = FREE && (MODE === "taxi" || MODE === "delivery") ? MODE : null;   // taxi shift / delivery run: chained random jobs
 const JM = FREE && MODE.startsWith("jm:") ? (window.JEDDAH.missions || [])[+MODE.slice(3)] || null
   : JOBK === "taxi" ? { name: "Taxi shift", brief: "Pick up 3 passengers and drive them smoothly: no hard braking, no sharp turns.", job: true }
@@ -57,7 +59,8 @@ const randomSpot = (x, y, min = 450, max = 1500) => {
   return { e: NET.spawn ? NET.spawn.e : NET.edges[0], dir: 1, s: 20 };
 };
 let TARGET = JM && !JM.job ? spot(JM.to) : null;
-if (FREE && !JM) try { NET.spawn = spot({ from: "n660_370", to: "n480_370", at: 30 }); } catch (e) {}   // v0.36: free drive starts at your palace
+if (FREE && !JM && !PRACTICE) try { NET.spawn = spot({ from: "n660_370", to: "n480_370", at: 30 }); } catch (e) {}
+if (PRACTICE) NET.spawn = spot({ from: "n2000_-1000", to: "n2560_-1000", at: 60 });   // v0.36: free drive starts at your palace
 if (JM && !JM.job) NET.spawn = spot(JM.from);
 if (JM && JM.job) { NET.spawn = randomSpot(0, 0, 0, 700); TARGET = randomSpot(NET.spawn.e.pts[0].x, NET.spawn.e.pts[0].y); }
 const RT_ = JM ? buildNetRoute(NET, findRoute(NET, NET.spawn, TARGET), NET.spawn, TARGET)   // Jeddah mission: GPS route
@@ -436,7 +439,7 @@ function buildScenery() {
         if ((seg.type === "highway" || (seg.type === "freeway" && i % 110 === 0)) && i % 55 === 0) { const r = RT(p.a), o = p.hw + 1.8; lamps.push({ x: p.x + r[0] * o, y: p.y + r[1] * o, a: p.a }); lamps.push({ x: p.x - r[0] * o, y: p.y - r[1] * o, a: p.a + Math.PI }); }
         if (i % 9 === 0) for (const sd of [-1, 1]) {
           const o = p.hw + 25 + rnd() * 140, r = RT(p.a), x = p.x + r[0] * o * sd, y = p.y + r[1] * o * sd;
-          if (!nearRoad(x, y, 18)) dunes.push({ x, y, sx: 10 + rnd() * 26, sy: 2 + rnd() * 6, sz: 8 + rnd() * 20, a: rnd() * 6 });
+          if (!nearRoad(x, y, 18) && !isReserved(x, y, 30)) dunes.push({ x, y, sx: 10 + rnd() * 26, sy: 2 + rnd() * 6, sz: 8 + rnd() * 20, a: rnd() * 6 });
         }
       }
     }
@@ -1305,6 +1308,8 @@ function tfHighway(c, e, dt) {
   c.lcT = (c.lcT || 0) - dt; if (c.lcT > 0) return; c.lcT = 0.8 + Math.random() * 0.6;
   const want = Math.min(e.lim[Math.round((c.s / e.len) * (e.pts.length - 1))] || 120, 150) / 3.6 * c.v0;
   const lead = laneOccupied(e, c.dir, c.s, c.k, 0.1, 45, c);
+  // v0.38: you flash your lights behind a car in a left lane -> it moves over to the right when there is room
+  if (IN.flash && c.k > 0 && NP.e === e && NP.dir === c.dir && !NP.node && NP.li != null) { const d = (c.s - NP.s) * c.dir, kp = NP.lanes - 1 - NP.li; if (d > 3 && d < 70 && Math.abs(kp - c.k) < 0.6 && !laneOccupied(e, c.dir, c.s, c.k - 1, 10, 25, c)) { c.k -= 1; c.flashed = true; return; } }
   if (lead && (lead.v || 0) < want - 2 && c.k < lanes - 1 && !c.slowLook && !laneOccupied(e, c.dir, c.s, c.k + 1, 18, 30, c)) { c.k += 1; return; }   // overtake on the left
   if (c.k > 0 && !laneOccupied(e, c.dir, c.s, c.k - 1, 14, 70, c)) { c.k -= 1; return; }                                                           // keep right when there is room
   // flash a slow player sitting in a left lane in front of us
@@ -1319,7 +1324,7 @@ function tfPut(eid, s, dir, k = 0) {
   c.mesh.visible = true; place(c.mesh, p.x, p.y, p.h); return c;
 }
 function tfInit() {
-  TF.on = FREE; if (!TF.on) return;
+  TF.on = FREE && !PRACTICE; if (!TF.on) return;
   for (let i = 0; i < TF.max; i++) { const c = tfMakeCar(i); TF.cars.push(c); AG.push(c); }
 }
 function tfReset() { if (!TF.on) return; TF.cars.forEach((c) => c.reset()); for (let i = 0; i < TF.max; i++) tfSpawn(true); }
@@ -1402,6 +1407,14 @@ function fine(key, extra = {}) {
   const rec = { key, en: extra.en || fz.en, ar: fz.ar, min: extra.min ?? fz.min, max: extra.max ?? fz.max, sign: extra.sign || fz.sign, where: pieceName(P.s) };
   if (RUN.god) return;
   RUN.fines.push(rec); HUD.fine(rec); vibrate([90, 50, 160]);
+}
+// v0.38: doing it right — a soft chime + green tick, only when a situation really tested you; each kind at most
+// about once a minute (so it stays special). Counted on the result screen.
+function good(key, text) {
+  if (RUN.over || state !== "play" || AUTO) return;
+  RUN.goodT = RUN.goodT || {}; RUN.good = (RUN.good || 0) + 1;
+  if (RUN.t - (RUN.goodT[key] ?? -99) < 50) return;
+  RUN.goodT[key] = RUN.t; HUD.good(text); goodChime();
 }
 function mistake(key, extra = {}) {
   const once = extra.once || key;
@@ -1529,6 +1542,7 @@ function cornerKerb(dt) {
 function lineCheck(n, e) {   // crossing the stop line of this approach
   const ctl = n.ctl[e.id];
   if (ctl === "stop" && (n.minV ?? 99) > 1.5) fine("stop", { once: "stop" + n.nid });
+  else if (ctl === "stop") good("stop", "Full stop at the STOP sign");
   const st = ctl === "light" ? (n.cycle ? cycleSt(n, e) : n.light && n.light.st) : null;
   if (st === "red") fine("redlight", { once: "rl" + n.nid });
   else if (st === "amber") {
@@ -1588,11 +1602,13 @@ function onExitNode(n, E) {
     const turn = wrapA(edgeEnd(E, n).hIn + Math.PI - edgeEnd(from, n).hIn);
     const tk = Math.abs(turn) > 2.6 ? "U" : turn > 0.6 ? "R" : turn < -0.6 ? "L" : "S";
     if ((tk === "R" && !n.sigR) || (tk === "L" && !n.sigL)) fine("signal", { once: "sg" + n.nid, en: `No ${tk === "R" ? "right" : "left"} signal before turning` });
+    else if (tk === "R" || tk === "L") good("turnsig", "Signalled before the turn");
     if (NP.lanesIn >= 2 && NP.liIn != null && ((tk === "L" && NP.liIn !== 0) || (tk === "R" && NP.liIn !== NP.lanesIn - 1))) mistake("wronglane", { once: "wl" + n.nid + ":" + RUN.t.toFixed(0) });
     if (tk !== "S") NP.cancel = 6;
   }
   if (n.kind === "ring") {
     if (from && NP.ringT - NP.ringSig > 16) fine("signal", { once: "rs" + n.nid, en: "No right signal when leaving the roundabout" });
+    else if (from) good("ringsig", "Signalled out of the roundabout");
     NP.cancel = 2;
   }
   // road rules of the road you turned into
@@ -1605,6 +1621,7 @@ function onExitNode(n, E) {
   }
 }
 function networkRules(dt, kmh) {
+  if (practiceIn(P.x, P.y)) { netTrack(); T.shoulder = T.cross = T.left = T.wrong = T.opp = 0; return; }   // v0.38: the practice lot is open asphalt
   const pe = NP.e, ps = NP.s, pn = NP.node;
   const prevNode = netTrack();
   if (NP.e && NP.e === pe && !NP.node && !pn && ps !== NP.s) {   // passing a zebra crossing or a speed bump on this road
@@ -1704,6 +1721,8 @@ function networkRules(dt, kmh) {
       else {
         const side = li > NP.li ? 1 : -1;
         if (RUN.t - NP.sigT[side] > 3) fine("signal", { once: "lc" + e.id + ":" + Math.round(NP.s / 80), en: "No signal when changing lanes" });
+        else if (p.type === "freeway" && li > NP.li && li === lanes - 1) good("keepright", "Back to the right lane, signalled");
+        else good("lanesig", "Signalled the lane change");
         const ap = approachOf(); if (ap && ap.dn < 30 && ap.n.kind === "junction") mistake("solidlane", { once: "sl" + ap.n.nid + ":" + RUN.t.toFixed(0) });
       }
     }
@@ -1733,6 +1752,10 @@ function checkRules(dt, prevS) {
   networkRules(dt, kmh);
   // speed (limit of the road you are on)
   const lim = NP.lim, zk = NP.lz;
+  // v0.38 good job: the limit dropped and you brought your speed under it within ~10 s
+  if (lim < (T.limPrev ?? lim) && kmh > lim + 3) T.drop = RUN.t;
+  T.limPrev = lim;
+  if (T.drop != null) { if (kmh <= lim + 1) { good("slowdown", `Slowed down for the ${lim} limit`); T.drop = null; } else if (RUN.t - T.drop > 10) T.drop = null; }
   const over = kmh - lim;
   T.over = over > 2 ? T.over + dt : 0;
   if (T.over > 1.2) {
@@ -1812,7 +1835,7 @@ const CRUMB = { t: 0, at: null };
 function checkBounds(dt) {
   CRUMB.t -= dt;
   if (CRUMB.t <= 0 && NP.e && !NP.node && NP.dist < NP.p.hw && Math.abs(P.v) > 1 && P.dot !== undefined) { CRUMB.t = 2; CRUMB.at = { e: NP.e, s: NP.s, dir: NP.e.oneway || NP.dir }; }
-  const out = P.x < BOUNDS.x0 || P.x > BOUNDS.x1 || P.y < BOUNDS.y0 || P.y > BOUNDS.y1 || (FREE && !nodeAt(NET, P.x, P.y) && !nearestEdge(NET, P.x, P.y));
+  const out = P.x < BOUNDS.x0 || P.x > BOUNDS.x1 || P.y < BOUNDS.y0 || P.y > BOUNDS.y1 || (FREE && !nodeAt(NET, P.x, P.y) && !nearestEdge(NET, P.x, P.y) && !practiceIn(P.x, P.y));
   if (!out) return false;
   if (!FREE) { respawn(); return true; }
   const c = CRUMB.at || { e: NET.spawn.e, s: NET.spawn.s, dir: NET.spawn.dir };
@@ -1886,6 +1909,10 @@ const HUD = {
     this.toast(`<span class="tt"><b>${esc(m.en)}</b><small>${esc(m.tip || "")}</small></span>`, big ? "acc" : "mis", big ? 2200 : 1800);
     this.update();
   },
+  good(t) {   // v0.38: you did something right — a small green tick in the side column
+    const esc = String(t).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+    this.toast(`<span class="tt"><b>✓ ${esc}</b></span>`, "good", 1600);
+  },
   banner(t, dur = 4) {   // hints: a small text card in the side column
     const esc = String(t).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
     if (this.lastB === t && performance.now() - this.lastBT < dur * 1000) return;   // same hint again: don't stack it
@@ -1917,7 +1944,8 @@ const HUD = {
     // GPS
     const m = RT_.mans.find((q) => q.s > P.s - 4);
     let t = "Follow the road", ic = "↑", dist = "";
-    if (FREE && !JM && !NAV.on) { t = pieceName() || "Free drive"; ic = "🧭"; dist = "Free drive"; }
+    if (PRACTICE) { t = practiceIn(P.x, P.y) ? "Practice ground" : pieceName() || "Practice loop"; ic = "🅿"; dist = "No traffic · no fines"; }
+    else if (FREE && !JM && !NAV.on) { t = pieceName() || "Free drive"; ic = "🧭"; dist = "Free drive"; }
     else if (P.dot < -0.3 && P.gear > 0) { t = "Turn around"; ic = "↺"; }
     else if (m) {
       const dd = m.s - P.s; dist = dd > 5 ? `${Math.max(10, Math.round(dd / 10) * 10)} m` : "now";
@@ -1967,6 +1995,17 @@ function drawMinimap() {
   mctx.stroke();
   mctx.restore();
   mctx.fillStyle = "#fff"; mctx.beginPath(); const cx = W / 2, cy = H / 2 + W * 0.18; mctx.moveTo(cx, cy - 8); mctx.lineTo(cx + 6, cy + 6); mctx.lineTo(cx - 6, cy + 6); mctx.closePath(); mctx.fill();
+}
+// v0.38 "good job": two soft rising notes with a little shimmer — quiet, but you notice it
+function goodChime() {
+  if (SET.snd === false || SET.good === false) return;
+  try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); const t = AC.currentTime;
+    for (const [fq, dl, v] of [[784, 0, 0.06], [1175, 0.085, 0.07], [2350, 0.085, 0.012]]) {
+      const o = AC.createOscillator(), g = AC.createGain(); o.type = "sine"; o.frequency.value = fq;
+      g.gain.setValueAtTime(0.0001, t + dl); g.gain.exponentialRampToValueAtTime(v, t + dl + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + dl + 0.55);
+      o.connect(g); g.connect(AC.destination); o.start(t + dl); o.stop(t + dl + 0.6);
+    }
+  } catch (e) {}
 }
 function chime() {
   if (SET.snd === false) return;
@@ -2051,10 +2090,19 @@ function engineAudio(dt) {
     const t = AC.currentTime, SD = CAR.sound, kmh = Math.abs(P.v) * 3.6, tops = SD.gears, gas = FEEL.gas || 0;
     ENG.bus.gain.setTargetAtTime(1, t, 0.05);
     ENG.cabin.frequency.setTargetAtTime(SET.cam === "chase" ? 9000 : 2600, t, 0.1);
-    // automatic gearbox: which gear, how far through it -> target rpm
-    let gi = 1; while (kmh > tops[gi] && gi < tops.length - 1) gi++;
-    const frac = clamp((kmh - tops[gi - 1]) / (tops[gi] - tops[gi - 1]), 0, 1), span = SD.redline - 850;
-    let target = 850 + frac * span * (gi === 1 ? 0.75 : 0.6) + (gi > 1 ? span * 0.22 : 0) * (1 - frac * 0.3) + gas * 450;
+    // automatic gearbox (v0.38): like a real automatic — gentle gas shifts up early (~2,200 rpm, quiet cruising),
+    // flat out shifts near the redline; kickdown to a lower gear when you floor it; a slipping converter when pulling away.
+    // gears[g] = speed (km/h) at the redline in gear g.
+    const span = SD.redline - 850, nG = tops.length - 1, topOf = (g) => (tops[g] >= 900 ? Math.max(CAR.top * 1.12, tops[g - 1] * 1.3) : tops[g]);
+    const rpmAt = (g) => 850 + span * kmh / topOf(g);
+    let gi = clamp(SG.gi || 1, 1, nG);
+    const upAt = 2200 + (SD.redline * 0.93 - 2200) * Math.pow(gas, 1.6);
+    if (P.gear < 0 || kmh < 2) gi = 1;
+    else {
+      while (gi < nG && rpmAt(gi) > upAt && rpmAt(gi + 1) > 1300) gi++;
+      while (gi > 1 && (rpmAt(gi) < 1200 || (gas > 0.85 && rpmAt(gi - 1) < SD.redline * 0.82 && rpmAt(gi) < SD.redline * 0.55))) gi--;
+    }
+    let target = Math.max(rpmAt(gi), gi === 1 ? 850 + gas * 1900 * clamp(1 - kmh / 25, 0, 1) : 0) + gas * 250;
     if (gi !== SG.gi) {   // gear change: short torque cut, rpm drops (up) or blips (down)
       if (gi > SG.gi && gas > 0.3) { SG.cut = 0.13; burst(220, 2, 0.06, 0.12); }
       if (gi < SG.gi && P.braking) { SG.rpm += span * 0.18; }
@@ -2096,7 +2144,7 @@ function engineAudio(dt) {
     }
     SG.lastGas = gas;
     // wind (grows with speed²) and road rumble (with speed; much more on sand)
-    const sand = FREE ? !NP.node && NP.dist > (NP.p ? NP.p.hw + 5 : 99) : P.loc && P.loc.dist > 14;
+    const sand = FREE ? !NP.node && NP.dist > (NP.p ? NP.p.hw + 5 : 99) && !practiceIn(P.x, P.y) : P.loc && P.loc.dist > 14;
     ENG.wg.gain.setTargetAtTime(Math.min(0.22, Math.pow(kmh / 130, 2) * 0.16), t, 0.2);
     ENG.rg.gain.setTargetAtTime(Math.min(0.5, kmh / 120 * 0.12) * (sand ? 3 : 1), t, 0.1);
     // tyres
@@ -2120,7 +2168,14 @@ function honkAt(x, y, quiet) {
     for (const fq of [370, 465]) { const o = AC.createOscillator(); o.type = "square"; o.frequency.value = fq; o.connect(g); o.start(t); o.stop(t + 0.4); }
   } catch (e) {}
 }
-function vibrate(p) { if (SET.vib && navigator.vibrate) try { navigator.vibrate(p); } catch (e) {} }
+// v0.38 vibration levels: off · light (default: only fines, crashes, kerb hits — short and soft) · strong (as before)
+function vibrate(p) {
+  const lvl = SET.vib === false ? "off" : SET.vib === "strong" ? "strong" : "light";
+  if (lvl === "off" || !navigator.vibrate) return;
+  let q = Array.isArray(p) ? p : [p];
+  if (lvl === "light") { if (q.reduce((a, b) => a + b, 0) < 40) return; q = q.map((d, i) => (i % 2 ? d : Math.max(12, Math.round(d * 0.35)))); }
+  try { navigator.vibrate(q.length === 1 ? q[0] : q); } catch (e) {}
+}
 
 // =====================================================================
 // INPUT
@@ -2130,7 +2185,8 @@ const KB = { gas: 0, brake: 0, g: 0, b: 0 };                  // keyboard pedals
 const WHL = { id: null, v: 0, la: 0, lx: 0 };
 // on-screen steering wheel. v0.33: close to a real car — full lock after 1.5 turns (540°) by default, so small finger
 // moves make small corrections. Setting "Steering ratio": real 540° · medium 360° · quick 220°.
-const WHEEL_DEG = () => +SET.wlock || 540;
+// v0.38: phones default to 270° (3/4 turn) — a thumb on a small wheel; PC keeps 540°. Setting "Steering lock".
+const WHEEL_DEG = () => +SET.wlock || (TOUCH ? 270 : 540);
 const WHEEL_LOCK_RAD = () => WHEEL_DEG() * Math.PI / 180;
 let AUTO = false;
 const KEYS = { KeyH: "horn", KeyF: "flash", ArrowUp: "gas", KeyW: "gas", ArrowDown: "brake", KeyS: "brake", ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right" };
@@ -2180,7 +2236,7 @@ function pedalAmt(c, y) {
   return 0.05 + 0.95 * t;   // bottom edge = 5 %, rises evenly, full in the top 10 %
 }
 function refreshHeld() {
-  IN.gas = IN.brake = IN.left = IN.right = IN.horn = 0;
+  IN.gas = IN.brake = IN.left = IN.right = IN.horn = IN.flash = 0;
   for (const [id, c] of ptrs) { if (c.k === "wheel") continue; IN[c.k] = c.k === "gas" || c.k === "brake" ? Math.max(IN[c.k], pedalAmt(c, PY.get(id))) : 1; }
   for (const k of ["gas", "brake"]) { const n = k === "gas" ? $("#tGas") : $("#tBrake"); n.style.setProperty("--p", IN[k].toFixed(2)); }
   CTL.forEach((c) => { if (!c.tap && c.k !== "wheel") c.node.classList.toggle("on", !!IN[c.k]); });
@@ -2196,10 +2252,10 @@ layer.addEventListener("pointerdown", (e) => {
   if (state === "edit") { const c = hitCtl(e.clientX, e.clientY); if (c) { EDIT.drag = { c, id: e.pointerId }; try { layer.setPointerCapture(e.pointerId); } catch (x) {} } return; }
   const c = hitCtl(e.clientX, e.clientY);
   if (!c) { lookStart(e); try { layer.setPointerCapture(e.pointerId); } catch (x) {} return; }
-  if (c.k === "wheel") { const r = c.node.getBoundingClientRect(); WHL.id = e.pointerId; WHL.cx = r.left + r.width / 2; WHL.cy = r.top + r.height / 2; WHL.r = r.width / 2; WHL.lx = e.clientX; WHL.la = Math.atan2(e.clientY - WHL.cy, e.clientX - WHL.cx); try { layer.setPointerCapture(e.pointerId); } catch (x) {} vibrate(6); return; }
-  if (c.tap) { c.tap(); vibrate(10); c.node.classList.add("on"); setTimeout(() => c.node.classList.remove("on"), 150); return; }
+  if (c.k === "wheel") { const r = c.node.getBoundingClientRect(); WHL.id = e.pointerId; WHL.cx = r.left + r.width / 2; WHL.cy = r.top + r.height / 2; WHL.r = r.width / 2; WHL.lx = e.clientX; WHL.la = Math.atan2(e.clientY - WHL.cy, e.clientX - WHL.cx); try { layer.setPointerCapture(e.pointerId); } catch (x) {} return; }
+  if (c.tap) { c.tap(); c.node.classList.add("on"); setTimeout(() => c.node.classList.remove("on"), 150); return; }
   ptrs.set(e.pointerId, c); PY.set(e.pointerId, e.clientY); try { layer.setPointerCapture(e.pointerId); } catch (x) {}
-  vibrate(8); refreshHeld();
+  refreshHeld();
 });
 layer.addEventListener("pointermove", (e) => {
   if (state === "edit") { if (EDIT.drag && EDIT.drag.id === e.pointerId) placeCtl(EDIT.drag.c, e.clientX / innerWidth, e.clientY / innerHeight); return; }
@@ -2208,18 +2264,22 @@ layer.addEventListener("pointermove", (e) => {
     // turn the wheel: angle around its centre (or sideways drag near the centre), full lock = WHEEL_DEG()
     // turned step by step (each move adds its own small angle), so you can keep turning round for a sharp turn,
     // go past full lock, and the wheel answers at once when you turn back. Near the centre a sideways drag also works.
+    // v0.38: one way of turning only — round the rim. Very close to the centre the angle jumps, so moves there are ignored.
     const dx = e.clientX - WHL.cx, dy = e.clientY - WHL.cy, a = Math.atan2(dy, dx);
-    const step = (Math.hypot(dx, dy) < WHL.r * 0.3 ? (e.clientX - WHL.lx) / (WHL.r * 0.6) : wrapA(a - WHL.la)) / WHEEL_LOCK_RAD();
+    const step = Math.hypot(dx, dy) < WHL.r * 0.22 ? 0 : wrapA(a - WHL.la) / WHEEL_LOCK_RAD();
     WHL.la = a; WHL.lx = e.clientX;
     WHL.v = clamp(WHL.v + step, -1, 1);
     return;
   }
   if (!ptrs.has(e.pointerId)) return;
   { const cur = ptrs.get(e.pointerId); if (cur.k === "horn" || cur.k === "flash") return; }   // horn / flash stay on until you lift the finger
-  const c = hitCtl(e.clientX, e.clientY, true);
   PY.set(e.pointerId, e.clientY);
-  if (c && c !== ptrs.get(e.pointerId)) { ptrs.set(e.pointerId, c); vibrate(5); refreshHeld(); }
-  else if (c && (c.k === "gas" || c.k === "brake")) refreshHeld();
+  // v0.38: a pedal stays under the finger that pressed it (like a foot): sliding sideways never jumps to the other pedal;
+  // up/down still presses harder/softer. Only the ◀ ▶ buttons let a finger slide from one to the other.
+  const cur = ptrs.get(e.pointerId);
+  if (cur.k === "gas" || cur.k === "brake") { refreshHeld(); return; }
+  const c = hitCtl(e.clientX, e.clientY, true);
+  if (c && c !== cur && (c.k === "left" || c.k === "right")) { ptrs.set(e.pointerId, c); refreshHeld(); }
 });
 const lift = (e) => {
   if (EDIT.drag && EDIT.drag.id === e.pointerId) { const c = EDIT.drag.c; EDIT.drag = null; saveLayout(); return; }
@@ -2250,7 +2310,12 @@ function saveLayout() {
   CTL.forEach((c) => { if (c.node.classList.contains("free")) SET.layout[c.id] = [parseFloat(c.node.style.left) / 100, parseFloat(c.node.style.top) / 100]; });
   saveSet();
 }
-function applyCtlMode() { document.body.classList.toggle("wheelmode", (SET.ctl || "wheel") === "wheel"); }
+function applyCtlMode() {
+  const m = SET.ctl || "wheel";
+  document.body.classList.toggle("wheelmode", m === "wheel"); document.body.classList.toggle("tiltmode", m === "tilt");
+  document.body.classList.toggle("lefty", SET.side === "right");   // v0.38: wheel on the right, pedals on the left
+  if (m === "tilt") { tiltOn(); setTimeout(tiltZero, 300); }
+}
 function applyLayout() {
   applyCtlMode();
   document.documentElement.style.setProperty("--tbs", SET.btnSize ?? 1);
@@ -2264,7 +2329,7 @@ $("#editReset").onclick = () => { SET.layout = {}; SET.btnSize = 1; SET.btnAlpha
 $("#szR").oninput = (e) => { SET.btnSize = +e.target.value; document.documentElement.style.setProperty("--tbs", SET.btnSize); saveSet(); };
 $("#opR").oninput = (e) => { SET.btnAlpha = +e.target.value; document.documentElement.style.setProperty("--tbo", SET.btnAlpha); saveSet(); };
 applyLayout();
-const tap = (id, fn) => $(id).addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); fn(); vibrate(8); });
+const tap = (id, fn) => $(id).addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); fn(); });
 tap("#beltBtn", () => toggleBelt()); tap("#lightBtn", () => toggleLights()); tap("#camBtn", () => toggleCam()); tap("#pauseBtn", () => togglePause());
 function toggleGear() {
   if (Math.abs(P.v) > 0.6) { HUD.banner("Stop first, then change gear", 1.6); return; }
@@ -2272,9 +2337,30 @@ function toggleGear() {
 }
 function toggleInd(d) { P.ind = P.ind === d ? 0 : d; P.indT = 0; }
 function toggleBelt() { P.belt = !P.belt; HUD.banner(P.belt ? "Seat belt on ✓" : "Seat belt off", 1.4); }
+// v0.38: on phones the camera button switches Chase <-> Cockpit; the driver's eye is for PC / tablets (settings: Camera)
 const CAMS = ["chase", "driver", "bonnet"];
-function toggleCam() { SET.cam = CAMS[(CAMS.indexOf(SET.cam) + 1) % CAMS.length]; saveSet(); applyCam(); }
+const camList = () => (TOUCH && innerWidth < 1000 && SET.cam !== "driver" ? ["chase", "bonnet"] : CAMS);
+function toggleCam() { const L = camList(); SET.cam = L[(L.indexOf(SET.cam) + 1) % L.length]; saveSet(); applyCam(); }
 
+// ---- v0.38 tilt steering (setting "Steering control: tilt"): turn the phone like a wheel. The angle when you choose tilt
+// (or press Resume) is "straight"; about 40° each way = full lock. "Invert" fixes phones that report the other way.
+const TILT = { v: 0, a0: null, raw: 0, on: false };
+function tiltAngle(e) {
+  const g = e.accelerationIncludingGravity; if (!g || g.x === null) return null;
+  const ang = ((screen.orientation && screen.orientation.angle) ?? window.orientation ?? 0) * D2R;
+  const sx = g.x * Math.cos(ang) + g.y * Math.sin(ang), sy = -g.x * Math.sin(ang) + g.y * Math.cos(ang);   // gravity in screen axes
+  return Math.atan2(sx, Math.hypot(sy, g.z || 0));
+}
+function tiltOn() {
+  if (TILT.on) return; TILT.on = true;
+  const go = () => addEventListener("devicemotion", (e) => {
+    const a = tiltAngle(e); if (a === null) return; TILT.raw = a; if (TILT.a0 === null) TILT.a0 = a;
+    TILT.v = clamp(((a - TILT.a0) / (40 * D2R)) * (SET.tiltInv ? 1 : -1), -1, 1);
+  });
+  if (typeof DeviceMotionEvent !== "undefined" && DeviceMotionEvent.requestPermission) DeviceMotionEvent.requestPermission().then((r) => r === "granted" && go()).catch(() => {});
+  else go();
+}
+const tiltZero = () => { TILT.a0 = TILT.on ? TILT.raw : null; };
 // =====================================================================
 // PHYSICS
 // =====================================================================
@@ -2284,9 +2370,13 @@ let shake = 0, bump = 0, bumpAmp = 1; const STB = { t: 0, d: 0 };
 const KMAX = (CAR.steer || 1) / 4.6;
 // where the car will go with the wheel as it is now: curvature (1/m), same maths as the physics, also when standing still
 const previewK = () => { const av = Math.max(Math.abs(P.v), 1.5); return clamp((P.steer * STEER_GAIN(av) * CAR.steer) / av, -KMAX, KMAX); };
+// v0.38 gas pedal: the bottom 20 % creeps (0–8 % power: walking pace up to ~7 km/h, for parking and traffic), then power builds evenly to full.
+const GAS_CURVE = (x) => (x <= 0 ? 0 : x < 0.2 ? x * 0.4 : 0.08 + 0.92 * Math.pow((x - 0.2) / 0.8, 1.1));
 const STEER_GAIN = (av) => 2.3 * clamp(av / 1.5, 0, 1) / (1 + av * 0.065);
 function physics(dt) {
-  if (WHL.id === null && WHL.v !== 0) { WHL.v *= Math.exp(-9 * dt); if (Math.abs(WHL.v) < 0.01) WHL.v = 0; }   // wheel springs back
+  // v0.38: let go and the wheel unwinds like a real car's — slowly when parking, quicker at speed (setting: Wheel return)
+  if (SET.ctl === "tilt") WHL.v = TILT.v;
+  else if (WHL.id === null && WHL.v !== 0) { const k = (1.6 + Math.abs(P.v) * 0.2) * (+SET.ret || 1); WHL.v *= Math.exp(-k * dt); if (Math.abs(WHL.v) < 0.004) WHL.v = 0; }
   const digital = (IN.right - IN.left) * SET.steer;
   const ramp = (on, v) => (on ? Math.min(1, Math.max(0.05, v + 1.2 * dt)) : 0);
   KB.g = ramp(KB.gas, KB.g); KB.b = ramp(KB.brake, KB.b);
@@ -2295,14 +2385,16 @@ function physics(dt) {
   // buttons: steer builds up the longer you hold (a tap = a small correction), faster when slow (parking)
   STB.t = digital ? (Math.sign(digital) === STB.d ? STB.t + dt : 0) : 0; STB.d = Math.sign(digital);
   const dGain = digital ? Math.min(1, 0.35 + STB.t * (Math.abs(P.v) < 6 ? 3.2 : 1.6)) : 0;
-  const ctl = AUTO ? autopilot(dt) : { gas: Math.pow(Math.max(IN.gas, KB.g), 1.6),   // v0.37: gentle first half of the pedal, full power only near the top
+  const ctl = AUTO ? autopilot(dt) : { gas: GAS_CURVE(Math.max(IN.gas, KB.g)),
     brake: Math.max(IN.brake, KB.b), steer: digital ? digital * dGain : shape(WHL.v) * SET.steer };
   const target = clamp(ctl.steer, -1, 1);
-  P.steer += (target - P.steer) * (1 - Math.exp(-(target === 0 ? 10 + Math.abs(P.v) * 0.4 : 11) * dt));   // lets go: wheel returns to centre, quicker at speed
+  // v0.38: the car follows the wheel smoothly — eased and rate-limited (no jitter from a shaky thumb), slower at speed.
+  // The wheel picture itself follows your thumb with no delay.
+  { const want = (target - P.steer) * (1 - Math.exp(-9 * dt)), mx = (3.4 / (1 + Math.abs(P.v) * 0.035)) * dt; P.steer += clamp(want, -mx, mx); }
   let v = P.v;
-  const g = clamp(+ctl.gas || 0, 0, 1), br = clamp(+ctl.brake || 0, 0, 1);
+  const br = clamp(+ctl.brake || 0, 0, 1), g = br > 0.08 && !AUTO ? 0 : clamp(+ctl.gas || 0, 0, 1);   // v0.38: brake beats gas (like a real car's brake override)
   const Vt = CAR.top / 3.6, av0 = Math.abs(v);
-  const sand = FREE ? !NP.node && NP.dist > (NP.p ? NP.p.hw + 5 : 99) : P.loc && P.loc.dist > 14;
+  const sand = FREE ? !NP.node && NP.dist > (NP.p ? NP.p.hw + 5 : 99) && !practiceIn(P.x, P.y) : P.loc && P.loc.dist > 14;
   const resist = 0.16 + 0.00034 * av0 * av0 + (sand ? 2.2 + 0.006 * av0 * av0 : 0);
   let yawRate = null;
   if (JPH.on) { const r = joltStep(dt, g, br, resist, Vt); v = r.v; yawRate = r.yaw; }   // Jolt car physics (js/src/11b-physics-jolt.js)
@@ -2313,7 +2405,7 @@ function physics(dt) {
   else if (g) {
     if (P.gear > 0) {
       if (v < 0) v = Math.min(0, v + 7 * g * dt);
-      else { const pull = CAR.accel * g * Math.max(0, 1 - Math.pow(v / (Vt * 1.12), 2.2)); v += (pull - resist - (1 - g) * 0.7) * dt; v = Math.max(0, v); }
+      else { const pull = CAR.accel * g * Math.max(0, 1 - Math.pow(v / (Vt * 1.12), 2.2)); v += (pull - resist - (1 - g) * 0.5 * Math.min(1, v / 10)) * dt; v = Math.max(0, v); }
     } else { if (v > 0) v = Math.max(0, v - 7 * g * dt); else v = Math.max(-5, v - 2.2 * g * dt); }
   } else {
     const drag = (resist + 0.75) * dt; v = Math.abs(v) <= drag ? 0 : v - Math.sign(v) * drag;   // coasting: engine braking + rolling + air
@@ -2323,7 +2415,7 @@ function physics(dt) {
   const lonA = (v - P.v) / dt;
   FEEL.lon += (lonA - FEEL.lon) * (1 - Math.exp(-6 * dt));
   if (lonA < -11 && Math.abs(v) > 6 && FEEL.vibT <= 0) { vibrate(35); FEEL.vibT = 1.2; }
-  FEEL.vibT -= dt; FEEL.gas = ctl.gas ? +ctl.gas : 0;
+  FEEL.vibT -= dt; FEEL.gas = g;   // v0.38: after brake override
   P.v = v; P.braking = !!ctl.brake;
   const av = Math.abs(v);
   if (yawRate === null) {
@@ -2445,7 +2537,7 @@ function joltStep(dt, g, br, resist, Vt) {
   // under gas / brake the speed is pulled towards the garage numbers (Classic pull curve, CAR.brake), so every car keeps its
   // character (0–100 km/h, top speed) whatever Jolt's gearbox does; gear changes still show as small dips.
   // a shadow speed runs the Classic model; Jolt's speed is pulled towards it (gaps from gear changes still show)
-  if (fwd > 0) { const sv = JPH.vS; JPH.vS = sv + (CAR.accel * fwd - (0.16 + 0.00034 * sv * sv) - (1 - g) * 0.7) * dt; }
+  if (fwd > 0) { const sv = JPH.vS; JPH.vS = sv + (CAR.accel * fwd - (0.16 + 0.00034 * sv * sv) - (1 - g) * 0.5 * Math.min(1, Math.abs(sv) / 10)) * dt; }   // v0.38: part-throttle drag grows with speed, so a light foot still pulls away
   else if (brake && as > 0.3) { const b = (CAR.brake * brake + resist) * dt; JPH.vS = Math.abs(JPH.vS) <= b ? 0 : JPH.vS - Math.sign(JPH.vS) * b; }
   else JPH.vS = null;
   if (JPH.vS !== null) { JPH.vS = clamp(JPH.vS, s.v - 2, s.v + 2); v = s.v + (JPH.vS - s.v) * (1 - Math.exp(-10 * dt)); }
@@ -2645,7 +2737,7 @@ function beep() {
     o.connect(g); g.connect(AC.destination); o.start(); o.stop(AC.currentTime + 0.08);
   } catch (e) {}
 }
-let CAMA = null;
+let CAMA = null, CAMB = null;
 // =====================================================================
 // CAMERA
 // =====================================================================
@@ -2675,7 +2767,7 @@ function updateCamera(dt) {
   if (WHEEL) WHEEL.rotation.z = -P.steer * 1.6;
   if (PM.userData.wheels) { const U = PM.userData; U.spin = ((U.spin || 0) + (P.v * dt) / U.wr) % (Math.PI * 2); for (const w of U.wheels) { w.o.rotation.x = U.spin * w.sg; if (w.front) w.o.rotation.y = w.y0 + P.steer * 0.45; } }
   LOOK.yaw += (LOOK.target - LOOK.yaw) * (1 - Math.exp(-(LOOK.id === null ? 5 : 14) * dt));
-  const f = F(P.a), fl = F(P.a + LOOK.yaw); if (SET.cam !== "chase") CAMA = null;
+  const f = F(P.a), fl = F(P.a + LOOK.yaw); if (SET.cam !== "chase") CAMA = null; if (SET.cam !== "bonnet") CAMB = null;
   let sh = 0;
   if (shake > 0) { shake -= dt; sh = shake * 0.4; }
   if (bump > 0) bump -= dt;
@@ -2686,9 +2778,13 @@ function updateCamera(dt) {
   if (Math.abs(camera.fov - fovW) > 0.05) { camera.fov += (fovW - camera.fov) * (1 - Math.exp(-3 * dt)); camera.updateProjectionMatrix(); }
   if (SET.cam === "bonnet") {
     const r = RT(P.a);
-    PM.updateMatrixWorld(true);   // on the car's centre line just behind the bonnet, moving with the car
-    camera.position.copy(PM.localToWorld(new THREE.Vector3(-0.12, CAR.seat + 0.06, -0.25))); camera.position.y += bob;   // cockpit view: just behind the windscreen, bonnet in front of you
-    camera.lookAt(PM.localToWorld(new THREE.Vector3(-0.12 + Math.sin(LOOK.yaw) * 20, 0.35, -0.25 - Math.cos(LOOK.yaw) * 20)));
+    // v0.38: calmer cockpit — the view follows a lightly smoothed heading and only a little of the body's lean/dip,
+    // so small steering corrections don't shake the picture
+    CAMB = CAMB === null ? P.a : CAMB + wrapA(P.a - CAMB) * (1 - Math.exp(-16 * dt));
+    const f = F(P.a), fl = F(CAMB + LOOK.yaw), h = CAR.seat + 0.06 + bob + clamp(FEEL.lon * 0.0025, -0.03, 0.03);
+    const cx = P.x + f[0] * 0.25 - r[0] * 0.12, cy = P.y + f[1] * 0.25 - r[1] * 0.12;
+    camera.position.copy(V3(cx, cy, h));
+    camera.lookAt(V3(cx + fl[0] * 20, cy + fl[1] * 20, 0.35 + (h - CAR.seat - 0.06)));
   } else if (SET.cam === "driver") {
     // the eye sits in the car (moves with its lean), looks over the bonnet; swipe turns the head
     PM.updateMatrixWorld(true);
@@ -2748,7 +2844,7 @@ function applyLights() {   // your headlights
   HEAD.visible = on; HEAD.intensity = (SET.night ? 60 : 8) * (hi ? 1.7 : 1); HEAD.distance = hi ? 170 : 75; HEAD.angle = hi ? 0.42 : 0.55;
   HEAD.target.position.set(0, hi ? 0.4 : 0, hi ? -70 : -22);
   PM.userData.headMat.color.setHex(on ? 0xffffff : 0xe8e2c8);
-  if (HGLOW) { HGLOW.forEach((g) => { g.visible = on && SET.cam === "chase"; g.scale.setScalar(hi ? 2.6 : 1.5); g.material.opacity = SET.night ? (hi ? 0.95 : 0.7) : 0.35; }); }
+  if (HGLOW) { HGLOW.forEach((g) => { g.visible = on && SET.cam === "chase"; g.scale.setScalar(hi ? 2.6 : 1.5); g.material.opacity = SET.night ? (hi ? 0.95 : 0.7) : IN.flash > 0 ? 1 : 0.35; if (IN.flash > 0 && !SET.night) g.scale.setScalar(3.4); }); }   // v0.38: a flash shows in daylight too
   AIDS.lightKey = (on ? 1 : 0) + (hi ? 2 : 0);
   const b = $("#lightBtn"); b.classList.toggle("on", P.beam === 1); b.classList.toggle("hi", P.beam === 2);
   b.textContent = P.beam === 2 ? "🔆 High" : P.beam === 1 ? "💡 Low" : "💡 Off";
@@ -2878,6 +2974,39 @@ function renderSideMirrors() {
     DASH.visible = true; if (PM.userData.body) PM.userData.body.visible = bodyVis;
   }
 }
+// ---- v0.38 cockpit-view side mirrors: two small mirrors beside the rear-view mirror (like classic mobile driving games),
+// drawn straight onto the screen; phones refresh each one every 4th frame. Setting "Side mirrors".
+const CMIR = { n: 0, list: [] };
+function initCockpitMirrors() {
+  for (const sd of [-1, 1]) {
+    const rt = new THREE.WebGLRenderTarget(TOUCH ? 160 : 240, TOUCH ? 100 : 150), cam = new THREE.PerspectiveCamera(30, 1.6, 0.5, 160);
+    const tex = rt.texture; tex.repeat.set(-1, 1); tex.offset.set(1, 0); tex.colorSpace = THREE.SRGBColorSpace;
+    const sc = new THREE.Scene(), q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map: tex, depthTest: false, depthWrite: false })); q.position.z = -1; sc.add(q);
+    CMIR.list.push({ sd, rt, cam, sc, el: $(sd < 0 ? "#smL" : "#smR"), rect: null });
+  }
+  addEventListener("resize", () => CMIR.list.forEach((M) => (M.rect = null)));
+}
+function renderCockpitMirrors() {
+  const on = SET.sidemir !== false && SET.cam === "bonnet" && (state === "play" || state === "pause");
+  if (document.body.classList.contains("cmir") !== on) { document.body.classList.toggle("cmir", on); CMIR.list.forEach((M) => (M.rect = null)); }
+  if (!on || !CMIR.list.length) return;
+  CMIR.n++;
+  const f = F(P.a), r = RT(P.a);
+  CMIR.list.forEach((M, i) => {
+    if (!M.rect) { const b = M.el.getBoundingClientRect(); if (!b.width) return; M.rect = b; M.cam.aspect = b.width / b.height; M.cam.updateProjectionMatrix(); }
+    if (!TOUCH || CMIR.n % 4 === i * 2) {
+      const sd = M.sd, mx = P.x + r[0] * sd * (CAR.width / 2 + 0.3) + f[0] * (CAR.len * 0.15), my = P.y + r[1] * sd * (CAR.width / 2 + 0.3) + f[1] * (CAR.len * 0.15), mh = CAR.seat - 0.15;
+      M.cam.position.copy(V3(mx, my, mh)); M.cam.lookAt(V3(mx - f[0] * 30 + r[0] * sd * 7, my - f[1] * 30 + r[1] * sd * 7, mh - 0.6));
+      const bv = PM.userData.body ? PM.userData.body.visible : true; if (PM.userData.body) PM.userData.body.visible = true;
+      renderer.setRenderTarget(M.rt); renderer.render(scene, M.cam); renderer.setRenderTarget(null);
+      if (PM.userData.body) PM.userData.body.visible = bv;
+    }
+    const b = M.rect; renderer.autoClear = false;
+    renderer.setViewport(b.left, innerHeight - b.bottom, b.width, b.height); renderer.setScissor(b.left, innerHeight - b.bottom, b.width, b.height); renderer.setScissorTest(true);
+    renderer.render(M.sc, MIR.oc);
+    renderer.setScissorTest(false); renderer.setViewport(0, 0, innerWidth, innerHeight); renderer.autoClear = true;
+  });
+}
 function setQuality(l) {
   qLevel = clamp(l, 0, 3); const q = QL[qLevel];
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, q.pr));
@@ -2913,7 +3042,7 @@ function step(dt) {
   if (checkBounds(dt)) return;
   checkRules(dt, prevS);
   if (JM) checkReroute(dt);
-  cityStep(dt);
+  cityStep(dt); practiceStep(dt);
 }
 function loop(t) {
   requestAnimationFrame(loop);
@@ -2930,19 +3059,21 @@ function loop(t) {
   renderer.render(scene, camera);
   renderSideMirrors();
   renderMirror();
+  renderCockpitMirrors();
 }
 function startRun() {
   T.lastAcc = T.lastCrash = -99; P.push = null; P.spin = 0; SAFE.q = []; SAFE.ok = false;
-  RUN.fines = []; RUN.mistakes = []; RUN.spd = {}; RUN.done = new Set(); RUN.doneT = {}; RUN.t = 0; RUN.over = false; RUN.cp = 0; RUN.finished = false;
+  RUN.fines = []; RUN.mistakes = []; RUN.spd = {}; RUN.done = new Set(); RUN.doneT = {}; RUN.t = 0; RUN.over = false; RUN.cp = 0; RUN.finished = false; RUN.good = 0; RUN.goodT = {};
   WORLD.signs.forEach((g) => (g.shown = false)); RT_.EV.forEach((e) => (e.shown = false));
   RT_.juncs.forEach((J) => { const N = J.n || J; N.light = null; N.sigL = N.sigR = false; N.minV = 99; });
   WORLD.cones.forEach((c) => (c.hit = false));
   const m4 = new THREE.Matrix4();
   WORLD.cones.forEach((c, i) => { m4.makeTranslation(c.x, 0.38, -c.y); WORLD.coneMesh.setMatrixAt(i, m4); }); WORLD.coneMesh.instanceMatrix.needsUpdate = true;
-  P.belt = false; respawn(0); AG.forEach((o) => o.reset()); tfReset();
+  P.belt = false; respawn(0); if (PRACTICE) { practiceStart(); RUN.god = true; P.belt = true; } AG.forEach((o) => o.reset()); tfReset();
   HUD.update(); state = "play";
   if (JOBK) { jobSeed = navigator.webdriver ? 12345 : (Date.now() % 2147483646) + 1; /* automated tests repeat the same jobs */ Object.assign(JOB, { stage: "pickup", done: 0, comfort: 100, roughT: 0 }); TARGET = randomSpot(P.x, P.y); setRoute({ e: NET.spawn.e, dir: NET.spawn.dir, s: NET.spawn.s }); jobMarker(); }
-  if (JM) HUD.banner(JM.name + ": " + JM.brief + " Fasten your seat belt.", 6);
+  if (PRACTICE) HUD.banner("Practice ground: no traffic, no fines. Try the straight, the slalom, the circles. ↺ Start puts you back.", 6);
+  else if (JM) HUD.banner(JM.name + ": " + JM.brief + " Fasten your seat belt.", 6);
   else if (FREE) HUD.banner("Free drive in Jeddah: go anywhere. Fasten your seat belt. Fines still count!", 5);
   document.body.dataset.state = "play";
   FPS.warm = 3;
@@ -2998,7 +3129,7 @@ function finishRun() {
   $("#resSum").textContent = mn ? `SAR ${fmt(mn)}${mx > mn ? " – " + fmt(mx) : ""}` : "SAR 0";
   $("#resSum").classList.toggle("bad", mn > 0);
   const m = Math.floor(RUN.t / 60), s = Math.round(RUN.t % 60);
-  $("#resTime").textContent = `Time ${m}:${String(s).padStart(2, "0")} · ${RUN.fines.length} fine${RUN.fines.length === 1 ? "" : "s"} · ${RUN.mistakes.length} mistake${RUN.mistakes.length === 1 ? "" : "s"}`;
+  $("#resTime").textContent = `Time ${m}:${String(s).padStart(2, "0")} · ${RUN.fines.length} fine${RUN.fines.length === 1 ? "" : "s"} · ${RUN.mistakes.length} mistake${RUN.mistakes.length === 1 ? "" : "s"}${RUN.good ? ` · ✓ ${RUN.good} good move${RUN.good === 1 ? "" : "s"}` : ""}`;
   const ul = $("#resList"); ul.innerHTML = "";
   RUN.fines.forEach((f) => { const li = document.createElement("li"); li.className = "f"; li.textContent = `${f.en} — SAR ${fmt(f.min)}${f.max > f.min ? "–" + fmt(f.max) : ""}${f.where ? " · " + f.where : ""}`; ul.appendChild(li); });
   RUN.mistakes.forEach((f) => { const li = document.createElement("li"); li.textContent = `${f.en}${f.where ? " · " + f.where : ""}`; ul.appendChild(li); });
@@ -3016,7 +3147,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden && sta
 // (Al-Habib Press, the palace with its garage), and things to do: food deliveries and hitchhikers.
 // Rewards are stars (no money). Data: js/places-jeddah.js (named places), map-jeddah.js (roads).
 // =====================================================================
-const CITY_ON = FREE && !JM;
+const CITY_ON = FREE && !JM && !PRACTICE;
 // ---- addresses: a number from the distance along the street (odd on the right going from its first junction, even on the left)
 const addrNum = (t) => { const k = Math.floor(t.s / 14); return t.dir > 0 ? 2 * k + 1 : 2 * k + 2; };
 const addrOf = (t) => `No. ${addrNum(t)}, ${t.e.name || "Street"}`;
@@ -3063,6 +3194,7 @@ if (CITY_ON || FREE) (window.PLACES || []).forEach((pl) => {
 // areas kept free of the ordinary buildings (checked by buildScenery)
 const RESERVED = [];
 function reserveLandmarks() {
+  if (FREE) RESERVED.push({ rect: [PRACT_LOT[0] - 25, PRACT_LOT[1] + 25, PRACT_LOT[2] - 25, PRACT_LOT[3] + 25] });   // v0.38 practice lot stays clear
   for (const L of LANDMARKS) {
     if (L.pl.kind === "press") { const q = ePos(L.t.e, L.t.s, L.t.dir, 0), p = q.p, o = p.hw + walkW(p.type) + 9; const r = RT(q.h); L.c = { x: q.x + r[0] * o, y: q.y + r[1] * o, a: q.h }; RESERVED.push({ x: L.c.x, y: L.c.y, r: 16 }); }
     if (L.pl.kind === "palace") RESERVED.push({ rect: [530, 790, 215, 540] });   // the palace grounds east of Al-Mohammadiyah Street
@@ -3325,6 +3457,111 @@ function cityHud() {
   el.style.display = t ? "block" : "none"; if (el.textContent !== t) el.textContent = t;
 }
 // =====================================================================
+// PRACTICE GROUND (v0.38, menu: "Practice ground"): a big flat asphalt lot in the desert south of Makkah Road, ringed by
+// a two-lane practice loop road. No traffic, no fines — just you, the steering and the pedals.
+//   grid every 5 m (brighter every 25 m) · long straight with distance boards every 50 m and a braking box at the end ·
+//   cone slalom · 10 / 15 / 20 m circles · figure-8 · two parking bays.
+// While driving: the green wheel-path lines, a fading trail of where you drove, and a side panel with wheel angle,
+// gas/brake bars, speed and turning radius. "↺ Start" puts you back at the start of the straight.
+// Lot coordinates (metres, x = east, y = north) are PRACT_LOT in 00-core.js; map-jeddah.js has the loop road.
+// =====================================================================
+const PRACT = { cones: [], trail: [], trailT: 0, line: null, box: null, brakeV: 0, msgT: 0 };
+const practiceIn = (x, y) => FREE && x > PRACT_LOT[0] - 2 && x < PRACT_LOT[1] + 2 && y > PRACT_LOT[2] - 2 && y < PRACT_LOT[3] + 2;
+const PG = { sy: -1060, sx0: 2060, sx1: 2470, box: [2440, 2446], slalomY: -1135, circles: [[2100, -1250, 10], [2150, -1250, 15], [2215, -1250, 20]], eight: [[2302, -1250, 14], [2330, -1250, 14]], bays: [2420, -1262] };
+function buildPractice() {
+  if (!FREE) return;
+  const [x0, x1, y0, y1] = PRACT_LOT, W = x1 - x0, H = y1 - y0, g = new THREE.Group(); scene.add(g);
+  // asphalt with a 5 m grid (one 25 m tile repeated; the tile's edge line is the brighter 25 m line)
+  const tex = canvasTex(256, 256, (c, w, h) => {
+    c.fillStyle = "#2a2c2f"; c.fillRect(0, 0, w, h);
+    for (let i = 0; i < 1800; i++) { c.fillStyle = `rgba(255,255,255,${Math.random() * 0.05})`; c.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
+    c.strokeStyle = "rgba(255,255,255,0.13)"; c.lineWidth = 2;
+    for (let k = 1; k < 5; k++) { const p = (k * w) / 5; c.beginPath(); c.moveTo(p, 0); c.lineTo(p, h); c.moveTo(0, p); c.lineTo(w, p); c.stroke(); }
+    c.strokeStyle = "rgba(255,255,255,0.32)"; c.lineWidth = 4; c.strokeRect(0, 0, w, h);
+  }, 1);
+  tex.repeat.set(W / 25, H / 25);
+  const lot = new THREE.Mesh(new THREE.PlaneGeometry(W, H).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map: tex }));
+  lot.position.copy(V3((x0 + x1) / 2, (y0 + y1) / 2, 0.035)); lot.receiveShadow = true; g.add(lot);
+  const paint = (col = 0xf4f4f0) => new THREE.MeshBasicMaterial({ color: col });
+  const strip = (ax, ay, bx, by, w = 0.15, col) => {   // a painted line from a to b
+    const L = Math.hypot(bx - ax, by - ay), m = new THREE.Mesh(new THREE.PlaneGeometry(w, L).rotateX(-Math.PI / 2), paint(col));
+    m.position.copy(V3((ax + bx) / 2, (ay + by) / 2, 0.05)); m.rotation.y = Math.atan2(bx - ax, by - ay); g.add(m);
+  };
+  const ring = (cx, cy, r, col = 0xffd23a) => { const m = new THREE.Mesh(new THREE.RingGeometry(r - 0.09, r + 0.09, 96).rotateX(-Math.PI / 2), paint(col)); m.position.copy(V3(cx, cy, 0.05)); g.add(m); };
+  // the straight: a 3.6 m lane, boards every 50 m, braking box at the end
+  strip(PG.sx0, PG.sy - 1.8, PG.sx1, PG.sy - 1.8); strip(PG.sx0, PG.sy + 1.8, PG.sx1, PG.sy + 1.8);
+  for (let d = 50; PG.sx0 + d < PG.box[0]; d += 50) { strip(PG.sx0 + d, PG.sy - 1.8, PG.sx0 + d, PG.sy + 1.8, 0.12, 0x9fd8ff); board(g, PG.sx0 + d, PG.sy + 4.5, d + " m"); }
+  const [b0, b1] = PG.box; strip(b0, PG.sy - 1.8, b0, PG.sy + 1.8, 0.3, 0xffd23a); strip(b1, PG.sy - 1.8, b1, PG.sy + 1.8, 0.3, 0xffd23a);
+  const bx = new THREE.Mesh(new THREE.PlaneGeometry(b1 - b0, 3.6).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd23a, transparent: true, opacity: 0.22, depthWrite: false }));
+  bx.position.copy(V3((b0 + b1) / 2, PG.sy, 0.045)); g.add(bx); board(g, b1 + 3, PG.sy + 4.5, "STOP BOX", "#ffd23a");
+  board(g, PG.sx0 - 2, PG.sy + 4.5, "START", "#7dff9a");
+  // slalom cones (knock one and it falls over)
+  const cg = new THREE.ConeGeometry(0.26, 0.72, 12), cm = new THREE.MeshLambertMaterial({ color: 0xff6a1a });
+  for (let i = 0; i < 10; i++) { const m = new THREE.Mesh(cg, cm); const x = 2080 + i * 18, y = PG.slalomY; m.position.copy(V3(x, y, 0.36)); m.castShadow = true; g.add(m); PRACT.cones.push({ m, x, y, down: false }); }
+  board(g, 2070, PG.slalomY + 5, "SLALOM");
+  PG.circles.forEach(([cx, cy, r]) => { ring(cx, cy, r); board(g, cx, cy + r + 3, r + " m"); });
+  PG.eight.forEach(([cx, cy, r]) => ring(cx, cy, r, 0xffffff)); board(g, PG.eight[0][0] + 14, PG.eight[0][1] + 17, "FIGURE 8");
+  // two parking bays (2.6 x 5.5 m), nose in from the north
+  const [px, py] = PG.bays;
+  for (let k = 0; k < 3; k++) strip(px + k * 2.6, py, px + k * 2.6, py - 5.5, 0.12);
+  strip(px, py - 5.5, px + 5.2, py - 5.5, 0.12); board(g, px + 2.6, py + 3, "PARKING");
+  // your trail: the last ~10 s of where the car went
+  PRACT.line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(Array.from({ length: 120 }, () => new THREE.Vector3())), new THREE.LineBasicMaterial({ color: 0xffa531, transparent: true, opacity: 0.75 }));
+  PRACT.line.frustumCulled = false; PRACT.line.visible = false; scene.add(PRACT.line);
+}
+// a small board on two legs with text, facing south-ish (readable from the lot)
+function board(g, x, y, text, col = "#ffffff") {
+  const cv = document.createElement("canvas"); cv.width = 256; cv.height = 96; const c = cv.getContext("2d");
+  c.fillStyle = "#1a3a5a"; c.fillRect(0, 0, 256, 96); c.strokeStyle = "#fff"; c.lineWidth = 6; c.strokeRect(3, 3, 250, 90);
+  c.fillStyle = col; c.font = "bold 46px system-ui,sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(text, 128, 50);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
+  const b = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.9), new THREE.MeshBasicMaterial({ map: t }));
+  b.position.copy(V3(x, y, 1.6)); g.add(b);
+  const back = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.9), new THREE.MeshLambertMaterial({ color: 0x3a3f45 })); back.rotation.y = Math.PI; back.position.copy(b.position); g.add(back);
+  const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.2, 0.06), new THREE.MeshLambertMaterial({ color: 0x888888 }));
+  for (const s of [-1, 1]) { const l = leg.clone(); l.position.copy(V3(x + s * 1.0, y, 0.6)); g.add(l); }
+}
+// start of the straight, facing east
+function practiceStart() {
+  Object.assign(P, { x: PG.sx0 + 4, y: PG.sy, a: Math.PI / 2, v: 0, steer: 0, gear: 1, ind: 0 });
+  WHL.v = 0; T.accident = 0; P.push = null; P.spin = 0; SAFE.q = []; SAFE.ok = false; netReset();
+  PRACT.trail.length = 0; PRACT.cones.forEach((c) => { c.down = false; c.m.rotation.set(0, 0, 0); c.m.position.copy(V3(c.x, c.y, 0.36)); });
+}
+function practiceStep(dt) {
+  if (!PRACTICE) return;
+  // trail
+  PRACT.trailT -= dt;
+  if (PRACT.trailT <= 0) { PRACT.trailT = 0.08; PRACT.trail.push([P.x, P.y]); if (PRACT.trail.length > 120) PRACT.trail.shift(); }
+  const pos = PRACT.line.geometry.attributes.position, n = PRACT.trail.length;
+  for (let i = 0; i < 120; i++) { const q = PRACT.trail[Math.max(0, n - 120 + i)] || [P.x, P.y]; pos.setXYZ(i, q[0], 0.07, -q[1]); }
+  pos.needsUpdate = true; PRACT.line.visible = n > 1;
+  // cones: knocked over when the car's body passes over them
+  const f = F(P.a), r = RT(P.a);
+  for (const c of PRACT.cones) {
+    if (c.down) continue;
+    const dx = c.x - P.x, dy = c.y - P.y, al = dx * f[0] + dy * f[1], la = dx * r[0] + dy * r[1];
+    if (Math.abs(al) < CAR.len / 2 + 0.2 && Math.abs(la) < CAR.width / 2 + 0.2) { c.down = true; c.m.rotation.z = Math.PI / 2; c.m.position.copy(V3(c.x + f[0] * 0.8, c.y + f[1] * 0.8, 0.26)); soundBump(0.4); HUD.banner("Cone down", 1.2); }
+  }
+  // braking box: when you come to a stop on the straight after driving faster than 20 km/h, how close was the front bumper?
+  const kmh = Math.abs(P.v) * 3.6, onStraight = Math.abs(P.y - PG.sy) < 3 && P.x > PG.sx0 && P.x < PG.box[1] + 40;
+  if (onStraight && kmh > 20) PRACT.brakeV = Math.max(PRACT.brakeV, kmh);
+  if (!onStraight) PRACT.brakeV = 0;
+  if (onStraight && PRACT.brakeV > 20 && kmh < 0.5) {
+    const front = P.x + f[0] * CAR.len / 2, [b0, b1] = PG.box;
+    if (front >= b0 && front <= b1) good("brakebox", `Stopped in the box (from ${Math.round(PRACT.brakeV)} km/h)`);
+    else if (front > b0 - 40 && front < b1 + 40) HUD.banner(front < b0 ? `Stopped ${(b0 - front).toFixed(1)} m short of the box` : `Stopped ${(front - b1).toFixed(1)} m past the box`, 3);
+    PRACT.brakeV = 0;
+  }
+  // side panel
+  PRACT.msgT -= dt; if (PRACT.msgT > 0) return; PRACT.msgT = 0.1;
+  const k = previewK(), rad = Math.abs(k) > 0.002 ? 1 / Math.abs(k) : null;
+  $("#pkWheel").textContent = `${Math.round(WHL.v * WHEEL_DEG())}°`;
+  $("#pkRad").textContent = rad && rad < 400 ? `${rad.toFixed(1)} m` : "straight";
+  $("#pkSpd").textContent = `${Math.round(kmh)} km/h`;
+  $("#pkGas").style.width = `${Math.round(clamp(Math.max(IN.gas, KB.g), 0, 1) * 100)}%`;
+  $("#pkBrk").style.width = `${Math.round(clamp(Math.max(IN.brake, KB.b), 0, 1) * 100)}%`;
+}
+// =====================================================================
 // TEST MODE & AUTOPILOT  (hidden: press ` or open the page with #test)
 // =====================================================================
 const TEST = {
@@ -3480,7 +3717,7 @@ function boot() {
   for (let i = 0; i < sky.attributes.position.count; i++) { const y = sky.attributes.position.getY(i) / 250; const c = hor.clone().lerp(top, clamp(y * 2.2, 0, 1)); cols.push(c.r, c.g, c.b); }
   sky.setAttribute("color", new THREE.Float32BufferAttribute(cols, 3));
   SKY = new THREE.Mesh(sky, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false, depthTest: false })); SKY.renderOrder = -1; scene.add(SKY);
-  initMats(); initGeo(); reserveLandmarks(); buildWorld(); buildLandmarks(); buildPlayer(); makeAgents(); initMirror(); initSideMirrors(); initAids();
+  initMats(); initGeo(); reserveLandmarks(); buildWorld(); buildLandmarks(); buildPractice(); buildPlayer(); makeAgents(); initMirror(); initSideMirrors(); initCockpitMirrors(); initAids();
   // your headlights: one spotlight from the front of the car
   HEAD = new THREE.SpotLight(0xfff3d6, 60, 90, 0.55, 0.45, 1.2); HEAD.position.set(0, 0.8, -1.8); HEAD.target.position.set(0, 0, -20); PM.add(HEAD); PM.add(HEAD.target);
   // glow around your headlamps (bigger on high beam)
@@ -3510,7 +3747,7 @@ function chooseMode(m) {
 $("#startBtn").onclick = () => { document.body.dataset.state = "missions"; state = "missions"; };
 $("#mBack").onclick = () => { document.body.dataset.state = "menu"; state = "menu"; };
 (() => {   // mission list: the Training route first, the jobs, then the Jeddah missions
-  const list = [{ m: "mission", name: "Training route", sub: "Town, highway & desert · checkpoints" },
+  const list = [{ m: "practice", name: "🅿 Practice ground", sub: "Empty lot + loop road · try the steering and pedals · no fines" }, { m: "mission", name: "Training route", sub: "Town, highway & desert · checkpoints" },
     { m: "taxi", name: "🚕 Taxi shift (Jeddah)", sub: "3 random passengers · smooth driving scores comfort" },
     { m: "delivery", name: "📦 Delivery run (Jeddah)", sub: "4 fragile parcels and back to the depot" }]
     .concat(((window.JEDDAH && window.JEDDAH.missions) || []).map((q, i) => ({ m: "jm:" + i, name: "Jeddah · " + q.name, sub: q.level + " · " + q.brief })));
@@ -3540,29 +3777,36 @@ $("#gBack").onclick = () => { document.body.dataset.state = "menu"; state = "men
   });
 })();
 $("#endFree").onclick = () => { finishRun(); };
+if (PRACTICE) document.body.classList.add("practice");
+tap("#pkStart", () => { if (state === "play") practiceStart(); });
 if (FREE) { document.body.classList.add("free"); $("#toCp").textContent = "Put my car back on the road"; $("#restart").textContent = JM ? "Restart mission" : "Restart free drive"; }
 $("#againBtn").onclick = () => startRun();
-$("#resume").onclick = () => togglePause();
+$("#resume").onclick = () => { togglePause(); tiltZero(); };
 $("#restart").onclick = () => startRun();
 $("#toCp").onclick = () => { togglePause(); FREE ? recover() : respawn(); };
 $("#quit").onclick = () => { state = "menu"; document.body.dataset.state = "menu"; };
 $("#sCam2").onclick = () => toggleCam();
 $("#homeBtn").onclick = () => { state = "menu"; document.body.dataset.state = "menu"; };
 const bindSet = (id, key, fmtv) => { const el = $(id); const show = () => (el.textContent = fmtv(SET[key])); show(); el.onclick = () => { SET[key] = el.dataset.next ? JSON.parse(el.dataset.next)[String(SET[key])] ?? SET[key] : !SET[key]; saveSet(); show(); if (key === "cam") applyCam(); if (key === "quality") setQuality(SET.quality === "auto" ? qLevel : +SET.quality); }; };
-bindSet("#sVib", "vib", (v) => `Vibration: ${v ? "on" : "off"}`);
-bindSet("#sCtl", "ctl", (v) => `Steering control: ${(v || "wheel") === "wheel" ? "wheel" : "buttons"}`);
+bindSet("#sVib", "vib", (v) => `Vibration: ${v === false ? "off" : v === "strong" ? "strong" : "light"} (fines, crashes, kerbs)`);
+bindSet("#sCtl", "ctl", (v) => `Steering control: ${{ wheel: "wheel", buttons: "◀ ▶ buttons", tilt: "tilt the phone" }[v || "wheel"]}`);
+bindSet("#sSide", "side", (v) => `Wheel side: ${v === "right" ? "right (pedals left)" : "left (pedals right)"}`);
+$("#sSide").addEventListener("click", applyCtlMode);
+bindSet("#sRet", "ret", (v) => `Wheel return: ${+v >= 1.5 ? "quick" : +v && +v < 0.9 ? "slow" : "normal"} (how fast it straightens when you let go)`);
+bindSet("#sTiltInv", "tiltInv", (v) => `Tilt direction: ${v ? "inverted" : "normal"} (tilt steering)`);
 $("#sCtl").addEventListener("click", applyCtlMode);
-bindSet("#sSteer", "steer", (v) => `Steering: ${v <= 0.8 ? "gentle" : v >= 1.25 ? "sharp" : "normal"}`);
+bindSet("#sGood", "good", (v) => `Good-job chime: ${v === false ? "off" : "on"} (when you follow a rule)`);
+bindSet("#sSteer", "steer", (v) => `Steering sensitivity: ${v <= 0.8 ? "gentle" : v >= 1.25 ? "sharp" : "normal"}`);
 bindSet("#sCards", "cards", (v) => `Sign cards: ${v ? "on" : "off"}`);
-bindSet("#sCam", "cam", (v) => `Camera: ${v === "driver" ? "driver's eye" : v === "bonnet" ? "cockpit" : "behind car"}`);
+bindSet("#sCam", "cam", (v) => `Camera: ${v === "driver" ? "driver's eye" + (TOUCH ? " (best on PC / tablet)" : "") : v === "bonnet" ? "cockpit" : "behind car"}`);
 bindSet("#sSnd", "snd", (v) => `Sound: ${v === false ? "off" : "on"}`);
 $("#sTime").onclick = $("#mTime").onclick = () => cycleTime();
 bindSet("#sAids", "aids", (v) => `Driving aids: ${v === false ? "off" : "on"} (wheel-path lines + kerb sensor)`);
-bindSet("#sSmir", "sidemir", (v) => `Side mirrors: ${v === false ? "off" : "on"} (driver view)`);
+bindSet("#sSmir", "sidemir", (v) => `Side mirrors: ${v === false ? "off" : "on"} (cockpit + driver view)`);
 bindSet("#sMir", "mirror", (v) => `Rear-view mirror: ${v === false ? "off" : "on"} (driver/bonnet view)`);
 bindSet("#sPhys", "phys", (v) => `Physics: ${(v || "jolt") === "jolt" ? "Jolt (real suspension + tyres)" : "Classic"}${(v || "jolt") === "jolt" && !JPH.on && JPH.err ? " — not available here" : ""}`);
 $("#sPhys").addEventListener("click", () => location.reload());
-bindSet("#sWl", "wlock", (v) => `Steering ratio: ${{ 540: "real (1.5 turns)", 360: "medium (1 turn)", 220: "quick" }[+v || 540]}`);
+bindSet("#sWl", "wlock", (v) => `Steering lock: ${+v || (TOUCH ? 270 : 540)}° to full lock${{ 540: " (real car)", 270: " (phone)" }[+v || (TOUCH ? 270 : 540)] || ""}`);
 bindSet("#sTex", "tex", (v) => `Textures: ${{ low: "low (drawn in code, no download)", med: "medium (1K photos)", high: "high (2K photos)" }[v || (TOUCH ? "med" : "high")]}`);
 $("#sTex").addEventListener("click", () => location.reload());
 bindSet("#sChime", "chime", (v) => `Speed chime: ${v === false ? "off" : "on"} (ding when over the limit)`);
@@ -3571,7 +3815,7 @@ bindSet("#sQ", "quality", (v) => `Graphics: ${v === "auto" ? "auto" : ["high", "
 function tryFull() { if (TOUCH && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); }
 
 // headless test hooks
-window.SDZ = { WORLD, SET, city: { NAV, JOBS, navGo, navClear, addrOf, startDelivery, stopJobs, hitchSpawn, openMap, closeMap, LANDMARKS, randomSpot: (min, max) => randomSpot(P.x, P.y, min, max) }, hero: () => ({ on: !!PM.userData.hero, err: HERO.err, wheels: (PM.userData.wheels || []).length, car: CARKEY }), sound: () => SG.out || null, wheelDeg: () => WHEEL_DEG(), JPH, jolt: () => joltInfo(), assets: () => assetInfo(), loadAssets, spot: (d) => { const r = spot(d); return { e: r.e.id, dir: r.dir, s: r.s }; }, places: () => window.PLACES, AIDS, toggleLights, toggleHaz, T, tfPut, kerbDist,
+window.SDZ = { WORLD, SET, practiceIn, practiceStart, PRACT, GAS_CURVE, TILT, WHL, get CAR() { return CAR; }, city: { NAV, JOBS, navGo, navClear, addrOf, startDelivery, stopJobs, hitchSpawn, openMap, closeMap, LANDMARKS, randomSpot: (min, max) => randomSpot(P.x, P.y, min, max) }, hero: () => ({ on: !!PM.userData.hero, err: HERO.err, wheels: (PM.userData.wheels || []).length, car: CARKEY }), sound: () => SG.out || null, wheelDeg: () => WHEEL_DEG(), JPH, jolt: () => joltInfo(), assets: () => assetInfo(), loadAssets, spot: (d) => { const r = spot(d); return { e: r.e.id, dir: r.dir, s: r.s }; }, places: () => window.PLACES, AIDS, toggleLights, toggleHaz, T, tfPut, kerbDist,
   P, RUN, RT: RT_, NET, NP, JM, JOB, AG, TF, findRoute: (a, b) => findRoute(NET, a, b), start: startRun, respawn, IN, AP,
   setAuto(v) { AUTO = v; if (v) { P.belt = true; if (SET.night) { P.beam = 1; applyLights(); } } },
   // put the car on any road of the network: edge id, metres along it, metres right of the centre (in the driving direction), direction +1/-1

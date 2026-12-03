@@ -15,9 +15,10 @@ echo "== touch: buttons, sliding, editor =="; node tools/touch.js | grep -vE "DB
 echo "== moved buttons still work =="; node tools/saved_layout.js | tail -1
 echo "== wheel + horn rule =="; node tools/wheel_horn.js
 echo "== assets (textures, sky light, time of day) + places =="; node tools/assets.js
-echo "== hero car + engine sound (hero on for cls/pickup, rpm climbs + drops at shifts, boost, limiter) =="; node tools/hero.js
+echo "== hero car + engine sound (hero on for cls/pickup/sedan, rpm climbs + drops at shifts, boost; limiterWithBrake false = brake beats gas) =="; node tools/hero.js
 echo "== crashes (physical, no teleport; tap = mistake, crash = accident; other car stops with hazards) =="; node tools/crash.js
 echo "== city: palace start, landmarks, GPS to a place, food delivery, hitchhiker, garage at home =="; node tools/city.js
 echo "== Jolt physics vs Classic per car (t100 / stop100 close; jolt true) =="; node tools/jolt.js
 echo "== highway: limits step 100-140/none, autopilot, traffic lane changes, right-pass fine, keep right, tailgating =="; node tools/highway.js
+echo "== practice ground + controls (start in lot, no traffic, brake box, cones, gas curve, brake beats gas, early shifts) =="; node tools/practice.js
 kill $SRV

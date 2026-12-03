@@ -17,7 +17,7 @@ function boot() {
   for (let i = 0; i < sky.attributes.position.count; i++) { const y = sky.attributes.position.getY(i) / 250; const c = hor.clone().lerp(top, clamp(y * 2.2, 0, 1)); cols.push(c.r, c.g, c.b); }
   sky.setAttribute("color", new THREE.Float32BufferAttribute(cols, 3));
   SKY = new THREE.Mesh(sky, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false, depthTest: false })); SKY.renderOrder = -1; scene.add(SKY);
-  initMats(); initGeo(); reserveLandmarks(); buildWorld(); buildLandmarks(); buildPlayer(); makeAgents(); initMirror(); initSideMirrors(); initAids();
+  initMats(); initGeo(); reserveLandmarks(); buildWorld(); buildLandmarks(); buildPractice(); buildPlayer(); makeAgents(); initMirror(); initSideMirrors(); initCockpitMirrors(); initAids();
   // your headlights: one spotlight from the front of the car
   HEAD = new THREE.SpotLight(0xfff3d6, 60, 90, 0.55, 0.45, 1.2); HEAD.position.set(0, 0.8, -1.8); HEAD.target.position.set(0, 0, -20); PM.add(HEAD); PM.add(HEAD.target);
   // glow around your headlamps (bigger on high beam)
@@ -47,7 +47,7 @@ function chooseMode(m) {
 $("#startBtn").onclick = () => { document.body.dataset.state = "missions"; state = "missions"; };
 $("#mBack").onclick = () => { document.body.dataset.state = "menu"; state = "menu"; };
 (() => {   // mission list: the Training route first, the jobs, then the Jeddah missions
-  const list = [{ m: "mission", name: "Training route", sub: "Town, highway & desert · checkpoints" },
+  const list = [{ m: "practice", name: "🅿 Practice ground", sub: "Empty lot + loop road · try the steering and pedals · no fines" }, { m: "mission", name: "Training route", sub: "Town, highway & desert · checkpoints" },
     { m: "taxi", name: "🚕 Taxi shift (Jeddah)", sub: "3 random passengers · smooth driving scores comfort" },
     { m: "delivery", name: "📦 Delivery run (Jeddah)", sub: "4 fragile parcels and back to the depot" }]
     .concat(((window.JEDDAH && window.JEDDAH.missions) || []).map((q, i) => ({ m: "jm:" + i, name: "Jeddah · " + q.name, sub: q.level + " · " + q.brief })));
@@ -77,29 +77,36 @@ $("#gBack").onclick = () => { document.body.dataset.state = "menu"; state = "men
   });
 })();
 $("#endFree").onclick = () => { finishRun(); };
+if (PRACTICE) document.body.classList.add("practice");
+tap("#pkStart", () => { if (state === "play") practiceStart(); });
 if (FREE) { document.body.classList.add("free"); $("#toCp").textContent = "Put my car back on the road"; $("#restart").textContent = JM ? "Restart mission" : "Restart free drive"; }
 $("#againBtn").onclick = () => startRun();
-$("#resume").onclick = () => togglePause();
+$("#resume").onclick = () => { togglePause(); tiltZero(); };
 $("#restart").onclick = () => startRun();
 $("#toCp").onclick = () => { togglePause(); FREE ? recover() : respawn(); };
 $("#quit").onclick = () => { state = "menu"; document.body.dataset.state = "menu"; };
 $("#sCam2").onclick = () => toggleCam();
 $("#homeBtn").onclick = () => { state = "menu"; document.body.dataset.state = "menu"; };
 const bindSet = (id, key, fmtv) => { const el = $(id); const show = () => (el.textContent = fmtv(SET[key])); show(); el.onclick = () => { SET[key] = el.dataset.next ? JSON.parse(el.dataset.next)[String(SET[key])] ?? SET[key] : !SET[key]; saveSet(); show(); if (key === "cam") applyCam(); if (key === "quality") setQuality(SET.quality === "auto" ? qLevel : +SET.quality); }; };
-bindSet("#sVib", "vib", (v) => `Vibration: ${v ? "on" : "off"}`);
-bindSet("#sCtl", "ctl", (v) => `Steering control: ${(v || "wheel") === "wheel" ? "wheel" : "buttons"}`);
+bindSet("#sVib", "vib", (v) => `Vibration: ${v === false ? "off" : v === "strong" ? "strong" : "light"} (fines, crashes, kerbs)`);
+bindSet("#sCtl", "ctl", (v) => `Steering control: ${{ wheel: "wheel", buttons: "◀ ▶ buttons", tilt: "tilt the phone" }[v || "wheel"]}`);
+bindSet("#sSide", "side", (v) => `Wheel side: ${v === "right" ? "right (pedals left)" : "left (pedals right)"}`);
+$("#sSide").addEventListener("click", applyCtlMode);
+bindSet("#sRet", "ret", (v) => `Wheel return: ${+v >= 1.5 ? "quick" : +v && +v < 0.9 ? "slow" : "normal"} (how fast it straightens when you let go)`);
+bindSet("#sTiltInv", "tiltInv", (v) => `Tilt direction: ${v ? "inverted" : "normal"} (tilt steering)`);
 $("#sCtl").addEventListener("click", applyCtlMode);
-bindSet("#sSteer", "steer", (v) => `Steering: ${v <= 0.8 ? "gentle" : v >= 1.25 ? "sharp" : "normal"}`);
+bindSet("#sGood", "good", (v) => `Good-job chime: ${v === false ? "off" : "on"} (when you follow a rule)`);
+bindSet("#sSteer", "steer", (v) => `Steering sensitivity: ${v <= 0.8 ? "gentle" : v >= 1.25 ? "sharp" : "normal"}`);
 bindSet("#sCards", "cards", (v) => `Sign cards: ${v ? "on" : "off"}`);
-bindSet("#sCam", "cam", (v) => `Camera: ${v === "driver" ? "driver's eye" : v === "bonnet" ? "cockpit" : "behind car"}`);
+bindSet("#sCam", "cam", (v) => `Camera: ${v === "driver" ? "driver's eye" + (TOUCH ? " (best on PC / tablet)" : "") : v === "bonnet" ? "cockpit" : "behind car"}`);
 bindSet("#sSnd", "snd", (v) => `Sound: ${v === false ? "off" : "on"}`);
 $("#sTime").onclick = $("#mTime").onclick = () => cycleTime();
 bindSet("#sAids", "aids", (v) => `Driving aids: ${v === false ? "off" : "on"} (wheel-path lines + kerb sensor)`);
-bindSet("#sSmir", "sidemir", (v) => `Side mirrors: ${v === false ? "off" : "on"} (driver view)`);
+bindSet("#sSmir", "sidemir", (v) => `Side mirrors: ${v === false ? "off" : "on"} (cockpit + driver view)`);
 bindSet("#sMir", "mirror", (v) => `Rear-view mirror: ${v === false ? "off" : "on"} (driver/bonnet view)`);
 bindSet("#sPhys", "phys", (v) => `Physics: ${(v || "jolt") === "jolt" ? "Jolt (real suspension + tyres)" : "Classic"}${(v || "jolt") === "jolt" && !JPH.on && JPH.err ? " — not available here" : ""}`);
 $("#sPhys").addEventListener("click", () => location.reload());
-bindSet("#sWl", "wlock", (v) => `Steering ratio: ${{ 540: "real (1.5 turns)", 360: "medium (1 turn)", 220: "quick" }[+v || 540]}`);
+bindSet("#sWl", "wlock", (v) => `Steering lock: ${+v || (TOUCH ? 270 : 540)}° to full lock${{ 540: " (real car)", 270: " (phone)" }[+v || (TOUCH ? 270 : 540)] || ""}`);
 bindSet("#sTex", "tex", (v) => `Textures: ${{ low: "low (drawn in code, no download)", med: "medium (1K photos)", high: "high (2K photos)" }[v || (TOUCH ? "med" : "high")]}`);
 $("#sTex").addEventListener("click", () => location.reload());
 bindSet("#sChime", "chime", (v) => `Speed chime: ${v === false ? "off" : "on"} (ding when over the limit)`);
@@ -108,7 +115,7 @@ bindSet("#sQ", "quality", (v) => `Graphics: ${v === "auto" ? "auto" : ["high", "
 function tryFull() { if (TOUCH && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); }
 
 // headless test hooks
-window.SDZ = { WORLD, SET, city: { NAV, JOBS, navGo, navClear, addrOf, startDelivery, stopJobs, hitchSpawn, openMap, closeMap, LANDMARKS, randomSpot: (min, max) => randomSpot(P.x, P.y, min, max) }, hero: () => ({ on: !!PM.userData.hero, err: HERO.err, wheels: (PM.userData.wheels || []).length, car: CARKEY }), sound: () => SG.out || null, wheelDeg: () => WHEEL_DEG(), JPH, jolt: () => joltInfo(), assets: () => assetInfo(), loadAssets, spot: (d) => { const r = spot(d); return { e: r.e.id, dir: r.dir, s: r.s }; }, places: () => window.PLACES, AIDS, toggleLights, toggleHaz, T, tfPut, kerbDist,
+window.SDZ = { WORLD, SET, practiceIn, practiceStart, PRACT, GAS_CURVE, TILT, WHL, get CAR() { return CAR; }, city: { NAV, JOBS, navGo, navClear, addrOf, startDelivery, stopJobs, hitchSpawn, openMap, closeMap, LANDMARKS, randomSpot: (min, max) => randomSpot(P.x, P.y, min, max) }, hero: () => ({ on: !!PM.userData.hero, err: HERO.err, wheels: (PM.userData.wheels || []).length, car: CARKEY }), sound: () => SG.out || null, wheelDeg: () => WHEEL_DEG(), JPH, jolt: () => joltInfo(), assets: () => assetInfo(), loadAssets, spot: (d) => { const r = spot(d); return { e: r.e.id, dir: r.dir, s: r.s }; }, places: () => window.PLACES, AIDS, toggleLights, toggleHaz, T, tfPut, kerbDist,
   P, RUN, RT: RT_, NET, NP, JM, JOB, AG, TF, findRoute: (a, b) => findRoute(NET, a, b), start: startRun, respawn, IN, AP,
   setAuto(v) { AUTO = v; if (v) { P.belt = true; if (SET.night) { P.beam = 1; applyLights(); } } },
   // put the car on any road of the network: edge id, metres along it, metres right of the centre (in the driving direction), direction +1/-1

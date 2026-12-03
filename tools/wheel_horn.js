@@ -23,12 +23,17 @@ const puppeteer = require('puppeteer-core');
   await new Promise(z=>setTimeout(z,100));
   const back = await p.evaluate(()=>(+document.querySelector('#tWheel svg').style.transform.match(/-?[\d.]+/)[0]/SDZ.wheelDeg()).toFixed(2));
   await t('touchEnd',[]); await new Promise(z=>setTimeout(z,300));
-  console.log('sharp turn: full lock', lock, '-> turned back 45deg', back, '(expect 1.00 -> ~0.92 with the 540 deg real ratio)');
+  console.log('sharp turn: full lock', lock, '-> turned back 45deg', back, '(expect 1.00 -> ~0.83 with the 270 deg phone default)');
   // horn: hold it and wiggle the finger around (towards the flash button too) -> keeps sounding until lifted
   const h = await p.evaluate(()=>{const q=document.getElementById('hornBtn').getBoundingClientRect(); return {x:q.left+q.width/2,y:q.top+q.height/2,w:q.width};});
   await t('touchStart',[{x:h.x,y:h.y,id:3}]); const hs=[];
   for (let k=0;k<12;k++){ await t('touchMove',[{x:h.x+Math.sin(k)*h.w*0.6,y:h.y-k*4,id:3}]); await new Promise(z=>setTimeout(z,60)); hs.push(await p.evaluate(()=>SDZ.IN.horn)); }
   await t('touchEnd',[]); await new Promise(z=>setTimeout(z,100)); const hAfter = await p.evaluate(()=>SDZ.IN.horn);
+  // v0.38: flash on, lift -> off (it used to stay on)
+  const fl = await p.evaluate(()=>{const q=document.getElementById('flashBtn').getBoundingClientRect(); return {x:q.left+q.width/2,y:q.top+q.height/2};});
+  await t('touchStart',[{x:fl.x,y:fl.y,id:5}]); await new Promise(z=>setTimeout(z,100)); const fOn = await p.evaluate(()=>SDZ.IN.flash);
+  await t('touchEnd',[]); await new Promise(z=>setTimeout(z,100)); const fOff = await p.evaluate(()=>SDZ.IN.flash);
+  console.log('flash while held / after lift (expect 1 / 0):', fOn, '/', fOff);
   console.log('horn held while finger moves (expect all 1):', hs.join(''), ' after lift (expect 0):', hAfter);
   // horn in no-horn zone
   const hz = await p.evaluate(()=>{ SDZ.start(); SDZ.P.belt=true; const z=SDZ.RT.zones.find(z=>z.z==='nohorn'); const ci=SDZ.RT.cps.filter(c=>c<=z.s0).length-1; SDZ.respawn(ci); SDZ.setAuto(true); for(let i=0;i<60 && SDZ.P.s<z.s0+5;i++) SDZ.sim(1); SDZ.IN.horn=1; const o=SDZ.sim(0.5); SDZ.IN.horn=0; SDZ.setAuto(false); return o.fines; });

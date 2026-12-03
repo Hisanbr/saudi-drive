@@ -15,6 +15,14 @@ function fine(key, extra = {}) {
   if (RUN.god) return;
   RUN.fines.push(rec); HUD.fine(rec); vibrate([90, 50, 160]);
 }
+// v0.38: doing it right — a soft chime + green tick, only when a situation really tested you; each kind at most
+// about once a minute (so it stays special). Counted on the result screen.
+function good(key, text) {
+  if (RUN.over || state !== "play" || AUTO) return;
+  RUN.goodT = RUN.goodT || {}; RUN.good = (RUN.good || 0) + 1;
+  if (RUN.t - (RUN.goodT[key] ?? -99) < 50) return;
+  RUN.goodT[key] = RUN.t; HUD.good(text); goodChime();
+}
 function mistake(key, extra = {}) {
   const once = extra.once || key;
   if (seen(once) || RUN.over) return;
@@ -141,6 +149,7 @@ function cornerKerb(dt) {
 function lineCheck(n, e) {   // crossing the stop line of this approach
   const ctl = n.ctl[e.id];
   if (ctl === "stop" && (n.minV ?? 99) > 1.5) fine("stop", { once: "stop" + n.nid });
+  else if (ctl === "stop") good("stop", "Full stop at the STOP sign");
   const st = ctl === "light" ? (n.cycle ? cycleSt(n, e) : n.light && n.light.st) : null;
   if (st === "red") fine("redlight", { once: "rl" + n.nid });
   else if (st === "amber") {
@@ -200,11 +209,13 @@ function onExitNode(n, E) {
     const turn = wrapA(edgeEnd(E, n).hIn + Math.PI - edgeEnd(from, n).hIn);
     const tk = Math.abs(turn) > 2.6 ? "U" : turn > 0.6 ? "R" : turn < -0.6 ? "L" : "S";
     if ((tk === "R" && !n.sigR) || (tk === "L" && !n.sigL)) fine("signal", { once: "sg" + n.nid, en: `No ${tk === "R" ? "right" : "left"} signal before turning` });
+    else if (tk === "R" || tk === "L") good("turnsig", "Signalled before the turn");
     if (NP.lanesIn >= 2 && NP.liIn != null && ((tk === "L" && NP.liIn !== 0) || (tk === "R" && NP.liIn !== NP.lanesIn - 1))) mistake("wronglane", { once: "wl" + n.nid + ":" + RUN.t.toFixed(0) });
     if (tk !== "S") NP.cancel = 6;
   }
   if (n.kind === "ring") {
     if (from && NP.ringT - NP.ringSig > 16) fine("signal", { once: "rs" + n.nid, en: "No right signal when leaving the roundabout" });
+    else if (from) good("ringsig", "Signalled out of the roundabout");
     NP.cancel = 2;
   }
   // road rules of the road you turned into
@@ -217,6 +228,7 @@ function onExitNode(n, E) {
   }
 }
 function networkRules(dt, kmh) {
+  if (practiceIn(P.x, P.y)) { netTrack(); T.shoulder = T.cross = T.left = T.wrong = T.opp = 0; return; }   // v0.38: the practice lot is open asphalt
   const pe = NP.e, ps = NP.s, pn = NP.node;
   const prevNode = netTrack();
   if (NP.e && NP.e === pe && !NP.node && !pn && ps !== NP.s) {   // passing a zebra crossing or a speed bump on this road
@@ -316,6 +328,8 @@ function networkRules(dt, kmh) {
       else {
         const side = li > NP.li ? 1 : -1;
         if (RUN.t - NP.sigT[side] > 3) fine("signal", { once: "lc" + e.id + ":" + Math.round(NP.s / 80), en: "No signal when changing lanes" });
+        else if (p.type === "freeway" && li > NP.li && li === lanes - 1) good("keepright", "Back to the right lane, signalled");
+        else good("lanesig", "Signalled the lane change");
         const ap = approachOf(); if (ap && ap.dn < 30 && ap.n.kind === "junction") mistake("solidlane", { once: "sl" + ap.n.nid + ":" + RUN.t.toFixed(0) });
       }
     }
@@ -345,6 +359,10 @@ function checkRules(dt, prevS) {
   networkRules(dt, kmh);
   // speed (limit of the road you are on)
   const lim = NP.lim, zk = NP.lz;
+  // v0.38 good job: the limit dropped and you brought your speed under it within ~10 s
+  if (lim < (T.limPrev ?? lim) && kmh > lim + 3) T.drop = RUN.t;
+  T.limPrev = lim;
+  if (T.drop != null) { if (kmh <= lim + 1) { good("slowdown", `Slowed down for the ${lim} limit`); T.drop = null; } else if (RUN.t - T.drop > 10) T.drop = null; }
   const over = kmh - lim;
   T.over = over > 2 ? T.over + dt : 0;
   if (T.over > 1.2) {
@@ -424,7 +442,7 @@ const CRUMB = { t: 0, at: null };
 function checkBounds(dt) {
   CRUMB.t -= dt;
   if (CRUMB.t <= 0 && NP.e && !NP.node && NP.dist < NP.p.hw && Math.abs(P.v) > 1 && P.dot !== undefined) { CRUMB.t = 2; CRUMB.at = { e: NP.e, s: NP.s, dir: NP.e.oneway || NP.dir }; }
-  const out = P.x < BOUNDS.x0 || P.x > BOUNDS.x1 || P.y < BOUNDS.y0 || P.y > BOUNDS.y1 || (FREE && !nodeAt(NET, P.x, P.y) && !nearestEdge(NET, P.x, P.y));
+  const out = P.x < BOUNDS.x0 || P.x > BOUNDS.x1 || P.y < BOUNDS.y0 || P.y > BOUNDS.y1 || (FREE && !nodeAt(NET, P.x, P.y) && !nearestEdge(NET, P.x, P.y) && !practiceIn(P.x, P.y));
   if (!out) return false;
   if (!FREE) { respawn(); return true; }
   const c = CRUMB.at || { e: NET.spawn.e, s: NET.spawn.s, dir: NET.spawn.dir };

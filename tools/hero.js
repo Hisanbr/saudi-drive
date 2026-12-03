@@ -18,7 +18,7 @@ const puppeteer = require('puppeteer-core');
       SDZ.IN.gas = 1; const rpms = []; for (let i=0;i<14;i++){ SDZ.sim(0.5); await frames(8); const s = SDZ.sound(); rpms.push(s ? s.rpm + '/' + s.gi : '-'); }
       out.accel = rpms.join(' '); out.boost = (SDZ.sound()||{}).boost;
       SDZ.IN.gas = 0; SDZ.IN.brake = 1; SDZ.sim(4); SDZ.IN.brake = 0;
-      SDZ.IN.gas = 1; SDZ.IN.brake = 1; SDZ.sim(1); await frames(40); out.limiter = (SDZ.sound()||{}).lim; SDZ.IN.gas = 0; SDZ.IN.brake = 0;
+      SDZ.IN.gas = 1; SDZ.IN.brake = 1; SDZ.sim(1); await frames(40); out.limiterWithBrake = (SDZ.sound()||{}).lim; // v0.38: brake beats gas, so expect false SDZ.IN.gas = 0; SDZ.IN.brake = 0;
       return out; });
     console.log(car, JSON.stringify(r)); await p.close();
   }

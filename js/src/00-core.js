@@ -27,10 +27,12 @@ const TOUCH = matchMedia("(pointer: coarse)").matches || "ontouchstart" in windo
 // MODE: "mission" = Training route (level.js), "free" = Jeddah free drive, "jm:N" = Jeddah mission N (map-jeddah.js).
 // Chosen in the menu; changing it reloads the page (#<mode>-go starts straight away). #free / #jm:0 in the address work too.
 const MODE = (() => {
-  const h = decodeURIComponent(location.hash); const m = h.match(/(free|jm:\d+|mission|taxi|delivery)/); if (m) return m[1]; if (/go/.test(h)) return "mission";
+  const h = decodeURIComponent(location.hash); const m = h.match(/(free|jm:\d+|mission|taxi|delivery|practice)/); if (m) return m[1]; if (/go/.test(h)) return "mission";
   try { return localStorage.getItem("sdz.mode") || "mission"; } catch (e) { return "mission"; }
 })();
-const FREE = (MODE === "free" || MODE === "taxi" || MODE === "delivery" || MODE.startsWith("jm:")) && !!window.JEDDAH;   // Jeddah world: no checkpoints
+const PRACTICE = MODE === "practice" && !!window.JEDDAH;   // v0.38 practice ground (16c-practice.js)
+const PRACT_LOT = [2030, 2530, -1330, -1030];   // x0, x1, y0, y1 of the practice lot (south of Makkah Road)
+const FREE = (MODE === "free" || PRACTICE || MODE === "taxi" || MODE === "delivery" || MODE.startsWith("jm:")) && !!window.JEDDAH;   // Jeddah world: no checkpoints
 const JOBK = FREE && (MODE === "taxi" || MODE === "delivery") ? MODE : null;   // taxi shift / delivery run: chained random jobs
 const JM = FREE && MODE.startsWith("jm:") ? (window.JEDDAH.missions || [])[+MODE.slice(3)] || null
   : JOBK === "taxi" ? { name: "Taxi shift", brief: "Pick up 3 passengers and drive them smoothly: no hard braking, no sharp turns.", job: true }
@@ -56,7 +58,8 @@ const randomSpot = (x, y, min = 450, max = 1500) => {
   return { e: NET.spawn ? NET.spawn.e : NET.edges[0], dir: 1, s: 20 };
 };
 let TARGET = JM && !JM.job ? spot(JM.to) : null;
-if (FREE && !JM) try { NET.spawn = spot({ from: "n660_370", to: "n480_370", at: 30 }); } catch (e) {}   // v0.36: free drive starts at your palace
+if (FREE && !JM && !PRACTICE) try { NET.spawn = spot({ from: "n660_370", to: "n480_370", at: 30 }); } catch (e) {}
+if (PRACTICE) NET.spawn = spot({ from: "n2000_-1000", to: "n2560_-1000", at: 60 });   // v0.36: free drive starts at your palace
 if (JM && !JM.job) NET.spawn = spot(JM.from);
 if (JM && JM.job) { NET.spawn = randomSpot(0, 0, 0, 700); TARGET = randomSpot(NET.spawn.e.pts[0].x, NET.spawn.e.pts[0].y); }
 const RT_ = JM ? buildNetRoute(NET, findRoute(NET, NET.spawn, TARGET), NET.spawn, TARGET)   // Jeddah mission: GPS route

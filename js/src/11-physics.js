@@ -7,9 +7,13 @@ let shake = 0, bump = 0, bumpAmp = 1; const STB = { t: 0, d: 0 };
 const KMAX = (CAR.steer || 1) / 4.6;
 // where the car will go with the wheel as it is now: curvature (1/m), same maths as the physics, also when standing still
 const previewK = () => { const av = Math.max(Math.abs(P.v), 1.5); return clamp((P.steer * STEER_GAIN(av) * CAR.steer) / av, -KMAX, KMAX); };
+// v0.38 gas pedal: the bottom 20 % creeps (0–8 % power: walking pace up to ~7 km/h, for parking and traffic), then power builds evenly to full.
+const GAS_CURVE = (x) => (x <= 0 ? 0 : x < 0.2 ? x * 0.4 : 0.08 + 0.92 * Math.pow((x - 0.2) / 0.8, 1.1));
 const STEER_GAIN = (av) => 2.3 * clamp(av / 1.5, 0, 1) / (1 + av * 0.065);
 function physics(dt) {
-  if (WHL.id === null && WHL.v !== 0) { WHL.v *= Math.exp(-9 * dt); if (Math.abs(WHL.v) < 0.01) WHL.v = 0; }   // wheel springs back
+  // v0.38: let go and the wheel unwinds like a real car's — slowly when parking, quicker at speed (setting: Wheel return)
+  if (SET.ctl === "tilt") WHL.v = TILT.v;
+  else if (WHL.id === null && WHL.v !== 0) { const k = (1.6 + Math.abs(P.v) * 0.2) * (+SET.ret || 1); WHL.v *= Math.exp(-k * dt); if (Math.abs(WHL.v) < 0.004) WHL.v = 0; }
   const digital = (IN.right - IN.left) * SET.steer;
   const ramp = (on, v) => (on ? Math.min(1, Math.max(0.05, v + 1.2 * dt)) : 0);
   KB.g = ramp(KB.gas, KB.g); KB.b = ramp(KB.brake, KB.b);
@@ -18,14 +22,16 @@ function physics(dt) {
   // buttons: steer builds up the longer you hold (a tap = a small correction), faster when slow (parking)
   STB.t = digital ? (Math.sign(digital) === STB.d ? STB.t + dt : 0) : 0; STB.d = Math.sign(digital);
   const dGain = digital ? Math.min(1, 0.35 + STB.t * (Math.abs(P.v) < 6 ? 3.2 : 1.6)) : 0;
-  const ctl = AUTO ? autopilot(dt) : { gas: Math.pow(Math.max(IN.gas, KB.g), 1.6),   // v0.37: gentle first half of the pedal, full power only near the top
+  const ctl = AUTO ? autopilot(dt) : { gas: GAS_CURVE(Math.max(IN.gas, KB.g)),
     brake: Math.max(IN.brake, KB.b), steer: digital ? digital * dGain : shape(WHL.v) * SET.steer };
   const target = clamp(ctl.steer, -1, 1);
-  P.steer += (target - P.steer) * (1 - Math.exp(-(target === 0 ? 10 + Math.abs(P.v) * 0.4 : 11) * dt));   // lets go: wheel returns to centre, quicker at speed
+  // v0.38: the car follows the wheel smoothly — eased and rate-limited (no jitter from a shaky thumb), slower at speed.
+  // The wheel picture itself follows your thumb with no delay.
+  { const want = (target - P.steer) * (1 - Math.exp(-9 * dt)), mx = (3.4 / (1 + Math.abs(P.v) * 0.035)) * dt; P.steer += clamp(want, -mx, mx); }
   let v = P.v;
-  const g = clamp(+ctl.gas || 0, 0, 1), br = clamp(+ctl.brake || 0, 0, 1);
+  const br = clamp(+ctl.brake || 0, 0, 1), g = br > 0.08 && !AUTO ? 0 : clamp(+ctl.gas || 0, 0, 1);   // v0.38: brake beats gas (like a real car's brake override)
   const Vt = CAR.top / 3.6, av0 = Math.abs(v);
-  const sand = FREE ? !NP.node && NP.dist > (NP.p ? NP.p.hw + 5 : 99) : P.loc && P.loc.dist > 14;
+  const sand = FREE ? !NP.node && NP.dist > (NP.p ? NP.p.hw + 5 : 99) && !practiceIn(P.x, P.y) : P.loc && P.loc.dist > 14;
   const resist = 0.16 + 0.00034 * av0 * av0 + (sand ? 2.2 + 0.006 * av0 * av0 : 0);
   let yawRate = null;
   if (JPH.on) { const r = joltStep(dt, g, br, resist, Vt); v = r.v; yawRate = r.yaw; }   // Jolt car physics (js/src/11b-physics-jolt.js)
@@ -36,7 +42,7 @@ function physics(dt) {
   else if (g) {
     if (P.gear > 0) {
       if (v < 0) v = Math.min(0, v + 7 * g * dt);
-      else { const pull = CAR.accel * g * Math.max(0, 1 - Math.pow(v / (Vt * 1.12), 2.2)); v += (pull - resist - (1 - g) * 0.7) * dt; v = Math.max(0, v); }
+      else { const pull = CAR.accel * g * Math.max(0, 1 - Math.pow(v / (Vt * 1.12), 2.2)); v += (pull - resist - (1 - g) * 0.5 * Math.min(1, v / 10)) * dt; v = Math.max(0, v); }
     } else { if (v > 0) v = Math.max(0, v - 7 * g * dt); else v = Math.max(-5, v - 2.2 * g * dt); }
   } else {
     const drag = (resist + 0.75) * dt; v = Math.abs(v) <= drag ? 0 : v - Math.sign(v) * drag;   // coasting: engine braking + rolling + air
@@ -46,7 +52,7 @@ function physics(dt) {
   const lonA = (v - P.v) / dt;
   FEEL.lon += (lonA - FEEL.lon) * (1 - Math.exp(-6 * dt));
   if (lonA < -11 && Math.abs(v) > 6 && FEEL.vibT <= 0) { vibrate(35); FEEL.vibT = 1.2; }
-  FEEL.vibT -= dt; FEEL.gas = ctl.gas ? +ctl.gas : 0;
+  FEEL.vibT -= dt; FEEL.gas = g;   // v0.38: after brake override
   P.v = v; P.braking = !!ctl.brake;
   const av = Math.abs(v);
   if (yawRate === null) {

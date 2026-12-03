@@ -3,7 +3,7 @@
 // (Al-Habib Press, the palace with its garage), and things to do: food deliveries and hitchhikers.
 // Rewards are stars (no money). Data: js/places-jeddah.js (named places), map-jeddah.js (roads).
 // =====================================================================
-const CITY_ON = FREE && !JM;
+const CITY_ON = FREE && !JM && !PRACTICE;
 // ---- addresses: a number from the distance along the street (odd on the right going from its first junction, even on the left)
 const addrNum = (t) => { const k = Math.floor(t.s / 14); return t.dir > 0 ? 2 * k + 1 : 2 * k + 2; };
 const addrOf = (t) => `No. ${addrNum(t)}, ${t.e.name || "Street"}`;
@@ -50,6 +50,7 @@ if (CITY_ON || FREE) (window.PLACES || []).forEach((pl) => {
 // areas kept free of the ordinary buildings (checked by buildScenery)
 const RESERVED = [];
 function reserveLandmarks() {
+  if (FREE) RESERVED.push({ rect: [PRACT_LOT[0] - 25, PRACT_LOT[1] + 25, PRACT_LOT[2] - 25, PRACT_LOT[3] + 25] });   // v0.38 practice lot stays clear
   for (const L of LANDMARKS) {
     if (L.pl.kind === "press") { const q = ePos(L.t.e, L.t.s, L.t.dir, 0), p = q.p, o = p.hw + walkW(p.type) + 9; const r = RT(q.h); L.c = { x: q.x + r[0] * o, y: q.y + r[1] * o, a: q.h }; RESERVED.push({ x: L.c.x, y: L.c.y, r: 16 }); }
     if (L.pl.kind === "palace") RESERVED.push({ rect: [530, 790, 215, 540] });   // the palace grounds east of Al-Mohammadiyah Street

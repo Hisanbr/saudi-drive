@@ -31,6 +31,10 @@ const HUD = {
     this.toast(`<span class="tt"><b>${esc(m.en)}</b><small>${esc(m.tip || "")}</small></span>`, big ? "acc" : "mis", big ? 2200 : 1800);
     this.update();
   },
+  good(t) {   // v0.38: you did something right — a small green tick in the side column
+    const esc = String(t).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+    this.toast(`<span class="tt"><b>✓ ${esc}</b></span>`, "good", 1600);
+  },
   banner(t, dur = 4) {   // hints: a small text card in the side column
     const esc = String(t).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
     if (this.lastB === t && performance.now() - this.lastBT < dur * 1000) return;   // same hint again: don't stack it
@@ -62,7 +66,8 @@ const HUD = {
     // GPS
     const m = RT_.mans.find((q) => q.s > P.s - 4);
     let t = "Follow the road", ic = "↑", dist = "";
-    if (FREE && !JM && !NAV.on) { t = pieceName() || "Free drive"; ic = "🧭"; dist = "Free drive"; }
+    if (PRACTICE) { t = practiceIn(P.x, P.y) ? "Practice ground" : pieceName() || "Practice loop"; ic = "🅿"; dist = "No traffic · no fines"; }
+    else if (FREE && !JM && !NAV.on) { t = pieceName() || "Free drive"; ic = "🧭"; dist = "Free drive"; }
     else if (P.dot < -0.3 && P.gear > 0) { t = "Turn around"; ic = "↺"; }
     else if (m) {
       const dd = m.s - P.s; dist = dd > 5 ? `${Math.max(10, Math.round(dd / 10) * 10)} m` : "now";
@@ -112,6 +117,17 @@ function drawMinimap() {
   mctx.stroke();
   mctx.restore();
   mctx.fillStyle = "#fff"; mctx.beginPath(); const cx = W / 2, cy = H / 2 + W * 0.18; mctx.moveTo(cx, cy - 8); mctx.lineTo(cx + 6, cy + 6); mctx.lineTo(cx - 6, cy + 6); mctx.closePath(); mctx.fill();
+}
+// v0.38 "good job": two soft rising notes with a little shimmer — quiet, but you notice it
+function goodChime() {
+  if (SET.snd === false || SET.good === false) return;
+  try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); const t = AC.currentTime;
+    for (const [fq, dl, v] of [[784, 0, 0.06], [1175, 0.085, 0.07], [2350, 0.085, 0.012]]) {
+      const o = AC.createOscillator(), g = AC.createGain(); o.type = "sine"; o.frequency.value = fq;
+      g.gain.setValueAtTime(0.0001, t + dl); g.gain.exponentialRampToValueAtTime(v, t + dl + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + dl + 0.55);
+      o.connect(g); g.connect(AC.destination); o.start(t + dl); o.stop(t + dl + 0.6);
+    }
+  } catch (e) {}
 }
 function chime() {
   if (SET.snd === false) return;

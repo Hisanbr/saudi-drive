@@ -74,6 +74,10 @@ window.JEDDAH = (() => {
       .concat(corridor.uturn.map((at) => ({ z: "uopen", at, len: 40 })), corridor.minspeed.map(([at, len]) => ({ z: "minspeed", at, len }))),
     signs: [{ id: "i_motorway", at: 60, dir: 1 }, { id: "i_motorway", at: 60, dir: -1 }, { id: "g_mecca", at: 400, dir: 1 }, { id: "w_camel", at: 3200, dir: 1 }, { id: "w_camel", at: 3200, dir: -1 },
             { id: "w_dunes", at: 6800, dir: 1 }, { id: "w_dunes", at: 6800, dir: -1 }, { id: "m_minspeed", at: 2620, dir: 1 }, { id: "m_minspeed", at: 7620, dir: -1 }, { id: "i_motorway_end", at: 11800, dir: 1 }] });
+  // v0.38 PRACTICE GROUND: a two-lane loop road round the practice lot (lot drawn by js/src/16c-practice.js), south of
+  // Makkah Road. Not joined to the city roads: you get there from the menu ("Practice ground").
+  for (const [x, y] of [[2000, -1000], [2560, -1000], [2560, -1360], [2000, -1360]]) N(x, y);
+  chain([[2000, -1000], [2560, -1000], [2560, -1360], [2000, -1360], [2000, -1000]], { type: "rural", name: "Practice loop", limit: 80 });
   // inner avenues (now joined to the outer roads)
   chain([[160, -E], [160, -800], [160, -480], [160, -160], [160, 160], [160, 480], [160, 800], [160, E]], (i) => ({ type: "avenue", name: "Prince Sultan Road", limit: 70,
     crossings: i === 3 ? [180] : [] }));

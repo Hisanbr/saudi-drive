@@ -34,7 +34,7 @@ function applyLights() {   // your headlights
   HEAD.visible = on; HEAD.intensity = (SET.night ? 60 : 8) * (hi ? 1.7 : 1); HEAD.distance = hi ? 170 : 75; HEAD.angle = hi ? 0.42 : 0.55;
   HEAD.target.position.set(0, hi ? 0.4 : 0, hi ? -70 : -22);
   PM.userData.headMat.color.setHex(on ? 0xffffff : 0xe8e2c8);
-  if (HGLOW) { HGLOW.forEach((g) => { g.visible = on && SET.cam === "chase"; g.scale.setScalar(hi ? 2.6 : 1.5); g.material.opacity = SET.night ? (hi ? 0.95 : 0.7) : 0.35; }); }
+  if (HGLOW) { HGLOW.forEach((g) => { g.visible = on && SET.cam === "chase"; g.scale.setScalar(hi ? 2.6 : 1.5); g.material.opacity = SET.night ? (hi ? 0.95 : 0.7) : IN.flash > 0 ? 1 : 0.35; if (IN.flash > 0 && !SET.night) g.scale.setScalar(3.4); }); }   // v0.38: a flash shows in daylight too
   AIDS.lightKey = (on ? 1 : 0) + (hi ? 2 : 0);
   const b = $("#lightBtn"); b.classList.toggle("on", P.beam === 1); b.classList.toggle("hi", P.beam === 2);
   b.textContent = P.beam === 2 ? "🔆 High" : P.beam === 1 ? "💡 Low" : "💡 Off";

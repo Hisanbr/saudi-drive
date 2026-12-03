@@ -56,6 +56,39 @@ function renderSideMirrors() {
     DASH.visible = true; if (PM.userData.body) PM.userData.body.visible = bodyVis;
   }
 }
+// ---- v0.38 cockpit-view side mirrors: two small mirrors beside the rear-view mirror (like classic mobile driving games),
+// drawn straight onto the screen; phones refresh each one every 4th frame. Setting "Side mirrors".
+const CMIR = { n: 0, list: [] };
+function initCockpitMirrors() {
+  for (const sd of [-1, 1]) {
+    const rt = new THREE.WebGLRenderTarget(TOUCH ? 160 : 240, TOUCH ? 100 : 150), cam = new THREE.PerspectiveCamera(30, 1.6, 0.5, 160);
+    const tex = rt.texture; tex.repeat.set(-1, 1); tex.offset.set(1, 0); tex.colorSpace = THREE.SRGBColorSpace;
+    const sc = new THREE.Scene(), q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map: tex, depthTest: false, depthWrite: false })); q.position.z = -1; sc.add(q);
+    CMIR.list.push({ sd, rt, cam, sc, el: $(sd < 0 ? "#smL" : "#smR"), rect: null });
+  }
+  addEventListener("resize", () => CMIR.list.forEach((M) => (M.rect = null)));
+}
+function renderCockpitMirrors() {
+  const on = SET.sidemir !== false && SET.cam === "bonnet" && (state === "play" || state === "pause");
+  if (document.body.classList.contains("cmir") !== on) { document.body.classList.toggle("cmir", on); CMIR.list.forEach((M) => (M.rect = null)); }
+  if (!on || !CMIR.list.length) return;
+  CMIR.n++;
+  const f = F(P.a), r = RT(P.a);
+  CMIR.list.forEach((M, i) => {
+    if (!M.rect) { const b = M.el.getBoundingClientRect(); if (!b.width) return; M.rect = b; M.cam.aspect = b.width / b.height; M.cam.updateProjectionMatrix(); }
+    if (!TOUCH || CMIR.n % 4 === i * 2) {
+      const sd = M.sd, mx = P.x + r[0] * sd * (CAR.width / 2 + 0.3) + f[0] * (CAR.len * 0.15), my = P.y + r[1] * sd * (CAR.width / 2 + 0.3) + f[1] * (CAR.len * 0.15), mh = CAR.seat - 0.15;
+      M.cam.position.copy(V3(mx, my, mh)); M.cam.lookAt(V3(mx - f[0] * 30 + r[0] * sd * 7, my - f[1] * 30 + r[1] * sd * 7, mh - 0.6));
+      const bv = PM.userData.body ? PM.userData.body.visible : true; if (PM.userData.body) PM.userData.body.visible = true;
+      renderer.setRenderTarget(M.rt); renderer.render(scene, M.cam); renderer.setRenderTarget(null);
+      if (PM.userData.body) PM.userData.body.visible = bv;
+    }
+    const b = M.rect; renderer.autoClear = false;
+    renderer.setViewport(b.left, innerHeight - b.bottom, b.width, b.height); renderer.setScissor(b.left, innerHeight - b.bottom, b.width, b.height); renderer.setScissorTest(true);
+    renderer.render(M.sc, MIR.oc);
+    renderer.setScissorTest(false); renderer.setViewport(0, 0, innerWidth, innerHeight); renderer.autoClear = true;
+  });
+}
 function setQuality(l) {
   qLevel = clamp(l, 0, 3); const q = QL[qLevel];
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, q.pr));
@@ -91,7 +124,7 @@ function step(dt) {
   if (checkBounds(dt)) return;
   checkRules(dt, prevS);
   if (JM) checkReroute(dt);
-  cityStep(dt);
+  cityStep(dt); practiceStep(dt);
 }
 function loop(t) {
   requestAnimationFrame(loop);
@@ -108,19 +141,21 @@ function loop(t) {
   renderer.render(scene, camera);
   renderSideMirrors();
   renderMirror();
+  renderCockpitMirrors();
 }
 function startRun() {
   T.lastAcc = T.lastCrash = -99; P.push = null; P.spin = 0; SAFE.q = []; SAFE.ok = false;
-  RUN.fines = []; RUN.mistakes = []; RUN.spd = {}; RUN.done = new Set(); RUN.doneT = {}; RUN.t = 0; RUN.over = false; RUN.cp = 0; RUN.finished = false;
+  RUN.fines = []; RUN.mistakes = []; RUN.spd = {}; RUN.done = new Set(); RUN.doneT = {}; RUN.t = 0; RUN.over = false; RUN.cp = 0; RUN.finished = false; RUN.good = 0; RUN.goodT = {};
   WORLD.signs.forEach((g) => (g.shown = false)); RT_.EV.forEach((e) => (e.shown = false));
   RT_.juncs.forEach((J) => { const N = J.n || J; N.light = null; N.sigL = N.sigR = false; N.minV = 99; });
   WORLD.cones.forEach((c) => (c.hit = false));
   const m4 = new THREE.Matrix4();
   WORLD.cones.forEach((c, i) => { m4.makeTranslation(c.x, 0.38, -c.y); WORLD.coneMesh.setMatrixAt(i, m4); }); WORLD.coneMesh.instanceMatrix.needsUpdate = true;
-  P.belt = false; respawn(0); AG.forEach((o) => o.reset()); tfReset();
+  P.belt = false; respawn(0); if (PRACTICE) { practiceStart(); RUN.god = true; P.belt = true; } AG.forEach((o) => o.reset()); tfReset();
   HUD.update(); state = "play";
   if (JOBK) { jobSeed = navigator.webdriver ? 12345 : (Date.now() % 2147483646) + 1; /* automated tests repeat the same jobs */ Object.assign(JOB, { stage: "pickup", done: 0, comfort: 100, roughT: 0 }); TARGET = randomSpot(P.x, P.y); setRoute({ e: NET.spawn.e, dir: NET.spawn.dir, s: NET.spawn.s }); jobMarker(); }
-  if (JM) HUD.banner(JM.name + ": " + JM.brief + " Fasten your seat belt.", 6);
+  if (PRACTICE) HUD.banner("Practice ground: no traffic, no fines. Try the straight, the slalom, the circles. ↺ Start puts you back.", 6);
+  else if (JM) HUD.banner(JM.name + ": " + JM.brief + " Fasten your seat belt.", 6);
   else if (FREE) HUD.banner("Free drive in Jeddah: go anywhere. Fasten your seat belt. Fines still count!", 5);
   document.body.dataset.state = "play";
   FPS.warm = 3;
@@ -176,7 +211,7 @@ function finishRun() {
   $("#resSum").textContent = mn ? `SAR ${fmt(mn)}${mx > mn ? " – " + fmt(mx) : ""}` : "SAR 0";
   $("#resSum").classList.toggle("bad", mn > 0);
   const m = Math.floor(RUN.t / 60), s = Math.round(RUN.t % 60);
-  $("#resTime").textContent = `Time ${m}:${String(s).padStart(2, "0")} · ${RUN.fines.length} fine${RUN.fines.length === 1 ? "" : "s"} · ${RUN.mistakes.length} mistake${RUN.mistakes.length === 1 ? "" : "s"}`;
+  $("#resTime").textContent = `Time ${m}:${String(s).padStart(2, "0")} · ${RUN.fines.length} fine${RUN.fines.length === 1 ? "" : "s"} · ${RUN.mistakes.length} mistake${RUN.mistakes.length === 1 ? "" : "s"}${RUN.good ? ` · ✓ ${RUN.good} good move${RUN.good === 1 ? "" : "s"}` : ""}`;
   const ul = $("#resList"); ul.innerHTML = "";
   RUN.fines.forEach((f) => { const li = document.createElement("li"); li.className = "f"; li.textContent = `${f.en} — SAR ${fmt(f.min)}${f.max > f.min ? "–" + fmt(f.max) : ""}${f.where ? " · " + f.where : ""}`; ul.appendChild(li); });
   RUN.mistakes.forEach((f) => { const li = document.createElement("li"); li.textContent = `${f.en}${f.where ? " · " + f.where : ""}`; ul.appendChild(li); });

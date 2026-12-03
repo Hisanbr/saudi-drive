@@ -33,7 +33,7 @@ const puppeteer = require('puppeteer-core');
   await new Promise(r=>setTimeout(r,200));
   const s2 = await p.evaluate(()=>[SDZ.IN.left, SDZ.IN.right]);
   await touch('touchEnd', []);
-  console.log('gas from outside edge:', v1, ' slide to brake:', v2, ' steer L below button:', s1, ' slide to R:', s2);
+  console.log('gas from outside edge:', v1, ' slide onto brake (v0.38 expect gas still held, brake 0 — pedals stay under the finger):', v2, ' steer L below button:', s1, ' slide to R:', s2);
   // edit mode
   await p.keyboard.press('Escape'); await new Promise(r=>setTimeout(r,300)); console.log('state', await p.evaluate(()=>document.body.dataset.state));
   await p.evaluate(()=>{ window.SDZ; });

@@ -198,3 +198,19 @@ body[data-state=map] #mapPanel{display:flex}
 body.cockpit #cockpit{display:flex;justify-content:center;align-items:flex-end}
 #cockpit canvas{height:88%;width:auto;margin-bottom:1%;border-radius:10px}
 body.cockpit .wheel{color:#2a2d31}body.cockpit .wheel svg{filter:drop-shadow(0 0 1px rgba(255,255,255,.7)) drop-shadow(0 3px 6px rgba(0,0,0,.6))}
+
+/* v0.38: tilt steering hides the wheel and arrows; "wheel on the right" swaps the two control groups */
+body.tiltmode .wheel,body.tiltmode #tLeft,body.tiltmode #tRight{display:none}
+body.lefty #touch{flex-direction:row-reverse}body.lefty .right{flex-direction:row-reverse}body.lefty .left{align-items:flex-end}
+/* v0.38 cockpit side mirrors, beside the rear-view mirror */
+.smir{display:none;position:absolute;top:calc(max(10px,env(safe-area-inset-top)) + 64px);width:min(104px,13vw);height:54px;border:3px solid #1d2126;border-radius:14px 14px 18px 18px;box-shadow:0 3px 10px rgba(0,0,0,.35);pointer-events:none}
+#smL{right:calc(50% + min(125px,15vw) + 10px)}#smR{left:calc(50% + min(125px,15vw) + 10px)}
+body.cmir .smir{display:block}body.cmir #toasts{width:min(175px,21vw)}
+.toast.good{background:rgba(22,120,64,.88);color:#fff}.toast.good b{font-weight:700}
+/* v0.38 practice ground panel (right side, below the map) */
+#practBox{display:none;position:absolute;left:50%;transform:translateX(-50%);top:calc(max(10px,env(safe-area-inset-top)) + 80px);gap:10px;align-items:center;padding:4px 6px 4px 10px;border-radius:10px;background:rgba(10,16,12,.6);color:#fff;font:600 11px/1.2 system-ui,sans-serif;pointer-events:auto;z-index:3;white-space:nowrap}
+body.mirror #practBox,body.cmir #practBox{top:calc(max(10px,env(safe-area-inset-top)) + 136px)}
+body.practice[data-state=play] #practBox,body.practice[data-state=pause] #practBox{display:flex}
+#practBox div{display:flex;flex-direction:column;align-items:flex-start;gap:1px}#practBox span{opacity:.7;font-weight:500;font-size:9.5px}
+#practBox i{display:block;width:44px;height:7px;border-radius:4px;background:rgba(255,255,255,.18);overflow:hidden}#practBox u{display:block;height:100%;width:0;background:#3ddc84;text-decoration:none}#practBox u.br{background:#ff5a4f}
+#pkStart{padding:6px 9px;border-radius:8px;border:0;background:#ffd23a;color:#1d1600;font-weight:700}

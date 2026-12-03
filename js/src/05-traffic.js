@@ -207,6 +207,8 @@ function tfHighway(c, e, dt) {
   c.lcT = (c.lcT || 0) - dt; if (c.lcT > 0) return; c.lcT = 0.8 + Math.random() * 0.6;
   const want = Math.min(e.lim[Math.round((c.s / e.len) * (e.pts.length - 1))] || 120, 150) / 3.6 * c.v0;
   const lead = laneOccupied(e, c.dir, c.s, c.k, 0.1, 45, c);
+  // v0.38: you flash your lights behind a car in a left lane -> it moves over to the right when there is room
+  if (IN.flash && c.k > 0 && NP.e === e && NP.dir === c.dir && !NP.node && NP.li != null) { const d = (c.s - NP.s) * c.dir, kp = NP.lanes - 1 - NP.li; if (d > 3 && d < 70 && Math.abs(kp - c.k) < 0.6 && !laneOccupied(e, c.dir, c.s, c.k - 1, 10, 25, c)) { c.k -= 1; c.flashed = true; return; } }
   if (lead && (lead.v || 0) < want - 2 && c.k < lanes - 1 && !c.slowLook && !laneOccupied(e, c.dir, c.s, c.k + 1, 18, 30, c)) { c.k += 1; return; }   // overtake on the left
   if (c.k > 0 && !laneOccupied(e, c.dir, c.s, c.k - 1, 14, 70, c)) { c.k -= 1; return; }                                                           // keep right when there is room
   // flash a slow player sitting in a left lane in front of us
@@ -221,7 +223,7 @@ function tfPut(eid, s, dir, k = 0) {
   c.mesh.visible = true; place(c.mesh, p.x, p.y, p.h); return c;
 }
 function tfInit() {
-  TF.on = FREE; if (!TF.on) return;
+  TF.on = FREE && !PRACTICE; if (!TF.on) return;
   for (let i = 0; i < TF.max; i++) { const c = tfMakeCar(i); TF.cars.push(c); AG.push(c); }
 }
 function tfReset() { if (!TF.on) return; TF.cars.forEach((c) => c.reset()); for (let i = 0; i < TF.max; i++) tfSpawn(true); }

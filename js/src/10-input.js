@@ -6,7 +6,8 @@ const KB = { gas: 0, brake: 0, g: 0, b: 0 };                  // keyboard pedals
 const WHL = { id: null, v: 0, la: 0, lx: 0 };
 // on-screen steering wheel. v0.33: close to a real car — full lock after 1.5 turns (540°) by default, so small finger
 // moves make small corrections. Setting "Steering ratio": real 540° · medium 360° · quick 220°.
-const WHEEL_DEG = () => +SET.wlock || 540;
+// v0.38: phones default to 270° (3/4 turn) — a thumb on a small wheel; PC keeps 540°. Setting "Steering lock".
+const WHEEL_DEG = () => +SET.wlock || (TOUCH ? 270 : 540);
 const WHEEL_LOCK_RAD = () => WHEEL_DEG() * Math.PI / 180;
 let AUTO = false;
 const KEYS = { KeyH: "horn", KeyF: "flash", ArrowUp: "gas", KeyW: "gas", ArrowDown: "brake", KeyS: "brake", ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right" };
@@ -56,7 +57,7 @@ function pedalAmt(c, y) {
   return 0.05 + 0.95 * t;   // bottom edge = 5 %, rises evenly, full in the top 10 %
 }
 function refreshHeld() {
-  IN.gas = IN.brake = IN.left = IN.right = IN.horn = 0;
+  IN.gas = IN.brake = IN.left = IN.right = IN.horn = IN.flash = 0;
   for (const [id, c] of ptrs) { if (c.k === "wheel") continue; IN[c.k] = c.k === "gas" || c.k === "brake" ? Math.max(IN[c.k], pedalAmt(c, PY.get(id))) : 1; }
   for (const k of ["gas", "brake"]) { const n = k === "gas" ? $("#tGas") : $("#tBrake"); n.style.setProperty("--p", IN[k].toFixed(2)); }
   CTL.forEach((c) => { if (!c.tap && c.k !== "wheel") c.node.classList.toggle("on", !!IN[c.k]); });
@@ -72,10 +73,10 @@ layer.addEventListener("pointerdown", (e) => {
   if (state === "edit") { const c = hitCtl(e.clientX, e.clientY); if (c) { EDIT.drag = { c, id: e.pointerId }; try { layer.setPointerCapture(e.pointerId); } catch (x) {} } return; }
   const c = hitCtl(e.clientX, e.clientY);
   if (!c) { lookStart(e); try { layer.setPointerCapture(e.pointerId); } catch (x) {} return; }
-  if (c.k === "wheel") { const r = c.node.getBoundingClientRect(); WHL.id = e.pointerId; WHL.cx = r.left + r.width / 2; WHL.cy = r.top + r.height / 2; WHL.r = r.width / 2; WHL.lx = e.clientX; WHL.la = Math.atan2(e.clientY - WHL.cy, e.clientX - WHL.cx); try { layer.setPointerCapture(e.pointerId); } catch (x) {} vibrate(6); return; }
-  if (c.tap) { c.tap(); vibrate(10); c.node.classList.add("on"); setTimeout(() => c.node.classList.remove("on"), 150); return; }
+  if (c.k === "wheel") { const r = c.node.getBoundingClientRect(); WHL.id = e.pointerId; WHL.cx = r.left + r.width / 2; WHL.cy = r.top + r.height / 2; WHL.r = r.width / 2; WHL.lx = e.clientX; WHL.la = Math.atan2(e.clientY - WHL.cy, e.clientX - WHL.cx); try { layer.setPointerCapture(e.pointerId); } catch (x) {} return; }
+  if (c.tap) { c.tap(); c.node.classList.add("on"); setTimeout(() => c.node.classList.remove("on"), 150); return; }
   ptrs.set(e.pointerId, c); PY.set(e.pointerId, e.clientY); try { layer.setPointerCapture(e.pointerId); } catch (x) {}
-  vibrate(8); refreshHeld();
+  refreshHeld();
 });
 layer.addEventListener("pointermove", (e) => {
   if (state === "edit") { if (EDIT.drag && EDIT.drag.id === e.pointerId) placeCtl(EDIT.drag.c, e.clientX / innerWidth, e.clientY / innerHeight); return; }
@@ -84,18 +85,22 @@ layer.addEventListener("pointermove", (e) => {
     // turn the wheel: angle around its centre (or sideways drag near the centre), full lock = WHEEL_DEG()
     // turned step by step (each move adds its own small angle), so you can keep turning round for a sharp turn,
     // go past full lock, and the wheel answers at once when you turn back. Near the centre a sideways drag also works.
+    // v0.38: one way of turning only — round the rim. Very close to the centre the angle jumps, so moves there are ignored.
     const dx = e.clientX - WHL.cx, dy = e.clientY - WHL.cy, a = Math.atan2(dy, dx);
-    const step = (Math.hypot(dx, dy) < WHL.r * 0.3 ? (e.clientX - WHL.lx) / (WHL.r * 0.6) : wrapA(a - WHL.la)) / WHEEL_LOCK_RAD();
+    const step = Math.hypot(dx, dy) < WHL.r * 0.22 ? 0 : wrapA(a - WHL.la) / WHEEL_LOCK_RAD();
     WHL.la = a; WHL.lx = e.clientX;
     WHL.v = clamp(WHL.v + step, -1, 1);
     return;
   }
   if (!ptrs.has(e.pointerId)) return;
   { const cur = ptrs.get(e.pointerId); if (cur.k === "horn" || cur.k === "flash") return; }   // horn / flash stay on until you lift the finger
-  const c = hitCtl(e.clientX, e.clientY, true);
   PY.set(e.pointerId, e.clientY);
-  if (c && c !== ptrs.get(e.pointerId)) { ptrs.set(e.pointerId, c); vibrate(5); refreshHeld(); }
-  else if (c && (c.k === "gas" || c.k === "brake")) refreshHeld();
+  // v0.38: a pedal stays under the finger that pressed it (like a foot): sliding sideways never jumps to the other pedal;
+  // up/down still presses harder/softer. Only the ◀ ▶ buttons let a finger slide from one to the other.
+  const cur = ptrs.get(e.pointerId);
+  if (cur.k === "gas" || cur.k === "brake") { refreshHeld(); return; }
+  const c = hitCtl(e.clientX, e.clientY, true);
+  if (c && c !== cur && (c.k === "left" || c.k === "right")) { ptrs.set(e.pointerId, c); refreshHeld(); }
 });
 const lift = (e) => {
   if (EDIT.drag && EDIT.drag.id === e.pointerId) { const c = EDIT.drag.c; EDIT.drag = null; saveLayout(); return; }
@@ -126,7 +131,12 @@ function saveLayout() {
   CTL.forEach((c) => { if (c.node.classList.contains("free")) SET.layout[c.id] = [parseFloat(c.node.style.left) / 100, parseFloat(c.node.style.top) / 100]; });
   saveSet();
 }
-function applyCtlMode() { document.body.classList.toggle("wheelmode", (SET.ctl || "wheel") === "wheel"); }
+function applyCtlMode() {
+  const m = SET.ctl || "wheel";
+  document.body.classList.toggle("wheelmode", m === "wheel"); document.body.classList.toggle("tiltmode", m === "tilt");
+  document.body.classList.toggle("lefty", SET.side === "right");   // v0.38: wheel on the right, pedals on the left
+  if (m === "tilt") { tiltOn(); setTimeout(tiltZero, 300); }
+}
 function applyLayout() {
   applyCtlMode();
   document.documentElement.style.setProperty("--tbs", SET.btnSize ?? 1);
@@ -140,7 +150,7 @@ $("#editReset").onclick = () => { SET.layout = {}; SET.btnSize = 1; SET.btnAlpha
 $("#szR").oninput = (e) => { SET.btnSize = +e.target.value; document.documentElement.style.setProperty("--tbs", SET.btnSize); saveSet(); };
 $("#opR").oninput = (e) => { SET.btnAlpha = +e.target.value; document.documentElement.style.setProperty("--tbo", SET.btnAlpha); saveSet(); };
 applyLayout();
-const tap = (id, fn) => $(id).addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); fn(); vibrate(8); });
+const tap = (id, fn) => $(id).addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); fn(); });
 tap("#beltBtn", () => toggleBelt()); tap("#lightBtn", () => toggleLights()); tap("#camBtn", () => toggleCam()); tap("#pauseBtn", () => togglePause());
 function toggleGear() {
   if (Math.abs(P.v) > 0.6) { HUD.banner("Stop first, then change gear", 1.6); return; }
@@ -148,6 +158,27 @@ function toggleGear() {
 }
 function toggleInd(d) { P.ind = P.ind === d ? 0 : d; P.indT = 0; }
 function toggleBelt() { P.belt = !P.belt; HUD.banner(P.belt ? "Seat belt on ✓" : "Seat belt off", 1.4); }
+// v0.38: on phones the camera button switches Chase <-> Cockpit; the driver's eye is for PC / tablets (settings: Camera)
 const CAMS = ["chase", "driver", "bonnet"];
-function toggleCam() { SET.cam = CAMS[(CAMS.indexOf(SET.cam) + 1) % CAMS.length]; saveSet(); applyCam(); }
+const camList = () => (TOUCH && innerWidth < 1000 && SET.cam !== "driver" ? ["chase", "bonnet"] : CAMS);
+function toggleCam() { const L = camList(); SET.cam = L[(L.indexOf(SET.cam) + 1) % L.length]; saveSet(); applyCam(); }
 
+// ---- v0.38 tilt steering (setting "Steering control: tilt"): turn the phone like a wheel. The angle when you choose tilt
+// (or press Resume) is "straight"; about 40° each way = full lock. "Invert" fixes phones that report the other way.
+const TILT = { v: 0, a0: null, raw: 0, on: false };
+function tiltAngle(e) {
+  const g = e.accelerationIncludingGravity; if (!g || g.x === null) return null;
+  const ang = ((screen.orientation && screen.orientation.angle) ?? window.orientation ?? 0) * D2R;
+  const sx = g.x * Math.cos(ang) + g.y * Math.sin(ang), sy = -g.x * Math.sin(ang) + g.y * Math.cos(ang);   // gravity in screen axes
+  return Math.atan2(sx, Math.hypot(sy, g.z || 0));
+}
+function tiltOn() {
+  if (TILT.on) return; TILT.on = true;
+  const go = () => addEventListener("devicemotion", (e) => {
+    const a = tiltAngle(e); if (a === null) return; TILT.raw = a; if (TILT.a0 === null) TILT.a0 = a;
+    TILT.v = clamp(((a - TILT.a0) / (40 * D2R)) * (SET.tiltInv ? 1 : -1), -1, 1);
+  });
+  if (typeof DeviceMotionEvent !== "undefined" && DeviceMotionEvent.requestPermission) DeviceMotionEvent.requestPermission().then((r) => r === "granted" && go()).catch(() => {});
+  else go();
+}
+const tiltZero = () => { TILT.a0 = TILT.on ? TILT.raw : null; };
