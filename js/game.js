@@ -4,6 +4,7 @@
              camera · loop & auto-quality · test mode & autopilot
    ===================================================================== */
 import * as THREE from "three";
+import { GLTFLoader } from "./GLTFLoader.js";
 
 const LV = window.LEVEL, FINES = window.FINES, MIST = window.MISTAKES, SIGNS = window.SIGNS, SNAMES = window.SIGN_NAMES;
 const $ = (s) => document.querySelector(s);
@@ -542,7 +543,86 @@ function carGeo(key) {
   return (GEO.cars[key] = { C, body, glass, roof, rim: new THREE.CylinderGeometry(C.wr * 0.62, C.wr * 0.62, 0.28, 12).rotateZ(Math.PI / 2) });
 }
 const CAR_KEYS = () => Object.keys(window.CARS);
-function carMesh(color, key = "sedan") {
+// ---- Kenney Car Kit models (models/*.glb, CC0). Loaded before boot; if any fails, that car uses the outline model.
+const KM = {};
+function loadModels() {
+  const names = new Set([...Object.values(window.CARS || {}).map((c) => c.model), ...(window.TRAFFIC_LOOKS || []).map((t) => t.model)].filter(Boolean));
+  const L = new GLTFLoader();
+  const one = (n) => new Promise((res) => L.load(`models/${n}.glb`, (g) => { try { KM[n] = prepModel(g.scene); } catch (e) { console.warn("model", n, e); } res(); }, undefined, () => res()));
+  return Promise.race([Promise.all([...names].map(one)), new Promise((r) => setTimeout(r, 20000))]);
+}
+// one palette texture (colormap.png): the car's paint is the palette cell its body uses most; we repaint that cell per colour
+function prepModel(root) {
+  let map = null, body = null; const wheels = [];
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    map = map || o.material.map;
+    if (/^wheel/.test(o.name) || /^wheel/.test(o.parent && o.parent.name)) return;
+    if (/body/.test(o.name) || /body/.test(o.parent && o.parent.name)) body = body || o;
+  });
+  root.children.forEach((o) => { if (/^wheel/.test(o.name)) wheels.push(o.name); });
+  const cnt = {};
+  if (body && body.geometry.attributes.uv) {
+    const uv = body.geometry.attributes.uv, idx = body.geometry.index;
+    const n = idx ? idx.count : uv.count;
+    for (let i = 0; i < n; i++) { const k = idx ? idx.getX(i) : i; const c = Math.floor(clamp(uv.getX(k), 0, 0.999) * 16) + "," + Math.floor(clamp(uv.getY(k), 0, 0.999) * 4); cnt[c] = (cnt[c] || 0) + 1; }
+  }
+  // the paint = the most-used palette cell that is a real colour (greys are bumpers, trim, tyres, glass)
+  let paint = null;
+  if (map && map.image) {
+    const cv = document.createElement("canvas"); cv.width = 16; cv.height = 4; const cx = cv.getContext("2d"); cx.drawImage(map.image, 0, 0, 16, 4);
+    const px = cx.getImageData(0, 0, 16, 4).data;
+    paint = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a]).find((k) => { const [c, r] = k.split(",").map(Number), i = (r * 16 + c) * 4; return Math.max(px[i], px[i + 1], px[i + 2]) - Math.min(px[i], px[i + 1], px[i + 2]) > 45; }) || null;
+  }
+  const box = new THREE.Box3().setFromObject(root), size = box.getSize(new THREE.Vector3());
+  return { root, map, paint, wheels, box, size, mats: {} };
+}
+function paintTex(M, color) {
+  if (M.mats[color]) return M.mats[color];
+  let tex = M.map;
+  if (M.paint && M.map && M.map.image) {
+    const img = M.map.image, cv = document.createElement("canvas"); cv.width = img.width; cv.height = img.height;
+    const cx = cv.getContext("2d"); cx.drawImage(img, 0, 0);
+    const cw = cv.width / 16, ch = cv.height / 4, [pc, pr] = M.paint.split(",").map(Number);
+    const target = new THREE.Color(color), avg = (col) => { const d = cx.getImageData(col * cw, pr * ch, cw, ch).data; let r = 0, g = 0, b = 0; for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; } const q = d.length / 4; return [r / q, g / q, b / q]; };
+    const a0 = avg(pc);
+    // the paint usually spans the cell and its twin column (light/shade pair): repaint both if they're the same hue
+    const cols = [pc]; for (const nb of [pc - 1, pc + 1]) if (nb >= 0 && nb < 16) { const a = avg(nb); if (Math.hypot(a[0] - a0[0], a[1] - a0[1], a[2] - a0[2]) < 70) cols.push(nb); }
+    const L0 = Math.max(20, (a0[0] + a0[1] + a0[2]) / 3);
+    for (const col of cols) {
+      const im = cx.getImageData(col * cw, pr * ch, cw, ch), d = im.data;
+      for (let i = 0; i < d.length; i += 4) { const k = clamp(((d[i] + d[i + 1] + d[i + 2]) / 3) / L0, 0.55, 1.3); d[i] = clamp(target.r * 255 * k, 0, 255); d[i + 1] = clamp(target.g * 255 * k, 0, 255); d[i + 2] = clamp(target.b * 255 * k, 0, 255); }
+      cx.putImageData(im, col * cw, pr * ch);
+    }
+    tex = new THREE.CanvasTexture(cv); tex.flipY = false; tex.colorSpace = THREE.SRGBColorSpace;
+  }
+  return (M.mats[color] = new THREE.MeshLambertMaterial({ map: tex }));
+}
+function kenneyMesh(color, key, model, keep) {
+  const M = KM[model], C = window.CARS[key] || window.CARS.sedan;
+  const g = new THREE.Group(), s = C.len / M.size.z;
+  const mat = keep ? (M.mats.own = M.mats.own || new THREE.MeshLambertMaterial({ map: M.map })) : paintTex(M, color);
+  const inner = M.root.clone(true);
+  inner.traverse((o) => { if (o.isMesh) { o.material = mat; o.castShadow = true; } });
+  inner.scale.setScalar(s); inner.rotation.y = Math.PI;   // Kenney cars face +z; ours face -z
+  inner.position.set(-(M.box.min.x + M.box.max.x) / 2 * s * -1, -M.box.min.y * s, (M.box.min.z + M.box.max.z) / 2 * s);
+  g.add(inner);
+  const wheels = M.wheels.map((n) => { const w = inner.getObjectByName(n); w.rotation.order = "YXZ"; return { o: w, front: /front/.test(n), y0: w.rotation.y, sg: Math.abs(w.rotation.y) > 1.5 ? -1 : 1 }; });
+  const W = M.size.x * s, H = M.size.y * s, front = C.len / 2, back = -C.len / 2;
+  const head = new THREE.MeshBasicMaterial({ color: 0xfff6d0 }), tail = new THREE.MeshBasicMaterial({ color: 0x7a0f14 });
+  const lampG = new THREE.BoxGeometry(0.26, 0.08, 0.03);
+  for (const x of [-0.33, 0.33]) {
+    const h = new THREE.Mesh(lampG, head); h.position.set(x * W, H * 0.4, -front - 0.02); g.add(h);
+    const t = new THREE.Mesh(lampG, tail); t.position.set(x * W, H * 0.45, -back + 0.02); g.add(t);
+  }
+  const sh = new THREE.Mesh(GEO.shadow, MAT.shadow); sh.scale.set(W / 1.8, 1, C.len / 4.3); sh.position.y = 0.03; g.add(sh);
+  const none = new THREE.Object3D();
+  g.userData = { tail, cab: none, roof: none, body: inner, C, front, back, headMat: head, wheels, wr: 0.3 * s, kenney: true, hx: W / 2 - 0.06, indY: H * 0.42, revY: H * 0.32 };
+  return g;
+}
+function carMesh(color, key = "sedan", look = null) {
+  const model = look ? look.model : (window.CARS[key] || {}).model;
+  if (model && KM[model]) return kenneyMesh(color, key, model, look && look.keep);
   const g = new THREE.Group(), S = carGeo(key), C = S.C, paint = new THREE.MeshLambertMaterial({ color });
   const body = new THREE.Mesh(S.body, paint); g.add(body);
   const cab = new THREE.Mesh(S.glass, MAT.glass); g.add(cab);
@@ -600,13 +680,13 @@ const SEAT = new THREE.Vector3(-0.4, CAR.seat, 0.08);   // driver's eye in the c
 function buildPlayer() {
   PM = carMesh(window.CAR_COLORS[SET.color ?? 0] ?? 0xf7f7f7, CARKEY);
   PM.rotation.order = "YXZ";   // heading, then pitch, then roll (for body lean)
-  const ind = new THREE.MeshBasicMaterial({ color: 0x5a3a10 }), fz = -PM.userData.front + 0.15, bz = -PM.userData.back - 0.15, hx = CAR.width / 2 - 0.04;
+  const ind = new THREE.MeshBasicMaterial({ color: 0x5a3a10 }), fz = -PM.userData.front + 0.15, bz = -PM.userData.back - 0.15, hx = PM.userData.hx || CAR.width / 2 - 0.04, iy = PM.userData.indY || 0.75;
   for (const [x, z, side] of [[-hx, fz, -1], [hx, fz, 1], [-hx, bz, -1], [hx, bz, 1]]) {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.12), ind.clone()); m.position.set(x, 0.75, z); m.userData.side = side; PM.add(m); INDL.push(m);
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.12), ind.clone()); m.position.set(x, iy, z); m.userData.side = side; PM.add(m); INDL.push(m);
   }
   BL = [PM.userData.tail];
   REV = new THREE.MeshBasicMaterial({ color: 0x555555 });
-  const rv = new THREE.Mesh(GEO.lamp, REV); rv.position.set(0, CAR.wr + 0.3, -PM.userData.back + 0.06); PM.add(rv);
+  const rv = new THREE.Mesh(GEO.lamp, REV); rv.position.set(0, PM.userData.revY || CAR.wr + 0.3, -PM.userData.back + 0.06); PM.add(rv);
   // driver's-eye cockpit (Saudi cars are left-hand drive): dashboard, windscreen frame, doors, mirrors, big wheel.
   // Car-local coordinates: x right, y up, front = -z. The driver's eye is at SEAT.
   DASH = new THREE.Group();
@@ -889,10 +969,11 @@ function crossingClear(c) {
   return !TF.cars.some((o) => o.active && o.mode === "edge" && close(o.e, o.s, o.dir, o.v));
 }
 function tfMakeCar(i) {
-  const m = carMesh(CAR_COLS[(i * 5 + 3) % CAR_COLS.length], ["sedan", "sedan", "hatch", "suv", "sedan", "pickup", "suv", "hatch"][i % 8]); m.visible = false; scene.add(m);
+  const LK = window.TRAFFIC_LOOKS || [], look = i % 4 === 3 && LK.length ? LK[(i >> 2) % LK.length] : null;
+  const m = carMesh(CAR_COLS[(i * 5 + 3) % CAR_COLS.length], look ? look.key : ["sedan", "sedan", "hatch", "suv", "sedan", "pickup", "suv", "hatch"][i % 8], look); m.visible = false; scene.add(m);
   const ind = [];   // turn signals: front + back, left (-1) and right (+1)
-  const U = m.userData, hx = U.C.width / 2 - 0.04;
-  for (const [x, z, side] of [[-hx, -U.front + 0.15, -1], [hx, -U.front + 0.15, 1], [-hx, -U.back - 0.15, -1], [hx, -U.back - 0.15, 1]]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 0.12), new THREE.MeshBasicMaterial({ color: 0x5a3a10 })); b.position.set(x, U.C.wr + 0.42, z); b.userData.side = side; m.add(b); ind.push(b); }
+  const U = m.userData, hx = U.hx || U.C.width / 2 - 0.04;
+  for (const [x, z, side] of [[-hx, -U.front + 0.15, -1], [hx, -U.front + 0.15, 1], [-hx, -U.back - 0.15, -1], [hx, -U.back - 0.15, 1]]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 0.12), new THREE.MeshBasicMaterial({ color: 0x5a3a10 })); b.position.set(x, U.indY || U.C.wr + 0.42, z); b.userData.side = side; m.add(b); ind.push(b); }
   const c = { kind: "car", role: "net", mesh: m, active: false, x: 0, y: 0, a: 0, v: 0, e: null, dir: 1, s: 0, k: 0, mode: "edge", u: 0, nx: null, stopT: 0, stopped: false, v0: 0.85,
     reset() { this.active = false; this.mesh.visible = false; },
     update(dt) {
@@ -1832,8 +1913,9 @@ function updateCamera(dt) {
   if (SKY) SKY.position.set(P.x, 0, -P.y);
   sun.position.set(P.x + 60, 140, -P.y + 45); sun.target.position.set(P.x, 0, -P.y);   // shadows follow you
   INDL.forEach((m) => m.material.color.setHex(P.ind && m.userData.side === P.ind && Math.floor(performance.now() / 380) % 2 === 0 ? 0xffa000 : 0x5a3a10));
-  BL[0].color.setHex(P.braking ? 0xff2020 : 0x7a0f14); REV.color.setHex(P.gear < 0 ? 0xffffff : 0x555555);
+  BL[0].color.setHex(P.braking ? 0xff2020 : 0x7a0f14); REV.color.setHex(P.gear < 0 ? 0xffffff : 0x555555); REV.visible = P.gear < 0;
   if (WHEEL) WHEEL.rotation.z = -P.steer * 1.6;
+  if (PM.userData.wheels) { const U = PM.userData; U.spin = ((U.spin || 0) + (P.v * dt) / U.wr) % (Math.PI * 2); for (const w of U.wheels) { w.o.rotation.x = U.spin * w.sg; if (w.front) w.o.rotation.y = w.y0 + P.steer * 0.45; } }
   LOOK.yaw += (LOOK.target - LOOK.yaw) * (1 - Math.exp(-(LOOK.id === null ? 5 : 14) * dt));
   const f = F(P.a), fl = F(P.a + LOOK.yaw);
   let sh = 0;
@@ -2283,4 +2365,4 @@ window.SDZ = {
   },
   sim(sec, dt = 1 / 60) { for (let t = 0; t < sec && state === "play"; t += dt) step(dt); return { s: P.s, fines: RUN.fines.map((f) => f.en), mistakes: RUN.mistakes.map((m) => m.en + " @" + m.where), state, v: P.v }; },
 };
-try { boot(); } catch (e) { $("#bootMsg").textContent = "Could not start 3D: " + e.message; console.error(e); }
+loadModels().then(() => { try { boot(); } catch (e) { $("#bootMsg").textContent = "Could not start 3D: " + e.message; console.error(e); } });
