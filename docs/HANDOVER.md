@@ -154,6 +154,12 @@ Title: **Road to KSA: Rukhsa** (Rukhsa = licence). Credit line: **By Hisan Enter
 Main screen look (owner): very dark forest green background, the title as the main heading, "Hisan Enterprises" small underneath, humble and quiet (no flashy effects).
 Also planned (Godot, with the licence test): Saudi-style **licence points** — each fine adds points, 24 points = licence suspended (retake the test); without a licence only private ground (palace, practice ground) is legal; public roads = heavy fine + sent home; missions, jobs, highway locked until you pass.
 
+## OWNER NOTES 3 (3 Dec night, playing v0.40) — for v0.41 (web fix pack, before Godot)
+1. Leaving the palace: the gate opens with just a **honk** (no MAMU shout needed from inside).
+2. Entering: the 📢 MAMU button shows only when the car **faces the gate** (stopped outside, nose towards it).
+3. Controls: gear button + brake pedal on the same side = awkward. Make the **gear shifter simpler and thinner and move it to the steering side**; move the **quick-look buttons to the pedal side, above the pedals**. Quick look must stay turned **until the button is released** (check it never snaps back early while held).
+(more notes may follow; also apply NEW NAME + main screen look in the same release)
+
 ## OWNER NOTES 2 (3 Dec evening) — collected, owner lets Claude decide web-now vs Godot; do the small web items together, then Godot
 **Web, next small update (v0.40): — ALL DONE in v0.40 (see work log)**
 - Gas pedal hold point at real-car levels (pedal to hold 30/50/80/100/120 km/h ≈ 10/14/22/29/36 %): part-throttle loss that grows with speed, L(v) = 0.6·min(1, v/28)^0.7 m/s² × (1 − g), zero at standstill (creep and pull-away unchanged), both physics models + Jolt shadow.
