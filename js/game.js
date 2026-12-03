@@ -815,7 +815,7 @@ const place = (obj, x, y, a, h = 0) => { obj.position.set(x, h, -y); obj.rotatio
 // =====================================================================
 // PLAYER
 // =====================================================================
-const P = { x: 0, y: 0, a: 0, v: 0, steer: 0, gear: 1, belt: false, ind: 0, indT: 0, braking: false, idx: 0, s: 0, d: 0, dot: 1, loc: null };
+const P = { x: 0, y: 0, a: 0, v: 0, steer: 0, gear: 1, belt: false, ind: 0, indT: 0, beam: 0, haz: false, braking: false, idx: 0, s: 0, d: 0, dot: 1, loc: null };
 let PM, DASH, WHEEL, BL = [], INDL = [], REV;
 // the player's car (garage choice) — see cars.js
 const CARKEY = window.CARS && window.CARS[SET.car] ? SET.car : "sedan", CAR = window.CARS[CARKEY];
@@ -842,7 +842,7 @@ function buildPlayer() {
   };
   box(1.74, 0.36, 0.6, cDash, 0, 0.72, -1.0);                   // dashboard body
   box(1.74, 0.045, 0.56, cTop, 0, 0.93, -1.03, 0.18);           // dashboard top, lower at the windscreen so a bit of bonnet shows
-  box(0.5, 0.08, 0.22, cTop, -0.4, 0.99, -0.8, 0.25);           // hood over the instruments (driver side)
+  box(0.62, 0.025, 0.2, cTop, -0.4, 1.1, -0.93, 0.22);           // visor over the instrument cluster (driver side)
   box(0.3, 0.36, 0.5, cDash, 0, 0.62, -0.62);                   // centre console
   // windscreen frame: thin A-pillars, header, and the roof lining above you
   beam([-0.86, 0.95, -1.22], [-0.71, 1.5, -0.45], 0.045, cTrim); beam([0.86, 0.95, -1.22], [0.71, 1.5, -0.45], 0.045, cTrim);
@@ -857,7 +857,7 @@ function buildPlayer() {
     box(0.012, 0.11, 0.19, lam(0x9fb4c4), sd * 1.0, 1.08, -0.98, 0, sd * 0.3);
   }
   // steering wheel: rim, hub and three spokes, in a tilted holder so it turns about its own axis
-  const holder = new THREE.Group(); holder.position.set(-0.4, 1.0, -0.62); holder.rotation.x = -0.45; DASH.add(holder);
+  const holder = new THREE.Group(); holder.position.set(-0.4, 0.94, -0.6); holder.rotation.x = -0.45; DASH.add(holder);
   WHEEL = new THREE.Group(); holder.add(WHEEL);
   WHEEL.add(new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.028, 8, 28), cTop));
   WHEEL.add(new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.05, 14).rotateX(Math.PI / 2), cTrim));
@@ -1197,6 +1197,13 @@ function tfSpawn(near) {
     c.mesh.visible = true; place(c.mesh, p.x, p.y, p.h);
     return;
   }
+}
+// test hook: put a traffic car on road e at s metres, driving direction dir, lane k (0 = right lane)
+function tfPut(eid, s, dir, k = 0) {
+  const c = TF.cars.find((q) => !q.active) || TF.cars[TF.cars.length - 1], e = NET.edges[eid];
+  const n = dir > 0 ? e.n1 : e.n0, p = ePos(e, s, dir, edgeEnd(e, n).p.off - LANE * k);
+  Object.assign(c, { active: true, e, s, dir, k, mode: "edge", u: 0, nx: null, stopped: false, stopT: 0, v: 8, v0: 0.85, x: p.x, y: p.y, a: p.h });
+  c.mesh.visible = true; place(c.mesh, p.x, p.y, p.h); return c;
 }
 function tfInit() {
   TF.on = FREE; if (!TF.on) return;
@@ -1542,6 +1549,13 @@ function checkRules(dt, prevS) {
   if (!P.belt && kmh > 5) fine("seatbelt");
   // headlights at night
   T.dark = SET.night && !P.lights && kmh > 10 ? (T.dark || 0) + dt : 0;
+  // high beam (not a quick flash) while a car comes towards you at night: you dazzle the other driver
+  if (SET.night && P.beam === 2 && !IN.flash) {
+    const f = F(P.a), r = RT(P.a), V = TF.on && TF.V ? TF.V : AG.filter((o) => o.kind === "car" && o.mesh && o.mesh.visible);
+    const dazzle = V.some((o) => { if (o.isPlayer) return false; const dx = o.x - P.x, dy = o.y - P.y, al = dx * f[0] + dy * f[1], la = Math.abs(dx * r[0] + dy * r[1]); return al > 5 && al < 150 && la < 14 && Math.cos(o.a - P.a) < -0.7; });
+    T.hb = dazzle ? (T.hb || 0) + dt : 0;
+    if (T.hb > 3) { mistake("highbeam", { once: "hb" + Math.floor(RUN.t / 30) }); T.hb = 0; }
+  } else T.hb = 0;
   if (T.dark > 4) mistake("lightsoff", { once: "lo" + Math.floor(RUN.t / 60) });
   // road rules from the network: lanes, wrong way, junctions, roundabouts, signals, no entry, banned turns
   networkRules(dt, kmh);
@@ -1868,16 +1882,17 @@ function vibrate(p) { if (SET.vib && navigator.vibrate) try { navigator.vibrate(
 // =====================================================================
 // INPUT
 // =====================================================================
-const IN = { gas: 0, brake: 0, left: 0, right: 0, horn: 0 };   // gas/brake: 0..1 (progressive)
+const IN = { gas: 0, brake: 0, left: 0, right: 0, horn: 0, flash: 0 };   // gas/brake: 0..1 (progressive)
 const KB = { gas: 0, brake: 0, g: 0, b: 0 };                  // keyboard pedals: press builds up over about half a second
 const WHL = { id: null, v: 0, la: 0, lx: 0 };
 const WHEEL_LOCK = 110 * Math.PI / 180;   // wheel turn for full lock (smaller = quicker sharp turns)   // on-screen steering wheel (Dr. Driving style)
 let AUTO = false;
-const KEYS = { KeyH: "horn", ArrowUp: "gas", KeyW: "gas", ArrowDown: "brake", KeyS: "brake", ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right" };
+const KEYS = { KeyH: "horn", KeyF: "flash", ArrowUp: "gas", KeyW: "gas", ArrowDown: "brake", KeyS: "brake", ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right" };
 addEventListener("keydown", (e) => {
   if (e.repeat) return;
   if (KEYS[e.code]) { const k = KEYS[e.code]; if (k === "gas" || k === "brake") KB[k] = 1; else IN[k] = 1; e.preventDefault(); }
   if (e.code === "KeyR") toggleGear();
+  if (e.code === "KeyG") toggleHaz();
   if (e.code === "KeyQ" || e.code === "KeyZ") toggleInd(-1);
   if (e.code === "KeyE" || e.code === "KeyX") toggleInd(1);
   if (e.code === "KeyB") toggleBelt();
@@ -1894,6 +1909,7 @@ addEventListener("blur", () => { for (const k in IN) IN[k] = 0; KB.gas = KB.brak
 const CTL = [
   { id: "#tWheel", k: "wheel" }, { id: "#hornBtn", k: "horn" }, { id: "#tLeft", k: "left" }, { id: "#tRight", k: "right" }, { id: "#tGas", k: "gas" }, { id: "#tBrake", k: "brake" },
   { id: "#gearBtn", tap: () => toggleGear() }, { id: "#bL", tap: () => toggleInd(-1) }, { id: "#bR", tap: () => toggleInd(1) },
+  { id: "#hazBtn", tap: () => toggleHaz() }, { id: "#flashBtn", k: "flash" },
 ];
 CTL.forEach((c) => (c.node = $(c.id)));
 const layer = $("#touchLayer"), ptrs = new Map();
@@ -2015,7 +2031,7 @@ function toggleCam() { SET.cam = CAMS[(CAMS.indexOf(SET.cam) + 1) % CAMS.length]
 // =====================================================================
 // PHYSICS
 // =====================================================================
-let shake = 0, bump = 0, bumpAmp = 1;
+let shake = 0, bump = 0, bumpAmp = 1; const STB = { t: 0, d: 0 };
 // how fast the car turns at a given speed (m/s): strong at low speed, calmer on the highway
 // tightest turn: radius ~4.6 m for the sedan (nimble cars less, big SUV / pickup more) — a little tighter than real, for playability
 const KMAX = (CAR.steer || 1) / 4.6;
@@ -2027,9 +2043,14 @@ function physics(dt) {
   const digital = (IN.right - IN.left) * SET.steer;
   const ramp = (on, v) => (on ? Math.min(1, Math.max(0.05, v + 1.2 * dt)) : 0);
   KB.g = ramp(KB.gas, KB.g); KB.b = ramp(KB.brake, KB.b);
-  const ctl = AUTO ? autopilot(dt) : { gas: Math.max(IN.gas, KB.g), brake: Math.max(IN.brake, KB.b), steer: digital || WHL.v * SET.steer };
+  // wheel: small dead zone in the middle and a soft centre (fine corrections), full lock still at the end of the turn
+  const shape = (x) => { const a = Math.max(0, Math.abs(x) - 0.04) / 0.96; return Math.sign(x) * (0.55 * a + 0.45 * a * a); };
+  // buttons: steer builds up the longer you hold (a tap = a small correction), faster when slow (parking)
+  STB.t = digital ? (Math.sign(digital) === STB.d ? STB.t + dt : 0) : 0; STB.d = Math.sign(digital);
+  const dGain = digital ? Math.min(1, 0.35 + STB.t * (Math.abs(P.v) < 6 ? 3.2 : 1.6)) : 0;
+  const ctl = AUTO ? autopilot(dt) : { gas: Math.max(IN.gas, KB.g), brake: Math.max(IN.brake, KB.b), steer: digital ? digital * dGain : shape(WHL.v) * SET.steer };
   const target = clamp(ctl.steer, -1, 1);
-  P.steer += (target - P.steer) * (1 - Math.exp(-(target === 0 ? 14 : 11) * dt));
+  P.steer += (target - P.steer) * (1 - Math.exp(-(target === 0 ? 10 + Math.abs(P.v) * 0.4 : 11) * dt));   // lets go: wheel returns to centre, quicker at speed
   let v = P.v;
   const g = clamp(+ctl.gas || 0, 0, 1), br = clamp(+ctl.brake || 0, 0, 1);
   // car physics: engine pull fades with speed, air drag grows with speed², rolling resistance and engine braking;
@@ -2065,6 +2086,107 @@ function physics(dt) {
   return prevS;
 }
 
+
+// =====================================================================
+// YOUR CAR: glossy paint with sky reflections, a proper bonnet and a live instrument cluster (driver / bonnet views)
+// =====================================================================
+const MYCAR = { env: null, paint: null, bonnet: null, cluster: null, cv: null, cx: null, tex: null, t: 0 };
+function makeEnv() {   // a tiny sky + ground scene turned into a reflection map
+  const es = new THREE.Scene(), g = new THREE.SphereGeometry(10, 24, 12), cols = [];
+  const top = new THREE.Color(0x3f8fd8), hor = new THREE.Color(0xeaf4fb), gnd = new THREE.Color(0xb89a70);
+  for (let i = 0; i < g.attributes.position.count; i++) { const y = g.attributes.position.getY(i) / 10; const c = y > 0 ? hor.clone().lerp(top, Math.min(1, y * 2)) : gnd.clone().lerp(hor, Math.max(0, 1 + y * 4)); cols.push(c.r, c.g, c.b); }
+  g.setAttribute("color", new THREE.Float32BufferAttribute(cols, 3));
+  es.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
+  const pm = new THREE.PMREMGenerator(renderer); const rt = pm.fromScene(es, 0.02); pm.dispose(); return rt.texture;
+}
+function buildMyCar() {
+  MYCAR.env = makeEnv();
+  const col = new THREE.Color(window.CAR_COLORS[SET.color ?? 0] ?? 0xf7f7f7);
+  // 1) glossy paint on the outside model (keeps the model's own texture: glass, lights, trim)
+  const inner = PM.userData.body;
+  if (PM.userData.kenney && inner) {
+    const mats = new Map();
+    inner.traverse((o) => { if (!o.isMesh) return; const m0 = o.material; if (!mats.has(m0)) mats.set(m0, new THREE.MeshStandardMaterial({ map: m0.map, roughness: 0.34, metalness: 0.08, envMap: MYCAR.env, envMapIntensity: 0.7 })); o.material = mats.get(m0); });
+    MYCAR.paint = [...mats.values()];
+  }
+  // 2) the bonnet you see from the driver's seat / bonnet camera: a smooth crowned panel with a crease, cowl and wipers
+  const W = CAR.width - 0.16, z0 = -1.22, z1 = -(CAR.len / 2) + 0.12, seg = 18, base = CAR.seat - 0.33, drop = 0.1;
+  const g = new THREE.PlaneGeometry(W, z0 - z1, seg, seg).rotateX(-Math.PI / 2);
+  const pos = g.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), zz = pos.getZ(i), t = (zz + (z0 - z1) / 2) / (z0 - z1);   // t: 0 at the windscreen, 1 at the nose
+    const u = x / (W / 2), crown = 0.05 * (1 - u * u) - 0.035 * Math.pow(Math.abs(u), 6), crease = 0.012 * Math.exp(-Math.pow((Math.abs(u) - 0.45) / 0.05, 2));
+    const nose = -drop * t * t - (t > 0.9 ? Math.pow((t - 0.9) / 0.1, 2) * 0.12 : 0);
+    pos.setXYZ(i, x * (1 - 0.05 * t), base + crown + crease + nose, z0 - t * (z0 - z1));
+  }
+  g.computeVertexNormals();
+  const bm = new THREE.MeshStandardMaterial({ color: col, roughness: 0.3, metalness: 0.08, envMap: MYCAR.env, envMapIntensity: 0.55 });
+  const B = new THREE.Group(); B.add(new THREE.Mesh(g, bm));
+  const blk = lam(0x111316);
+  const cowl = new THREE.Mesh(new THREE.BoxGeometry(W + 0.04, 0.05, 0.16), blk); cowl.position.set(0, base + 0.03, z0 + 0.05); B.add(cowl);
+  for (const [x, r] of [[-0.42, 0.12], [0.2, 0.06]]) { const w = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.018, 0.025), blk); w.position.set(x, base + 0.07, z0 + 0.02); w.rotation.y = r; B.add(w); }
+  for (const sd of [-1, 1]) { const f = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.07, z0 - z1), bm); f.position.set(sd * (W / 2 + 0.04), base - 0.02, (z0 + z1) / 2); B.add(f); }   // wing tops
+  B.visible = false; PM.add(B); MYCAR.bonnet = B;
+  // 3) instrument cluster: speedometer + rev counter + warning lamps, drawn into a small texture
+  MYCAR.cv = document.createElement("canvas"); MYCAR.cv.width = 512; MYCAR.cv.height = 192; MYCAR.cx = MYCAR.cv.getContext("2d");
+  MYCAR.tex = new THREE.CanvasTexture(MYCAR.cv); MYCAR.tex.colorSpace = THREE.SRGBColorSpace; MYCAR.tex.anisotropy = 4;
+  const cl = new THREE.Mesh(new THREE.PlaneGeometry(0.58, 0.2175), new THREE.MeshBasicMaterial({ map: MYCAR.tex, fog: false }));
+  cl.position.set(-0.4, 0.99, -0.87); cl.rotation.x = -0.3; DASH.add(cl); MYCAR.cluster = cl;
+  drawCluster();
+}
+function engineRpm() {
+  const SD = CAR.sound, kmh = Math.abs(P.v) * 3.6, tops = SD.gears;
+  let gi = 1; while (kmh > tops[gi] && gi < tops.length - 1) gi++;
+  const frac = clamp((kmh - tops[gi - 1]) / (tops[gi] - tops[gi - 1]), 0, 1), span = SD.redline - 850;
+  return 850 + frac * span * (gi === 1 ? 0.75 : 0.6) + (gi > 1 ? span * 0.22 : 0) * (1 - frac * 0.3) + (FEEL.gas || 0) * 450;
+}
+function drawCluster() {
+  const c = MYCAR.cx, W = 512, H = 192, night = SET.night === true;
+  c.fillStyle = "#07090c"; c.fillRect(0, 0, W, H);
+  const gauge = (cx, cy, R, val, max, step, label, red) => {
+    c.save(); c.translate(cx, cy);
+    const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25, ang = (v) => a0 + (a1 - a0) * clamp(v / max, 0, 1);
+    c.lineWidth = 3; c.strokeStyle = "#2a3038"; c.beginPath(); c.arc(0, 0, R, a0, a1); c.stroke();
+    if (red) { c.strokeStyle = "#d33"; c.lineWidth = 5; c.beginPath(); c.arc(0, 0, R - 3, ang(red), a1); c.stroke(); }
+    c.fillStyle = night ? "#9fd0ff" : "#e8eef4"; c.font = "bold 15px sans-serif"; c.textAlign = "center"; c.textBaseline = "middle";
+    for (let v = 0; v <= max + 0.01; v += step) { const a = ang(v); c.strokeStyle = "#cfd6dd"; c.lineWidth = 2; c.beginPath(); c.moveTo(Math.cos(a) * (R - 4), Math.sin(a) * (R - 4)); c.lineTo(Math.cos(a) * (R - 13), Math.sin(a) * (R - 13)); c.stroke(); c.fillText(String(Math.round(v)), Math.cos(a) * (R - 26), Math.sin(a) * (R - 26)); }
+    const a = ang(val); c.strokeStyle = "#ff3b1f"; c.lineWidth = 4; c.beginPath(); c.moveTo(-Math.cos(a) * 8, -Math.sin(a) * 8); c.lineTo(Math.cos(a) * (R - 8), Math.sin(a) * (R - 8)); c.stroke();
+    c.fillStyle = "#1b1f25"; c.beginPath(); c.arc(0, 0, 9, 0, 7); c.fill();
+    c.fillStyle = "#8a96a3"; c.font = "11px sans-serif"; c.fillText(label, 0, R * 0.45);
+    c.restore();
+  };
+  const kmh = Math.abs(P.v) * 3.6;
+  gauge(96, 100, 86, kmh, 200, 20, "km/h");
+  gauge(W - 96, 100, 86, engineRpm() / 1000, 8, 1, "×1000 rpm", CAR.sound.redline / 1000);
+  // centre: digital speed, gear, warning lamps
+  c.textAlign = "center"; c.textBaseline = "middle";
+  c.fillStyle = "#fff"; c.font = "bold 34px sans-serif"; c.fillText(String(Math.round(kmh)), W / 2, 70);
+  c.fillStyle = "#8a96a3"; c.font = "12px sans-serif"; c.fillText("km/h", W / 2, 94);
+  c.fillStyle = P.gear < 0 ? "#ffcc00" : "#7fe08a"; c.font = "bold 22px sans-serif"; c.fillText(P.gear < 0 ? "R" : "D", W / 2, 124);
+  const blink = Math.floor(performance.now() / 380) % 2 === 0;
+  const lamp = (x, y, on, color, draw) => { c.save(); c.translate(x, y); c.globalAlpha = on ? 1 : 0.13; c.fillStyle = c.strokeStyle = color; draw(); c.restore(); };
+  const arrow = (d) => () => { c.beginPath(); c.moveTo(14 * d, 0); c.lineTo(0, -10); c.lineTo(0, -4); c.lineTo(-12 * d, -4); c.lineTo(-12 * d, 4); c.lineTo(0, 4); c.lineTo(0, 10); c.closePath(); c.fill(); };
+  lamp(W / 2 - 58, 30, blink && (P.ind === -1 || P.haz), "#3ddc56", arrow(-1));
+  lamp(W / 2 + 58, 30, blink && (P.ind === 1 || P.haz), "#3ddc56", arrow(1));
+  lamp(W / 2 - 20, 30, P.beam === 1 || (P.beam === 0 && false), "#3ddc56", () => { c.lineWidth = 2.5; c.beginPath(); c.arc(4, 0, 8, -1.6, 1.6); c.stroke(); for (let k = -1; k <= 1; k++) { c.beginPath(); c.moveTo(-3, k * 5); c.lineTo(-12, k * 5 + 3); c.stroke(); } });
+  lamp(W / 2 + 20, 30, P.beam === 2 || IN.flash > 0, "#2f7bff", () => { c.lineWidth = 2.5; c.beginPath(); c.arc(4, 0, 8, -1.6, 1.6); c.stroke(); for (let k = -1; k <= 1; k++) { c.beginPath(); c.moveTo(-3, k * 5); c.lineTo(-12, k * 5); c.stroke(); } });
+  lamp(W / 2, 160, P.haz && blink, "#ff3b30", () => { c.lineWidth = 3; c.beginPath(); c.moveTo(0, -11); c.lineTo(12, 9); c.lineTo(-12, 9); c.closePath(); c.stroke(); });
+  lamp(W / 2 - 40, 160, !P.belt, "#ff3b30", () => { c.beginPath(); c.arc(0, -8, 4, 0, 7); c.fill(); c.lineWidth = 3; c.beginPath(); c.moveTo(-6, 10); c.lineTo(-3, -2); c.lineTo(3, -2); c.lineTo(6, 10); c.stroke(); c.beginPath(); c.moveTo(-7, -3); c.lineTo(7, 9); c.stroke(); });
+  lamp(W / 2 + 40, 160, !!AIDS.near && AIDS.near < 0.8, "#ffb020", () => { c.font = "bold 16px sans-serif"; c.fillText("P", 0, 0); c.lineWidth = 2; c.beginPath(); c.arc(0, 0, 11, 0, 7); c.stroke(); });
+  MYCAR.tex.needsUpdate = true;
+}
+function updateMyCar(dt) {
+  const drv = SET.cam === "driver", bon = SET.cam === "bonnet";
+  if (MYCAR.bonnet) MYCAR.bonnet.visible = drv || bon;
+  if (PM.userData.kenney && PM.userData.body) PM.userData.body.visible = !(drv || bon);   // from inside you see the bonnet + cockpit, not the low-poly shell
+  if (MYCAR.paint) { const k = SET.night ? 0.1 : 0.7; MYCAR.paint.forEach((m) => (m.envMapIntensity = k)); if (MYCAR.bonnet) MYCAR.bonnet.children[0].material.envMapIntensity = SET.night ? 0.1 : 0.55; }
+  // headlamp boxes and their glow sit just past the nose: not shown from inside (the light beam still is)
+  PM.traverse((o) => { if (o.isMesh && o.material === PM.userData.headMat) o.visible = !(drv || bon); });
+  if (HGLOW && (drv || bon)) HGLOW.forEach((g) => (g.visible = false));
+  INDL.forEach((m) => (m.visible = !(drv || bon)));
+  MYCAR.t -= dt;
+  if (drv && MYCAR.t <= 0) { MYCAR.t = 1 / 15; drawCluster(); }
+}
 
 // =====================================================================
 // DRIVING AIDS: where your wheels will go (two lines on the road) + a parking-style sensor for kerbs and cars
@@ -2137,6 +2259,10 @@ function updateAids(dt) {
   AIDS.beepT -= dt;
   if (AIDS.near < 0.8 && AIDS.beepT <= 0 && SET.snd !== false && Math.abs(P.v) > 0.05) { AIDS.beepT = AIDS.near < 0.3 ? 0.13 : AIDS.near < 0.55 ? 0.28 : 0.5; beep(); }
 }
+function tick(on) {   // indicator relay click
+  if (SET.snd === false || !AC) return;
+  try { const o = AC.createOscillator(), g = AC.createGain(); o.type = "square"; o.frequency.value = on ? 2100 : 1500; g.gain.setValueAtTime(0.05, AC.currentTime); g.gain.exponentialRampToValueAtTime(0.0001, AC.currentTime + 0.025); o.connect(g); g.connect(AC.destination); o.start(); o.stop(AC.currentTime + 0.03); } catch (e) {}
+}
 function beep() {
   try {
     AC = AC || new (window.AudioContext || window.webkitAudioContext)();
@@ -2163,7 +2289,11 @@ function updateCamera(dt) {
   place(PM, P.x, P.y, P.a);
   if (SKY) SKY.position.set(P.x, 0, -P.y);
   sun.position.set(P.x + 60, 140, -P.y + 45); sun.target.position.set(P.x, 0, -P.y);   // shadows follow you
-  INDL.forEach((m) => m.material.color.setHex(P.ind && m.userData.side === P.ind && Math.floor(performance.now() / 380) % 2 === 0 ? 0xffa000 : 0x5a3a10));
+  const blinkOn = Math.floor(performance.now() / 380) % 2 === 0;
+  INDL.forEach((m) => m.material.color.setHex(((P.ind && m.userData.side === P.ind) || P.haz) && blinkOn ? 0xffa000 : 0x5a3a10));
+  if ((P.ind || P.haz) && state === "play" && blinkOn !== AIDS.blink) tick(blinkOn);
+  AIDS.blink = blinkOn;
+  if (AIDS.lightKey !== (P.lights || IN.flash > 0 ? 1 : 0) + (P.beam === 2 || IN.flash > 0 ? 2 : 0)) applyLights();
   BL[0].color.setHex(P.braking ? 0xff2020 : 0x7a0f14); REV.color.setHex(P.gear < 0 ? 0xffffff : 0x555555); REV.visible = P.gear < 0;
   if (WHEEL) WHEEL.rotation.z = -P.steer * 1.6;
   if (PM.userData.wheels) { const U = PM.userData; U.spin = ((U.spin || 0) + (P.v * dt) / U.wr) % (Math.PI * 2); for (const w of U.wheels) { w.o.rotation.x = U.spin * w.sg; if (w.front) w.o.rotation.y = w.y0 + P.steer * 0.45; } }
@@ -2222,11 +2352,20 @@ function applyTime() {
   $("#sTime").textContent = `Time: ${n ? "night" : "day"}`; $("#mTime").textContent = n ? "🌙 Night drive" : "☀️ Day drive";
 }
 function applyLights() {   // your headlights
-  HEAD.visible = !!P.lights; HEAD.intensity = SET.night ? 60 : 8;
-  PM.userData.headMat.color.setHex(P.lights ? 0xffffff : 0xe8e2c8);
-  $("#lightBtn").classList.toggle("on", !!P.lights);
+  // beam: 0 off, 1 low (dipped), 2 high (main). Holding Flash = high beam for as long as you hold it.
+  P.lights = P.beam > 0;
+  const hi = P.beam === 2 || IN.flash > 0, on = P.lights || IN.flash > 0;
+  HEAD.visible = on; HEAD.intensity = (SET.night ? 60 : 8) * (hi ? 1.7 : 1); HEAD.distance = hi ? 170 : 75; HEAD.angle = hi ? 0.42 : 0.55;
+  HEAD.target.position.set(0, hi ? 0.4 : 0, hi ? -70 : -22);
+  PM.userData.headMat.color.setHex(on ? 0xffffff : 0xe8e2c8);
+  if (HGLOW) { HGLOW.forEach((g) => { g.visible = on && SET.cam === "chase"; g.scale.setScalar(hi ? 2.6 : 1.5); g.material.opacity = SET.night ? (hi ? 0.95 : 0.7) : 0.35; }); }
+  AIDS.lightKey = (on ? 1 : 0) + (hi ? 2 : 0);
+  const b = $("#lightBtn"); b.classList.toggle("on", P.beam === 1); b.classList.toggle("hi", P.beam === 2);
+  b.textContent = P.beam === 2 ? "🔆 High" : P.beam === 1 ? "💡 Low" : "💡 Off";
 }
-function toggleLights() { P.lights = !P.lights; applyLights(); HUD.banner(P.lights ? "Headlights on" : "Headlights off", 1.2); }
+function toggleLights() { P.beam = (P.beam + 1) % 3; applyLights(); HUD.banner(P.beam === 2 ? "High beam" : P.beam === 1 ? "Headlights on (low beam)" : "Headlights off", 1.2); }
+function toggleHaz() { P.haz = !P.haz; $("#hazBtn").classList.toggle("on", P.haz); HUD.banner(P.haz ? "Hazard lights on" : "Hazard lights off", 1.2); }
+let HGLOW = null;
 
 // =====================================================================
 // GAME STATES, LOOP, AUTO-QUALITY
@@ -2298,7 +2437,7 @@ function loop(t) {
     HUD.frame(); TEST.frame();
   }
   autoQuality(dt);
-  if (PM) { updateCamera(dt); updateAids(dt); }
+  if (PM) { updateCamera(dt); updateAids(dt); updateMyCar(dt); }
   renderer.render(scene, camera);
   renderMirror();
 }
@@ -2533,6 +2672,11 @@ function boot() {
   initMats(); initGeo(); buildWorld(); buildPlayer(); makeAgents(); initMirror(); initAids();
   // your headlights: one spotlight from the front of the car
   HEAD = new THREE.SpotLight(0xfff3d6, 60, 90, 0.55, 0.45, 1.2); HEAD.position.set(0, 0.8, -1.8); HEAD.target.position.set(0, 0, -20); PM.add(HEAD); PM.add(HEAD.target);
+  // glow around your headlamps (bigger on high beam)
+  { const gt = canvasTex(64, 64, (c) => { const g = c.createRadialGradient(32, 32, 1, 32, 32, 31); g.addColorStop(0, "rgba(255,250,235,1)"); g.addColorStop(0.25, "rgba(255,240,200,.55)"); g.addColorStop(1, "rgba(255,230,180,0)"); c.fillStyle = g; c.fillRect(0, 0, 64, 64); });
+    HGLOW = [];
+    PM.traverse((o) => { if (o.isMesh && o.material === PM.userData.headMat) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: gt, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); sp.position.copy(o.position); sp.position.z -= 0.06; sp.scale.setScalar(1.5); sp.visible = false; PM.add(sp); HGLOW.push(sp); } }); }
+  buildMyCar();
   applyTime();
   setQuality(qLevel); applyCam();
   addEventListener("resize", () => { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
@@ -2605,9 +2749,9 @@ bindSet("#sQ", "quality", (v) => `Graphics: ${v === "auto" ? "auto" : ["high", "
 function tryFull() { if (TOUCH && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); }
 
 // headless test hooks
-window.SDZ = { WORLD, AIDS, kerbDist,
+window.SDZ = { WORLD, AIDS, toggleLights, toggleHaz, T, tfPut, kerbDist,
   P, RUN, RT: RT_, NET, NP, JM, JOB, AG, TF, findRoute: (a, b) => findRoute(NET, a, b), start: startRun, respawn, IN, AP,
-  setAuto(v) { AUTO = v; if (v) { P.belt = true; if (SET.night) { P.lights = true; applyLights(); } } },
+  setAuto(v) { AUTO = v; if (v) { P.belt = true; if (SET.night) { P.beam = 1; applyLights(); } } },
   // put the car on any road of the network: edge id, metres along it, metres right of the centre (in the driving direction), direction +1/-1
   place(eid, s, dl = "right", dir = 1, kmh = 0) {   // dl: metres right of the centre, or "right" / "inner" lane
     const e = NET.edges[eid], p = e.pts.reduce((b, q) => (Math.abs(q.s - s) < Math.abs(b.s - s) ? q : b), e.pts[0]);

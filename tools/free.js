@@ -45,6 +45,13 @@ const puppeteer = require('puppeteer-core');
   console.log('lane change on the solid lines (expect solid-line mistake) =>', await p.evaluate(() => { SDZ.start(); SDZ.P.belt = true; const e = SDZ.NET.edges.find(e => e.name === 'Sari Street' && e.len > 250 && e.oneway === 0);
     SDZ.place(e.id, e.len - 26, 'right', 1, 20); SDZ.P.ind = -1; let o = SDZ.sim(0.6); const r = [Math.cos(SDZ.P.a), -Math.sin(SDZ.P.a)]; SDZ.P.x -= r[0] * 3.75; SDZ.P.y -= r[1] * 3.75; o = SDZ.sim(0.5); SDZ.P.ind = 0;
     return JSON.stringify({ fines: o.fines, mistakes: o.mistakes.map(m => m.split(' @')[0]) }); }));
+  // lights: high beam towards oncoming traffic at night = mistake; low beam = fine; hazard + flash don't count as turn signals
+  const beam = (b) => p.evaluate((b) => { SDZ.start(); SDZ.P.belt = true; if (!document.body.classList.contains('night')) document.querySelector('#mTime').click();
+    const e = SDZ.NET.edges.find(e => e.name === 'Sari Street' && e.len > 250 && e.oneway === 0); SDZ.place(e.id, 20, 'right', 1, 40); SDZ.P.beam = b - 1; SDZ.toggleLights(); SDZ.tfPut(e.id, 170, -1, 0); SDZ.tfPut(e.id, 230, -1, 1);
+    let o; for (let t = 0; t < 60; t += 0.5) { SDZ.IN.gas = SDZ.P.v * 3.6 < 45 ? 1 : 0; o = SDZ.sim(0.5); if (o.mistakes.some(m => /High beam/.test(m))) break; } SDZ.IN.gas = 0;
+    const r = JSON.stringify({ beam: SDZ.P.beam, mistakes: o.mistakes.map(m => m.split(' @')[0]) }); document.querySelector('#mTime').click(); return r; }, b);
+  console.log('night, high beam with oncoming cars (expect high-beam mistake) =>', await beam(2));
+  console.log('night, low beam (expect nothing) =>', await beam(1));
   console.log('out of bounds -> back on the road =>', await p.evaluate(() => { SDZ.start(); SDZ.P.belt = true; const e = SDZ.NET.edges.find(e => e.name === 'Sari Street');
     SDZ.place(e.id, 100, 'right', 1, 40); for (let t = 0; t < 3; t += 0.25) { SDZ.IN.gas = 1; SDZ.sim(0.25); } SDZ.IN.gas = 0;
     SDZ.P.x = 9000; SDZ.P.y = 9000; SDZ.sim(0.1); return JSON.stringify({ x: Math.round(SDZ.P.x), y: Math.round(SDZ.P.y), road: SDZ.NP.e && SDZ.NP.e.name, fines: SDZ.RUN.fines.length }); }));

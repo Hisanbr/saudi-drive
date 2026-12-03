@@ -152,3 +152,7 @@ body.night #lightBtn:not(.on){background:var(--r);border-color:#fff}
 
 /* driving aids: red screen edge when a corner of your car is close to a kerb or a car */
 #prox { position: fixed; inset: 0; pointer-events: none; opacity: 0; z-index: 5; box-shadow: inset 0 0 60px 18px rgba(255, 40, 30, .75); transition: opacity .12s; }
+/* hazard + headlight flash */
+.tb.haz{min-width:44px;color:#ff5a4a;font-size:20px}.tb.haz.on{background:#e0302a;color:#fff;border-color:#fff}
+.horn.flash{width:46px;height:46px;font-size:18px}.horn.flash.on{background:rgba(120,170,255,.7)}
+#lightBtn.hi{background:#2f6bff;color:#fff}

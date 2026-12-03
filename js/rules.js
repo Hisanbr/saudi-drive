@@ -42,6 +42,7 @@ window.MISTAKES = {
   cone:      { en: "Hit a cone",                        tip: "Change lane early at road works." },
   offroad:   { en: "Left the road",                     tip: "Stay on the asphalt." },
   lightsoff: { en: "Driving at night without headlights", tip: "Switch your headlights on (Lights button or L)." },
+  highbeam: { en: "High beam dazzling oncoming traffic", tip: "Dip to low beam when a car comes towards you (Lights button)." },
   solidlane: { en: "Changed lane over a solid line",    tip: "The lines go solid before a junction: choose your lane earlier." },
   wronglane: { en: "Turned from the wrong lane",        tip: "Left turns from the left lane, right turns from the right lane." },
 };
