@@ -1,4 +1,8 @@
-# Saudi Drive: Zero Fine — handover
+# Road to KSA: Rukhsa (formerly Saudi Drive) — handover
+
+> **NEXT (owner approved, 3 Dec 2026 night): start the Godot move.** Live web version = sdz-42 (v0.42), ~30 fps on the owner's phone (was 10–15 in v0.40) — web tuning stops here.
+> Step 1 = **Godot parity spec**: write `docs/GODOT-PARITY.md` — a checklist of everything the web game does (controls, car feel numbers, rules/fines/mistakes, HUD, GPS, traffic + personalities, missions/jobs, palace + Grand Mamu Gate, garage, settings, sounds), each item with how to verify it (from tools/*.js tests). Light work, then publish (commit) and report.
+> Then G1 (Godot project, Jeddah map from data/*.json, car + controls, cameras, Android APK via GitHub Actions — check fps early), G2 rules/HUD/GPS, G3 traffic/missions/jobs, G4 palace/gate/garage/settings/tests, v1.0 graphics; then licence test + points. **Each step needs the owner's "go".** Owner's new sounds (27 files, CC0 mostly — check each) are in the Drive folder's "sounds" subfolder (id 1UV0cRmm0RMRju0SogazPAROQyNi46NcG).
 
 Read this first in any new chat working on the game. Live site: https://hisanbr.github.io/saudi-drive/
 (GitHub Pages, branch `main`, root). Owner plans to take the game far (open world based on **Jeddah**).
