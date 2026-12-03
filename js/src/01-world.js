@@ -348,6 +348,7 @@ function buildScenery() {
   }));
 
   WORLD.solids.forEach((s) => blds.push({ x: s.x, y: s.y, a: s.a, w: s.w, d: s.d, h: s.h, c: 0xd9c8a8, solid: true }));
+  palms.push(...EXTRA_PALMS);   // v0.40: palms in the palace grounds (16b-city)
   RT_.rings.forEach((G) => { for (let i = 0; i < 5; i++) { const t = (i / 5) * 6.283; palms.push({ x: G.cx + Math.cos(t) * 4.5, y: G.cy + Math.sin(t) * 4.5, s: 1.1 }); } });
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), col = new THREE.Color();
   // ---- buildings (sdz-29): Jeddah-style blocks drawn by floors and bays, shops on the ground floor, roof details ----

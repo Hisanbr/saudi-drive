@@ -51,7 +51,7 @@ const spot = (d) => {
 let jobSeed = 12345; const jobRnd = () => ((jobSeed = (jobSeed * 16807) % 2147483647) / 2147483647);   // jobs: own random sequence (tests can repeat it)
 const randomSpot = (x, y, min = 450, max = 1500) => {
   for (let t = 0; t < 400; t++) {
-    const e = NET.edges[(jobRnd() * NET.edges.length) | 0]; if (!URBAN(e.pts[0].type) || e.len < 90) continue;
+    const e = NET.edges[(jobRnd() * NET.edges.length) | 0]; if (!URBAN(e.pts[0].type) || e.len < 90 || (e.def && e.def.private)) continue;
     let dir = jobRnd() < 0.5 ? 1 : -1; if (e.oneway) dir = e.oneway;
     const s = 35 + jobRnd() * (e.len - 70), p = e.pts[Math.round(s / e.len * (e.pts.length - 1))], d = Math.hypot(p.x - x, p.y - y);
     if (d >= min && d <= max) return { e, dir, s };
@@ -59,8 +59,8 @@ const randomSpot = (x, y, min = 450, max = 1500) => {
   return { e: NET.spawn ? NET.spawn.e : NET.edges[0], dir: 1, s: 20 };
 };
 let TARGET = JM && !JM.job ? spot(JM.to) : null;
-if (FREE && !JM && !PRACTICE) try { NET.spawn = spot({ from: "n660_370", to: "n480_370", at: 30 }); } catch (e) {}
-if (PRACTICE) NET.spawn = spot({ from: "n2000_-1000", to: "n2560_-1000", at: 60 });   // v0.36: free drive starts at your palace
+if (FREE && !JM && !PRACTICE) try { NET.spawn = spot({ from: "n640_335", to: "n640_160", at: 60 }); } catch (e) {}   // v0.40: on the Diwan lawn, facing the Grand Mamu Gate
+if (PRACTICE) NET.spawn = spot({ from: "n2000_-1000", to: "n2560_-1000", at: 60 });   // v0.38: the practice ground
 if (JM && !JM.job) NET.spawn = spot(JM.from);
 if (JM && JM.job) { NET.spawn = randomSpot(0, 0, 0, 700); TARGET = randomSpot(NET.spawn.e.pts[0].x, NET.spawn.e.pts[0].y); }
 const RT_ = JM ? buildNetRoute(NET, findRoute(NET, NET.spawn, TARGET), NET.spawn, TARGET)   // Jeddah mission: GPS route
@@ -446,6 +446,7 @@ function buildScenery() {
   }));
 
   WORLD.solids.forEach((s) => blds.push({ x: s.x, y: s.y, a: s.a, w: s.w, d: s.d, h: s.h, c: 0xd9c8a8, solid: true }));
+  palms.push(...EXTRA_PALMS);   // v0.40: palms in the palace grounds (16b-city)
   RT_.rings.forEach((G) => { for (let i = 0; i < 5; i++) { const t = (i / 5) * 6.283; palms.push({ x: G.cx + Math.cos(t) * 4.5, y: G.cy + Math.sin(t) * 4.5, s: 1.1 }); } });
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), col = new THREE.Color();
   // ---- buildings (sdz-29): Jeddah-style blocks drawn by floors and bays, shops on the ground floor, roof details ----
@@ -1122,7 +1123,7 @@ const turnOf = (n, from, to) => { const t = wrapA(edgeEnd(to, n).hIn + Math.PI -
 function tfPlan(c) {
   const n = c.dir > 0 ? c.e.n1 : c.e.n0;
   if (n.kind !== "junction" && n.kind !== "ring") return null;
-  const opts = n.edges.filter((o) => (o !== c.e || (n.kind === "ring" && n.edges.length === 1)) && !(o.oneway && o.oneway !== edgeEnd(o, n).away) && !n.bans.some((b) => b.from === c.e && b.to === o));
+  const opts = n.edges.filter((o) => !(o.def && o.def.private) && (o !== c.e || (n.kind === "ring" && n.edges.length === 1)) && !(o.oneway && o.oneway !== edgeEnd(o, n).away) && !n.bans.some((b) => b.from === c.e && b.to === o));
   if (!opts.length) return null;
   const w = opts.map((o) => (n.kind === "ring" ? 1 : { S: 3, R: 2, L: 1.4 }[turnOf(n, c.e, o)] || 0.5));
   let r = rnd() * w.reduce((a, b) => a + b, 0), to = opts[0];
@@ -1281,7 +1282,7 @@ function tfMakeCar(i) {
 function tfSpawn(near) {
   const c = TF.cars.find((q) => !q.active); if (!c) return;
   for (let tries = 0; tries < 12; tries++) {
-    const e = NP.e && NP.e.len > 1500 && rnd() < 0.75 ? NP.e : NET.edges[(rnd() * NET.edges.length) | 0]; if (e.len < 30) continue;   // long roads (the highway): most cars around you
+    const e = NP.e && NP.e.len > 1500 && rnd() < 0.75 ? NP.e : NET.edges[(rnd() * NET.edges.length) | 0]; if (e.len < 30 || (e.def && e.def.private)) continue;   // long roads (the highway): most cars around you
     const s = 8 + rnd() * (e.len - 16);
     let dir = rnd() < 0.5 ? 1 : -1; if (e.oneway) dir = e.oneway;
     const n = dir > 0 ? e.n1 : e.n0, lanes = lanesOf(e.pts[0]), k = lanes >= 2 && (e.works || []).some((w) => w.dir === dir) ? 1 : (rnd() * lanes) | 0, p = ePos(e, s, dir, edgeEnd(e, n).p.off - LANE * k);
@@ -1290,6 +1291,8 @@ function tfSpawn(near) {
     if (TF.cars.some((o) => o.active && Math.hypot(o.x - p.x, o.y - p.y) < 14) || Math.hypot(p.x - P.x, p.y - P.y) < 30) continue;
     const fw = e.pts[0].type === "freeway", slow = fw && c.slowLook;
     Object.assign(c, { active: true, e, s, dir, k: slow ? 0 : k, kf: slow ? 0 : k, lcT: 0, lcSig: 0, mode: "edge", u: 0, nx: null, stopped: false, stopT: 0, v: Math.min(e.lim[p.p.i], 130) / 3.6 * 0.8, v0: slow ? 0.62 + rnd() * 0.08 : fw ? 0.82 + rnd() * 0.3 : 0.78 + rnd() * 0.17, x: p.x, y: p.y, a: p.h });
+    c.pers = pickPers(); c.leftT = 0; c.toldStub = false; c.flashed = false;
+    { const dr = ((window.TUNING && window.TUNING.highway) || {}).normalDrift || [45, 90]; c.driftT = dr[0] + persRnd() * (dr[1] - dr[0]); }
     c.mesh.visible = true; place(c.mesh, p.x, p.y, p.h);
     return;
   }
@@ -1301,26 +1304,36 @@ function laneOccupied(e, dir, s, kk, back, ahead, me) {
   if (NP.e === e && NP.dir === dir && !NP.node && NP.li !== null && NP.li !== undefined) { const kp = NP.lanes - 1 - NP.li, d = (NP.s - s) * dir; if (d > -back && d < ahead && Math.abs(kp - kk) < 0.75) return { isPlayer: true, v: Math.abs(P.v) }; }
   return null;
 }
+// v0.40 driver personalities on the freeway (data: js/tuning.js highway): polite ones keep right by themselves, normal ones
+// stay in their lane until you flash or honk behind them (or drift right after a long while), stubborn ones never move.
+let persSeed = 4242; const persRnd = () => ((persSeed = (persSeed * 16807) % 2147483647) / 2147483647);   // own stream: traffic randomness unchanged
+function pickPers() { const H = (window.TUNING && window.TUNING.highway) || {}, r = persRnd(); return r < (H.polite ?? 0.15) ? "polite" : r < (H.polite ?? 0.15) + (H.normal ?? 0.78) ? "normal" : "stubborn"; }
 function tfHighway(c, e, dt) {
+  c.leftT = c.k > 0 ? (c.leftT || 0) + dt : 0;
   const lanes = lanesOf(e.pts[0]);
   if (Math.abs(c.kf - c.k) > 0.01) { c.kf += Math.sign(c.k - c.kf) * Math.min(Math.abs(c.k - c.kf), dt * 0.33); c.lcSig = c.k > c.kf ? -1 : 1; return; }   // moving across (~3 s per lane), signalling
   c.kf = c.k; c.lcSig = 0;
   c.lcT = (c.lcT || 0) - dt; if (c.lcT > 0) return; c.lcT = 0.8 + Math.random() * 0.6;
   const want = Math.min(e.lim[Math.round((c.s / e.len) * (e.pts.length - 1))] || 120, 150) / 3.6 * c.v0;
   const lead = laneOccupied(e, c.dir, c.s, c.k, 0.1, 45, c);
-  // v0.38: you flash your lights behind a car in a left lane -> it moves over to the right when there is room
-  if (IN.flash && c.k > 0 && NP.e === e && NP.dir === c.dir && !NP.node && NP.li != null) { const d = (c.s - NP.s) * c.dir, kp = NP.lanes - 1 - NP.li; if (d > 3 && d < 70 && Math.abs(kp - c.k) < 0.6 && !laneOccupied(e, c.dir, c.s, c.k - 1, 10, 25, c)) { c.k -= 1; c.flashed = true; return; } }
+  const pers = c.pers || "normal";
+  // v0.40: you flash (or honk) behind a car in a left lane -> polite / normal drivers move over when there is room; stubborn ones don't
+  const asked = RUN.t - (TF.askT ?? -99) < 2 && c.k > 0 && NP.e === e && NP.dir === c.dir && !NP.node && NP.li != null;
+  if (asked) { const d = (c.s - NP.s) * c.dir, kp = NP.lanes - 1 - NP.li; if (d > 3 && d < 70 && Math.abs(kp - c.k) < 0.6) {
+    if (pers === "stubborn") { if (!c.toldStub) { c.toldStub = true; HUD.banner("😤 This driver will not move over. Stay patient and keep your distance — passing on the right is a fine.", 3.5); } }
+    else if (!laneOccupied(e, c.dir, c.s, c.k - 1, 10, 25, c)) { c.k -= 1; c.flashed = true; return; } } }
   if (lead && (lead.v || 0) < want - 2 && c.k < lanes - 1 && !c.slowLook && !laneOccupied(e, c.dir, c.s, c.k + 1, 18, 30, c)) { c.k += 1; return; }   // overtake on the left
-  if (c.k > 0 && !laneOccupied(e, c.dir, c.s, c.k - 1, 14, 70, c)) { c.k -= 1; return; }                                                           // keep right when there is room
+  const keepsRight = pers === "polite" || (pers === "normal" && c.leftT > (c.driftT || 60));
+  if (c.k > 0 && keepsRight && !laneOccupied(e, c.dir, c.s, c.k - 1, 14, 70, c)) { c.k -= 1; return; }   // keep right when there is room
   // flash a slow player sitting in a left lane in front of us
   const pl = laneOccupied(e, c.dir, c.s, c.k, 0.1, 30, c);
   if (pl && pl.isPlayer && c.k > 0 && Math.abs(P.v) < want - 3 && RUN.t - (TF.flashT || -99) > 25) { TF.flashT = RUN.t; c.flashT = 1.2; HUD.banner("🔦 The car behind is flashing its lights: keep right unless you are overtaking.", 3); }
 }
 // test hook: put a traffic car on road e at s metres, driving direction dir, lane k (0 = right lane)
-function tfPut(eid, s, dir, k = 0) {
+function tfPut(eid, s, dir, k = 0, pers = "normal") {
   const c = TF.cars.find((q) => !q.active) || TF.cars[TF.cars.length - 1], e = NET.edges[eid];
   const n = dir > 0 ? e.n1 : e.n0, p = ePos(e, s, dir, edgeEnd(e, n).p.off - LANE * k);
-  Object.assign(c, { active: true, e, s, dir, k, mode: "edge", u: 0, nx: null, stopped: false, stopT: 0, v: 8, v0: 0.85, x: p.x, y: p.y, a: p.h });
+  Object.assign(c, { active: true, e, s, dir, k, kf: k, lcT: 0, mode: "edge", u: 0, nx: null, stopped: false, stopT: 0, v: 8, v0: 0.85, x: p.x, y: p.y, a: p.h, pers, leftT: 0, toldStub: false, flashed: false });
   c.mesh.visible = true; place(c.mesh, p.x, p.y, p.h); return c;
 }
 function tfInit() {
@@ -1331,6 +1344,7 @@ function tfReset() { if (!TF.on) return; TF.cars.forEach((c) => c.reset()); for 
 function tfUpdate(dt) {
   if (!TF.on) return;
   TF.V = tfVehicles();
+  if (IN.flash || IN.horn) TF.askT = RUN.t;   // v0.40: flash / honk = asking the car ahead to move over
   TF.spawnT -= dt;
   if (TF.spawnT <= 0) { TF.spawnT = 0.6; if (TF.cars.filter((c) => c.active).length < TF.max) tfSpawn(false); }
 }
@@ -1620,8 +1634,11 @@ function onExitNode(n, E) {
     respawnSoon(n.kind === "ring" ? `Wrong exit — the GPS said exit ${n.k}.` : "Wrong turn. Back to the checkpoint.");
   }
 }
+// v0.40 off-road: leaving a rural road or highway into the sand is no accident any more — the sand holds the car back and a
+// chip says "Return to the road". Only city kerbs/walls and the edge of the map still stop you.
+const OFFR = { rural: false, off: false };
 function networkRules(dt, kmh) {
-  if (practiceIn(P.x, P.y)) { netTrack(); T.shoulder = T.cross = T.left = T.wrong = T.opp = 0; return; }   // v0.38: the practice lot is open asphalt
+  if (openIn(P.x, P.y)) { OFFR.off = false; netTrack(); T.shoulder = T.cross = T.left = T.wrong = T.opp = 0; return; }   // v0.38: the practice lot is open asphalt
   const pe = NP.e, ps = NP.s, pn = NP.node;
   const prevNode = netTrack();
   if (NP.e && NP.e === pe && !NP.node && !pn && ps !== NP.s) {   // passing a zebra crossing or a speed bump on this road
@@ -1676,18 +1693,20 @@ function networkRules(dt, kmh) {
   NP.r = 99;
   if (respawnT > 0) { T.shoulder = T.cross = T.left = T.wrong = T.opp = 0; return; }   // already going back to a checkpoint
   if (NP.node || !NP.e || NP.dist > 1e8) {
-    T.cross = T.left = T.wrong = 0; if (!NP.node && NP.dist > 1e8) accident("You drove off the road");
+    T.cross = T.left = T.wrong = 0; if (!NP.node && NP.dist > 1e8 && !OFFR.rural) accident("You drove off the road");
+    OFFR.off = !NP.node && NP.dist > 1e8 && OFFR.rural;
     cornerKerb(dt); return;
   }
   // ---- on a road (route or not, either direction)
   const p = NP.p, e = NP.e, dl = NP.dl, hw = p.hw, pid = p.pi;
+  OFFR.rural = !URBAN(p.type); OFFR.off = OFFR.rural && Math.abs(dl) > hw + 2.5;
   // only the very end of a road (where the junction box starts) is unclear; beside the road the pavement is the pavement
   const nearCorner = NP.dist > hw && (NP.s < 1.5 || NP.s > e.len - 1.5) && NET.nodes.some((n) => (n.kind === "junction" && Math.hypot(P.x - n.cx, P.y - n.cy) < n.B * 1.45 + 6) || (n.kind === "ring" && Math.hypot(P.x - n.cx, P.y - n.cy) < n.Ro + n.ST + 6));
   if (nearCorner) cornerKerb(dt);
   if (!nearCorner) {
     T.shoulder = dl > hw + 0.55 ? T.shoulder + dt : 0;
     if (T.shoulder > 0.7) fine("shoulder", { once: "sh" + pid });
-    if (dl > (URBAN(p.type) ? hw + walkW(p.type) + 1.2 : hw + 22)) accident(URBAN(p.type) ? "You hit the kerb and a wall" : "You drove off the road");
+    if (URBAN(p.type) && dl > hw + walkW(p.type) + 1.2) accident("You hit the kerb and a wall");   // v0.40: rural roads / highways: the sand slows you, no reset
     if (URBAN(p.type) && dl < -hw - 4.5) accident("You hit the kerb on the other side");
   }
   // one-way road against the flow
@@ -1779,7 +1798,7 @@ function checkRules(dt, prevS) {
   T.nostop = (NP.zone & ZB.nostop) && !NP.node && kmh < 1 ? T.nostop + dt : 0;
   if (T.nostop > 2.5) fine("nostop", { once: "ns" + (NP.e ? NP.e.id : 0) + ":" + Math.round(NP.s / 50) });
   // minimum speed
-  T.min = (NP.zone & ZB.minspeed) && kmh < 60 && kmh > 0 ? T.min + dt : 0;
+  T.min = (NP.zone & ZB.minspeed) && !OFFR.off && kmh < 60 && kmh > 0 ? T.min + dt : 0;   // v0.40: not while off the road in the sand
   if (T.min > 6) mistake("minspeed", { once: "ms" });
   highwayRules(dt);
   // collisions
@@ -1835,7 +1854,7 @@ const CRUMB = { t: 0, at: null };
 function checkBounds(dt) {
   CRUMB.t -= dt;
   if (CRUMB.t <= 0 && NP.e && !NP.node && NP.dist < NP.p.hw && Math.abs(P.v) > 1 && P.dot !== undefined) { CRUMB.t = 2; CRUMB.at = { e: NP.e, s: NP.s, dir: NP.e.oneway || NP.dir }; }
-  const out = P.x < BOUNDS.x0 || P.x > BOUNDS.x1 || P.y < BOUNDS.y0 || P.y > BOUNDS.y1 || (FREE && !nodeAt(NET, P.x, P.y) && !nearestEdge(NET, P.x, P.y) && !practiceIn(P.x, P.y));
+  const out = P.x < BOUNDS.x0 || P.x > BOUNDS.x1 || P.y < BOUNDS.y0 || P.y > BOUNDS.y1 || (FREE && !nodeAt(NET, P.x, P.y) && !nearestEdge(NET, P.x, P.y) && !openIn(P.x, P.y) && !OFFR.rural);
   if (!out) return false;
   if (!FREE) { respawn(); return true; }
   const c = CRUMB.at || { e: NET.spawn.e, s: NET.spawn.s, dir: NET.spawn.dir };
@@ -1969,7 +1988,8 @@ const HUD = {
     });
     // messages
     RT_.EV.forEach((e) => { if (e.k === "msg" && !e.shown && P.s > e.s) { e.shown = true; HUD.banner(e.text, 5); } });
-    drawMinimap(); cityHud();
+    drawMinimap(); cityHud(); mamuHud();
+    { const oc = $("#offChip"), on = state === "play" && OFFR.off; if (oc && oc.classList.contains("on") !== on) oc.classList.toggle("on", on); }
     // progress
     if (!FREE || JM) $("#prog").style.width = (clamp(P.s / (WORLD.finish ? WORLD.finish.s : RT_.total), 0, 1) * 100).toFixed(1) + "%";
   },
@@ -2038,7 +2058,7 @@ let ENG = null;
 const SND = {};
 function loadSounds() {
   if (SND.loading || !AC) return; SND.loading = true;
-  for (const [k, f] of [["skid", "skid.mp3"], ["impact", "impact.mp3"], ["englo", "eng-low-v1.ogg"], ["enghi", "eng-high-v1.ogg"]]) fetch("audio/" + f).then((r) => r.arrayBuffer()).then((b) => AC.decodeAudioData(b)).then((buf) => (SND[k] = buf)).catch(() => {});
+  for (const [k, f] of [["skid", "skid.mp3"], ["impact", "impact.mp3"], ["englo", "eng-low-v1.ogg"], ["enghi", "eng-high-v1.ogg"], ["mamu1", "mamu-1.ogg"], ["mamu2", "mamu-2.ogg"], ["mamu3", "mamu-3.ogg"], ["mamu4", "mamu-4.ogg"]]) fetch("audio/" + f).then((r) => r.arrayBuffer()).then((b) => AC.decodeAudioData(b)).then((buf) => (SND[k] = buf)).catch(() => {});
 }
 function playOnce(k, vol = 0.5, rate = 1) { if (!SND[k] || SET.snd === false) return; try { const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = SND[k]; s.playbackRate.value = rate; g.gain.value = vol; s.connect(g); g.connect(AC.destination); s.start(); } catch (e) {} }
 // ---- SOUND v2 (v0.34): real V8 recordings (muted.io "Performance Cars", CC0) — an idle loop and a high-rev loop,
@@ -2155,7 +2175,7 @@ function engineAudio(dt) {
     }
     SG.lastGas = gas;
     // wind (grows with speed²) and road rumble (with speed; much more on sand)
-    const sand = FREE ? !NP.node && NP.dist > (NP.p ? NP.p.hw + 5 : 99) && !practiceIn(P.x, P.y) : P.loc && P.loc.dist > 14;
+    const sand = FREE ? !NP.node && NP.dist > (NP.p ? NP.p.hw + 5 : 99) && !openIn(P.x, P.y) : P.loc && P.loc.dist > 14;
     ENG.wg.gain.setTargetAtTime(Math.min(0.22, Math.pow(kmh / 130, 2) * 0.16), t, 0.2);
     ENG.rg.gain.setTargetAtTime(Math.min(0.5, kmh / 120 * 0.12) * (sand ? 3 : 1), t, 0.1);
     // tyres
@@ -2191,7 +2211,7 @@ function vibrate(p) {
 // =====================================================================
 // INPUT
 // =====================================================================
-const IN = { gas: 0, brake: 0, left: 0, right: 0, horn: 0, flash: 0 };   // gas/brake: 0..1 (progressive)
+const IN = { gas: 0, brake: 0, left: 0, right: 0, horn: 0, flash: 0, lookL: 0, lookR: 0 };   // gas/brake: 0..1 (progressive)
 const KB = { gas: 0, brake: 0, g: 0, b: 0 };                  // keyboard pedals: press builds up over about half a second
 const WHL = { id: null, v: 0, la: 0, lx: 0 };
 // on-screen steering wheel. v0.33: close to a real car — full lock after 1.5 turns (540°) by default, so small finger
@@ -2200,7 +2220,7 @@ const WHL = { id: null, v: 0, la: 0, lx: 0 };
 const WHEEL_DEG = () => +SET.wlock || (TOUCH ? 270 : 540);
 const WHEEL_LOCK_RAD = () => WHEEL_DEG() * Math.PI / 180;
 let AUTO = false;
-const KEYS = { KeyH: "horn", KeyF: "flash", ArrowUp: "gas", KeyW: "gas", ArrowDown: "brake", KeyS: "brake", ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right" };
+const KEYS = { KeyH: "horn", KeyF: "flash", ArrowUp: "gas", KeyW: "gas", ArrowDown: "brake", KeyS: "brake", ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right", Comma: "lookL", Period: "lookR" };   // v0.40 , . = quick look left / right
 addEventListener("keydown", (e) => {
   if (e.repeat) return;
   if (KEYS[e.code]) { const k = KEYS[e.code]; if (k === "gas" || k === "brake") KB[k] = 1; else IN[k] = 1; e.preventDefault(); }
@@ -2224,7 +2244,7 @@ addEventListener("blur", () => { for (const k in IN) IN[k] = 0; KB.gas = KB.brak
 const CTL = [
   { id: "#tWheel", k: "wheel" }, { id: "#hornBtn", k: "horn" }, { id: "#tLeft", k: "left" }, { id: "#tRight", k: "right" }, { id: "#tGas", k: "gas" }, { id: "#tBrake", k: "brake" },
   { id: "#gearBtn", tap: () => gearTap() }, { id: "#gP", tap: () => selectGear("P") }, { id: "#gR", tap: () => selectGear("R") }, { id: "#gN", tap: () => selectGear("N") }, { id: "#gD", tap: () => selectGear("D") }, { id: "#gOff", tap: () => ignition() }, { id: "#bL", tap: () => toggleInd(-1) }, { id: "#bR", tap: () => toggleInd(1) },
-  { id: "#hazBtn", tap: () => toggleHaz() }, { id: "#flashBtn", k: "flash" },
+  { id: "#hazBtn", tap: () => toggleHaz() }, { id: "#flashBtn", k: "flash" }, { id: "#lkL", k: "lookL" }, { id: "#lkR", k: "lookR" },
 ];
 CTL.forEach((c) => (c.node = $(c.id)));
 const layer = $("#touchLayer"), ptrs = new Map();
@@ -2249,7 +2269,7 @@ function pedalAmt(c, y) {
   return 0.05 + 0.95 * t;   // bottom edge = 5 %, rises evenly, full in the top 10 %
 }
 function refreshHeld() {
-  IN.gas = IN.brake = IN.left = IN.right = IN.horn = IN.flash = 0;
+  IN.gas = IN.brake = IN.left = IN.right = IN.horn = IN.flash = IN.lookL = IN.lookR = 0;
   for (const [id, c] of ptrs) { if (c.k === "wheel") continue; IN[c.k] = c.k === "gas" || c.k === "brake" ? Math.max(IN[c.k], pedalAmt(c, PY.get(id))) : 1; }
   for (const k of ["gas", "brake"]) { const n = k === "gas" ? $("#tGas") : $("#tBrake"); n.style.setProperty("--p", IN[k].toFixed(2)); }
   CTL.forEach((c) => { if (!c.tap && c.k !== "wheel") c.node.classList.toggle("on", !!IN[c.k]); });
@@ -2285,7 +2305,7 @@ layer.addEventListener("pointermove", (e) => {
     return;
   }
   if (!ptrs.has(e.pointerId)) return;
-  { const cur = ptrs.get(e.pointerId); if (cur.k === "horn" || cur.k === "flash") return; }   // horn / flash stay on until you lift the finger
+  { const cur = ptrs.get(e.pointerId); if (cur.k === "horn" || cur.k === "flash" || cur.k === "lookL" || cur.k === "lookR") return; }   // horn / flash / quick look stay on until you lift the finger
   PY.set(e.pointerId, e.clientY);
   // v0.38: a pedal stays under the finger that pressed it (like a foot): sliding sideways never jumps to the other pedal;
   // up/down still presses harder/softer. Only the ◀ ▶ buttons let a finger slide from one to the other.
@@ -2413,8 +2433,12 @@ const KMAX = (CAR.steer || 1) / 4.6;
 const previewK = () => { const av = Math.max(Math.abs(P.v), 1.5); return clamp((P.steer * STEER_GAIN(av) * CAR.steer) / av, -KMAX, KMAX); };
 // v0.39 gas pedal: power follows the pedal almost in a straight line (like a real car's drive-by-wire), a little front-loaded at the
 // very start. The walking-pace 'biting point' comes from the automatic's creep (no gas needed), see physics().
-const GAS_CURVE = (x) => (x <= 0.02 ? 0 : Math.pow(x, 0.9));
-const CREEP_V = 7 / 3.6;   // a real automatic in D rolls at ~6–8 km/h on its own when you release the brake
+const TUN = window.TUNING || {}, TP = TUN.pedal || {};
+const GAS_CURVE = (x) => (x <= 0.02 ? 0 : Math.pow(x, TP.gasExp ?? 0.9));
+const CREEP_V = (TP.creepKmh ?? 7) / 3.6;
+// v0.40 hold point: with the foot on the pedal the engine loses a little (pumping + friction) that grows with speed, so a
+// small pedal holds a speed like a real car (30/50/80/100/120 km/h ≈ 10/14/22/29/36 %). g = throttle 0..1 (after the curve).
+const HOLD_LOSS = (v, g) => (TP.holdMax ?? 0.6) * Math.pow(Math.min(1, Math.max(0, v) / (TP.holdV ?? 28)), TP.holdExp ?? 0.7) * (1 - g);   // a real automatic in D rolls at ~6–8 km/h on its own when you release the brake
 const STEER_GAIN = (av) => 2.3 * clamp(av / 1.5, 0, 1) / (1 + av * 0.065);
 function physics(dt) {
   // v0.38: let go and the wheel unwinds like a real car's — slowly when parking, quicker at speed (setting: Wheel return)
@@ -2440,10 +2464,10 @@ function physics(dt) {
   if (P.park) br = 1;   // v0.39: P locks the wheels
   // v0.39: no power with the engine off or in P / N; in D or R with the brake released the car creeps to walking pace
   const drive = P.engine && P.gear !== 0;
-  let g = drive ? gPed : 0;
+  let g = drive ? gPed : 0; P.gPed = drive && !AUTO ? gPed : 0;
   if (drive && !br && !AUTO) g = Math.max(g, 0.18 * clamp((CREEP_V - Math.abs(v)) / 0.6, 0, 1));
   const Vt = CAR.top / 3.6, av0 = Math.abs(v);
-  const sand = FREE ? !NP.node && NP.dist > (NP.p ? NP.p.hw + 5 : 99) && !practiceIn(P.x, P.y) : P.loc && P.loc.dist > 14;
+  const sand = FREE ? !NP.node && NP.dist > (NP.p ? NP.p.hw + 5 : 99) && !openIn(P.x, P.y) : P.loc && P.loc.dist > 14;
   const resist = 0.16 + 0.00034 * av0 * av0 + (sand ? 2.2 + 0.006 * av0 * av0 : 0);
   let yawRate = null;
   if (JPH.on) { const r = joltStep(dt, g, br, resist, Vt); v = r.v; yawRate = r.yaw; }   // Jolt car physics (js/src/11b-physics-jolt.js)
@@ -2454,7 +2478,7 @@ function physics(dt) {
   else if (g) {
     if (P.gear > 0) {
       if (v < 0) v = Math.min(0, v + 7 * g * dt);
-      else { const pull = CAR.accel * g * Math.max(0, 1 - Math.pow(v / (Vt * 1.12), 2.2)); v += (pull - resist) * dt; v = Math.max(0, v); }
+      else { const pull = CAR.accel * g * Math.max(0, 1 - Math.pow(v / (Vt * 1.12), 2.2)); v += (pull - resist - (P.gPed ? HOLD_LOSS(v, g) : 0)) * dt; v = Math.max(0, v); }
     } else { if (v > 0) v = Math.max(0, v - 7 * g * dt); else v = Math.max(-5, v - 2.2 * g * dt); }
   } else {
     const drag = (resist + 0.75) * dt; v = Math.abs(v) <= drag ? 0 : v - Math.sign(v) * drag;   // coasting: engine braking + rolling + air
@@ -2587,7 +2611,7 @@ function joltStep(dt, g, br, resist, Vt) {
   // under gas / brake the speed is pulled towards the garage numbers (Classic pull curve, CAR.brake), so every car keeps its
   // character (0–100 km/h, top speed) whatever Jolt's gearbox does; gear changes still show as small dips.
   // a shadow speed runs the Classic model; Jolt's speed is pulled towards it (gaps from gear changes still show)
-  if (fwd > 0) { const sv = JPH.vS; JPH.vS = sv + (CAR.accel * fwd - (0.16 + 0.00034 * sv * sv) - 0.0 * g) * dt; }   // v0.39: no part-throttle drag (a light foot pulls away like a real car)
+  if (fwd > 0) { const sv = JPH.vS; JPH.vS = sv + (CAR.accel * fwd - (resist - 0.00034 * (av0 * av0 - sv * sv)) - (P.gPed ? HOLD_LOSS(sv, g) : 0)) * dt; }   // v0.40 hold point   // v0.39: no part-throttle drag (a light foot pulls away like a real car)
   else if (brake && as > 0.3) { const b = (CAR.brake * brake + resist) * dt; JPH.vS = Math.abs(JPH.vS) <= b ? 0 : JPH.vS - Math.sign(JPH.vS) * b; }
   else JPH.vS = null;
   if (JPH.vS !== null) { JPH.vS = clamp(JPH.vS, s.v - 2, s.v + 2); v = s.v + (JPH.vS - s.v) * (1 - Math.exp(-10 * dt)); }
@@ -2823,6 +2847,8 @@ function updateCamera(dt) {
   BL[0].color.setHex(P.braking ? 0xff2020 : 0x7a0f14); REV.color.setHex(P.gear < 0 ? 0xffffff : 0x555555); REV.visible = P.gear < 0;
   if (WHEEL) WHEEL.rotation.z = -P.steer * 1.6;
   if (PM.userData.wheels) { const U = PM.userData; U.spin = ((U.spin || 0) + (P.v * dt) / U.wr) % (Math.PI * 2); for (const w of U.wheels) { w.o.rotation.x = U.spin * w.sg; if (w.front) w.o.rotation.y = w.y0 + P.steer * 0.45; } }
+  // v0.40 quick-look buttons: hold = head turned ~80° left / right (look both ways at a STOP), release = back
+  { const q = (IN.lookR ? 1 : 0) - (IN.lookL ? 1 : 0); if (q) { LOOK.target = 1.4 * q; LOOK.q = true; if (state === "play") LOOK[q < 0 ? "lastL" : "lastR"] = RUN.t; } else if (LOOK.q) { LOOK.q = false; if (LOOK.id === null) LOOK.target = 0; } }
   LOOK.yaw += (LOOK.target - LOOK.yaw) * (1 - Math.exp(-(LOOK.id === null ? 5 : 14) * dt));
   const f = F(P.a), fl = F(P.a + LOOK.yaw); if (SET.cam !== "chase") CAMA = null; if (SET.cam !== "bonnet") CAMB = null;
   let sh = 0;
@@ -3260,7 +3286,7 @@ function reserveLandmarks() {
   if (FREE) RESERVED.push({ rect: [PRACT_LOT[0] - 25, PRACT_LOT[1] + 25, PRACT_LOT[2] - 25, PRACT_LOT[3] + 25] });   // v0.38 practice lot stays clear
   for (const L of LANDMARKS) {
     if (L.pl.kind === "press") { const q = ePos(L.t.e, L.t.s, L.t.dir, 0), p = q.p, o = p.hw + walkW(p.type) + 9; const r = RT(q.h); L.c = { x: q.x + r[0] * o, y: q.y + r[1] * o, a: q.h }; RESERVED.push({ x: L.c.x, y: L.c.y, r: 16 }); }
-    if (L.pl.kind === "palace") RESERVED.push({ rect: [530, 790, 215, 540] });   // the palace grounds east of Al-Mohammadiyah Street
+    if (L.pl.kind === "palace") { RESERVED.push({ rect: [492, 792, 186, 792] }); palaceLayout(); }   // v0.40: Qasr Hisan al-Mamu grounds (the whole block)
   }
 }
 const isReserved = (x, y, rad = 0) => RESERVED.some((q) => q.rect ? x > q.rect[0] - rad && x < q.rect[1] + rad && y > q.rect[2] - rad && y < q.rect[3] + rad : Math.hypot(q.x - x, q.y - y) < q.r + rad);
@@ -3299,37 +3325,152 @@ function buildPress(L) {
   g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   scene.add(g); (WORLD.lit = WORLD.lit || []).push(signM); L.mesh = g;
 }
+// ---- v0.40 QASR HISAN AL-MAMU ("Uncle Hisan's Palace"): walled grounds east of Al-Mohammadiyah Street, entered from Hira
+// Street through the Grand Mamu Gate. Inside: forecourt with fountain -> the Diwan lawn (meeting point, free drive starts
+// here) -> the palace with its porch, the garage on the east wing, and a big open ground behind kept for later.
+// Coordinates (game metres, x east / y north). The grounds are open ground: no road rules, no sand drag; walls stop you.
+const PAL = { X0: 500, X1: 780, Y0: 195, Y1: 780, GX: 640, GW: 7, door: { x: 747.5, y: 343 } };
+const palaceIn = (x, y) => FREE && LANDMARKS.some((L) => L.pl.kind === "palace") && x > PAL.X0 && x < PAL.X1 && y > PAL.Y0 + 0.6 && y < PAL.Y1;
+const openIn = (x, y) => practiceIn(x, y) || palaceIn(x, y);   // open ground: no road rules, no off-road drag or reset
+// solid parts (rectangles x0,x1,y0,y1 and circles x,y,r) the car bounces off
+const PSOL = { rects: [], circles: [] };
+const GATE = { f: 0, target: 0, tries: 0, busy: false, shout: 0, closeT: 0, near: false, openedFrom: 0, leaves: [], msgT: 0 };
+const EXTRA_PALMS = [];
+function palaceLayout() {
+  if (PSOL.rects.length) return;
+  const { X0, X1, Y0, Y1, GX, GW } = PAL, T = 0.5;
+  PSOL.rects = [
+    [X0 - T, X1 + T, Y1 - T, Y1 + T], [X0 - T, X0 + T, Y0, Y1], [X1 - T, X1 + T, Y0, Y1],     // north, west, east walls
+    [X0 - T, GX - GW - 0.2, Y0 - T, Y0 + T], [GX + GW + 0.2, X1 + T, Y0 - T, Y0 + T],         // south wall either side of the gate
+    [570, 710, 345, 392], [725, 770, 350, 385],                                              // palace, garage
+    [552, 596, 268, 300],                                                                    // the Diwan tent
+  ];
+  PSOL.circles = [[668, 222, 6.6]];                                                          // forecourt fountain
+  for (const x of [520, 560, 600, 680, 720, 760]) for (const y of [255, 318]) EXTRA_PALMS.push({ x, y, s: 1.15 });
+  for (let x = 515; x < 780; x += 30) EXTRA_PALMS.push({ x, y: 772, s: 1 });
+  for (const y of [205, 240]) for (const x of [600, 680]) EXTRA_PALMS.push({ x, y, s: 1.05 });
+}
 function buildPalace(L) {
-  const g = new THREE.Group();
-  const stone = new THREE.MeshStandardMaterial({ color: 0xf3e6cc, roughness: 0.7 }), trim = new THREE.MeshStandardMaterial({ color: 0xc9a25a, roughness: 0.35, metalness: 0.6 });
-  const lawn = new THREE.MeshStandardMaterial({ color: 0x5e9a44, roughness: 1 }), pave = new THREE.MeshStandardMaterial({ color: 0xd8cdb8, roughness: 0.9 });
-  const water = new THREE.MeshStandardMaterial({ color: 0x4fb3d9, roughness: 0.05, metalness: 0.3 });
-  const box = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, -z); g.add(o); return o; };   // x east, z north (game y), y up
-  // grounds: lawn, paving round the drive
-  for (const [ya, yb] of [[232, 362], [378, 523]]) { const gl = new THREE.Mesh(new THREE.PlaneGeometry(232, yb - ya).rotateX(-Math.PI / 2), lawn); gl.position.set(662, 0.03, -(ya + yb) / 2); g.add(gl); }   // lawn both sides of the drive
-  // compound wall (3 m) with a gate opening where Palace Drive comes in (x = 545)
-  const X0 = 545, X1 = 780, Y0 = 230, Y1 = 525, T = 0.8, HW = 3;
-  box(X1 - X0, HW, T, stone, (X0 + X1) / 2, HW / 2, Y0); box(X1 - X0, HW, T, stone, (X0 + X1) / 2, HW / 2, Y1);
-  box(T, HW, Y1 - Y0, stone, X1, HW / 2, (Y0 + Y1) / 2);
-  box(T, HW, 370 - 9 - Y0, stone, X0, HW / 2, (Y0 + 361) / 2); box(T, HW, Y1 - 379, stone, X0, HW / 2, (Y1 + 379) / 2);
-  for (const y of [360.5, 379.5]) { box(1.6, 5.5, 1.6, stone, X0, 2.75, y); box(1.9, 0.5, 1.9, trim, X0, 5.7, y); }   // gate pillars
-  // the palace: wide hall, raised centre with columns and a golden dome
-  box(70, 12, 34, stone, 690, 6, 450); box(30, 18, 30, stone, 690, 9, 448);
-  for (let i = 0; i < 8; i++) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.8, 11, 12), stone); c.position.set(662 + i * 8, 5.5, -431); g.add(c); }
-  box(66, 1, 4, trim, 690, 11.5, 431);
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(11, 24, 14, 0, Math.PI * 2, 0, Math.PI / 2), trim); dome.position.set(690, 18, -448); g.add(dome);
-  // fountain on the lawn in front
-  const fb = new THREE.Mesh(new THREE.CylinderGeometry(7, 7.4, 0.8, 32), stone); fb.position.set(625, 0.4, -415); g.add(fb);
-  const fw = new THREE.Mesh(new THREE.CylinderGeometry(6.4, 6.4, 0.2, 32), water); fw.position.set(625, 0.82, -415); g.add(fw);
-  const fc = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 1, 3, 12), stone); fc.position.set(625, 2, -415); g.add(fc);
-  // garage at the end of the drive (door faces the drive), with a sign
-  box(22, 6, 18, stone, 672 + 9, 3, 370);
-  const door = new THREE.Mesh(new THREE.PlaneGeometry(9, 4.2), new THREE.MeshStandardMaterial({ color: 0x3a3f45, roughness: 0.4, metalness: 0.5 })); door.position.set(670 - 0.02, 2.1, -370); door.rotation.y = -Math.PI / 2; g.add(door);
-  const gs = signTexture((cx, w, h) => { cx.fillStyle = "#111"; cx.fillRect(0, 0, w, h); cx.fillStyle = "#c9a25a"; cx.font = "bold 120px system-ui, sans-serif"; cx.textAlign = "center"; cx.fillText("GARAGE", w / 2, h * 0.68); });
-  const gm = new THREE.Mesh(new THREE.PlaneGeometry(8, 2), new THREE.MeshStandardMaterial({ map: gs, emissiveMap: gs, emissive: 0xffffff, emissiveIntensity: 0.3 })); gm.position.set(670 - 0.05, 5.2, -370); gm.rotation.y = -Math.PI / 2; g.add(gm);
-  (WORLD.lit = WORLD.lit || []).push(gm.material);
+  palaceLayout();   // (normally done already by reserveLandmarks)
+  const g = new THREE.Group(), { X0, X1, Y0, Y1, GX, GW } = PAL;
+  const stone = new THREE.MeshStandardMaterial({ color: 0xf3e6cc, roughness: 0.7 }), stone2 = new THREE.MeshStandardMaterial({ color: 0xe6d3ad, roughness: 0.75 });
+  const gold = new THREE.MeshStandardMaterial({ color: 0xd4a640, roughness: 0.3, metalness: 0.75 }), dark = new THREE.MeshStandardMaterial({ color: 0x23211d, roughness: 0.5 });
+  const lawn = new THREE.MeshStandardMaterial({ color: 0x5e9a44, roughness: 1 }), pave = new THREE.MeshStandardMaterial({ color: 0xd8cdb8, roughness: 0.9 }), ground = new THREE.MeshStandardMaterial({ color: 0xcfc4ae, roughness: 0.95 });
+  const water = new THREE.MeshStandardMaterial({ color: 0x4fb3d9, roughness: 0.05, metalness: 0.3 }), cloth = new THREE.MeshStandardMaterial({ color: 0xfaf6ee, roughness: 0.9, side: THREE.DoubleSide });
+  const box = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, -z); g.add(o); return o; };   // x east, z = game y (north), y up
+  const flat = (x0, x1, y0, y1, m, h = 0.03) => { const o = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, y1 - y0).rotateX(-Math.PI / 2), m); o.position.set((x0 + x1) / 2, h, -(y0 + y1) / 2); g.add(o); return o; };
+  const cyl = (r0, r1, h, m, x, y, z, seg = 16) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, h, seg), m); o.position.set(x, y, -z); g.add(o); return o; };
+  const dome = (r, m, x, y, z) => { const o = new THREE.Mesh(new THREE.SphereGeometry(r, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), m); o.position.set(x, y, -z); g.add(o); return o; };
+  const sign = (w, h, draw, x, y, z, rot, glow = 0.3) => { const t = signTexture(draw, 1024, Math.round(1024 * h / w)); const m = new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: glow }); const o = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m); o.position.set(x, y, -z); o.rotation.y = rot; g.add(o); (WORLD.lit = WORLD.lit || []).push(m); return o; };
+  // ground: open ground behind, the Diwan lawn, the forecourt, the porch + garage apron
+  flat(X0, X1, Y0, Y1, ground, 0.02);
+  flat(X0 + 4, GX - 6, 250, 326, lawn, 0.04); flat(GX + 6, X1 - 4, 250, 326, lawn, 0.04);
+  flat(588, 692, Y0 + 1, 246, pave, 0.045); flat(GX - 6, GX + 6, Y0, 340, pave, 0.05); flat(GX - 6, 772, 328, 349, pave, 0.05);
+  // compound wall (3.2 m) with a cap
+  const W = (x0, x1, y0, y1) => { box(x1 - x0, 3.2, y1 - y0, stone, (x0 + x1) / 2, 1.6, (y0 + y1) / 2); box(x1 - x0 + 0.3, 0.3, y1 - y0 + 0.3, stone2, (x0 + x1) / 2, 3.35, (y0 + y1) / 2); };
+  for (const r of PSOL.rects.slice(0, 5)) W(r[0], r[1], r[2], r[3]);
+  // THE GRAND MAMU GATE: two tall pillars with golden domes, an arch beam with the palace's name, two sliding leaves
+  for (const x of [GX - GW - 1.6, GX + GW + 1.6]) { box(3, 9, 3, stone2, x, 4.5, Y0); box(3.5, 0.6, 3.5, gold, x, 9.3, Y0); dome(1.5, gold, x, 9.6, Y0); cyl(0.08, 0.08, 1.2, gold, x, 11.6, Y0, 6); }
+  box(2 * GW + 6.2, 1.6, 1.6, stone2, GX, 8.6, Y0); box(2 * GW + 6.6, 0.25, 1.9, gold, GX, 9.5, Y0); box(2 * GW + 6.6, 0.25, 1.9, gold, GX, 7.75, Y0);
+  const nameDraw = (inside) => (c, w, h) => {
+    c.fillStyle = "#14110c"; c.fillRect(0, 0, w, h); c.strokeStyle = "#d4a640"; c.lineWidth = 10; c.strokeRect(8, 8, w - 16, h - 16);
+    c.fillStyle = "#e9c46a"; c.textAlign = "center";
+    if (inside) { c.font = "bold 96px serif"; c.fillText("مع السلامة", w / 2, h * 0.5); c.font = "bold 46px system-ui, sans-serif"; c.fillStyle = "#fff"; c.fillText("MA'A AS-SALAMA · DRIVE SAFELY", w / 2, h * 0.84); return; }
+    c.font = "bold 104px serif"; c.fillText("قصر حسان المامو", w / 2, h * 0.43);
+    c.fillStyle = "#fff"; c.font = "bold 54px system-ui, sans-serif"; c.fillText("QASR HISAN AL-MAMU", w / 2, h * 0.68);
+    c.fillStyle = "#e9c46a"; c.font = "italic 36px system-ui, sans-serif"; c.fillText("Uncle Hisan's Palace", w / 2, h * 0.87);
+  };
+  sign(2 * GW + 5, 2.6, nameDraw(false), GX, 8.6, Y0 - 0.82, Math.PI, 0.45);   // outer face (Hira Street side)
+  sign(2 * GW + 5, 2.6, nameDraw(true), GX, 8.6, Y0 + 0.82, 0, 0.3);          // inner face
+  // sliding leaves: black with gold bars (they slide behind the wall)
+  const barTex = signTexture((c, w, h) => { c.clearRect(0, 0, w, h); c.fillStyle = "#1a1813"; for (let x = 0; x < w; x += 64) c.fillRect(x + 22, 0, 20, h); c.fillRect(0, 0, w, 34); c.fillRect(0, h - 34, w, 34); c.fillRect(0, h / 2 - 12, w, 24);
+    c.fillStyle = "#d4a640"; for (let x = 0; x < w; x += 64) { c.beginPath(); c.arc(x + 32, 30, 14, 0, 7); c.fill(); } c.fillRect(0, h / 2 - 5, w, 10); }, 512, 256);
+  const leafM = new THREE.MeshStandardMaterial({ map: barTex, alphaTest: 0.5, transparent: false, side: THREE.DoubleSide, roughness: 0.4, metalness: 0.6 });
+  GATE.leaves = [-1, 1].map((sd) => { const o = new THREE.Mesh(new THREE.PlaneGeometry(GW + 0.2, 3.6), leafM); o.position.set(GX + sd * GW / 2, 1.85, -(Y0 + 0.9)); g.add(o); return { o, sd }; });
+  // forecourt fountain + lamps
+  cyl(6.6, 7, 0.8, stone, 668, 0.4, 222, 32); cyl(6, 6, 0.2, water, 668, 0.82, 222, 32); cyl(0.6, 1, 3, stone, 668, 2, 222); cyl(1.6, 1.6, 0.3, gold, 668, 3.5, 222);
+  for (const [x, y] of [[592, 200], [688, 200], [592, 244], [688, 244], [630, 330], [650, 330]]) { cyl(0.12, 0.16, 5, dark, x, 2.5, y, 8); box(0.6, 0.6, 0.6, gold, x, 5.2, y); }
+  // THE DIWAN: a big white tent with a carpet and cushions on the west lawn, a sign by the drive
+  box(44, 0.06, 32, new THREE.MeshStandardMaterial({ color: 0x8e2b22, roughness: 0.9 }), 574, 0.08, 284);
+  for (const [x, y] of [[553, 269], [595, 269], [553, 299], [595, 299], [574, 269], [574, 299]]) cyl(0.15, 0.15, 5.2, gold, x, 2.6, y, 8);
+  { const roof = new THREE.Mesh(new THREE.ConeGeometry(30, 4, 4, 1, true), cloth); roof.rotation.y = Math.PI / 4; roof.scale.set(0.74, 1, 0.53); roof.position.set(574, 7.2, -284); g.add(roof); }
+  for (let i = 0; i < 9; i++) { box(4, 0.45, 1.2, new THREE.MeshStandardMaterial({ color: i % 2 ? 0x2e5d8a : 0x9c7a2f }), 558 + i * 4.1, 0.3, 272); box(4, 0.45, 1.2, new THREE.MeshStandardMaterial({ color: i % 2 ? 0x9c7a2f : 0x2e5d8a }), 558 + i * 4.1, 0.3, 296); }
+  sign(6, 1.6, (c, w, h) => { c.fillStyle = "#1f3b24"; c.fillRect(0, 0, w, h); c.fillStyle = "#e9c46a"; c.textAlign = "center"; c.font = "bold 120px serif"; c.fillText("الديوان", w / 2, h * 0.5); c.fillStyle = "#fff"; c.font = "bold 64px system-ui"; c.fillText("THE DIWAN", w / 2, h * 0.85); }, 626, 2.4, 300, -Math.PI / 2, 0.3);
+  cyl(0.08, 0.08, 1.6, dark, 626.1, 0.8, 300, 6);
+  // the palace: wide hall, raised centre with columns, a golden dome and two towers; a porch at the end of the drive
+  box(140, 14, 40, stone, 640, 7, 365); box(50, 20, 50, stone2, 640, 10, 367); box(142, 0.8, 42, gold, 640, 14.2, 365);
+  dome(15, gold, 640, 20, 367); cyl(0.3, 0.3, 4, gold, 640, 36, 367, 8);
+  for (const x of [575, 705]) { cyl(3, 3.4, 26, stone2, x, 13, 350, 12); cyl(3.6, 3.6, 0.8, gold, x, 26.4, 350, 12); dome(3, gold, x, 26.8, 350); }
+  for (let i = 0; i < 12; i++) cyl(0.7, 0.8, 12, stone, 596 + i * 8, 6, 343.5, 12);
+  for (const [x, y] of [[633, 336], [647, 336]]) cyl(0.5, 0.5, 6, stone, x, 3, y, 10);
+  box(18, 0.7, 11, stone2, 640, 6.3, 339.5); box(18.4, 0.2, 11.4, gold, 640, 6.75, 339.5);
+  // garage on the east wing (door on the south side, faces the apron), with a sign
+  box(45, 7, 35, stone2, 747.5, 3.5, 367.5);
+  const door = new THREE.Mesh(new THREE.PlaneGeometry(10, 4.4), new THREE.MeshStandardMaterial({ color: 0x3a3f45, roughness: 0.4, metalness: 0.5 })); door.position.set(747.5, 2.2, -(349.98)); door.rotation.y = Math.PI; g.add(door);
+  sign(8, 2, (c, w, h) => { c.fillStyle = "#111"; c.fillRect(0, 0, w, h); c.fillStyle = "#d4a640"; c.font = "bold 150px system-ui, sans-serif"; c.textAlign = "center"; c.fillText("GARAGE", w / 2, h * 0.72); }, 747.5, 5.6, 349.9, Math.PI, 0.3);
+  // the big open ground behind the palace, kept for later
+  for (let x = 520; x < 780; x += 40) flat(x - 0.15, x + 0.15, 400, 775, new THREE.MeshBasicMaterial({ color: 0xbfb39a }), 0.035);
+  sign(12, 3, (c, w, h) => { c.fillStyle = "#2b2b2b"; c.fillRect(0, 0, w, h); c.fillStyle = "#ffcc00"; c.textAlign = "center"; c.font = "bold 74px system-ui"; c.fillText("RESERVED GROUND", w / 2, h * 0.36); c.fillStyle = "#fff"; c.font = "48px system-ui"; c.fillText("coming: garage course · 4x4 start · games", w / 2, h * 0.7); }, 640, 2.6, 420, Math.PI, 0.25);
+  for (const x of [636, 644]) cyl(0.1, 0.1, 2.6, dark, x, 1.3, 420.1, 6);
   g.traverse((o) => { if (o.isMesh) { o.castShadow = o.geometry.type !== "PlaneGeometry"; o.receiveShadow = true; } });
   scene.add(g); L.mesh = g;
+}
+// ---- the gate: a 📢 MAMU! button pops up when your car stands at the gate (slow, close). Each press plays the next of the
+// owner's recorded shouts; after the shout the gate opens with the chance in js/tuning.js (mamu.chances, 4th = always).
+// It slides open, welcomes you, and closes behind you once you have driven through. Works from inside too.
+// Later (multiplayer): a guest pressing MAMU pings the host instead ("X is at the gate").
+function mamuPress() {
+  if (!GATE.near || GATE.busy || GATE.f > 0.02 && GATE.target === 1) return;
+  const n = Math.min(4, GATE.tries + 1); GATE.tries = n; GATE.busy = true; GATE.shout = n;
+  const buf = SND["mamu" + n], len = buf ? buf.duration : 1.3;
+  if (buf && SET.snd !== false) playOnce("mamu" + n, 0.95); else synthMamu();
+  HUD.banner(["📢 “Mamu!”", "📢 “Mamuu!!”", "📢 “MAMUUU!!!”", "📢 “MAAAMUUUUU!!!!”"][n - 1], Math.max(1.4, len));
+  setTimeout(() => {
+    GATE.busy = false;
+    const ch = ((window.TUNING && window.TUNING.mamu) || {}).chances || [0.2, 0.4, 0.4, 1];
+    if (Math.random() < (ch[n - 1] ?? 1) || n >= 4 || GATE.force) {
+      GATE.target = 1; GATE.tries = 0; GATE.openedFrom = Math.sign(P.y - PAL.Y0) || -1; playOnce("impact", 0.08, 0.5);
+      HUD.banner(GATE.openedFrom < 0 ? "🏰 Ahlan wa sahlan! Welcome to Qasr Hisan al-Mamu" : "👋 Ma'a as-salama — drive safely!", 3);
+    } else HUD.banner(n < 3 ? "…no answer. Shout louder! 📢" : "…still nothing. One more, really loud! 📢", 2.2);
+  }, len * 1000 + 150);
+}
+function synthMamu() {   // fallback (sound file not loaded yet): a short two-note call
+  if (!AC || SET.snd === false) return;
+  try { const t = AC.currentTime, o = AC.createOscillator(), g = AC.createGain(); o.type = "triangle"; o.frequency.setValueAtTime(330, t); o.frequency.setValueAtTime(440, t + 0.35); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.05); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.9); o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + 1); } catch (e) {}
+}
+function palaceStep(dt) {
+  if (!PSOL.rects.length) return;
+  const dG = Math.hypot(P.x - PAL.GX, P.y - PAL.Y0);
+  // gate leaves move (4 s to open fully), close behind you once you are through and clear of it
+  GATE.f += clamp(GATE.target - GATE.f, -dt * 0.25, dt * 0.25);
+  if (GATE.target === 1 && GATE.f > 0.98) {
+    const through = Math.sign(P.y - PAL.Y0) === -GATE.openedFrom && dG > 9;
+    GATE.closeT = through || dG > 60 ? GATE.closeT + dt : 0;
+    if (GATE.closeT > 1.5) { GATE.target = 0; GATE.closeT = 0; }
+  }
+  if (dG > 30) GATE.tries = 0;   // drove away: the shouting starts again from the first
+  GATE.near = dG < 16 && Math.abs(P.v) < 3.2 && GATE.f < 0.95 && GATE.target === 0;
+  for (const L of GATE.leaves) L.o.position.x = PAL.GX + L.sd * (PAL.GW / 2 + PAL.GW * GATE.f);
+  // collisions: car corners against the walls, buildings, fountain and the gate leaves
+  const f = F(P.a), r = RT(P.a), hl = (CAR.len || 4.6) / 2, hw = (CAR.width || 1.8) / 2;
+  if (Math.abs(P.x - 640) > 170 || P.y < 150 || P.y > 800) { GATE.free = null; return; }
+  let hit = null;
+  for (const [u, w] of [[hl, hw], [hl, -hw], [-hl, hw], [-hl, -hw], [0, hw], [0, -hw], [hl, 0], [-hl, 0]]) {
+    const x = P.x + f[0] * u + r[0] * w, y = P.y + f[1] * u + r[1] * w;
+    if (Math.abs(y - PAL.Y0 - 0.9) < 0.6 && Math.abs(x - PAL.GX) < PAL.GW + 0.3 && Math.abs(x - PAL.GX) > PAL.GW * GATE.f - 0.05) { hit = hit || "gate"; continue; }
+    if (PSOL.rects.some((q) => x > q[0] && x < q[1] && y > q[2] && y < q[3]) || PSOL.circles.some((c) => Math.hypot(x - c[0], y - c[1]) < c[2])) hit = "wall";
+  }
+  if (!hit) { GATE.free = { x: P.x, y: P.y, a: P.a }; return; }
+  // back to the last free position (the step before the contact) with a small bounce away from it
+  const fr = GATE.free || (SAFE.ok ? SAFE : null), bounce = Math.min(1.2, Math.abs(P.v) * 0.15) * -Math.sign(P.v);
+  if (fr) { P.x = fr.x; P.y = fr.y; P.a = fr.a; } P.v = hit === "gate" ? 0 : bounce; SAFE.q = []; SAFE.ok = false;
+  if (hit === "gate") { soundBump(0.6); vibrate(40); if (RUN.t - GATE.msgT > 3) { GATE.msgT = RUN.t; HUD.banner("The gate is closed — stop at it and press 📢 MAMU!", 2.4); } }
+  else accident("You hit the palace wall");
+}
+function mamuHud() {
+  const b = $("#mamuBtn"); if (!b) return;
+  const show = state === "play" && GATE.near; b.style.display = show ? "flex" : "none";
+  if (show) { const t = GATE.busy ? `📢 Mamu… (${GATE.shout}/4)` : `📢 MAMU! <small>${GATE.tries ? "shout " + (GATE.tries + 1) + "/4" : "shout for the gate"}</small>`; if (b.dataset.t !== t) { b.dataset.t = t; b.innerHTML = t; } }
 }
 // ---- jobs in free drive: food delivery + hitchhikers (stars, no money)
 const JOBS = { del: null, hitch: SET.hitch !== false, hitchT: 40, hp: null, stars: 0, count: 0, food: 100, roughT: 0, last: "" };
@@ -3411,13 +3552,13 @@ function comfortStep(dt) {
 }
 let homeT = 0;
 function cityStep(dt) {
+  palaceStep(dt);
   if (!CITY_ON) return;
   if (NAV.on) { checkReroute(dt); if (navArrived()) { const f = NAV.onArrive; NAV.on = false; if (NAV.marker) NAV.marker.visible = false; if (f) f(); else { HUD.banner(`📍 You have arrived: ${NAV.label.replace(/^Go to /, "")}.`, 3); navClear(); } } }
   hitchStep(dt); comfortStep(dt);
-  // home: stop at the garage door at the end of Palace Drive -> the garage opens
-  const pal = LANDMARKS.find((L) => L.pl.kind === "palace");
-  if (pal) {
-    const en = pal.t.e.n1.kind === "end" ? pal.t.e.n1 : pal.t.e.n0, ex = en.cx ?? en.x, ey = en.cy ?? en.y, near = Math.hypot(P.x - ex, P.y - ey) < 26;
+  // home: stop at the garage door (east wing of the palace, on the apron) -> the garage opens
+  if (PSOL.rects.length) {
+    const near = Math.hypot(P.x - PAL.door.x, P.y - PAL.door.y) < 8;
     if (near && Math.abs(P.v) < 0.4 && !NAV.on && homeT >= 0) { homeT += dt; if (homeT > 1.2) { homeT = -1; openGarageHome(); } }
     else if (!near) homeT = 0;
   }
@@ -3440,6 +3581,7 @@ const KIND_ICON = { mosque: "🕌", school: "🏫", hospital: "🏥", mall: "�
 function drawBigMap() {
   const cv = BIG.cv, c = cv.getContext("2d"), v = (BIG.view = mapView());
   c.fillStyle = "#e9dcc2"; c.fillRect(0, 0, cv.width, cv.height);
+  if (PSOL.rects.length) { c.fillStyle = "#cfe3b4"; c.strokeStyle = "#b39b62"; c.lineWidth = 2; const x0 = mx(v, PAL.X0), y0 = my(v, PAL.Y1); c.fillRect(x0, y0, (PAL.X1 - PAL.X0) * v.sc, (PAL.Y1 - PAL.Y0) * v.sc); c.strokeRect(x0, y0, (PAL.X1 - PAL.X0) * v.sc, (PAL.Y1 - PAL.Y0) * v.sc); }   // v0.40 palace grounds
   c.lineCap = c.lineJoin = "round";
   for (const pass of [0, 1]) NET.edges.forEach((e) => {
     const big = /avenue/.test(e.pts[0].type), hw = e.pts[0].hw;
@@ -3802,6 +3944,7 @@ function boot() {
   respawn(0); updateCamera(0.016);
   document.body.dataset.state = "menu"; document.body.classList.toggle("touch", TOUCH);
   $("#loading").hidden = true;
+  if (BOOT_GARAGE) { BOOT_GARAGE = false; openGarage(); }
   requestAnimationFrame(loop);
   if (location.hash === "#test") TEST.toggle();
   if (/-go/.test(location.hash)) { history.replaceState(null, "", location.pathname); startRun(); }
@@ -3860,8 +4003,12 @@ const toGarage = () => { try { sessionStorage.setItem("sdz.garage", "1"); } catc
 })();
 $("#endFree").onclick = () => { finishRun(); };
 if (PRACTICE) document.body.classList.add("practice");
-try { if (sessionStorage.getItem("sdz.garage")) { sessionStorage.removeItem("sdz.garage"); setTimeout(openGarage, 0); } } catch (e) {}
+// v0.40 fix: boot() is async and ends by showing the menu, so a garage reload (after picking a car / colour) opens the garage
+// at the END of boot (BOOT_GARAGE), not before it. You stay in the garage; Back = menu, Test drive = practice ground.
+let BOOT_GARAGE = false;
+try { if (sessionStorage.getItem("sdz.garage")) { sessionStorage.removeItem("sdz.garage"); BOOT_GARAGE = true; } } catch (e) {}
 tap("#pkStart", () => { if (state === "play") practiceStart(); });
+tap("#mamuBtn", () => { if (state === "play") mamuPress(); });
 if (FREE) { document.body.classList.add("free"); $("#toCp").textContent = "Put my car back on the road"; $("#restart").textContent = JM ? "Restart mission" : "Restart free drive"; }
 $("#againBtn").onclick = () => startRun();
 $("#resume").onclick = () => { togglePause(); tiltZero(); };
@@ -3895,11 +4042,24 @@ bindSet("#sTex", "tex", (v) => `Textures: ${{ low: "low (drawn in code, no downl
 $("#sTex").addEventListener("click", () => location.reload());
 bindSet("#sChime", "chime", (v) => `Speed chime: ${v === false ? "off" : "on"} (ding when over the limit)`);
 bindSet("#sFps", "fps", (v) => `Show FPS: ${v === false ? "off" : "on"}`);
+bindSet("#sQ2", "quality", (v) => `Graphics: ${v === "auto" ? "auto" : ["high", "medium", "low", "lowest"][+v]}`);
+$("#sQ2").addEventListener("click", () => { const q = $("#sQ"); if (q) q.textContent = $("#sQ2").textContent; });
+bindSet("#sLook", "look", (v) => `Quick-look buttons 👀: ${v === false ? "off" : "on"} (hold to look left / right)`);
+const applyLookBtns = () => document.body.classList.toggle("nolook", SET.look === false);
+$("#sLook").addEventListener("click", applyLookBtns); applyLookBtns();
+// v0.40 pause menu in tabs (Drive · Controls · View · Sound & feel · Graphics); the last tab is remembered
+function pauseTab(t) {
+  document.querySelectorAll(".ptabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === t));
+  document.querySelectorAll(".ppane").forEach((p) => p.classList.toggle("on", p.dataset.pane === t));
+  if (SET.ptab !== t) { SET.ptab = t; saveSet(); }
+}
+document.querySelectorAll(".ptabs button").forEach((b) => (b.onclick = () => pauseTab(b.dataset.tab)));
+pauseTab(SET.ptab || "drive");
 bindSet("#sQ", "quality", (v) => `Graphics: ${v === "auto" ? "auto" : ["high", "medium", "low", "lowest"][+v]}`);
 function tryFull() { if (TOUCH && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); }
 
 // headless test hooks
-window.SDZ = { WORLD, SET, SG, practiceIn, practiceStart, PRACT, GAS_CURVE, TILT, WHL, get CAR() { return CAR; }, city: { NAV, JOBS, navGo, navClear, addrOf, startDelivery, stopJobs, hitchSpawn, openMap, closeMap, LANDMARKS, randomSpot: (min, max) => randomSpot(P.x, P.y, min, max) }, hero: () => ({ on: !!PM.userData.hero, err: HERO.err, wheels: (PM.userData.wheels || []).length, car: CARKEY }), sound: () => SG.out || null, wheelDeg: () => WHEEL_DEG(), JPH, jolt: () => joltInfo(), assets: () => assetInfo(), loadAssets, spot: (d) => { const r = spot(d); return { e: r.e.id, dir: r.dir, s: r.s }; }, places: () => window.PLACES, AIDS, toggleLights, toggleHaz, T, tfPut, kerbDist,
+window.SDZ = { WORLD, SET, SG, practiceIn, palaceIn, openIn, GATE, PAL, mamuPress, OFFR, LOOK, get TUN() { return window.TUNING; }, openGarage, practiceStart, PRACT, GAS_CURVE, TILT, WHL, get CAR() { return CAR; }, city: { NAV, JOBS, navGo, navClear, addrOf, startDelivery, stopJobs, hitchSpawn, openMap, closeMap, LANDMARKS, randomSpot: (min, max) => randomSpot(P.x, P.y, min, max) }, hero: () => ({ on: !!PM.userData.hero, err: HERO.err, wheels: (PM.userData.wheels || []).length, car: CARKEY }), sound: () => SG.out || null, wheelDeg: () => WHEEL_DEG(), JPH, jolt: () => joltInfo(), assets: () => assetInfo(), loadAssets, spot: (d) => { const r = spot(d); return { e: r.e.id, dir: r.dir, s: r.s }; }, places: () => window.PLACES, AIDS, toggleLights, toggleHaz, T, tfPut, kerbDist,
   P, RUN, RT: RT_, NET, NP, JM, JOB, AG, TF, findRoute: (a, b) => findRoute(NET, a, b), start: () => { startRun(); Object.assign(P, { engine: true, park: false, gear: 1, sel: "D" }); },   // tests: ready to drive
   startCold: startRun, ignition, selectGear, respawn, IN, AP,
   setAuto(v) { AUTO = v; if (v) { P.belt = true; if (SET.night) { P.beam = 1; applyLights(); } } },

@@ -50,7 +50,7 @@ const spot = (d) => {
 let jobSeed = 12345; const jobRnd = () => ((jobSeed = (jobSeed * 16807) % 2147483647) / 2147483647);   // jobs: own random sequence (tests can repeat it)
 const randomSpot = (x, y, min = 450, max = 1500) => {
   for (let t = 0; t < 400; t++) {
-    const e = NET.edges[(jobRnd() * NET.edges.length) | 0]; if (!URBAN(e.pts[0].type) || e.len < 90) continue;
+    const e = NET.edges[(jobRnd() * NET.edges.length) | 0]; if (!URBAN(e.pts[0].type) || e.len < 90 || (e.def && e.def.private)) continue;
     let dir = jobRnd() < 0.5 ? 1 : -1; if (e.oneway) dir = e.oneway;
     const s = 35 + jobRnd() * (e.len - 70), p = e.pts[Math.round(s / e.len * (e.pts.length - 1))], d = Math.hypot(p.x - x, p.y - y);
     if (d >= min && d <= max) return { e, dir, s };
@@ -58,8 +58,8 @@ const randomSpot = (x, y, min = 450, max = 1500) => {
   return { e: NET.spawn ? NET.spawn.e : NET.edges[0], dir: 1, s: 20 };
 };
 let TARGET = JM && !JM.job ? spot(JM.to) : null;
-if (FREE && !JM && !PRACTICE) try { NET.spawn = spot({ from: "n660_370", to: "n480_370", at: 30 }); } catch (e) {}
-if (PRACTICE) NET.spawn = spot({ from: "n2000_-1000", to: "n2560_-1000", at: 60 });   // v0.36: free drive starts at your palace
+if (FREE && !JM && !PRACTICE) try { NET.spawn = spot({ from: "n640_335", to: "n640_160", at: 60 }); } catch (e) {}   // v0.40: on the Diwan lawn, facing the Grand Mamu Gate
+if (PRACTICE) NET.spawn = spot({ from: "n2000_-1000", to: "n2560_-1000", at: 60 });   // v0.38: the practice ground
 if (JM && !JM.job) NET.spawn = spot(JM.from);
 if (JM && JM.job) { NET.spawn = randomSpot(0, 0, 0, 700); TARGET = randomSpot(NET.spawn.e.pts[0].x, NET.spawn.e.pts[0].y); }
 const RT_ = JM ? buildNetRoute(NET, findRoute(NET, NET.spawn, TARGET), NET.spawn, TARGET)   // Jeddah mission: GPS route

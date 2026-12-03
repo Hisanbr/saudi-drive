@@ -167,7 +167,7 @@ export function mapToNet(M) {
   const net = { nodes: [], edges: [], juncs: [], rings: [], free: true, name: M.name };
   const by = {}, T = (r) => TYPES[r.type || "city"];
   M.nodes.forEach((d) => {
-    const n = addNode(net, { kind: d.kind || "junction", name: d.name || "", x: d.x, y: d.y, cx: d.x, cy: d.y, a: 0, def: d, pi: "n" + d.id, wall: (d.kind === "end") });
+    const n = addNode(net, { kind: d.kind || "junction", name: d.name || "", x: d.x, y: d.y, cx: d.x, cy: d.y, a: 0, def: d, pi: "n" + d.id, wall: (d.kind === "end" && !d.nowall) });
     by[d.id] = n;
   });
   // node sizes from the widest road that meets them

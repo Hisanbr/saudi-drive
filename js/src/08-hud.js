@@ -91,7 +91,8 @@ const HUD = {
     });
     // messages
     RT_.EV.forEach((e) => { if (e.k === "msg" && !e.shown && P.s > e.s) { e.shown = true; HUD.banner(e.text, 5); } });
-    drawMinimap(); cityHud();
+    drawMinimap(); cityHud(); mamuHud();
+    { const oc = $("#offChip"), on = state === "play" && OFFR.off; if (oc && oc.classList.contains("on") !== on) oc.classList.toggle("on", on); }
     // progress
     if (!FREE || JM) $("#prog").style.width = (clamp(P.s / (WORLD.finish ? WORLD.finish.s : RT_.total), 0, 1) * 100).toFixed(1) + "%";
   },

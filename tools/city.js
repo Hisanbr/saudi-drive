@@ -21,9 +21,9 @@ const puppeteer = require('puppeteer-core');
     SDZ.place(e.id, 40, 'right', 1, 30); SDZ.sim(0.5); C.hitchSpawn(); const h = C.JOBS.hp; if (!h) return 'no spawn';
     arrive({ e: h.e.id, dir: h.dir, s: h.s }, 1); SDZ.P.ind = 0; const ride = h.stage, a = h.addr; const m0 = SDZ.RUN.mistakes.length;
     arrive({ e: a.e.id, dir: a.dir, s: a.s }); return JSON.stringify({ ride, mistakesAtPickup: SDZ.RUN.mistakes.filter(m => /signalling/.test(m.en)).length, done: C.JOBS.count, hp: !!C.JOBS.hp }); }, arrive));
-  console.log('garage at home =>', await p.evaluate(() => { const e = SDZ.NET.edges.find(e => e.name === 'Palace Drive'); const toEnd = e.n1.kind === 'end' ? 1 : -1;
-    SDZ.place(e.id, toEnd > 0 ? e.len - 40 : 40, 'right', toEnd, 10); for (let i = 0; i < 60; i++) { SDZ.IN.brake = 0; SDZ.IN.gas = SDZ.P.v < 6 ? 0.4 : 0; const st = SDZ.sim(0.1); if (st.state !== 'play') break; const left = toEnd > 0 ? e.len - SDZ.NP.s : SDZ.NP.s; if (left < 20) { SDZ.IN.gas = 0; SDZ.IN.brake = 1; } }
-    SDZ.sim(2); return document.body.dataset.state; }));
+  console.log('garage at home (v0.40: garage door on the palace east wing) =>', await p.evaluate(() => { SDZ.start(); SDZ.city.navClear(); Object.assign(SDZ.P, { x: 747.5, y: 330, a: 0, v: 0 }); SDZ.sim(0.1);
+    for (let i = 0; i < 80; i++) { SDZ.IN.gas = SDZ.P.y < 340 ? 0.2 : 0; SDZ.IN.brake = SDZ.P.y >= 340 ? 1 : 0; const st = SDZ.sim(0.1); if (st.state !== 'play') break; }
+    SDZ.IN.gas = SDZ.IN.brake = 0; SDZ.sim(1); return document.body.dataset.state; }));
   await p.evaluate(() => { document.body.dataset.state = 'play'; SDZ.start(); SDZ.city.openMap(); });
   await new Promise(r => setTimeout(r, 600)); await p.screenshot({ path: '/tmp/city_map.png' });
   console.log(errs.join('\n') || 'no page errors'); await b.close();

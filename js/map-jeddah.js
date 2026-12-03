@@ -86,8 +86,8 @@ window.JEDDAH = (() => {
   // local streets
   chain([[-800, -480], [-480, -480], [-160, -480], [160, -480], [480, -480]], (i) => ({ type: "city", name: "Ibn Zaidoun Street", limit: 50,
     crossings: i === 1 ? [150] : [], bumps: i === 2 ? [100] : i === 0 ? [160] : [] }));
-  chain([[-480, 160], [-160, 160], [160, 160], [480, 160], [800, 160]], (i) => ({ type: "city", name: "Hira Street", limit: 50,
-    crossings: [[160], [200], [110], []][i] || [], bumps: [[60], [], [], [150]][i] || [],
+  chain([[-480, 160], [-160, 160], [160, 160], [480, 160], [640, 160], [800, 160]], (i) => ({ type: "city", name: "Hira Street", limit: 50,
+    crossings: [[160], [200], [110], [], []][i] || [], bumps: [[60], [], [], [70], []][i] || [],
     signs: i === 0 ? [{ id: "i_mosque", at: 90, dir: 1 }] : i === 2 ? [{ id: "i_hospital", at: 120, dir: 1 }, { id: "r_nohorn", at: 130, dir: 1 }] : [],
     zones: i === 2 ? [{ z: "nohorn", at: 130, len: 120 }] : [] }));
   chain([[-480, 480], [-160, 480], [160, 480], [480, 480]], (i) => ({ type: "city", name: "Al-Khalidiyah Street", limit: 50,
@@ -98,10 +98,14 @@ window.JEDDAH = (() => {
     zones: i === 1 ? [{ z: "school", at: 100, len: 120, limit: 30 }] : [] }));
   chain([[-160, -480], [-160, -160], [-160, 160], [-160, 480]], (i) => ({ type: "city", name: "Al-Rawdah Street", limit: 40, oneway: i === 2 ? 1 : 0,
     bumps: i === 2 ? [150] : i === 0 ? [120] : [] }));
-  // v0.36: the owner's palace — a private drive off Al-Mohammadiyah Street (STOP when you come out), ends at the garage
-  N(480, 370, { stop: "EW", name: "Palace Drive junction" }); N(660, 370, { kind: "end", name: "Palace garage" });
-  R([480, 370], [660, 370], { type: "city", name: "Palace Drive", limit: 30 });
-  chain([[480, -480], [480, -160], [480, 160], [480, 370], [480, 480]], (i) => ({ type: "city", name: "Al-Mohammadiyah Street", limit: 50,
+  // v0.40: QASR HISAN AL-MAMU (the owner's palace, "Uncle Hisan's Palace") fills the block between Hira St, Al-Mohammadiyah St,
+  // Tahlia St and Quraish St (walls x 500–780, y 195–780). Palace Drive comes in from Hira Street (STOP when you come out)
+  // through the Grand Mamu Gate (y 195), past the forecourt and the Diwan lawn, to the palace porch. Behind the palace a big
+  // open ground is kept for later (garage course, 4x4 start, games...). The grounds are drawn and run by js/src/16b-city.js.
+  // private: no traffic, no jobs or random addresses on it.   nowall: no dead-end wall (the porch is open ground)
+  N(640, 160, { stop: "NS", name: "Qasr Hisan al-Mamu gate junction" }); N(640, 335, { kind: "end", nowall: true, name: "Qasr Hisan al-Mamu" });
+  R([640, 160], [640, 335], { type: "city", name: "Palace Drive", limit: 30, private: true });
+  chain([[480, -480], [480, -160], [480, 160], [480, 480]], (i) => ({ type: "city", name: "Al-Mohammadiyah Street", limit: 50,
     crossings: i === 0 ? [150] : [],
     zones: i === 1 ? [{ z: "nostop", at: 60, len: 200 }] : [], signs: i === 1 ? [{ id: "r_nostop", at: 60, dir: 1 }, { id: "r_nostop", at: 60, dir: -1 }] : [] }));
   return {

@@ -1,0 +1,26 @@
+{
+ "pedal": {
+  "gasExp": 0.9,
+  "creepKmh": 7,
+  "holdMax": 0.6,
+  "holdV": 28,
+  "holdExp": 0.7
+ },
+ "highway": {
+  "polite": 0.15,
+  "normal": 0.78,
+  "stubborn": 0.07,
+  "normalDrift": [
+   45,
+   90
+  ]
+ },
+ "mamu": {
+  "chances": [
+   0.2,
+   0.4,
+   0.4,
+   1
+  ]
+ }
+}

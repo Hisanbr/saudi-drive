@@ -230,3 +230,19 @@ body[data-state=garage] #garage{background:linear-gradient(90deg,rgba(0,30,16,.8
 .mlist .best{color:#ffd23a;font-size:13px;letter-spacing:1px}
 .practonly{display:none}body.practice .practonly{display:block}
 #gearSel .tb.cur{border-color:#ffd23a;color:#ffd23a}
+/* v0.40: off-road chip, MAMU gate button, quick-look buttons, pause menu tabs */
+#offChip{position:absolute;top:calc(max(10px,env(safe-area-inset-top)) + 96px);left:50%;transform:translateX(-50%);background:rgba(120,70,10,.85);color:#fff;font:700 13px/1.2 system-ui,sans-serif;padding:4px 12px;border-radius:10px;pointer-events:none;display:none;border:1px solid rgba(255,220,150,.6)}
+#offChip.on{display:block;animation:offp 1.2s ease-in-out infinite}@keyframes offp{50%{opacity:.6}}
+#mamuBtn{position:absolute;left:50%;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 14px);transform:translateX(-50%);z-index:30;display:none;flex-direction:column;align-items:center;gap:1px;
+  background:linear-gradient(#ffcf4a,#e08a00);color:#2a1600;border:3px solid #fff;border-radius:18px;padding:8px 22px;font:900 22px/1.1 system-ui,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.45);pointer-events:auto;animation:mamup 1s ease-in-out infinite}
+#mamuBtn small{font:700 11px system-ui,sans-serif;opacity:.85}@keyframes mamup{50%{transform:translateX(-50%) scale(1.06)}}
+.tb.look{min-width:56px;font-size:13px}.tb.look.on{background:#2f8fd8;color:#fff;border-color:#fff}
+body.nolook .row.look{display:none}
+.pcard{width:min(760px,96vw);max-height:94vh;display:flex;flex-direction:column;gap:6px}
+.phead{display:flex;align-items:center;gap:12px}.phead h2{margin:0}.phead .ver{margin:0;flex:1}.phead #resume{margin-left:auto;min-width:150px}
+.ptabs{display:flex;gap:4px;flex-wrap:wrap;border-bottom:2px solid rgba(255,255,255,.25);padding-bottom:6px}
+.ptabs button{flex:1;min-width:0;padding:8px 6px;font-size:13px;border-radius:10px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.25);white-space:nowrap}
+.ptabs button.on{background:#ffcc00;color:#1d1600;border-color:#fff;font-weight:800}
+.ppane{display:none;grid-template-columns:1fr 1fr;gap:8px;overflow-y:auto;padding:2px}.ppane.on{display:grid}
+@media (max-width:560px){.ppane{grid-template-columns:1fr}}
+@media (max-height:420px){.pcard{padding:10px 14px}.ptabs button{padding:5px 4px;font-size:12px}.ppane button{padding:7px 8px;font-size:12.5px}}

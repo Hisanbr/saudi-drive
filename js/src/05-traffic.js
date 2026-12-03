@@ -21,7 +21,7 @@ const turnOf = (n, from, to) => { const t = wrapA(edgeEnd(to, n).hIn + Math.PI -
 function tfPlan(c) {
   const n = c.dir > 0 ? c.e.n1 : c.e.n0;
   if (n.kind !== "junction" && n.kind !== "ring") return null;
-  const opts = n.edges.filter((o) => (o !== c.e || (n.kind === "ring" && n.edges.length === 1)) && !(o.oneway && o.oneway !== edgeEnd(o, n).away) && !n.bans.some((b) => b.from === c.e && b.to === o));
+  const opts = n.edges.filter((o) => !(o.def && o.def.private) && (o !== c.e || (n.kind === "ring" && n.edges.length === 1)) && !(o.oneway && o.oneway !== edgeEnd(o, n).away) && !n.bans.some((b) => b.from === c.e && b.to === o));
   if (!opts.length) return null;
   const w = opts.map((o) => (n.kind === "ring" ? 1 : { S: 3, R: 2, L: 1.4 }[turnOf(n, c.e, o)] || 0.5));
   let r = rnd() * w.reduce((a, b) => a + b, 0), to = opts[0];
@@ -180,7 +180,7 @@ function tfMakeCar(i) {
 function tfSpawn(near) {
   const c = TF.cars.find((q) => !q.active); if (!c) return;
   for (let tries = 0; tries < 12; tries++) {
-    const e = NP.e && NP.e.len > 1500 && rnd() < 0.75 ? NP.e : NET.edges[(rnd() * NET.edges.length) | 0]; if (e.len < 30) continue;   // long roads (the highway): most cars around you
+    const e = NP.e && NP.e.len > 1500 && rnd() < 0.75 ? NP.e : NET.edges[(rnd() * NET.edges.length) | 0]; if (e.len < 30 || (e.def && e.def.private)) continue;   // long roads (the highway): most cars around you
     const s = 8 + rnd() * (e.len - 16);
     let dir = rnd() < 0.5 ? 1 : -1; if (e.oneway) dir = e.oneway;
     const n = dir > 0 ? e.n1 : e.n0, lanes = lanesOf(e.pts[0]), k = lanes >= 2 && (e.works || []).some((w) => w.dir === dir) ? 1 : (rnd() * lanes) | 0, p = ePos(e, s, dir, edgeEnd(e, n).p.off - LANE * k);
@@ -189,6 +189,8 @@ function tfSpawn(near) {
     if (TF.cars.some((o) => o.active && Math.hypot(o.x - p.x, o.y - p.y) < 14) || Math.hypot(p.x - P.x, p.y - P.y) < 30) continue;
     const fw = e.pts[0].type === "freeway", slow = fw && c.slowLook;
     Object.assign(c, { active: true, e, s, dir, k: slow ? 0 : k, kf: slow ? 0 : k, lcT: 0, lcSig: 0, mode: "edge", u: 0, nx: null, stopped: false, stopT: 0, v: Math.min(e.lim[p.p.i], 130) / 3.6 * 0.8, v0: slow ? 0.62 + rnd() * 0.08 : fw ? 0.82 + rnd() * 0.3 : 0.78 + rnd() * 0.17, x: p.x, y: p.y, a: p.h });
+    c.pers = pickPers(); c.leftT = 0; c.toldStub = false; c.flashed = false;
+    { const dr = ((window.TUNING && window.TUNING.highway) || {}).normalDrift || [45, 90]; c.driftT = dr[0] + persRnd() * (dr[1] - dr[0]); }
     c.mesh.visible = true; place(c.mesh, p.x, p.y, p.h);
     return;
   }
@@ -200,26 +202,36 @@ function laneOccupied(e, dir, s, kk, back, ahead, me) {
   if (NP.e === e && NP.dir === dir && !NP.node && NP.li !== null && NP.li !== undefined) { const kp = NP.lanes - 1 - NP.li, d = (NP.s - s) * dir; if (d > -back && d < ahead && Math.abs(kp - kk) < 0.75) return { isPlayer: true, v: Math.abs(P.v) }; }
   return null;
 }
+// v0.40 driver personalities on the freeway (data: js/tuning.js highway): polite ones keep right by themselves, normal ones
+// stay in their lane until you flash or honk behind them (or drift right after a long while), stubborn ones never move.
+let persSeed = 4242; const persRnd = () => ((persSeed = (persSeed * 16807) % 2147483647) / 2147483647);   // own stream: traffic randomness unchanged
+function pickPers() { const H = (window.TUNING && window.TUNING.highway) || {}, r = persRnd(); return r < (H.polite ?? 0.15) ? "polite" : r < (H.polite ?? 0.15) + (H.normal ?? 0.78) ? "normal" : "stubborn"; }
 function tfHighway(c, e, dt) {
+  c.leftT = c.k > 0 ? (c.leftT || 0) + dt : 0;
   const lanes = lanesOf(e.pts[0]);
   if (Math.abs(c.kf - c.k) > 0.01) { c.kf += Math.sign(c.k - c.kf) * Math.min(Math.abs(c.k - c.kf), dt * 0.33); c.lcSig = c.k > c.kf ? -1 : 1; return; }   // moving across (~3 s per lane), signalling
   c.kf = c.k; c.lcSig = 0;
   c.lcT = (c.lcT || 0) - dt; if (c.lcT > 0) return; c.lcT = 0.8 + Math.random() * 0.6;
   const want = Math.min(e.lim[Math.round((c.s / e.len) * (e.pts.length - 1))] || 120, 150) / 3.6 * c.v0;
   const lead = laneOccupied(e, c.dir, c.s, c.k, 0.1, 45, c);
-  // v0.38: you flash your lights behind a car in a left lane -> it moves over to the right when there is room
-  if (IN.flash && c.k > 0 && NP.e === e && NP.dir === c.dir && !NP.node && NP.li != null) { const d = (c.s - NP.s) * c.dir, kp = NP.lanes - 1 - NP.li; if (d > 3 && d < 70 && Math.abs(kp - c.k) < 0.6 && !laneOccupied(e, c.dir, c.s, c.k - 1, 10, 25, c)) { c.k -= 1; c.flashed = true; return; } }
+  const pers = c.pers || "normal";
+  // v0.40: you flash (or honk) behind a car in a left lane -> polite / normal drivers move over when there is room; stubborn ones don't
+  const asked = RUN.t - (TF.askT ?? -99) < 2 && c.k > 0 && NP.e === e && NP.dir === c.dir && !NP.node && NP.li != null;
+  if (asked) { const d = (c.s - NP.s) * c.dir, kp = NP.lanes - 1 - NP.li; if (d > 3 && d < 70 && Math.abs(kp - c.k) < 0.6) {
+    if (pers === "stubborn") { if (!c.toldStub) { c.toldStub = true; HUD.banner("😤 This driver will not move over. Stay patient and keep your distance — passing on the right is a fine.", 3.5); } }
+    else if (!laneOccupied(e, c.dir, c.s, c.k - 1, 10, 25, c)) { c.k -= 1; c.flashed = true; return; } } }
   if (lead && (lead.v || 0) < want - 2 && c.k < lanes - 1 && !c.slowLook && !laneOccupied(e, c.dir, c.s, c.k + 1, 18, 30, c)) { c.k += 1; return; }   // overtake on the left
-  if (c.k > 0 && !laneOccupied(e, c.dir, c.s, c.k - 1, 14, 70, c)) { c.k -= 1; return; }                                                           // keep right when there is room
+  const keepsRight = pers === "polite" || (pers === "normal" && c.leftT > (c.driftT || 60));
+  if (c.k > 0 && keepsRight && !laneOccupied(e, c.dir, c.s, c.k - 1, 14, 70, c)) { c.k -= 1; return; }   // keep right when there is room
   // flash a slow player sitting in a left lane in front of us
   const pl = laneOccupied(e, c.dir, c.s, c.k, 0.1, 30, c);
   if (pl && pl.isPlayer && c.k > 0 && Math.abs(P.v) < want - 3 && RUN.t - (TF.flashT || -99) > 25) { TF.flashT = RUN.t; c.flashT = 1.2; HUD.banner("🔦 The car behind is flashing its lights: keep right unless you are overtaking.", 3); }
 }
 // test hook: put a traffic car on road e at s metres, driving direction dir, lane k (0 = right lane)
-function tfPut(eid, s, dir, k = 0) {
+function tfPut(eid, s, dir, k = 0, pers = "normal") {
   const c = TF.cars.find((q) => !q.active) || TF.cars[TF.cars.length - 1], e = NET.edges[eid];
   const n = dir > 0 ? e.n1 : e.n0, p = ePos(e, s, dir, edgeEnd(e, n).p.off - LANE * k);
-  Object.assign(c, { active: true, e, s, dir, k, mode: "edge", u: 0, nx: null, stopped: false, stopT: 0, v: 8, v0: 0.85, x: p.x, y: p.y, a: p.h });
+  Object.assign(c, { active: true, e, s, dir, k, kf: k, lcT: 0, mode: "edge", u: 0, nx: null, stopped: false, stopT: 0, v: 8, v0: 0.85, x: p.x, y: p.y, a: p.h, pers, leftT: 0, toldStub: false, flashed: false });
   c.mesh.visible = true; place(c.mesh, p.x, p.y, p.h); return c;
 }
 function tfInit() {
@@ -230,6 +242,7 @@ function tfReset() { if (!TF.on) return; TF.cars.forEach((c) => c.reset()); for 
 function tfUpdate(dt) {
   if (!TF.on) return;
   TF.V = tfVehicles();
+  if (IN.flash || IN.horn) TF.askT = RUN.t;   // v0.40: flash / honk = asking the car ahead to move over
   TF.spawnT -= dt;
   if (TF.spawnT <= 0) { TF.spawnT = 0.6; if (TF.cars.filter((c) => c.active).length < TF.max) tfSpawn(false); }
 }

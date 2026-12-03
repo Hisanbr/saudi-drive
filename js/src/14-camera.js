@@ -34,6 +34,8 @@ function updateCamera(dt) {
   BL[0].color.setHex(P.braking ? 0xff2020 : 0x7a0f14); REV.color.setHex(P.gear < 0 ? 0xffffff : 0x555555); REV.visible = P.gear < 0;
   if (WHEEL) WHEEL.rotation.z = -P.steer * 1.6;
   if (PM.userData.wheels) { const U = PM.userData; U.spin = ((U.spin || 0) + (P.v * dt) / U.wr) % (Math.PI * 2); for (const w of U.wheels) { w.o.rotation.x = U.spin * w.sg; if (w.front) w.o.rotation.y = w.y0 + P.steer * 0.45; } }
+  // v0.40 quick-look buttons: hold = head turned ~80° left / right (look both ways at a STOP), release = back
+  { const q = (IN.lookR ? 1 : 0) - (IN.lookL ? 1 : 0); if (q) { LOOK.target = 1.4 * q; LOOK.q = true; if (state === "play") LOOK[q < 0 ? "lastL" : "lastR"] = RUN.t; } else if (LOOK.q) { LOOK.q = false; if (LOOK.id === null) LOOK.target = 0; } }
   LOOK.yaw += (LOOK.target - LOOK.yaw) * (1 - Math.exp(-(LOOK.id === null ? 5 : 14) * dt));
   const f = F(P.a), fl = F(P.a + LOOK.yaw); if (SET.cam !== "chase") CAMA = null; if (SET.cam !== "bonnet") CAMB = null;
   let sh = 0;

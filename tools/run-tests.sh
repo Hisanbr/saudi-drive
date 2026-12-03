@@ -21,5 +21,6 @@ echo "== city: palace start, landmarks, GPS to a place, food delivery, hitchhike
 echo "== Jolt physics vs Classic per car (t100 / stop100 close; jolt true) =="; node tools/jolt.js
 echo "== highway: limits step 100-140/none, autopilot, traffic lane changes, right-pass fine, keep right, tailgating =="; node tools/highway.js
 echo "== practice ground + controls (start in lot, no traffic, brake box, cones, gas curve, brake beats gas, early shifts) =="; node tools/practice.js
+echo "== v0.40 palace + Grand Mamu Gate, off-road sand, personalities, quick look, pause tabs, garage reload, hold point =="; node tools/palace.js
 echo "== ignition + gears + creep + pedal (engine off in P, brake + key, brake to leave P, creep ~6 km/h, rpm ~1,900 at 100) =="; node tools/ignition.js
 kill $SRV

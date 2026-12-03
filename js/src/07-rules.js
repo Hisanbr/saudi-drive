@@ -227,8 +227,11 @@ function onExitNode(n, E) {
     respawnSoon(n.kind === "ring" ? `Wrong exit — the GPS said exit ${n.k}.` : "Wrong turn. Back to the checkpoint.");
   }
 }
+// v0.40 off-road: leaving a rural road or highway into the sand is no accident any more — the sand holds the car back and a
+// chip says "Return to the road". Only city kerbs/walls and the edge of the map still stop you.
+const OFFR = { rural: false, off: false };
 function networkRules(dt, kmh) {
-  if (practiceIn(P.x, P.y)) { netTrack(); T.shoulder = T.cross = T.left = T.wrong = T.opp = 0; return; }   // v0.38: the practice lot is open asphalt
+  if (openIn(P.x, P.y)) { OFFR.off = false; netTrack(); T.shoulder = T.cross = T.left = T.wrong = T.opp = 0; return; }   // v0.38: the practice lot is open asphalt
   const pe = NP.e, ps = NP.s, pn = NP.node;
   const prevNode = netTrack();
   if (NP.e && NP.e === pe && !NP.node && !pn && ps !== NP.s) {   // passing a zebra crossing or a speed bump on this road
@@ -283,18 +286,20 @@ function networkRules(dt, kmh) {
   NP.r = 99;
   if (respawnT > 0) { T.shoulder = T.cross = T.left = T.wrong = T.opp = 0; return; }   // already going back to a checkpoint
   if (NP.node || !NP.e || NP.dist > 1e8) {
-    T.cross = T.left = T.wrong = 0; if (!NP.node && NP.dist > 1e8) accident("You drove off the road");
+    T.cross = T.left = T.wrong = 0; if (!NP.node && NP.dist > 1e8 && !OFFR.rural) accident("You drove off the road");
+    OFFR.off = !NP.node && NP.dist > 1e8 && OFFR.rural;
     cornerKerb(dt); return;
   }
   // ---- on a road (route or not, either direction)
   const p = NP.p, e = NP.e, dl = NP.dl, hw = p.hw, pid = p.pi;
+  OFFR.rural = !URBAN(p.type); OFFR.off = OFFR.rural && Math.abs(dl) > hw + 2.5;
   // only the very end of a road (where the junction box starts) is unclear; beside the road the pavement is the pavement
   const nearCorner = NP.dist > hw && (NP.s < 1.5 || NP.s > e.len - 1.5) && NET.nodes.some((n) => (n.kind === "junction" && Math.hypot(P.x - n.cx, P.y - n.cy) < n.B * 1.45 + 6) || (n.kind === "ring" && Math.hypot(P.x - n.cx, P.y - n.cy) < n.Ro + n.ST + 6));
   if (nearCorner) cornerKerb(dt);
   if (!nearCorner) {
     T.shoulder = dl > hw + 0.55 ? T.shoulder + dt : 0;
     if (T.shoulder > 0.7) fine("shoulder", { once: "sh" + pid });
-    if (dl > (URBAN(p.type) ? hw + walkW(p.type) + 1.2 : hw + 22)) accident(URBAN(p.type) ? "You hit the kerb and a wall" : "You drove off the road");
+    if (URBAN(p.type) && dl > hw + walkW(p.type) + 1.2) accident("You hit the kerb and a wall");   // v0.40: rural roads / highways: the sand slows you, no reset
     if (URBAN(p.type) && dl < -hw - 4.5) accident("You hit the kerb on the other side");
   }
   // one-way road against the flow
@@ -386,7 +391,7 @@ function checkRules(dt, prevS) {
   T.nostop = (NP.zone & ZB.nostop) && !NP.node && kmh < 1 ? T.nostop + dt : 0;
   if (T.nostop > 2.5) fine("nostop", { once: "ns" + (NP.e ? NP.e.id : 0) + ":" + Math.round(NP.s / 50) });
   // minimum speed
-  T.min = (NP.zone & ZB.minspeed) && kmh < 60 && kmh > 0 ? T.min + dt : 0;
+  T.min = (NP.zone & ZB.minspeed) && !OFFR.off && kmh < 60 && kmh > 0 ? T.min + dt : 0;   // v0.40: not while off the road in the sand
   if (T.min > 6) mistake("minspeed", { once: "ms" });
   highwayRules(dt);
   // collisions
@@ -442,7 +447,7 @@ const CRUMB = { t: 0, at: null };
 function checkBounds(dt) {
   CRUMB.t -= dt;
   if (CRUMB.t <= 0 && NP.e && !NP.node && NP.dist < NP.p.hw && Math.abs(P.v) > 1 && P.dot !== undefined) { CRUMB.t = 2; CRUMB.at = { e: NP.e, s: NP.s, dir: NP.e.oneway || NP.dir }; }
-  const out = P.x < BOUNDS.x0 || P.x > BOUNDS.x1 || P.y < BOUNDS.y0 || P.y > BOUNDS.y1 || (FREE && !nodeAt(NET, P.x, P.y) && !nearestEdge(NET, P.x, P.y) && !practiceIn(P.x, P.y));
+  const out = P.x < BOUNDS.x0 || P.x > BOUNDS.x1 || P.y < BOUNDS.y0 || P.y > BOUNDS.y1 || (FREE && !nodeAt(NET, P.x, P.y) && !nearestEdge(NET, P.x, P.y) && !openIn(P.x, P.y) && !OFFR.rural);
   if (!out) return false;
   if (!FREE) { respawn(); return true; }
   const c = CRUMB.at || { e: NET.spawn.e, s: NET.spawn.s, dir: NET.spawn.dir };

@@ -7,7 +7,7 @@
    ===================================================================== */
 window.PLACES = [
   { id: "alhabib",  kind: "press",    name: "Al-Habib Digital Printing Press", ar: "مطبعة الحبيب الرقمية", star: true, road: { from: "n160_-160", to: "n480_-160", at: 150 } },
-  { id: "palace",   kind: "palace",   name: "My Palace",               ar: "قصري",                   star: true, road: { from: "n480_370", to: "n660_370", at: 150 } },
+  { id: "palace",   kind: "palace",   name: "Qasr Hisan al-Mamu",      ar: "قصر حسان المامو",        star: true, road: { from: "n640_160", to: "n640_335", at: 110 } },
   { id: "mosque",   kind: "mosque",   name: "Al-Rawdah Mosque",        ar: "مسجد الروضة",          road: { from: "n-160_-160", to: "n-160_160", at: 150 } },
   { id: "school",   kind: "school",   name: "Al-Andalus School",       ar: "مدرسة الأندلس",         road: { from: "n-480_-160", to: "n-480_160", at: 260 } },
   { id: "hospital", kind: "hospital", name: "Al-Rawdah Hospital",      ar: "مستشفى الروضة",         road: { from: "n-480_160", to: "n-160_160", at: 120 } },

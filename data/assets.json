@@ -1,0 +1,39 @@
+{
+ "skies": {
+  "day": {
+   "file": "skies/kloofendal_43d_clear_1k.hdr",
+   "src": "Poly Haven · Kloofendal 43d Clear (CC0)"
+  },
+  "sunset": {
+   "file": "skies/venice_sunset_1k.hdr",
+   "src": "Poly Haven · Venice Sunset (CC0)"
+  },
+  "night": {
+   "file": "skies/cobblestone_street_night_1k.hdr",
+   "src": "Poly Haven · Cobblestone Street Night (CC0)"
+  }
+ },
+ "textures": {
+  "asphalt": {
+   "dir": "textures/asphalt",
+   "mat": "asphalt",
+   "tile": 3.5,
+   "tint": 11842740,
+   "src": "ambientCG · Asphalt025C (CC0)"
+  },
+  "pavement": {
+   "dir": "textures/pavement",
+   "mat": "walk",
+   "tile": 2.2,
+   "tint": 15919832,
+   "src": "ambientCG · PavingStones128 (CC0)"
+  },
+  "sand": {
+   "dir": "textures/sand",
+   "mat": "sand",
+   "tile": 6,
+   "tint": 15980966,
+   "src": "ambientCG · Ground093C (CC0)"
+  }
+ }
+}

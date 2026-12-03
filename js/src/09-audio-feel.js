@@ -5,7 +5,7 @@ let ENG = null;
 const SND = {};
 function loadSounds() {
   if (SND.loading || !AC) return; SND.loading = true;
-  for (const [k, f] of [["skid", "skid.mp3"], ["impact", "impact.mp3"], ["englo", "eng-low-v1.ogg"], ["enghi", "eng-high-v1.ogg"]]) fetch("audio/" + f).then((r) => r.arrayBuffer()).then((b) => AC.decodeAudioData(b)).then((buf) => (SND[k] = buf)).catch(() => {});
+  for (const [k, f] of [["skid", "skid.mp3"], ["impact", "impact.mp3"], ["englo", "eng-low-v1.ogg"], ["enghi", "eng-high-v1.ogg"], ["mamu1", "mamu-1.ogg"], ["mamu2", "mamu-2.ogg"], ["mamu3", "mamu-3.ogg"], ["mamu4", "mamu-4.ogg"]]) fetch("audio/" + f).then((r) => r.arrayBuffer()).then((b) => AC.decodeAudioData(b)).then((buf) => (SND[k] = buf)).catch(() => {});
 }
 function playOnce(k, vol = 0.5, rate = 1) { if (!SND[k] || SET.snd === false) return; try { const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = SND[k]; s.playbackRate.value = rate; g.gain.value = vol; s.connect(g); g.connect(AC.destination); s.start(); } catch (e) {} }
 // ---- SOUND v2 (v0.34): real V8 recordings (muted.io "Performance Cars", CC0) — an idle loop and a high-rev loop,
@@ -122,7 +122,7 @@ function engineAudio(dt) {
     }
     SG.lastGas = gas;
     // wind (grows with speed²) and road rumble (with speed; much more on sand)
-    const sand = FREE ? !NP.node && NP.dist > (NP.p ? NP.p.hw + 5 : 99) && !practiceIn(P.x, P.y) : P.loc && P.loc.dist > 14;
+    const sand = FREE ? !NP.node && NP.dist > (NP.p ? NP.p.hw + 5 : 99) && !openIn(P.x, P.y) : P.loc && P.loc.dist > 14;
     ENG.wg.gain.setTargetAtTime(Math.min(0.22, Math.pow(kmh / 130, 2) * 0.16), t, 0.2);
     ENG.rg.gain.setTargetAtTime(Math.min(0.5, kmh / 120 * 0.12) * (sand ? 3 : 1), t, 0.1);
     // tyres

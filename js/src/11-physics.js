@@ -9,8 +9,12 @@ const KMAX = (CAR.steer || 1) / 4.6;
 const previewK = () => { const av = Math.max(Math.abs(P.v), 1.5); return clamp((P.steer * STEER_GAIN(av) * CAR.steer) / av, -KMAX, KMAX); };
 // v0.39 gas pedal: power follows the pedal almost in a straight line (like a real car's drive-by-wire), a little front-loaded at the
 // very start. The walking-pace 'biting point' comes from the automatic's creep (no gas needed), see physics().
-const GAS_CURVE = (x) => (x <= 0.02 ? 0 : Math.pow(x, 0.9));
-const CREEP_V = 7 / 3.6;   // a real automatic in D rolls at ~6–8 km/h on its own when you release the brake
+const TUN = window.TUNING || {}, TP = TUN.pedal || {};
+const GAS_CURVE = (x) => (x <= 0.02 ? 0 : Math.pow(x, TP.gasExp ?? 0.9));
+const CREEP_V = (TP.creepKmh ?? 7) / 3.6;
+// v0.40 hold point: with the foot on the pedal the engine loses a little (pumping + friction) that grows with speed, so a
+// small pedal holds a speed like a real car (30/50/80/100/120 km/h ≈ 10/14/22/29/36 %). g = throttle 0..1 (after the curve).
+const HOLD_LOSS = (v, g) => (TP.holdMax ?? 0.6) * Math.pow(Math.min(1, Math.max(0, v) / (TP.holdV ?? 28)), TP.holdExp ?? 0.7) * (1 - g);   // a real automatic in D rolls at ~6–8 km/h on its own when you release the brake
 const STEER_GAIN = (av) => 2.3 * clamp(av / 1.5, 0, 1) / (1 + av * 0.065);
 function physics(dt) {
   // v0.38: let go and the wheel unwinds like a real car's — slowly when parking, quicker at speed (setting: Wheel return)
@@ -36,10 +40,10 @@ function physics(dt) {
   if (P.park) br = 1;   // v0.39: P locks the wheels
   // v0.39: no power with the engine off or in P / N; in D or R with the brake released the car creeps to walking pace
   const drive = P.engine && P.gear !== 0;
-  let g = drive ? gPed : 0;
+  let g = drive ? gPed : 0; P.gPed = drive && !AUTO ? gPed : 0;
   if (drive && !br && !AUTO) g = Math.max(g, 0.18 * clamp((CREEP_V - Math.abs(v)) / 0.6, 0, 1));
   const Vt = CAR.top / 3.6, av0 = Math.abs(v);
-  const sand = FREE ? !NP.node && NP.dist > (NP.p ? NP.p.hw + 5 : 99) && !practiceIn(P.x, P.y) : P.loc && P.loc.dist > 14;
+  const sand = FREE ? !NP.node && NP.dist > (NP.p ? NP.p.hw + 5 : 99) && !openIn(P.x, P.y) : P.loc && P.loc.dist > 14;
   const resist = 0.16 + 0.00034 * av0 * av0 + (sand ? 2.2 + 0.006 * av0 * av0 : 0);
   let yawRate = null;
   if (JPH.on) { const r = joltStep(dt, g, br, resist, Vt); v = r.v; yawRate = r.yaw; }   // Jolt car physics (js/src/11b-physics-jolt.js)
@@ -50,7 +54,7 @@ function physics(dt) {
   else if (g) {
     if (P.gear > 0) {
       if (v < 0) v = Math.min(0, v + 7 * g * dt);
-      else { const pull = CAR.accel * g * Math.max(0, 1 - Math.pow(v / (Vt * 1.12), 2.2)); v += (pull - resist) * dt; v = Math.max(0, v); }
+      else { const pull = CAR.accel * g * Math.max(0, 1 - Math.pow(v / (Vt * 1.12), 2.2)); v += (pull - resist - (P.gPed ? HOLD_LOSS(v, g) : 0)) * dt; v = Math.max(0, v); }
     } else { if (v > 0) v = Math.max(0, v - 7 * g * dt); else v = Math.max(-5, v - 2.2 * g * dt); }
   } else {
     const drag = (resist + 0.75) * dt; v = Math.abs(v) <= drag ? 0 : v - Math.sign(v) * drag;   // coasting: engine braking + rolling + air

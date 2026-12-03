@@ -34,6 +34,7 @@ function boot() {
   respawn(0); updateCamera(0.016);
   document.body.dataset.state = "menu"; document.body.classList.toggle("touch", TOUCH);
   $("#loading").hidden = true;
+  if (BOOT_GARAGE) { BOOT_GARAGE = false; openGarage(); }
   requestAnimationFrame(loop);
   if (location.hash === "#test") TEST.toggle();
   if (/-go/.test(location.hash)) { history.replaceState(null, "", location.pathname); startRun(); }
@@ -92,8 +93,12 @@ const toGarage = () => { try { sessionStorage.setItem("sdz.garage", "1"); } catc
 })();
 $("#endFree").onclick = () => { finishRun(); };
 if (PRACTICE) document.body.classList.add("practice");
-try { if (sessionStorage.getItem("sdz.garage")) { sessionStorage.removeItem("sdz.garage"); setTimeout(openGarage, 0); } } catch (e) {}
+// v0.40 fix: boot() is async and ends by showing the menu, so a garage reload (after picking a car / colour) opens the garage
+// at the END of boot (BOOT_GARAGE), not before it. You stay in the garage; Back = menu, Test drive = practice ground.
+let BOOT_GARAGE = false;
+try { if (sessionStorage.getItem("sdz.garage")) { sessionStorage.removeItem("sdz.garage"); BOOT_GARAGE = true; } } catch (e) {}
 tap("#pkStart", () => { if (state === "play") practiceStart(); });
+tap("#mamuBtn", () => { if (state === "play") mamuPress(); });
 if (FREE) { document.body.classList.add("free"); $("#toCp").textContent = "Put my car back on the road"; $("#restart").textContent = JM ? "Restart mission" : "Restart free drive"; }
 $("#againBtn").onclick = () => startRun();
 $("#resume").onclick = () => { togglePause(); tiltZero(); };
@@ -127,11 +132,24 @@ bindSet("#sTex", "tex", (v) => `Textures: ${{ low: "low (drawn in code, no downl
 $("#sTex").addEventListener("click", () => location.reload());
 bindSet("#sChime", "chime", (v) => `Speed chime: ${v === false ? "off" : "on"} (ding when over the limit)`);
 bindSet("#sFps", "fps", (v) => `Show FPS: ${v === false ? "off" : "on"}`);
+bindSet("#sQ2", "quality", (v) => `Graphics: ${v === "auto" ? "auto" : ["high", "medium", "low", "lowest"][+v]}`);
+$("#sQ2").addEventListener("click", () => { const q = $("#sQ"); if (q) q.textContent = $("#sQ2").textContent; });
+bindSet("#sLook", "look", (v) => `Quick-look buttons 👀: ${v === false ? "off" : "on"} (hold to look left / right)`);
+const applyLookBtns = () => document.body.classList.toggle("nolook", SET.look === false);
+$("#sLook").addEventListener("click", applyLookBtns); applyLookBtns();
+// v0.40 pause menu in tabs (Drive · Controls · View · Sound & feel · Graphics); the last tab is remembered
+function pauseTab(t) {
+  document.querySelectorAll(".ptabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === t));
+  document.querySelectorAll(".ppane").forEach((p) => p.classList.toggle("on", p.dataset.pane === t));
+  if (SET.ptab !== t) { SET.ptab = t; saveSet(); }
+}
+document.querySelectorAll(".ptabs button").forEach((b) => (b.onclick = () => pauseTab(b.dataset.tab)));
+pauseTab(SET.ptab || "drive");
 bindSet("#sQ", "quality", (v) => `Graphics: ${v === "auto" ? "auto" : ["high", "medium", "low", "lowest"][+v]}`);
 function tryFull() { if (TOUCH && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); }
 
 // headless test hooks
-window.SDZ = { WORLD, SET, SG, practiceIn, practiceStart, PRACT, GAS_CURVE, TILT, WHL, get CAR() { return CAR; }, city: { NAV, JOBS, navGo, navClear, addrOf, startDelivery, stopJobs, hitchSpawn, openMap, closeMap, LANDMARKS, randomSpot: (min, max) => randomSpot(P.x, P.y, min, max) }, hero: () => ({ on: !!PM.userData.hero, err: HERO.err, wheels: (PM.userData.wheels || []).length, car: CARKEY }), sound: () => SG.out || null, wheelDeg: () => WHEEL_DEG(), JPH, jolt: () => joltInfo(), assets: () => assetInfo(), loadAssets, spot: (d) => { const r = spot(d); return { e: r.e.id, dir: r.dir, s: r.s }; }, places: () => window.PLACES, AIDS, toggleLights, toggleHaz, T, tfPut, kerbDist,
+window.SDZ = { WORLD, SET, SG, practiceIn, palaceIn, openIn, GATE, PAL, mamuPress, OFFR, LOOK, get TUN() { return window.TUNING; }, openGarage, practiceStart, PRACT, GAS_CURVE, TILT, WHL, get CAR() { return CAR; }, city: { NAV, JOBS, navGo, navClear, addrOf, startDelivery, stopJobs, hitchSpawn, openMap, closeMap, LANDMARKS, randomSpot: (min, max) => randomSpot(P.x, P.y, min, max) }, hero: () => ({ on: !!PM.userData.hero, err: HERO.err, wheels: (PM.userData.wheels || []).length, car: CARKEY }), sound: () => SG.out || null, wheelDeg: () => WHEEL_DEG(), JPH, jolt: () => joltInfo(), assets: () => assetInfo(), loadAssets, spot: (d) => { const r = spot(d); return { e: r.e.id, dir: r.dir, s: r.s }; }, places: () => window.PLACES, AIDS, toggleLights, toggleHaz, T, tfPut, kerbDist,
   P, RUN, RT: RT_, NET, NP, JM, JOB, AG, TF, findRoute: (a, b) => findRoute(NET, a, b), start: () => { startRun(); Object.assign(P, { engine: true, park: false, gear: 1, sel: "D" }); },   // tests: ready to drive
   startCold: startRun, ignition, selectGear, respawn, IN, AP,
   setAuto(v) { AUTO = v; if (v) { P.belt = true; if (SET.night) { P.beam = 1; applyLights(); } } },

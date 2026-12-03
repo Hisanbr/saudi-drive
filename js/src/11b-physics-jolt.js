@@ -100,7 +100,7 @@ function joltStep(dt, g, br, resist, Vt) {
   // under gas / brake the speed is pulled towards the garage numbers (Classic pull curve, CAR.brake), so every car keeps its
   // character (0–100 km/h, top speed) whatever Jolt's gearbox does; gear changes still show as small dips.
   // a shadow speed runs the Classic model; Jolt's speed is pulled towards it (gaps from gear changes still show)
-  if (fwd > 0) { const sv = JPH.vS; JPH.vS = sv + (CAR.accel * fwd - (0.16 + 0.00034 * sv * sv) - 0.0 * g) * dt; }   // v0.39: no part-throttle drag (a light foot pulls away like a real car)
+  if (fwd > 0) { const sv = JPH.vS; JPH.vS = sv + (CAR.accel * fwd - (resist - 0.00034 * (av0 * av0 - sv * sv)) - (P.gPed ? HOLD_LOSS(sv, g) : 0)) * dt; }   // v0.40 hold point   // v0.39: no part-throttle drag (a light foot pulls away like a real car)
   else if (brake && as > 0.3) { const b = (CAR.brake * brake + resist) * dt; JPH.vS = Math.abs(JPH.vS) <= b ? 0 : JPH.vS - Math.sign(JPH.vS) * b; }
   else JPH.vS = null;
   if (JPH.vS !== null) { JPH.vS = clamp(JPH.vS, s.v - 2, s.v + 2); v = s.v + (JPH.vS - s.v) * (1 - Math.exp(-10 * dt)); }

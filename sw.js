@@ -1,12 +1,12 @@
 // Offline support. Network first (so updates arrive when online), cache as fallback.
 // To force everyone onto a new version, change VERSION.
-const VERSION = "sdz-39";
+const VERSION = "sdz-40";
 // Big files (physics engine, 3D models, sounds, sky + texture photos) live in a second cache that survives updates:
 // they are fetched once and then served from the phone. If you change one of those files, give it a new name.
 const ASSETS = "sdz-assets-1";
 const BIG = ["js/vendor/jolt/jolt-physics.wasm.js", "js/vendor/jolt/jolt-physics.wasm.wasm"];
 const isBig = (u) => /\/(skies|textures|models|audio)\/|\/vendor\//.test(u);
-const FILES = ["./", "index.html", "manifest.webmanifest", "css/game.css", "js/signs.js", "js/rules.js", "js/level.js", "js/map-jeddah.js", "js/cars.js", "js/assets.js", "js/places-jeddah.js", "textures/alhabib-logo.png", "js/RGBELoader.js", "js/net.js", "js/game.js", "js/three.module.min.js", "js/GLTFLoader.js", "js/BufferGeometryUtils.js", "js/meshopt_decoder.module.js", "models/sedan.glb", "models/hatchback-sports.glb", "models/suv.glb", "models/truck.glb", "models/taxi.glb", "models/van.glb", "models/suv-luxury.glb", "models/Textures/colormap.png", "audio/engine.mp3", "audio/skid.mp3", "audio/impact.mp3", "audio/eng-low-v1.ogg", "audio/eng-high-v1.ogg", "icons/icon-192.png", "icons/icon-512.png"];
+const FILES = ["./", "index.html", "manifest.webmanifest", "css/game.css", "js/signs.js", "js/rules.js", "js/level.js", "js/map-jeddah.js", "js/cars.js", "js/assets.js", "js/places-jeddah.js", "js/tuning.js", "audio/mamu-1.ogg", "audio/mamu-2.ogg", "audio/mamu-3.ogg", "audio/mamu-4.ogg", "textures/alhabib-logo.png", "js/RGBELoader.js", "js/net.js", "js/game.js", "js/three.module.min.js", "js/GLTFLoader.js", "js/BufferGeometryUtils.js", "js/meshopt_decoder.module.js", "models/sedan.glb", "models/hatchback-sports.glb", "models/suv.glb", "models/truck.glb", "models/taxi.glb", "models/van.glb", "models/suv-luxury.glb", "models/Textures/colormap.png", "audio/engine.mp3", "audio/skid.mp3", "audio/impact.mp3", "audio/eng-low-v1.ogg", "audio/eng-high-v1.ogg", "icons/icon-192.png", "icons/icon-512.png"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES.filter((f) => !isBig("/" + f))))
   .then(() => caches.open(ASSETS)).then((c) => Promise.all([...BIG, ...FILES.filter((f) => isBig("/" + f))].map((f) => c.match(f).then((m) => m || c.add(f).catch(() => {})))))
   .then(() => self.skipWaiting())); });

@@ -1,7 +1,7 @@
 // =====================================================================
 // INPUT
 // =====================================================================
-const IN = { gas: 0, brake: 0, left: 0, right: 0, horn: 0, flash: 0 };   // gas/brake: 0..1 (progressive)
+const IN = { gas: 0, brake: 0, left: 0, right: 0, horn: 0, flash: 0, lookL: 0, lookR: 0 };   // gas/brake: 0..1 (progressive)
 const KB = { gas: 0, brake: 0, g: 0, b: 0 };                  // keyboard pedals: press builds up over about half a second
 const WHL = { id: null, v: 0, la: 0, lx: 0 };
 // on-screen steering wheel. v0.33: close to a real car — full lock after 1.5 turns (540°) by default, so small finger
@@ -10,7 +10,7 @@ const WHL = { id: null, v: 0, la: 0, lx: 0 };
 const WHEEL_DEG = () => +SET.wlock || (TOUCH ? 270 : 540);
 const WHEEL_LOCK_RAD = () => WHEEL_DEG() * Math.PI / 180;
 let AUTO = false;
-const KEYS = { KeyH: "horn", KeyF: "flash", ArrowUp: "gas", KeyW: "gas", ArrowDown: "brake", KeyS: "brake", ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right" };
+const KEYS = { KeyH: "horn", KeyF: "flash", ArrowUp: "gas", KeyW: "gas", ArrowDown: "brake", KeyS: "brake", ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right", Comma: "lookL", Period: "lookR" };   // v0.40 , . = quick look left / right
 addEventListener("keydown", (e) => {
   if (e.repeat) return;
   if (KEYS[e.code]) { const k = KEYS[e.code]; if (k === "gas" || k === "brake") KB[k] = 1; else IN[k] = 1; e.preventDefault(); }
@@ -34,7 +34,7 @@ addEventListener("blur", () => { for (const k in IN) IN[k] = 0; KB.gas = KB.brak
 const CTL = [
   { id: "#tWheel", k: "wheel" }, { id: "#hornBtn", k: "horn" }, { id: "#tLeft", k: "left" }, { id: "#tRight", k: "right" }, { id: "#tGas", k: "gas" }, { id: "#tBrake", k: "brake" },
   { id: "#gearBtn", tap: () => gearTap() }, { id: "#gP", tap: () => selectGear("P") }, { id: "#gR", tap: () => selectGear("R") }, { id: "#gN", tap: () => selectGear("N") }, { id: "#gD", tap: () => selectGear("D") }, { id: "#gOff", tap: () => ignition() }, { id: "#bL", tap: () => toggleInd(-1) }, { id: "#bR", tap: () => toggleInd(1) },
-  { id: "#hazBtn", tap: () => toggleHaz() }, { id: "#flashBtn", k: "flash" },
+  { id: "#hazBtn", tap: () => toggleHaz() }, { id: "#flashBtn", k: "flash" }, { id: "#lkL", k: "lookL" }, { id: "#lkR", k: "lookR" },
 ];
 CTL.forEach((c) => (c.node = $(c.id)));
 const layer = $("#touchLayer"), ptrs = new Map();
@@ -59,7 +59,7 @@ function pedalAmt(c, y) {
   return 0.05 + 0.95 * t;   // bottom edge = 5 %, rises evenly, full in the top 10 %
 }
 function refreshHeld() {
-  IN.gas = IN.brake = IN.left = IN.right = IN.horn = IN.flash = 0;
+  IN.gas = IN.brake = IN.left = IN.right = IN.horn = IN.flash = IN.lookL = IN.lookR = 0;
   for (const [id, c] of ptrs) { if (c.k === "wheel") continue; IN[c.k] = c.k === "gas" || c.k === "brake" ? Math.max(IN[c.k], pedalAmt(c, PY.get(id))) : 1; }
   for (const k of ["gas", "brake"]) { const n = k === "gas" ? $("#tGas") : $("#tBrake"); n.style.setProperty("--p", IN[k].toFixed(2)); }
   CTL.forEach((c) => { if (!c.tap && c.k !== "wheel") c.node.classList.toggle("on", !!IN[c.k]); });
@@ -95,7 +95,7 @@ layer.addEventListener("pointermove", (e) => {
     return;
   }
   if (!ptrs.has(e.pointerId)) return;
-  { const cur = ptrs.get(e.pointerId); if (cur.k === "horn" || cur.k === "flash") return; }   // horn / flash stay on until you lift the finger
+  { const cur = ptrs.get(e.pointerId); if (cur.k === "horn" || cur.k === "flash" || cur.k === "lookL" || cur.k === "lookR") return; }   // horn / flash / quick look stay on until you lift the finger
   PY.set(e.pointerId, e.clientY);
   // v0.38: a pedal stays under the finger that pressed it (like a foot): sliding sideways never jumps to the other pedal;
   // up/down still presses harder/softer. Only the ◀ ▶ buttons let a finger slide from one to the other.

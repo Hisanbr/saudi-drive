@@ -53,7 +53,7 @@ function reserveLandmarks() {
   if (FREE) RESERVED.push({ rect: [PRACT_LOT[0] - 25, PRACT_LOT[1] + 25, PRACT_LOT[2] - 25, PRACT_LOT[3] + 25] });   // v0.38 practice lot stays clear
   for (const L of LANDMARKS) {
     if (L.pl.kind === "press") { const q = ePos(L.t.e, L.t.s, L.t.dir, 0), p = q.p, o = p.hw + walkW(p.type) + 9; const r = RT(q.h); L.c = { x: q.x + r[0] * o, y: q.y + r[1] * o, a: q.h }; RESERVED.push({ x: L.c.x, y: L.c.y, r: 16 }); }
-    if (L.pl.kind === "palace") RESERVED.push({ rect: [530, 790, 215, 540] });   // the palace grounds east of Al-Mohammadiyah Street
+    if (L.pl.kind === "palace") { RESERVED.push({ rect: [492, 792, 186, 792] }); palaceLayout(); }   // v0.40: Qasr Hisan al-Mamu grounds (the whole block)
   }
 }
 const isReserved = (x, y, rad = 0) => RESERVED.some((q) => q.rect ? x > q.rect[0] - rad && x < q.rect[1] + rad && y > q.rect[2] - rad && y < q.rect[3] + rad : Math.hypot(q.x - x, q.y - y) < q.r + rad);
@@ -92,37 +92,152 @@ function buildPress(L) {
   g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   scene.add(g); (WORLD.lit = WORLD.lit || []).push(signM); L.mesh = g;
 }
+// ---- v0.40 QASR HISAN AL-MAMU ("Uncle Hisan's Palace"): walled grounds east of Al-Mohammadiyah Street, entered from Hira
+// Street through the Grand Mamu Gate. Inside: forecourt with fountain -> the Diwan lawn (meeting point, free drive starts
+// here) -> the palace with its porch, the garage on the east wing, and a big open ground behind kept for later.
+// Coordinates (game metres, x east / y north). The grounds are open ground: no road rules, no sand drag; walls stop you.
+const PAL = { X0: 500, X1: 780, Y0: 195, Y1: 780, GX: 640, GW: 7, door: { x: 747.5, y: 343 } };
+const palaceIn = (x, y) => FREE && LANDMARKS.some((L) => L.pl.kind === "palace") && x > PAL.X0 && x < PAL.X1 && y > PAL.Y0 + 0.6 && y < PAL.Y1;
+const openIn = (x, y) => practiceIn(x, y) || palaceIn(x, y);   // open ground: no road rules, no off-road drag or reset
+// solid parts (rectangles x0,x1,y0,y1 and circles x,y,r) the car bounces off
+const PSOL = { rects: [], circles: [] };
+const GATE = { f: 0, target: 0, tries: 0, busy: false, shout: 0, closeT: 0, near: false, openedFrom: 0, leaves: [], msgT: 0 };
+const EXTRA_PALMS = [];
+function palaceLayout() {
+  if (PSOL.rects.length) return;
+  const { X0, X1, Y0, Y1, GX, GW } = PAL, T = 0.5;
+  PSOL.rects = [
+    [X0 - T, X1 + T, Y1 - T, Y1 + T], [X0 - T, X0 + T, Y0, Y1], [X1 - T, X1 + T, Y0, Y1],     // north, west, east walls
+    [X0 - T, GX - GW - 0.2, Y0 - T, Y0 + T], [GX + GW + 0.2, X1 + T, Y0 - T, Y0 + T],         // south wall either side of the gate
+    [570, 710, 345, 392], [725, 770, 350, 385],                                              // palace, garage
+    [552, 596, 268, 300],                                                                    // the Diwan tent
+  ];
+  PSOL.circles = [[668, 222, 6.6]];                                                          // forecourt fountain
+  for (const x of [520, 560, 600, 680, 720, 760]) for (const y of [255, 318]) EXTRA_PALMS.push({ x, y, s: 1.15 });
+  for (let x = 515; x < 780; x += 30) EXTRA_PALMS.push({ x, y: 772, s: 1 });
+  for (const y of [205, 240]) for (const x of [600, 680]) EXTRA_PALMS.push({ x, y, s: 1.05 });
+}
 function buildPalace(L) {
-  const g = new THREE.Group();
-  const stone = new THREE.MeshStandardMaterial({ color: 0xf3e6cc, roughness: 0.7 }), trim = new THREE.MeshStandardMaterial({ color: 0xc9a25a, roughness: 0.35, metalness: 0.6 });
-  const lawn = new THREE.MeshStandardMaterial({ color: 0x5e9a44, roughness: 1 }), pave = new THREE.MeshStandardMaterial({ color: 0xd8cdb8, roughness: 0.9 });
-  const water = new THREE.MeshStandardMaterial({ color: 0x4fb3d9, roughness: 0.05, metalness: 0.3 });
-  const box = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, -z); g.add(o); return o; };   // x east, z north (game y), y up
-  // grounds: lawn, paving round the drive
-  for (const [ya, yb] of [[232, 362], [378, 523]]) { const gl = new THREE.Mesh(new THREE.PlaneGeometry(232, yb - ya).rotateX(-Math.PI / 2), lawn); gl.position.set(662, 0.03, -(ya + yb) / 2); g.add(gl); }   // lawn both sides of the drive
-  // compound wall (3 m) with a gate opening where Palace Drive comes in (x = 545)
-  const X0 = 545, X1 = 780, Y0 = 230, Y1 = 525, T = 0.8, HW = 3;
-  box(X1 - X0, HW, T, stone, (X0 + X1) / 2, HW / 2, Y0); box(X1 - X0, HW, T, stone, (X0 + X1) / 2, HW / 2, Y1);
-  box(T, HW, Y1 - Y0, stone, X1, HW / 2, (Y0 + Y1) / 2);
-  box(T, HW, 370 - 9 - Y0, stone, X0, HW / 2, (Y0 + 361) / 2); box(T, HW, Y1 - 379, stone, X0, HW / 2, (Y1 + 379) / 2);
-  for (const y of [360.5, 379.5]) { box(1.6, 5.5, 1.6, stone, X0, 2.75, y); box(1.9, 0.5, 1.9, trim, X0, 5.7, y); }   // gate pillars
-  // the palace: wide hall, raised centre with columns and a golden dome
-  box(70, 12, 34, stone, 690, 6, 450); box(30, 18, 30, stone, 690, 9, 448);
-  for (let i = 0; i < 8; i++) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.8, 11, 12), stone); c.position.set(662 + i * 8, 5.5, -431); g.add(c); }
-  box(66, 1, 4, trim, 690, 11.5, 431);
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(11, 24, 14, 0, Math.PI * 2, 0, Math.PI / 2), trim); dome.position.set(690, 18, -448); g.add(dome);
-  // fountain on the lawn in front
-  const fb = new THREE.Mesh(new THREE.CylinderGeometry(7, 7.4, 0.8, 32), stone); fb.position.set(625, 0.4, -415); g.add(fb);
-  const fw = new THREE.Mesh(new THREE.CylinderGeometry(6.4, 6.4, 0.2, 32), water); fw.position.set(625, 0.82, -415); g.add(fw);
-  const fc = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 1, 3, 12), stone); fc.position.set(625, 2, -415); g.add(fc);
-  // garage at the end of the drive (door faces the drive), with a sign
-  box(22, 6, 18, stone, 672 + 9, 3, 370);
-  const door = new THREE.Mesh(new THREE.PlaneGeometry(9, 4.2), new THREE.MeshStandardMaterial({ color: 0x3a3f45, roughness: 0.4, metalness: 0.5 })); door.position.set(670 - 0.02, 2.1, -370); door.rotation.y = -Math.PI / 2; g.add(door);
-  const gs = signTexture((cx, w, h) => { cx.fillStyle = "#111"; cx.fillRect(0, 0, w, h); cx.fillStyle = "#c9a25a"; cx.font = "bold 120px system-ui, sans-serif"; cx.textAlign = "center"; cx.fillText("GARAGE", w / 2, h * 0.68); });
-  const gm = new THREE.Mesh(new THREE.PlaneGeometry(8, 2), new THREE.MeshStandardMaterial({ map: gs, emissiveMap: gs, emissive: 0xffffff, emissiveIntensity: 0.3 })); gm.position.set(670 - 0.05, 5.2, -370); gm.rotation.y = -Math.PI / 2; g.add(gm);
-  (WORLD.lit = WORLD.lit || []).push(gm.material);
+  palaceLayout();   // (normally done already by reserveLandmarks)
+  const g = new THREE.Group(), { X0, X1, Y0, Y1, GX, GW } = PAL;
+  const stone = new THREE.MeshStandardMaterial({ color: 0xf3e6cc, roughness: 0.7 }), stone2 = new THREE.MeshStandardMaterial({ color: 0xe6d3ad, roughness: 0.75 });
+  const gold = new THREE.MeshStandardMaterial({ color: 0xd4a640, roughness: 0.3, metalness: 0.75 }), dark = new THREE.MeshStandardMaterial({ color: 0x23211d, roughness: 0.5 });
+  const lawn = new THREE.MeshStandardMaterial({ color: 0x5e9a44, roughness: 1 }), pave = new THREE.MeshStandardMaterial({ color: 0xd8cdb8, roughness: 0.9 }), ground = new THREE.MeshStandardMaterial({ color: 0xcfc4ae, roughness: 0.95 });
+  const water = new THREE.MeshStandardMaterial({ color: 0x4fb3d9, roughness: 0.05, metalness: 0.3 }), cloth = new THREE.MeshStandardMaterial({ color: 0xfaf6ee, roughness: 0.9, side: THREE.DoubleSide });
+  const box = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, -z); g.add(o); return o; };   // x east, z = game y (north), y up
+  const flat = (x0, x1, y0, y1, m, h = 0.03) => { const o = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, y1 - y0).rotateX(-Math.PI / 2), m); o.position.set((x0 + x1) / 2, h, -(y0 + y1) / 2); g.add(o); return o; };
+  const cyl = (r0, r1, h, m, x, y, z, seg = 16) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, h, seg), m); o.position.set(x, y, -z); g.add(o); return o; };
+  const dome = (r, m, x, y, z) => { const o = new THREE.Mesh(new THREE.SphereGeometry(r, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), m); o.position.set(x, y, -z); g.add(o); return o; };
+  const sign = (w, h, draw, x, y, z, rot, glow = 0.3) => { const t = signTexture(draw, 1024, Math.round(1024 * h / w)); const m = new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: glow }); const o = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m); o.position.set(x, y, -z); o.rotation.y = rot; g.add(o); (WORLD.lit = WORLD.lit || []).push(m); return o; };
+  // ground: open ground behind, the Diwan lawn, the forecourt, the porch + garage apron
+  flat(X0, X1, Y0, Y1, ground, 0.02);
+  flat(X0 + 4, GX - 6, 250, 326, lawn, 0.04); flat(GX + 6, X1 - 4, 250, 326, lawn, 0.04);
+  flat(588, 692, Y0 + 1, 246, pave, 0.045); flat(GX - 6, GX + 6, Y0, 340, pave, 0.05); flat(GX - 6, 772, 328, 349, pave, 0.05);
+  // compound wall (3.2 m) with a cap
+  const W = (x0, x1, y0, y1) => { box(x1 - x0, 3.2, y1 - y0, stone, (x0 + x1) / 2, 1.6, (y0 + y1) / 2); box(x1 - x0 + 0.3, 0.3, y1 - y0 + 0.3, stone2, (x0 + x1) / 2, 3.35, (y0 + y1) / 2); };
+  for (const r of PSOL.rects.slice(0, 5)) W(r[0], r[1], r[2], r[3]);
+  // THE GRAND MAMU GATE: two tall pillars with golden domes, an arch beam with the palace's name, two sliding leaves
+  for (const x of [GX - GW - 1.6, GX + GW + 1.6]) { box(3, 9, 3, stone2, x, 4.5, Y0); box(3.5, 0.6, 3.5, gold, x, 9.3, Y0); dome(1.5, gold, x, 9.6, Y0); cyl(0.08, 0.08, 1.2, gold, x, 11.6, Y0, 6); }
+  box(2 * GW + 6.2, 1.6, 1.6, stone2, GX, 8.6, Y0); box(2 * GW + 6.6, 0.25, 1.9, gold, GX, 9.5, Y0); box(2 * GW + 6.6, 0.25, 1.9, gold, GX, 7.75, Y0);
+  const nameDraw = (inside) => (c, w, h) => {
+    c.fillStyle = "#14110c"; c.fillRect(0, 0, w, h); c.strokeStyle = "#d4a640"; c.lineWidth = 10; c.strokeRect(8, 8, w - 16, h - 16);
+    c.fillStyle = "#e9c46a"; c.textAlign = "center";
+    if (inside) { c.font = "bold 96px serif"; c.fillText("مع السلامة", w / 2, h * 0.5); c.font = "bold 46px system-ui, sans-serif"; c.fillStyle = "#fff"; c.fillText("MA'A AS-SALAMA · DRIVE SAFELY", w / 2, h * 0.84); return; }
+    c.font = "bold 104px serif"; c.fillText("قصر حسان المامو", w / 2, h * 0.43);
+    c.fillStyle = "#fff"; c.font = "bold 54px system-ui, sans-serif"; c.fillText("QASR HISAN AL-MAMU", w / 2, h * 0.68);
+    c.fillStyle = "#e9c46a"; c.font = "italic 36px system-ui, sans-serif"; c.fillText("Uncle Hisan's Palace", w / 2, h * 0.87);
+  };
+  sign(2 * GW + 5, 2.6, nameDraw(false), GX, 8.6, Y0 - 0.82, Math.PI, 0.45);   // outer face (Hira Street side)
+  sign(2 * GW + 5, 2.6, nameDraw(true), GX, 8.6, Y0 + 0.82, 0, 0.3);          // inner face
+  // sliding leaves: black with gold bars (they slide behind the wall)
+  const barTex = signTexture((c, w, h) => { c.clearRect(0, 0, w, h); c.fillStyle = "#1a1813"; for (let x = 0; x < w; x += 64) c.fillRect(x + 22, 0, 20, h); c.fillRect(0, 0, w, 34); c.fillRect(0, h - 34, w, 34); c.fillRect(0, h / 2 - 12, w, 24);
+    c.fillStyle = "#d4a640"; for (let x = 0; x < w; x += 64) { c.beginPath(); c.arc(x + 32, 30, 14, 0, 7); c.fill(); } c.fillRect(0, h / 2 - 5, w, 10); }, 512, 256);
+  const leafM = new THREE.MeshStandardMaterial({ map: barTex, alphaTest: 0.5, transparent: false, side: THREE.DoubleSide, roughness: 0.4, metalness: 0.6 });
+  GATE.leaves = [-1, 1].map((sd) => { const o = new THREE.Mesh(new THREE.PlaneGeometry(GW + 0.2, 3.6), leafM); o.position.set(GX + sd * GW / 2, 1.85, -(Y0 + 0.9)); g.add(o); return { o, sd }; });
+  // forecourt fountain + lamps
+  cyl(6.6, 7, 0.8, stone, 668, 0.4, 222, 32); cyl(6, 6, 0.2, water, 668, 0.82, 222, 32); cyl(0.6, 1, 3, stone, 668, 2, 222); cyl(1.6, 1.6, 0.3, gold, 668, 3.5, 222);
+  for (const [x, y] of [[592, 200], [688, 200], [592, 244], [688, 244], [630, 330], [650, 330]]) { cyl(0.12, 0.16, 5, dark, x, 2.5, y, 8); box(0.6, 0.6, 0.6, gold, x, 5.2, y); }
+  // THE DIWAN: a big white tent with a carpet and cushions on the west lawn, a sign by the drive
+  box(44, 0.06, 32, new THREE.MeshStandardMaterial({ color: 0x8e2b22, roughness: 0.9 }), 574, 0.08, 284);
+  for (const [x, y] of [[553, 269], [595, 269], [553, 299], [595, 299], [574, 269], [574, 299]]) cyl(0.15, 0.15, 5.2, gold, x, 2.6, y, 8);
+  { const roof = new THREE.Mesh(new THREE.ConeGeometry(30, 4, 4, 1, true), cloth); roof.rotation.y = Math.PI / 4; roof.scale.set(0.74, 1, 0.53); roof.position.set(574, 7.2, -284); g.add(roof); }
+  for (let i = 0; i < 9; i++) { box(4, 0.45, 1.2, new THREE.MeshStandardMaterial({ color: i % 2 ? 0x2e5d8a : 0x9c7a2f }), 558 + i * 4.1, 0.3, 272); box(4, 0.45, 1.2, new THREE.MeshStandardMaterial({ color: i % 2 ? 0x9c7a2f : 0x2e5d8a }), 558 + i * 4.1, 0.3, 296); }
+  sign(6, 1.6, (c, w, h) => { c.fillStyle = "#1f3b24"; c.fillRect(0, 0, w, h); c.fillStyle = "#e9c46a"; c.textAlign = "center"; c.font = "bold 120px serif"; c.fillText("الديوان", w / 2, h * 0.5); c.fillStyle = "#fff"; c.font = "bold 64px system-ui"; c.fillText("THE DIWAN", w / 2, h * 0.85); }, 626, 2.4, 300, -Math.PI / 2, 0.3);
+  cyl(0.08, 0.08, 1.6, dark, 626.1, 0.8, 300, 6);
+  // the palace: wide hall, raised centre with columns, a golden dome and two towers; a porch at the end of the drive
+  box(140, 14, 40, stone, 640, 7, 365); box(50, 20, 50, stone2, 640, 10, 367); box(142, 0.8, 42, gold, 640, 14.2, 365);
+  dome(15, gold, 640, 20, 367); cyl(0.3, 0.3, 4, gold, 640, 36, 367, 8);
+  for (const x of [575, 705]) { cyl(3, 3.4, 26, stone2, x, 13, 350, 12); cyl(3.6, 3.6, 0.8, gold, x, 26.4, 350, 12); dome(3, gold, x, 26.8, 350); }
+  for (let i = 0; i < 12; i++) cyl(0.7, 0.8, 12, stone, 596 + i * 8, 6, 343.5, 12);
+  for (const [x, y] of [[633, 336], [647, 336]]) cyl(0.5, 0.5, 6, stone, x, 3, y, 10);
+  box(18, 0.7, 11, stone2, 640, 6.3, 339.5); box(18.4, 0.2, 11.4, gold, 640, 6.75, 339.5);
+  // garage on the east wing (door on the south side, faces the apron), with a sign
+  box(45, 7, 35, stone2, 747.5, 3.5, 367.5);
+  const door = new THREE.Mesh(new THREE.PlaneGeometry(10, 4.4), new THREE.MeshStandardMaterial({ color: 0x3a3f45, roughness: 0.4, metalness: 0.5 })); door.position.set(747.5, 2.2, -(349.98)); door.rotation.y = Math.PI; g.add(door);
+  sign(8, 2, (c, w, h) => { c.fillStyle = "#111"; c.fillRect(0, 0, w, h); c.fillStyle = "#d4a640"; c.font = "bold 150px system-ui, sans-serif"; c.textAlign = "center"; c.fillText("GARAGE", w / 2, h * 0.72); }, 747.5, 5.6, 349.9, Math.PI, 0.3);
+  // the big open ground behind the palace, kept for later
+  for (let x = 520; x < 780; x += 40) flat(x - 0.15, x + 0.15, 400, 775, new THREE.MeshBasicMaterial({ color: 0xbfb39a }), 0.035);
+  sign(12, 3, (c, w, h) => { c.fillStyle = "#2b2b2b"; c.fillRect(0, 0, w, h); c.fillStyle = "#ffcc00"; c.textAlign = "center"; c.font = "bold 74px system-ui"; c.fillText("RESERVED GROUND", w / 2, h * 0.36); c.fillStyle = "#fff"; c.font = "48px system-ui"; c.fillText("coming: garage course · 4x4 start · games", w / 2, h * 0.7); }, 640, 2.6, 420, Math.PI, 0.25);
+  for (const x of [636, 644]) cyl(0.1, 0.1, 2.6, dark, x, 1.3, 420.1, 6);
   g.traverse((o) => { if (o.isMesh) { o.castShadow = o.geometry.type !== "PlaneGeometry"; o.receiveShadow = true; } });
   scene.add(g); L.mesh = g;
+}
+// ---- the gate: a 📢 MAMU! button pops up when your car stands at the gate (slow, close). Each press plays the next of the
+// owner's recorded shouts; after the shout the gate opens with the chance in js/tuning.js (mamu.chances, 4th = always).
+// It slides open, welcomes you, and closes behind you once you have driven through. Works from inside too.
+// Later (multiplayer): a guest pressing MAMU pings the host instead ("X is at the gate").
+function mamuPress() {
+  if (!GATE.near || GATE.busy || GATE.f > 0.02 && GATE.target === 1) return;
+  const n = Math.min(4, GATE.tries + 1); GATE.tries = n; GATE.busy = true; GATE.shout = n;
+  const buf = SND["mamu" + n], len = buf ? buf.duration : 1.3;
+  if (buf && SET.snd !== false) playOnce("mamu" + n, 0.95); else synthMamu();
+  HUD.banner(["📢 “Mamu!”", "📢 “Mamuu!!”", "📢 “MAMUUU!!!”", "📢 “MAAAMUUUUU!!!!”"][n - 1], Math.max(1.4, len));
+  setTimeout(() => {
+    GATE.busy = false;
+    const ch = ((window.TUNING && window.TUNING.mamu) || {}).chances || [0.2, 0.4, 0.4, 1];
+    if (Math.random() < (ch[n - 1] ?? 1) || n >= 4 || GATE.force) {
+      GATE.target = 1; GATE.tries = 0; GATE.openedFrom = Math.sign(P.y - PAL.Y0) || -1; playOnce("impact", 0.08, 0.5);
+      HUD.banner(GATE.openedFrom < 0 ? "🏰 Ahlan wa sahlan! Welcome to Qasr Hisan al-Mamu" : "👋 Ma'a as-salama — drive safely!", 3);
+    } else HUD.banner(n < 3 ? "…no answer. Shout louder! 📢" : "…still nothing. One more, really loud! 📢", 2.2);
+  }, len * 1000 + 150);
+}
+function synthMamu() {   // fallback (sound file not loaded yet): a short two-note call
+  if (!AC || SET.snd === false) return;
+  try { const t = AC.currentTime, o = AC.createOscillator(), g = AC.createGain(); o.type = "triangle"; o.frequency.setValueAtTime(330, t); o.frequency.setValueAtTime(440, t + 0.35); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.05); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.9); o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + 1); } catch (e) {}
+}
+function palaceStep(dt) {
+  if (!PSOL.rects.length) return;
+  const dG = Math.hypot(P.x - PAL.GX, P.y - PAL.Y0);
+  // gate leaves move (4 s to open fully), close behind you once you are through and clear of it
+  GATE.f += clamp(GATE.target - GATE.f, -dt * 0.25, dt * 0.25);
+  if (GATE.target === 1 && GATE.f > 0.98) {
+    const through = Math.sign(P.y - PAL.Y0) === -GATE.openedFrom && dG > 9;
+    GATE.closeT = through || dG > 60 ? GATE.closeT + dt : 0;
+    if (GATE.closeT > 1.5) { GATE.target = 0; GATE.closeT = 0; }
+  }
+  if (dG > 30) GATE.tries = 0;   // drove away: the shouting starts again from the first
+  GATE.near = dG < 16 && Math.abs(P.v) < 3.2 && GATE.f < 0.95 && GATE.target === 0;
+  for (const L of GATE.leaves) L.o.position.x = PAL.GX + L.sd * (PAL.GW / 2 + PAL.GW * GATE.f);
+  // collisions: car corners against the walls, buildings, fountain and the gate leaves
+  const f = F(P.a), r = RT(P.a), hl = (CAR.len || 4.6) / 2, hw = (CAR.width || 1.8) / 2;
+  if (Math.abs(P.x - 640) > 170 || P.y < 150 || P.y > 800) { GATE.free = null; return; }
+  let hit = null;
+  for (const [u, w] of [[hl, hw], [hl, -hw], [-hl, hw], [-hl, -hw], [0, hw], [0, -hw], [hl, 0], [-hl, 0]]) {
+    const x = P.x + f[0] * u + r[0] * w, y = P.y + f[1] * u + r[1] * w;
+    if (Math.abs(y - PAL.Y0 - 0.9) < 0.6 && Math.abs(x - PAL.GX) < PAL.GW + 0.3 && Math.abs(x - PAL.GX) > PAL.GW * GATE.f - 0.05) { hit = hit || "gate"; continue; }
+    if (PSOL.rects.some((q) => x > q[0] && x < q[1] && y > q[2] && y < q[3]) || PSOL.circles.some((c) => Math.hypot(x - c[0], y - c[1]) < c[2])) hit = "wall";
+  }
+  if (!hit) { GATE.free = { x: P.x, y: P.y, a: P.a }; return; }
+  // back to the last free position (the step before the contact) with a small bounce away from it
+  const fr = GATE.free || (SAFE.ok ? SAFE : null), bounce = Math.min(1.2, Math.abs(P.v) * 0.15) * -Math.sign(P.v);
+  if (fr) { P.x = fr.x; P.y = fr.y; P.a = fr.a; } P.v = hit === "gate" ? 0 : bounce; SAFE.q = []; SAFE.ok = false;
+  if (hit === "gate") { soundBump(0.6); vibrate(40); if (RUN.t - GATE.msgT > 3) { GATE.msgT = RUN.t; HUD.banner("The gate is closed — stop at it and press 📢 MAMU!", 2.4); } }
+  else accident("You hit the palace wall");
+}
+function mamuHud() {
+  const b = $("#mamuBtn"); if (!b) return;
+  const show = state === "play" && GATE.near; b.style.display = show ? "flex" : "none";
+  if (show) { const t = GATE.busy ? `📢 Mamu… (${GATE.shout}/4)` : `📢 MAMU! <small>${GATE.tries ? "shout " + (GATE.tries + 1) + "/4" : "shout for the gate"}</small>`; if (b.dataset.t !== t) { b.dataset.t = t; b.innerHTML = t; } }
 }
 // ---- jobs in free drive: food delivery + hitchhikers (stars, no money)
 const JOBS = { del: null, hitch: SET.hitch !== false, hitchT: 40, hp: null, stars: 0, count: 0, food: 100, roughT: 0, last: "" };
@@ -204,13 +319,13 @@ function comfortStep(dt) {
 }
 let homeT = 0;
 function cityStep(dt) {
+  palaceStep(dt);
   if (!CITY_ON) return;
   if (NAV.on) { checkReroute(dt); if (navArrived()) { const f = NAV.onArrive; NAV.on = false; if (NAV.marker) NAV.marker.visible = false; if (f) f(); else { HUD.banner(`📍 You have arrived: ${NAV.label.replace(/^Go to /, "")}.`, 3); navClear(); } } }
   hitchStep(dt); comfortStep(dt);
-  // home: stop at the garage door at the end of Palace Drive -> the garage opens
-  const pal = LANDMARKS.find((L) => L.pl.kind === "palace");
-  if (pal) {
-    const en = pal.t.e.n1.kind === "end" ? pal.t.e.n1 : pal.t.e.n0, ex = en.cx ?? en.x, ey = en.cy ?? en.y, near = Math.hypot(P.x - ex, P.y - ey) < 26;
+  // home: stop at the garage door (east wing of the palace, on the apron) -> the garage opens
+  if (PSOL.rects.length) {
+    const near = Math.hypot(P.x - PAL.door.x, P.y - PAL.door.y) < 8;
     if (near && Math.abs(P.v) < 0.4 && !NAV.on && homeT >= 0) { homeT += dt; if (homeT > 1.2) { homeT = -1; openGarageHome(); } }
     else if (!near) homeT = 0;
   }
@@ -233,6 +348,7 @@ const KIND_ICON = { mosque: "🕌", school: "🏫", hospital: "🏥", mall: "�
 function drawBigMap() {
   const cv = BIG.cv, c = cv.getContext("2d"), v = (BIG.view = mapView());
   c.fillStyle = "#e9dcc2"; c.fillRect(0, 0, cv.width, cv.height);
+  if (PSOL.rects.length) { c.fillStyle = "#cfe3b4"; c.strokeStyle = "#b39b62"; c.lineWidth = 2; const x0 = mx(v, PAL.X0), y0 = my(v, PAL.Y1); c.fillRect(x0, y0, (PAL.X1 - PAL.X0) * v.sc, (PAL.Y1 - PAL.Y0) * v.sc); c.strokeRect(x0, y0, (PAL.X1 - PAL.X0) * v.sc, (PAL.Y1 - PAL.Y0) * v.sc); }   // v0.40 palace grounds
   c.lineCap = c.lineJoin = "round";
   for (const pass of [0, 1]) NET.edges.forEach((e) => {
     const big = /avenue/.test(e.pts[0].type), hw = e.pts[0].hw;
