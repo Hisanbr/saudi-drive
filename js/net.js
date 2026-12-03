@@ -20,9 +20,13 @@ export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const wrapA = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
 // Saudi roads are generous: 3.75 m lanes; avenues have a wide planted median (med = its full width)
 export const LANE = 3.75;
-const TY = (lanes, med = 0) => ({ hw: med / 2 + lanes * LANE, off: med / 2 + LANE * (lanes - 0.5), med, lanes });
-export const TYPES = { city: TY(1), rural: TY(1), highway: TY(2), avenue: TY(2, 3), avenue3: TY(3, 4) };
-export const lanesOfPt = (p) => Math.max(1, Math.round((p.hw - (p.med || 0) / 2) / LANE));
+// edge = extra kerbside strip beyond the last lane (parking / room to turn), like real Jeddah streets
+const TY = (lanes, med = 0, edge = 0) => ({ hw: med / 2 + lanes * LANE + edge, off: med / 2 + LANE * (lanes - 0.5), med, lanes, edge });
+export const TYPES = { city: TY(1, 0, 2.4), rural: TY(1), highway: TY(2), avenue: TY(2, 3, 0.6), avenue3: TY(3, 4, 0.6) };
+export const edgeOf = (p) => (TYPES[p.type] ? TYPES[p.type].edge : 0);
+export const lanesOfPt = (p) => (TYPES[p.type] ? TYPES[p.type].lanes : Math.max(1, Math.round((p.hw - (p.med || 0) / 2) / LANE)));
+// junction size: room for a rounded kerb corner (real city corners have a 8-12 m radius)
+export const cornerR = (hw) => (hw > 8 ? 12 : 9);
 export const URBAN = (t) => t === "city" || t === "avenue" || t === "avenue3";
 export const MEDIAN = (t) => t === "avenue" || t === "avenue3";   // raised median in the middle   // kerbs, pavements, buildings
 export const RING = { Ro: 17, Ri: 8.5, Rl: 12.75, ST: 8 };
@@ -112,7 +116,7 @@ export function levelToNet(L) {
       x = last.x; y = last.y; a = last.a;
       cur = { hw: T.hw, off: T.off, med: T.med, type };
     } else if (p.t === "junction") {
-      const B = cur.hw + 3.5, f = F(a);
+      const B = cur.hw + cornerR(cur.hw), f = F(a);
       const J = addNode(net, { kind: "junction", id: net.juncs.length, pi, cx: x + f[0] * B, cy: y + f[1] * B, a, B, hw: cur.hw, off: cur.off, type: cur.type,
         turn: p.turn, control: p.control || "none", cross: !!p.cross || p.control === "light", arms: Object.assign({}, p.arms || {}), name: p.name || "Junction" });
       const inE = flush(J);
@@ -169,7 +173,7 @@ export function mapToNet(M) {
   // node sizes from the widest road that meets them
   M.roads.forEach((r) => [r.from, r.to].forEach((k) => { const n = by[k]; n.hw = Math.max(n.hw || 0, T(r).hw); n.off = Math.max(n.off || 0, T(r).off); n.type = r.type || "city"; }));
   net.nodes.forEach((n) => {
-    if (n.kind === "junction") { n.B = n.hw + 3.5; n.id = net.juncs.length; n.cycle = !!n.def.light; net.juncs.push(n); }
+    if (n.kind === "junction") { n.B = n.hw + cornerR(n.hw); n.id = net.juncs.length; n.cycle = !!n.def.light; net.juncs.push(n); }
     if (n.kind === "ring") {
       Object.assign(n, RING, { id: net.rings.length, C: [n.x, n.y], u: RT(0), v: F(0), cars: n.def.cars ?? 3, k: 0 });
       n.loc = (th, rad) => [n.x + n.u[0] * rad * Math.cos(th) + n.v[0] * rad * Math.sin(th), n.y + n.u[1] * rad * Math.cos(th) + n.v[1] * rad * Math.sin(th)];

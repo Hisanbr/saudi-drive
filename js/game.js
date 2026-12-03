@@ -8,7 +8,7 @@ import { GLTFLoader } from "./GLTFLoader.js";
 
 const LV = window.LEVEL, FINES = window.FINES, MIST = window.MISTAKES, SIGNS = window.SIGNS, SNAMES = window.SIGN_NAMES;
 const $ = (s) => document.querySelector(s);
-import { D2R, F, RT, clamp, wrapA, TYPES, RING, ZB, URBAN, MEDIAN, LANE, lanesOfPt, levelToNet, mapToNet, freeRoute, buildRouteLine, findRoute, buildNetRoute, indexNet, nodeAt, nearestEdge, edgeEnd, junctionPath, ringPath } from "./net.js";
+import { D2R, F, RT, clamp, wrapA, TYPES, RING, ZB, URBAN, MEDIAN, LANE, lanesOfPt, edgeOf, cornerR, levelToNet, mapToNet, freeRoute, buildRouteLine, findRoute, buildNetRoute, indexNet, nodeAt, nearestEdge, edgeEnd, junctionPath, ringPath } from "./net.js";
 const V3 = (x, y, h = 0) => new THREE.Vector3(x, h, -y);
 const fmt = (n) => n.toLocaleString("en-US");
 
@@ -171,7 +171,7 @@ const box2 = (cx, cy, a, du0, du1, dv0, dv1) => {   // rectangle in a local fram
   return [P(du0, dv0), P(du1, dv0), P(du1, dv1), P(du0, dv1)];
 };
 
-const WORLD = { solids: [], cones: [], bumps: [], crossings: [], lights: [], signs: [], arms: [] };
+const WORLD = { corners: [], solids: [], cones: [], bumps: [], crossings: [], lights: [], signs: [], arms: [] };
 const roadPts = [];  // for building placement
 
 const walkW = (t) => (t === "avenue" || t === "avenue3" ? 4.5 : 3.5);   // pavement width
@@ -194,6 +194,7 @@ function drawRoad(B, seg, opts = {}) {
     ribbon(B.white, pts, (p) => p.hw - 0.3, (p) => p.hw - 0.15, 0.04);
   }
   const W = walkW(seg.type);
+  if (seg.type === "city") for (const sd of [-1, 1]) ribbon(B.white, pts, (p) => sd * (p.hw - edgeOf(p)) - 0.06, (p) => sd * (p.hw - edgeOf(p)) + 0.06, 0.04, [6, 3]);   // lane edge: the kerbside strip is for parking/turning
   if (city && !opts.noWalk) {
     ribbon(B.walk, pts, (p) => p.hw, (p) => p.hw + W, 0.15);
     ribbon(B.walk, pts, (p) => -p.hw - W, (p) => -p.hw, 0.15);
@@ -228,7 +229,27 @@ function buildWorld() {
         const a0 = kerb(A, Bn), b0 = kerb(Bn, A), den = A.f[0] * Bn.f[1] - A.f[1] * Bn.f[0];
         if (Math.abs(den) < 0.2) return;
         const t = ((b0[0] - a0[0]) * Bn.f[1] - (b0[1] - a0[1]) * Bn.f[0]) / den, q = [a0[0] + A.f[0] * t, a0[1] + A.f[1] * t];
-        if (Math.hypot(q[0] - n.cx, q[1] - n.cy) < 2 * n.B) P.push(q);
+        if (Math.hypot(q[0] - n.cx, q[1] - n.cy) >= 2 * n.B) return;
+        // rounded kerb corner: arc of radius R centred in the corner block, tangent to both kerb lines
+        const R = Math.min(cornerR(n.hw), t - 0.5), c = [q[0] - (A.f[0] + Bn.f[0]) * R, q[1] - (A.f[1] + Bn.f[1]) * R];
+        if (R < 1) { P.push(q); return; }
+        const path = [], st = 9;
+        const hd = (dx, dy) => Math.atan2(dx, dy);
+        path.push({ x: a0[0], y: a0[1], a: hd(A.f[0], A.f[1]) });
+        for (let k = 0; k <= st; k++) {   // from A's kerb (tangent point c + Bn.f·R) round to Bn's kerb (c + A.f·R)
+          const th = (k / st) * Math.PI / 2, cs = Math.cos(th), sn = Math.sin(th);
+          const dir = [Bn.f[0] * cs + A.f[0] * sn, Bn.f[1] * cs + A.f[1] * sn], tg = [A.f[0] * cs - Bn.f[0] * sn, A.f[1] * cs - Bn.f[1] * sn];
+          const x = c[0] + dir[0] * R, y = c[1] + dir[1] * R;
+          path.push({ x, y, a: hd(tg[0], tg[1]) }); P.push([x, y]);
+        }
+        path.push({ x: b0[0], y: b0[1], a: hd(-Bn.f[0], -Bn.f[1]) });
+        path.c = c; path.R = R; path.W = walkW(n.type); WORLD.corners.push(path);
+        if (URBAN(n.type)) {   // pavement + red-white kerb round the corner, on the block side
+          const W = walkW(n.type), rt = RT(path[0].a), side = rt[0] * -Bn.f[0] + rt[1] * -Bn.f[1] > 0 ? 1 : -1;
+          ribbon(B.walk, path, side > 0 ? 0 : -W, side > 0 ? W : 0, 0.15);
+          ribbon(B.curb, path, side > 0 ? 0 : -0.25, side > 0 ? 0.25 : 0, 0.16);
+          path.forEach((p) => { const r = RT(p.a); roadPts.push({ x: p.x + r[0] * side * W / 2, y: p.y + r[1] * side * W / 2, hw: W / 2 + 1 }); });
+        }
       });
       P.sort((p, q) => Math.atan2(p[0] - n.cx, p[1] - n.cy) - Math.atan2(q[0] - n.cx, q[1] - n.cy));
       for (let i = 0; i < P.length; i++) { const p = P[i], q = P[(i + 1) % P.length]; B.asphalt.quad([n.cx, n.cy], p, q, q, 0.02); }
@@ -330,7 +351,7 @@ function buildWorld() {
       for (const dir of [1, -1]) { if (e.oneway && e.oneway !== dir) continue; if ((dir > 0 ? b.s : e.len - b.s) > 45) put("w_bump", b.s - dir * 35, dir); }
     });
     (e.works || []).forEach((w) => {
-      const line = hw - LANE;   // between the right lane (closed) and the next one, in the works' direction
+      const line = hw - edgeOf(e.pts[0]) - LANE;   // between the right lane (closed) and the next one, in the works' direction
       const at = (d) => w.s0 + w.dir * 0 + d;   // edge s for travel distance d from the works start
       const sAt = (d) => (w.dir > 0 ? w.s0 + d : w.s1 - d), len = w.s1 - w.s0;
       for (let d = -24; d <= len; d += 6) { const q = ePos(e, sAt(d), w.dir, d < 0 ? line + (hw - 0.4 - line) * (-d / 24) : line + 0.25); WORLD.cones.push({ x: q.x, y: q.y, hit: false }); }
@@ -1314,6 +1335,18 @@ function approachOf() {
   if (n.kind !== "junction" && n.kind !== "ring") return null;
   return { n, e, dn: NP.dir > 0 ? e.len - NP.s : NP.s };
 }
+// rounded junction corners: how far the car's centre is up on the corner pavement (inside the kerb circle), 0 if not
+function cornerDepth(x, y) {
+  let d = 0, W = 3.5;
+  for (const c of WORLD.corners) { if (!c.c || Math.abs(c.c[0] - x) > 25 || Math.abs(c.c[1] - y) > 25) continue; const k = c.R - Math.hypot(x - c.c[0], y - c.c[1]); if (k > d) { d = k; W = c.W; } }
+  return { d, W };
+}
+function cornerKerb(dt) {
+  const { d, W } = cornerDepth(P.x, P.y);
+  T.shoulder = d > 0.55 ? T.shoulder + dt : 0;
+  if (T.shoulder > 0.7) fine("shoulder", { once: "shc" + Math.round(P.x / 20) + "_" + Math.round(P.y / 20) });
+  if (d > W + 1.2) accident("You hit the kerb and a wall");
+}
 function lineCheck(n, e) {   // crossing the stop line of this approach
   const ctl = n.ctl[e.id];
   if (ctl === "stop" && (n.minV ?? 99) > 1.5) fine("stop", { once: "stop" + n.nid });
@@ -1446,10 +1479,15 @@ function networkRules(dt, kmh) {
   }
   NP.r = 99;
   if (respawnT > 0) { T.shoulder = T.cross = T.left = T.wrong = T.opp = 0; return; }   // already going back to a checkpoint
-  if (NP.node || !NP.e || NP.dist > 1e8) { T.shoulder = T.cross = T.left = T.wrong = 0; if (!NP.node && NP.dist > 1e8) accident("You drove off the road"); return; }
+  if (NP.node || !NP.e || NP.dist > 1e8) {
+    T.cross = T.left = T.wrong = 0; if (!NP.node && NP.dist > 1e8) accident("You drove off the road");
+    cornerKerb(dt); return;
+  }
   // ---- on a road (route or not, either direction)
   const p = NP.p, e = NP.e, dl = NP.dl, hw = p.hw, pid = p.pi;
-  const nearCorner = NP.dist > hw && NET.nodes.some((n) => (n.kind === "junction" && Math.hypot(P.x - n.cx, P.y - n.cy) < n.B * 1.45 + 6) || (n.kind === "ring" && Math.hypot(P.x - n.cx, P.y - n.cy) < n.Ro + n.ST + 6));
+  // only the very end of a road (where the junction box starts) is unclear; beside the road the pavement is the pavement
+  const nearCorner = NP.dist > hw && (NP.s < 1.5 || NP.s > e.len - 1.5) && NET.nodes.some((n) => (n.kind === "junction" && Math.hypot(P.x - n.cx, P.y - n.cy) < n.B * 1.45 + 6) || (n.kind === "ring" && Math.hypot(P.x - n.cx, P.y - n.cy) < n.Ro + n.ST + 6));
+  if (nearCorner) cornerKerb(dt);
   if (!nearCorner) {
     T.shoulder = dl > hw + 0.55 ? T.shoulder + dt : 0;
     if (T.shoulder > 0.7) fine("shoulder", { once: "sh" + pid });
@@ -1477,7 +1515,7 @@ function networkRules(dt, kmh) {
   // in the last 30 m before a junction. Lane 0 = next to the centre/median, last lane = the right lane.
   const lanes = lanesOfPt(p), m2 = (p.med || 0) / 2;
   if (P.ind) NP.sigT[P.ind] = RUN.t;
-  if (lanes >= 2 && Math.abs(hw - m2 - lanes * LANE) > 0.2) NP.li = null;   // road still widening/narrowing: no lane judging
+  if (lanes >= 2 && Math.abs(hw - m2 - edgeOf(p) - lanes * LANE) > 0.2) NP.li = null;   // road still widening/narrowing: no lane judging
   else if (lanes >= 2 && (Math.abs(Math.cos(P.a - p.a)) < 0.96 || RUN.t - (NP.settleT ?? -99) < 4)) NP.li = null;   // turning across / just turned in: settling into a lane   // turning across the road (e.g. a U-turn): not a lane change
   else if (lanes >= 2 && dl > 0 && dl < hw && fwd && !uo) {
     let li = clamp(Math.floor((dl - m2) / LANE), 0, lanes - 1);
@@ -1979,6 +2017,10 @@ function toggleCam() { SET.cam = CAMS[(CAMS.indexOf(SET.cam) + 1) % CAMS.length]
 // =====================================================================
 let shake = 0, bump = 0, bumpAmp = 1;
 // how fast the car turns at a given speed (m/s): strong at low speed, calmer on the highway
+// tightest turn: radius ~4.6 m for the sedan (nimble cars less, big SUV / pickup more) — a little tighter than real, for playability
+const KMAX = (CAR.steer || 1) / 4.6;
+// where the car will go with the wheel as it is now: curvature (1/m), same maths as the physics, also when standing still
+const previewK = () => { const av = Math.max(Math.abs(P.v), 1.5); return clamp((P.steer * STEER_GAIN(av) * CAR.steer) / av, -KMAX, KMAX); };
 const STEER_GAIN = (av) => 2.3 * clamp(av / 1.5, 0, 1) / (1 + av * 0.065);
 function physics(dt) {
   if (WHL.id === null && WHL.v !== 0) { WHL.v *= Math.exp(-9 * dt); if (Math.abs(WHL.v) < 0.01) WHL.v = 0; }   // wheel springs back
@@ -2012,6 +2054,7 @@ function physics(dt) {
   P.v = v; P.braking = !!ctl.brake;
   const av = Math.abs(v);
   let yawRate = P.steer * STEER_GAIN(av) * CAR.steer * Math.sign(v || 1);
+  yawRate = clamp(yawRate, -av * KMAX, av * KMAX);   // a real turning circle (no spinning on the spot at walking pace)
   if (av > 3) yawRate = clamp(yawRate, -8.5 / av, 8.5 / av);   // tyres can only hold ~0.85 g sideways
   P.a = wrapA(P.a + yawRate * dt);
   FEEL.lat += (v * yawRate - FEEL.lat) * (1 - Math.exp(-8 * dt));
@@ -2022,6 +2065,86 @@ function physics(dt) {
   return prevS;
 }
 
+
+// =====================================================================
+// DRIVING AIDS: where your wheels will go (two lines on the road) + a parking-style sensor for kerbs and cars
+// (beeps faster and the screen edge turns red as a corner of your car gets close). Setting: SET.aids (on by default).
+// =====================================================================
+const AIDS = { mesh: null, near: 99, beepT: 0, el: null, N: 22 };
+function initAids() {
+  const N = AIDS.N, pos = new Float32Array(2 * (N + 1) * 2 * 3), idx = [];
+  for (let l = 0; l < 2; l++) for (let i = 0; i < N; i++) { const b = (l * (N + 1) + i) * 2; idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setIndex(idx);
+  AIDS.mat = new THREE.MeshBasicMaterial({ color: 0x3ee07a, transparent: true, opacity: 0.85, depthWrite: false, depthTest: false, side: THREE.DoubleSide, fog: false });   // drawn over the car (like a parking camera overlay)
+  AIDS.mesh = new THREE.Mesh(g, AIDS.mat); AIDS.mesh.frustumCulled = false; AIDS.mesh.renderOrder = 3; AIDS.mesh.visible = false; scene.add(AIDS.mesh);
+  AIDS.el = document.createElement("div"); AIDS.el.id = "prox"; document.body.appendChild(AIDS.el);
+}
+const segDist = (px, py, a, b) => { const vx = b.x - a.x, vy = b.y - a.y, L = vx * vx + vy * vy || 1, t = clamp(((px - a.x) * vx + (py - a.y) * vy) / L, 0, 1); return Math.hypot(px - a.x - vx * t, py - a.y - vy * t); };
+function kerbDist(x, y) {   // distance from a point to the nearest kerb (roads, rounded corners, roundabout island)
+  let d = 99;
+  const p = NP.p;
+  if (p && NP.e && !NP.node && URBAN(p.type)) {
+    const r = RT(p.a), lat = Math.abs((x - p.x) * r[0] + (y - p.y) * r[1]);
+    d = Math.min(d, p.hw - lat); if (p.med) d = Math.min(d, lat - p.med / 2);
+  }
+  for (const c of WORLD.corners) { const m = c[c.length >> 1]; if (Math.abs(m.x - x) > 30 || Math.abs(m.y - y) > 30) continue; for (let i = 0; i < c.length - 1; i++) d = Math.min(d, segDist(x, y, c[i], c[i + 1])); }
+  if (NP.node && NP.node.kind === "ring") d = Math.min(d, Math.hypot(x - NP.node.cx, y - NP.node.cy) - RING.Ri);
+  return d;
+}
+function carDist(x, y) {   // distance from a point to the nearest other vehicle's body
+  let d = 99;
+  const vs = TF.on && TF.V ? TF.V : AG.filter((o) => o.kind === "car" && o.mesh && o.mesh.visible);
+  for (const o of vs) {
+    if (o.isPlayer || Math.abs(o.x - x) > 9 || Math.abs(o.y - y) > 9) continue;
+    const f = F(o.a), r = RT(o.a), dx = x - o.x, dy = y - o.y, C = (o.mesh && o.mesh.userData.C) || { len: 4.6, width: 1.85 };
+    const al = Math.abs(dx * f[0] + dy * f[1]) - C.len / 2, la = Math.abs(dx * r[0] + dy * r[1]) - C.width / 2;
+    d = Math.min(d, Math.hypot(Math.max(al, 0), Math.max(la, 0)));
+  }
+  return d;
+}
+function updateAids(dt) {
+  const on = SET.aids !== false && state === "play" && !respawnT;
+  const slow = Math.abs(P.v) < 8.5;   // below ~30 km/h: parking, junctions, queues
+  if (!AIDS.mesh) return;
+  AIDS.mesh.visible = on && slow;
+  AIDS.near = 99;
+  if (!on) { AIDS.el.style.opacity = 0; return; }
+  // the four corners of your car
+  const f = F(P.a), r = RT(P.a), hl = CAR.len / 2, hw = CAR.width / 2;
+  if (slow) for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+    const x = P.x + f[0] * hl * a + r[0] * hw * b, y = P.y + f[1] * hl * a + r[1] * hw * b;
+    AIDS.near = Math.min(AIDS.near, kerbDist(x, y), carDist(x, y));
+  }
+  // wheel-path lines: from the bumper you're driving towards, following the current steering
+  if (AIDS.mesh.visible) {
+    const k = previewK(), back = P.gear < 0, sg = back ? -1 : 1, L = Math.min(14, 7 + Math.abs(P.v) * 1.2), N = AIDS.N, pos = AIDS.mesh.geometry.attributes.position.array;
+    let x = P.x + f[0] * hl * sg, y = P.y + f[1] * hl * sg, h = P.a + k * hl * sg * 0.5; const ds = L / N;
+    const pts = [];
+    for (let i = 0; i <= N; i++) { pts.push([x, y, h]); const ff = F(h); x += ff[0] * ds * sg; y += ff[1] * ds * sg; h += k * ds * sg; }
+    for (let l = 0; l < 2; l++) {
+      const off = (l ? 1 : -1) * (hw - 0.12);
+      pts.forEach(([px, py, ph], i) => {
+        const rr = RT(ph), w = 0.09, j = ((l * (N + 1) + i) * 2) * 3;
+        for (const [q, o] of [[0, off - w], [1, off + w]]) { const X = px + rr[0] * o, Y = py + rr[1] * o; pos[j + q * 3] = X; pos[j + q * 3 + 1] = 0.07; pos[j + q * 3 + 2] = -Y; }
+      });
+    }
+    AIDS.mesh.geometry.attributes.position.needsUpdate = true;
+    AIDS.mat.color.setHex(AIDS.near < 0.35 ? 0xff3b30 : AIDS.near < 0.8 ? 0xffb020 : 0x3ee07a);
+  }
+  // red screen edge + beeps
+  const w = AIDS.near < 0.8 ? clamp((0.8 - AIDS.near) / 0.6, 0.15, 1) : 0;
+  AIDS.el.style.opacity = w.toFixed(2);
+  AIDS.beepT -= dt;
+  if (AIDS.near < 0.8 && AIDS.beepT <= 0 && SET.snd !== false && Math.abs(P.v) > 0.05) { AIDS.beepT = AIDS.near < 0.3 ? 0.13 : AIDS.near < 0.55 ? 0.28 : 0.5; beep(); }
+}
+function beep() {
+  try {
+    AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+    const o = AC.createOscillator(), g = AC.createGain(); o.frequency.value = 1350; o.type = "sine";
+    g.gain.setValueAtTime(0.0001, AC.currentTime); g.gain.exponentialRampToValueAtTime(0.18, AC.currentTime + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, AC.currentTime + 0.07);
+    o.connect(g); g.connect(AC.destination); o.start(); o.stop(AC.currentTime + 0.08);
+  } catch (e) {}
+}
 // =====================================================================
 // CAMERA
 // =====================================================================
@@ -2175,7 +2298,7 @@ function loop(t) {
     HUD.frame(); TEST.frame();
   }
   autoQuality(dt);
-  if (PM) updateCamera(dt);
+  if (PM) { updateCamera(dt); updateAids(dt); }
   renderer.render(scene, camera);
   renderMirror();
 }
@@ -2407,7 +2530,7 @@ function boot() {
   for (let i = 0; i < sky.attributes.position.count; i++) { const y = sky.attributes.position.getY(i) / 250; const c = hor.clone().lerp(top, clamp(y * 2.2, 0, 1)); cols.push(c.r, c.g, c.b); }
   sky.setAttribute("color", new THREE.Float32BufferAttribute(cols, 3));
   SKY = new THREE.Mesh(sky, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false, depthTest: false })); SKY.renderOrder = -1; scene.add(SKY);
-  initMats(); initGeo(); buildWorld(); buildPlayer(); makeAgents(); initMirror();
+  initMats(); initGeo(); buildWorld(); buildPlayer(); makeAgents(); initMirror(); initAids();
   // your headlights: one spotlight from the front of the car
   HEAD = new THREE.SpotLight(0xfff3d6, 60, 90, 0.55, 0.45, 1.2); HEAD.position.set(0, 0.8, -1.8); HEAD.target.position.set(0, 0, -20); PM.add(HEAD); PM.add(HEAD.target);
   applyTime();
@@ -2476,12 +2599,13 @@ bindSet("#sCards", "cards", (v) => `Sign cards: ${v ? "on" : "off"}`);
 bindSet("#sCam", "cam", (v) => `Camera: ${v === "driver" ? "driver's eye" : v === "bonnet" ? "bonnet" : "behind car"}`);
 bindSet("#sSnd", "snd", (v) => `Sound: ${v === false ? "off" : "on"}`);
 $("#sTime").onclick = $("#mTime").onclick = () => { SET.night = !SET.night; saveSet(); applyTime(); };
+bindSet("#sAids", "aids", (v) => `Driving aids: ${v === false ? "off" : "on"} (wheel-path lines + kerb sensor)`);
 bindSet("#sMir", "mirror", (v) => `Rear-view mirror: ${v === false ? "off" : "on"} (driver/bonnet view)`);
 bindSet("#sQ", "quality", (v) => `Graphics: ${v === "auto" ? "auto" : ["high", "medium", "low", "lowest"][+v]}`);
 function tryFull() { if (TOUCH && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); }
 
 // headless test hooks
-window.SDZ = { WORLD,
+window.SDZ = { WORLD, AIDS, kerbDist,
   P, RUN, RT: RT_, NET, NP, JM, JOB, AG, TF, findRoute: (a, b) => findRoute(NET, a, b), start: startRun, respawn, IN, AP,
   setAuto(v) { AUTO = v; if (v) { P.belt = true; if (SET.night) { P.lights = true; applyLights(); } } },
   // put the car on any road of the network: edge id, metres along it, metres right of the centre (in the driving direction), direction +1/-1

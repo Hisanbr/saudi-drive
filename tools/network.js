@@ -27,7 +27,7 @@ const puppeteer = require('puppeteer-core');
   await drive('highway, opposite carriageway (expect wrong way)', hwy, -5.25, 1, 60, 3);
   await drive('one-way side road against the flow (expect wrong way)', oneway, 1.75, 1, 20, 2);
   // U-turn in the no-U-turn zone on the Avenue
-  console.log('U-turn in no-U-turn zone =>', await p.evaluate(() => {
+  console.log('U-turn in no-U-turn zone (expect the U-turn ban; a pavement fine too is fine: a real turning circle does not fit this street in one go) =>', await p.evaluate(() => {
     SDZ.start(); SDZ.setAuto(false); SDZ.P.belt = true;
     const e = SDZ.NET.edges.find(e => e.route && e.pts.some(q => q.name === 'Avenue'));
     const q = e.pts.find(q => q.name === 'Avenue'); SDZ.place(e.id, q.s + 60, 1.75, 1, 12);
