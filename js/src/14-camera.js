@@ -1,0 +1,61 @@
+// =====================================================================
+// CAMERA
+// =====================================================================
+const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
+// the view angle is set across the screen (horizontal), so wide phones don't get a fish-eye that makes roads look narrow
+const vFov = (h) => clamp((2 * Math.atan(Math.tan((h * D2R) / 2) / (innerWidth / innerHeight))) / D2R, 40, 80);
+function applyCam() {
+  const drv = SET.cam === "driver", bon = SET.cam === "bonnet";
+  if (!PM) return;
+  PM.userData.cab.visible = !(drv || bon); PM.userData.roof.visible = !(drv || bon); DASH.visible = drv;
+  FEEL.hfov = drv ? 92 : bon ? 86 : 78; FEEL.fov0 = vFov(FEEL.hfov); camera.fov = FEEL.fov0; camera.near = drv || bon ? 0.05 : 0.3; camera.updateProjectionMatrix();
+  $("#camBtn").textContent = drv ? "👁 Driver" : bon ? "🔺 Bonnet" : "🚗 Chase";
+  camPos.set(0, 0, 0);
+}
+function updateCamera(dt) {
+  place(PM, P.x, P.y, P.a);
+  if (SKY) SKY.position.set(P.x, 0, -P.y);
+  sun.position.set(P.x + 60, 140, -P.y + 45); sun.target.position.set(P.x, 0, -P.y);   // shadows follow you
+  const blinkOn = Math.floor(performance.now() / 380) % 2 === 0;
+  INDL.forEach((m) => m.material.color.setHex(((P.ind && m.userData.side === P.ind) || P.haz) && blinkOn ? 0xffa000 : 0x5a3a10));
+  if ((P.ind || P.haz) && state === "play" && blinkOn !== AIDS.blink) tick(blinkOn);
+  AIDS.blink = blinkOn;
+  if (AIDS.lightKey !== (P.lights || IN.flash > 0 ? 1 : 0) + (P.beam === 2 || IN.flash > 0 ? 2 : 0)) applyLights();
+  BL[0].color.setHex(P.braking ? 0xff2020 : 0x7a0f14); REV.color.setHex(P.gear < 0 ? 0xffffff : 0x555555); REV.visible = P.gear < 0;
+  if (WHEEL) WHEEL.rotation.z = -P.steer * 1.6;
+  if (PM.userData.wheels) { const U = PM.userData; U.spin = ((U.spin || 0) + (P.v * dt) / U.wr) % (Math.PI * 2); for (const w of U.wheels) { w.o.rotation.x = U.spin * w.sg; if (w.front) w.o.rotation.y = w.y0 + P.steer * 0.45; } }
+  LOOK.yaw += (LOOK.target - LOOK.yaw) * (1 - Math.exp(-(LOOK.id === null ? 5 : 14) * dt));
+  const f = F(P.a), fl = F(P.a + LOOK.yaw);
+  let sh = 0;
+  if (shake > 0) { shake -= dt; sh = shake * 0.4; }
+  if (bump > 0) bump -= dt;
+  const bob = bump > 0 ? Math.sin(bump * 30) * 0.07 * bumpAmp : 0;
+  // feel: the body leans out of turns and dips its nose under braking; the camera sways a little and widens with speed
+  PM.rotation.z = clamp(FEEL.lat * 0.009 * CAR.roll, -0.09, 0.09); PM.rotation.x = clamp(FEEL.lon * 0.006 * CAR.roll, -0.06, 0.05);
+  FEEL.fov0 = vFov(FEEL.hfov || 78); const fovW = FEEL.fov0 + clamp(Math.abs(P.v) * 0.15, 0, 6);
+  if (Math.abs(camera.fov - fovW) > 0.05) { camera.fov += (fovW - camera.fov) * (1 - Math.exp(-3 * dt)); camera.updateProjectionMatrix(); }
+  if (SET.cam === "bonnet") {
+    const r = RT(P.a);
+    PM.updateMatrixWorld(true);   // on the car's centre line just behind the bonnet, moving with the car
+    camera.position.copy(PM.localToWorld(new THREE.Vector3(0, CAR.seat, -0.75))); camera.position.y += bob;
+    camera.lookAt(PM.localToWorld(new THREE.Vector3(Math.sin(LOOK.yaw) * 20, 0.2, -0.75 - Math.cos(LOOK.yaw) * 20)));
+  } else if (SET.cam === "driver") {
+    // the eye sits in the car (moves with its lean), looks over the bonnet; swipe turns the head
+    PM.updateMatrixWorld(true);
+    camera.position.copy(PM.localToWorld(SEAT.clone())); camera.position.y += bob;
+    camera.lookAt(PM.localToWorld(new THREE.Vector3(SEAT.x + Math.sin(LOOK.yaw) * 20, 0.85, SEAT.z - Math.cos(LOOK.yaw) * 20)));
+  } else {
+    const back = P.gear < 0 ? -1 : 1;
+    const fb = Math.abs(LOOK.yaw) > 0.02 ? fl : f;
+    const want = V3(P.x - fb[0] * (5.4 + CAR.len * 0.45) * back, P.y - fb[1] * (5.4 + CAR.len * 0.45) * back, 3.0 + CAR.seat * 0.4);
+    if (camPos.lengthSq() === 0) camPos.copy(want);
+    camPos.lerp(want, 1 - Math.exp(-11 * dt));
+    camera.position.copy(camPos);
+    camLook.copy(V3(P.x + fb[0] * 7 * back, P.y + fb[1] * 7 * back, 0.2 + bob));   // look a bit ahead: the car sits low in the middle, the road ahead is open
+    camera.lookAt(camLook);
+  }
+  if (sh) { camera.position.x += (Math.random() - 0.5) * sh; camera.position.y += (Math.random() - 0.5) * sh; }
+  camera.rotateZ(clamp(FEEL.lat * (SET.cam === "chase" ? 0.004 : 0.0025), -0.04, 0.04));
+  engineAudio(dt);
+}
+
