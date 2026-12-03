@@ -129,7 +129,7 @@ Then: parking-lot mode, calm police. Chase-camera work is on hold (owner).
 ## TRANSFER NOTE (3 Dec 2026, end of chat) — read this first in the new chat
 State: live version **sdz-31**; Android app = Capacitor shell loading the live site (auto-updates; APK link https://github.com/Hisanbr/saudi-drive/releases/download/app/SaudiDrive.apk).
 Owner decisions since the plan above:
-- **Discussion-only by default**: build only after an explicit "go" for a named update. Usage is tight (Pro plan). Track cost: owner reports Settings > Usage weekly % before and after each update → log it in the WORK LOG line of that update.
+- **Discussion-only by default**: build only after an explicit "go" for a named update. Usage is tight (Pro plan) — work efficiently, but do NOT ask the owner to track or report usage (owner dropped that).
 - **Art direction**: leave low-poly; aim for clean mid/high-poly ("not GTA-perfect, not slop"). **Download budget 100 MB** (stream + cache; Low/Med/High texture settings; LODs for traffic/buildings).
 - **Calm police dropped.** Chase-camera work on hold.
 - **Priority order now**: 1) **hero car in high quality** (30–60k tris, 2K textures, modelled interior, recorded engine loops, HDRI reflections; keep sdz-31 lights/dashboard/steering features on the new model); 2) **map**: fixed named places + destination picker + route planning (optional later: real Jeddah from OpenStreetMap, ODbL credit line); 3) city art (Kenney City Kits Roads/Commercial/Suburban — owner must re-attach the zips; + Poly Haven/ambientCG 2K textures); 4) traffic cars + lighting; 5) phone FPS tuning; 6) steering fine-tune from owner's screen recording; 7) parking-lot mode. Later: a **home base** (neighbourhood, house, garage for the owner and his nephews).
