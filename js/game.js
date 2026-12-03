@@ -1693,11 +1693,15 @@ const HUD = {
     $("#mistakeN").textContent = RUN.mistakes.length ? `${RUN.mistakes.length} mistake${RUN.mistakes.length > 1 ? "s" : ""}` : "No mistakes";
     $("#fineTotal").classList.toggle("bad", RUN.fines.length > 0);
   },
+  // v0.33: every pop-up (fines, mistakes, hints, sign cards) goes into one slim column on the LEFT side,
+  // away from the road: at most 2 at a time, fines/mistakes are never pushed out by hints, each fades by itself.
   toast(html, cls, ms) {
     const box = $("#toasts"), el = document.createElement("div");
     el.className = "toast " + cls; el.innerHTML = html; box.prepend(el);
-    while (box.children.length > 2) box.lastChild.remove();
+    const maxN = innerHeight < 430 ? 1 : 2;   // short phone screens: one at a time (the column ends above the steering wheel)
+    while (box.children.length > maxN) { const kids = [...box.children].reverse(); (kids.find((k) => /\b(info|sign)\b/.test(k.className) && k !== el) || kids[0]).remove(); }
     setTimeout(() => { el.classList.add("out"); setTimeout(() => el.remove(), 300); }, ms);
+    return el;
   },
   fine(f) {
     const svg = f.sign && f.sign.startsWith("speed:") ? window.speedSvg(+f.sign.split(":")[1]) : f.sign ? SIGNS[f.sign] : "";
@@ -1711,18 +1715,18 @@ const HUD = {
     this.toast(`<span class="tt"><b>${esc(m.en)}</b><small>${esc(m.tip || "")}</small></span>`, big ? "acc" : "mis", big ? 2200 : 1800);
     this.update();
   },
-  banner(t, dur = 4) {
-    const b = $("#banner"); b.textContent = t; b.classList.add("show");
-    clearTimeout(this.bt); this.bt = setTimeout(() => b.classList.remove("show"), dur * 1000);
+  banner(t, dur = 4) {   // hints: a small text card in the side column
+    const esc = String(t).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+    if (this.lastB === t && performance.now() - this.lastBT < dur * 1000) return;   // same hint again: don't stack it
+    this.lastB = t; this.lastBT = performance.now();
+    this.toast(`<span class="tt"><b>${esc}</b></span>`, "info", Math.min(dur, 4) * 1000);
   },
-  signCard(id, speed) {
+  signCard(id, speed) {   // the sign you just passed: picture + English + Arabic, in the side column
     if (!SET.cards) return;
     const n = speed ? { en: `Speed limit ${speed} km/h`, ar: "الحد الأقصى للسرعة", tr: "al-hadd al-aqsa lis-sur'a" } : SNAMES[id];
     if (!n) return;
-    const c = $("#signCard");
-    c.innerHTML = `<div class="si">${speed ? window.speedSvg(speed) : SIGNS[id]}</div><div><b></b><div class="ar" dir="rtl" lang="ar"></div><i></i></div>`;
-    c.querySelector("b").textContent = n.en; c.querySelector(".ar").textContent = n.ar; c.querySelector("i").textContent = n.tr;
-    c.classList.add("show"); clearTimeout(this.st); this.st = setTimeout(() => c.classList.remove("show"), 3400);
+    const el = this.toast(`<span class="ti">${speed ? window.speedSvg(speed) : SIGNS[id]}</span><span class="tt"><b></b><small dir="rtl" lang="ar"></small></span>`, "sign", 3200);
+    el.querySelector("b").textContent = n.en; el.querySelector("small").textContent = n.ar;
   },
   frame() {
     const kmh = Math.abs(P.v) * 3.6, p = { limit: NP.lim };
@@ -1736,7 +1740,7 @@ const HUD = {
     $("#indL").classList.toggle("on", P.ind === -1 && blink); $("#indR").classList.toggle("on", P.ind === 1 && blink);
     $("#bL").classList.toggle("on", P.ind === -1); $("#bR").classList.toggle("on", P.ind === 1);
     $("#beltBtn").classList.toggle("need", !P.belt);
-    $("#tWheel svg").style.transform = `rotate(${(WHL.v * 110).toFixed(1)}deg)`;
+    $("#tWheel svg").style.transform = `rotate(${(WHL.v * WHEEL_DEG()).toFixed(1)}deg)`;
     // GPS
     const m = RT_.mans.find((q) => q.s > P.s - 4);
     let t = "Follow the road", ic = "↑", dist = "";
@@ -1886,7 +1890,10 @@ function vibrate(p) { if (SET.vib && navigator.vibrate) try { navigator.vibrate(
 const IN = { gas: 0, brake: 0, left: 0, right: 0, horn: 0, flash: 0 };   // gas/brake: 0..1 (progressive)
 const KB = { gas: 0, brake: 0, g: 0, b: 0 };                  // keyboard pedals: press builds up over about half a second
 const WHL = { id: null, v: 0, la: 0, lx: 0 };
-const WHEEL_LOCK = 110 * Math.PI / 180;   // wheel turn for full lock (smaller = quicker sharp turns)   // on-screen steering wheel (Dr. Driving style)
+// on-screen steering wheel. v0.33: close to a real car — full lock after 1.5 turns (540°) by default, so small finger
+// moves make small corrections. Setting "Steering ratio": real 540° · medium 360° · quick 220°.
+const WHEEL_DEG = () => +SET.wlock || 540;
+const WHEEL_LOCK_RAD = () => WHEEL_DEG() * Math.PI / 180;
 let AUTO = false;
 const KEYS = { KeyH: "horn", KeyF: "flash", ArrowUp: "gas", KeyW: "gas", ArrowDown: "brake", KeyS: "brake", ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right" };
 addEventListener("keydown", (e) => {
@@ -1960,16 +1967,17 @@ layer.addEventListener("pointermove", (e) => {
   if (state === "edit") { if (EDIT.drag && EDIT.drag.id === e.pointerId) placeCtl(EDIT.drag.c, e.clientX / innerWidth, e.clientY / innerHeight); return; }
   if (lookMove(e)) return;
   if (WHL.id === e.pointerId) {
-    // turn the wheel: angle around its centre (or sideways drag near the centre), full lock = 135°
+    // turn the wheel: angle around its centre (or sideways drag near the centre), full lock = WHEEL_DEG()
     // turned step by step (each move adds its own small angle), so you can keep turning round for a sharp turn,
     // go past full lock, and the wheel answers at once when you turn back. Near the centre a sideways drag also works.
     const dx = e.clientX - WHL.cx, dy = e.clientY - WHL.cy, a = Math.atan2(dy, dx);
-    const step = Math.hypot(dx, dy) < WHL.r * 0.3 ? (e.clientX - WHL.lx) / (WHL.r * 1.1) : wrapA(a - WHL.la) / WHEEL_LOCK;
+    const step = (Math.hypot(dx, dy) < WHL.r * 0.3 ? (e.clientX - WHL.lx) / (WHL.r * 0.6) : wrapA(a - WHL.la)) / WHEEL_LOCK_RAD();
     WHL.la = a; WHL.lx = e.clientX;
     WHL.v = clamp(WHL.v + step, -1, 1);
     return;
   }
   if (!ptrs.has(e.pointerId)) return;
+  { const cur = ptrs.get(e.pointerId); if (cur.k === "horn" || cur.k === "flash") return; }   // horn / flash stay on until you lift the finger
   const c = hitCtl(e.clientX, e.clientY, true);
   PY.set(e.pointerId, e.clientY);
   if (c && c !== ptrs.get(e.pointerId)) { ptrs.set(e.pointerId, c); vibrate(5); refreshHeld(); }
@@ -2044,8 +2052,8 @@ function physics(dt) {
   const digital = (IN.right - IN.left) * SET.steer;
   const ramp = (on, v) => (on ? Math.min(1, Math.max(0.05, v + 1.2 * dt)) : 0);
   KB.g = ramp(KB.gas, KB.g); KB.b = ramp(KB.brake, KB.b);
-  // wheel: small dead zone in the middle and a soft centre (fine corrections), full lock still at the end of the turn
-  const shape = (x) => { const a = Math.max(0, Math.abs(x) - 0.04) / 0.96; return Math.sign(x) * (0.55 * a + 0.45 * a * a); };
+  // wheel (v0.33): straight 1:1 like a real car — no dead spot; fine control comes from the long 540° turn to full lock
+  const shape = (x) => x;
   // buttons: steer builds up the longer you hold (a tap = a small correction), faster when slow (parking)
   STB.t = digital ? (Math.sign(digital) === STB.d ? STB.t + dt : 0) : 0; STB.d = Math.sign(digital);
   const dGain = digital ? Math.min(1, 0.35 + STB.t * (Math.abs(P.v) < 6 ? 3.2 : 1.6)) : 0;
@@ -2875,7 +2883,9 @@ function boot() {
   buildMyCar();
   applyTime();
   setQuality(qLevel); applyCam();
-  setTimeout(() => loadAssets(), 400);   // photos + sky light in the background (js/assets.js)
+  setTimeout(() => loadAssets(), 400);
+  // version shown in the pause menu = the app's cache name (sw.js VERSION "sdz-NN" -> "v0.NN")
+  try { caches.keys().then((ks) => { const n = Math.max(0, ...ks.map((k) => +(k.match(/^sdz-(\d+)$/) || [])[1] || 0)); if (n) $("#ver").textContent = "Version v0." + n; }).catch(() => {}); } catch (e) {}   // photos + sky light in the background (js/assets.js)
   addEventListener("resize", () => { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
   respawn(0); updateCamera(0.016);
   document.body.dataset.state = "menu"; document.body.classList.toggle("touch", TOUCH);
@@ -2944,13 +2954,14 @@ bindSet("#sAids", "aids", (v) => `Driving aids: ${v === false ? "off" : "on"} (w
 bindSet("#sMir", "mirror", (v) => `Rear-view mirror: ${v === false ? "off" : "on"} (driver/bonnet view)`);
 bindSet("#sPhys", "phys", (v) => `Physics: ${(v || "jolt") === "jolt" ? "Jolt (real suspension + tyres)" : "Classic"}${(v || "jolt") === "jolt" && !JPH.on && JPH.err ? " — not available here" : ""}`);
 $("#sPhys").addEventListener("click", () => location.reload());
+bindSet("#sWl", "wlock", (v) => `Steering ratio: ${{ 540: "real (1.5 turns)", 360: "medium (1 turn)", 220: "quick" }[+v || 540]}`);
 bindSet("#sTex", "tex", (v) => `Textures: ${{ low: "low (drawn in code, no download)", med: "medium (1K photos)", high: "high (2K photos)" }[v || (TOUCH ? "med" : "high")]}`);
 $("#sTex").addEventListener("click", () => location.reload());
 bindSet("#sQ", "quality", (v) => `Graphics: ${v === "auto" ? "auto" : ["high", "medium", "low", "lowest"][+v]}`);
 function tryFull() { if (TOUCH && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); }
 
 // headless test hooks
-window.SDZ = { WORLD, JPH, jolt: () => joltInfo(), assets: () => assetInfo(), loadAssets, spot: (d) => { const r = spot(d); return { e: r.e.id, dir: r.dir, s: r.s }; }, places: () => window.PLACES, AIDS, toggleLights, toggleHaz, T, tfPut, kerbDist,
+window.SDZ = { WORLD, wheelDeg: () => WHEEL_DEG(), JPH, jolt: () => joltInfo(), assets: () => assetInfo(), loadAssets, spot: (d) => { const r = spot(d); return { e: r.e.id, dir: r.dir, s: r.s }; }, places: () => window.PLACES, AIDS, toggleLights, toggleHaz, T, tfPut, kerbDist,
   P, RUN, RT: RT_, NET, NP, JM, JOB, AG, TF, findRoute: (a, b) => findRoute(NET, a, b), start: startRun, respawn, IN, AP,
   setAuto(v) { AUTO = v; if (v) { P.belt = true; if (SET.night) { P.beam = 1; applyLights(); } } },
   // put the car on any road of the network: edge id, metres along it, metres right of the centre (in the driving direction), direction +1/-1

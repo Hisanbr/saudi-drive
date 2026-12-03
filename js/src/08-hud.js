@@ -9,11 +9,15 @@ const HUD = {
     $("#mistakeN").textContent = RUN.mistakes.length ? `${RUN.mistakes.length} mistake${RUN.mistakes.length > 1 ? "s" : ""}` : "No mistakes";
     $("#fineTotal").classList.toggle("bad", RUN.fines.length > 0);
   },
+  // v0.33: every pop-up (fines, mistakes, hints, sign cards) goes into one slim column on the LEFT side,
+  // away from the road: at most 2 at a time, fines/mistakes are never pushed out by hints, each fades by itself.
   toast(html, cls, ms) {
     const box = $("#toasts"), el = document.createElement("div");
     el.className = "toast " + cls; el.innerHTML = html; box.prepend(el);
-    while (box.children.length > 2) box.lastChild.remove();
+    const maxN = innerHeight < 430 ? 1 : 2;   // short phone screens: one at a time (the column ends above the steering wheel)
+    while (box.children.length > maxN) { const kids = [...box.children].reverse(); (kids.find((k) => /\b(info|sign)\b/.test(k.className) && k !== el) || kids[0]).remove(); }
     setTimeout(() => { el.classList.add("out"); setTimeout(() => el.remove(), 300); }, ms);
+    return el;
   },
   fine(f) {
     const svg = f.sign && f.sign.startsWith("speed:") ? window.speedSvg(+f.sign.split(":")[1]) : f.sign ? SIGNS[f.sign] : "";
@@ -27,18 +31,18 @@ const HUD = {
     this.toast(`<span class="tt"><b>${esc(m.en)}</b><small>${esc(m.tip || "")}</small></span>`, big ? "acc" : "mis", big ? 2200 : 1800);
     this.update();
   },
-  banner(t, dur = 4) {
-    const b = $("#banner"); b.textContent = t; b.classList.add("show");
-    clearTimeout(this.bt); this.bt = setTimeout(() => b.classList.remove("show"), dur * 1000);
+  banner(t, dur = 4) {   // hints: a small text card in the side column
+    const esc = String(t).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+    if (this.lastB === t && performance.now() - this.lastBT < dur * 1000) return;   // same hint again: don't stack it
+    this.lastB = t; this.lastBT = performance.now();
+    this.toast(`<span class="tt"><b>${esc}</b></span>`, "info", Math.min(dur, 4) * 1000);
   },
-  signCard(id, speed) {
+  signCard(id, speed) {   // the sign you just passed: picture + English + Arabic, in the side column
     if (!SET.cards) return;
     const n = speed ? { en: `Speed limit ${speed} km/h`, ar: "الحد الأقصى للسرعة", tr: "al-hadd al-aqsa lis-sur'a" } : SNAMES[id];
     if (!n) return;
-    const c = $("#signCard");
-    c.innerHTML = `<div class="si">${speed ? window.speedSvg(speed) : SIGNS[id]}</div><div><b></b><div class="ar" dir="rtl" lang="ar"></div><i></i></div>`;
-    c.querySelector("b").textContent = n.en; c.querySelector(".ar").textContent = n.ar; c.querySelector("i").textContent = n.tr;
-    c.classList.add("show"); clearTimeout(this.st); this.st = setTimeout(() => c.classList.remove("show"), 3400);
+    const el = this.toast(`<span class="ti">${speed ? window.speedSvg(speed) : SIGNS[id]}</span><span class="tt"><b></b><small dir="rtl" lang="ar"></small></span>`, "sign", 3200);
+    el.querySelector("b").textContent = n.en; el.querySelector("small").textContent = n.ar;
   },
   frame() {
     const kmh = Math.abs(P.v) * 3.6, p = { limit: NP.lim };
@@ -52,7 +56,7 @@ const HUD = {
     $("#indL").classList.toggle("on", P.ind === -1 && blink); $("#indR").classList.toggle("on", P.ind === 1 && blink);
     $("#bL").classList.toggle("on", P.ind === -1); $("#bR").classList.toggle("on", P.ind === 1);
     $("#beltBtn").classList.toggle("need", !P.belt);
-    $("#tWheel svg").style.transform = `rotate(${(WHL.v * 110).toFixed(1)}deg)`;
+    $("#tWheel svg").style.transform = `rotate(${(WHL.v * WHEEL_DEG()).toFixed(1)}deg)`;
     // GPS
     const m = RT_.mans.find((q) => q.s > P.s - 4);
     let t = "Follow the road", ic = "↑", dist = "";

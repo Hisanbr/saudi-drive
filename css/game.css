@@ -156,3 +156,23 @@ body.night #lightBtn:not(.on){background:var(--r);border-color:#fff}
 .tb.haz{min-width:44px;color:#ff5a4a;font-size:20px}.tb.haz.on{background:#e0302a;color:#fff;border-color:#fff}
 .horn.flash{width:46px;height:46px;font-size:18px}.horn.flash.on{background:rgba(120,170,255,.7)}
 #lightBtn.hi{background:#2f6bff;color:#fff}
+
+/* v0.33 — pop-ups live in a slim column on the LEFT side (never over the road); speed sits next to the fines */
+#banner,#signCard{display:none!important}
+#toasts{top:calc(max(10px,env(safe-area-inset-top)) + 66px);left:max(12px,env(safe-area-inset-left));transform:none;width:min(250px,31vw);align-items:flex-start;gap:4px}
+body.mirror #toasts{top:calc(max(10px,env(safe-area-inset-top)) + 66px)}
+.toast{padding:3px 8px 3px 4px;border-radius:9px;font-size:12px;gap:6px;background:rgba(255,255,255,.82)}
+.toast .ti{width:24px;height:24px}.toast b{font-size:12px}.toast small{font-size:10.5px}.toast .tm{font-size:12.5px}
+.toast.info{background:rgba(10,16,12,.62);color:#fff}.toast.info b{font-weight:600}
+.toast.sign{background:rgba(255,255,255,.78)}
+body.touch #spdBox{top:max(10px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left))}
+body.touch #fineTotal{left:calc(max(12px,env(safe-area-inset-left)) + 132px)}
+body.touch #spdBox{width:124px;box-sizing:border-box;justify-content:center;gap:6px}
+/* bigger steering wheel */
+.wheel{width:min(200px,44vh);height:min(200px,44vh)}
+.ver{font-size:11px;opacity:.6;margin:-6px 0 6px}
+body.touch #fineTotal{padding:4px 10px 5px;max-width:170px}
+body.touch #fineTotal small{display:none}
+body.touch #fineTotal b{font-size:15px;white-space:nowrap}
+body.touch #fineTotal span{font-size:10.5px;margin-top:1px}
+.toast.acc b{font-size:12px}.toast.acc small{font-size:10.5px}

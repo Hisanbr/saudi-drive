@@ -4,7 +4,10 @@
 const IN = { gas: 0, brake: 0, left: 0, right: 0, horn: 0, flash: 0 };   // gas/brake: 0..1 (progressive)
 const KB = { gas: 0, brake: 0, g: 0, b: 0 };                  // keyboard pedals: press builds up over about half a second
 const WHL = { id: null, v: 0, la: 0, lx: 0 };
-const WHEEL_LOCK = 110 * Math.PI / 180;   // wheel turn for full lock (smaller = quicker sharp turns)   // on-screen steering wheel (Dr. Driving style)
+// on-screen steering wheel. v0.33: close to a real car — full lock after 1.5 turns (540°) by default, so small finger
+// moves make small corrections. Setting "Steering ratio": real 540° · medium 360° · quick 220°.
+const WHEEL_DEG = () => +SET.wlock || 540;
+const WHEEL_LOCK_RAD = () => WHEEL_DEG() * Math.PI / 180;
 let AUTO = false;
 const KEYS = { KeyH: "horn", KeyF: "flash", ArrowUp: "gas", KeyW: "gas", ArrowDown: "brake", KeyS: "brake", ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right" };
 addEventListener("keydown", (e) => {
@@ -78,16 +81,17 @@ layer.addEventListener("pointermove", (e) => {
   if (state === "edit") { if (EDIT.drag && EDIT.drag.id === e.pointerId) placeCtl(EDIT.drag.c, e.clientX / innerWidth, e.clientY / innerHeight); return; }
   if (lookMove(e)) return;
   if (WHL.id === e.pointerId) {
-    // turn the wheel: angle around its centre (or sideways drag near the centre), full lock = 135°
+    // turn the wheel: angle around its centre (or sideways drag near the centre), full lock = WHEEL_DEG()
     // turned step by step (each move adds its own small angle), so you can keep turning round for a sharp turn,
     // go past full lock, and the wheel answers at once when you turn back. Near the centre a sideways drag also works.
     const dx = e.clientX - WHL.cx, dy = e.clientY - WHL.cy, a = Math.atan2(dy, dx);
-    const step = Math.hypot(dx, dy) < WHL.r * 0.3 ? (e.clientX - WHL.lx) / (WHL.r * 1.1) : wrapA(a - WHL.la) / WHEEL_LOCK;
+    const step = (Math.hypot(dx, dy) < WHL.r * 0.3 ? (e.clientX - WHL.lx) / (WHL.r * 0.6) : wrapA(a - WHL.la)) / WHEEL_LOCK_RAD();
     WHL.la = a; WHL.lx = e.clientX;
     WHL.v = clamp(WHL.v + step, -1, 1);
     return;
   }
   if (!ptrs.has(e.pointerId)) return;
+  { const cur = ptrs.get(e.pointerId); if (cur.k === "horn" || cur.k === "flash") return; }   // horn / flash stay on until you lift the finger
   const c = hitCtl(e.clientX, e.clientY, true);
   PY.set(e.pointerId, e.clientY);
   if (c && c !== ptrs.get(e.pointerId)) { ptrs.set(e.pointerId, c); vibrate(5); refreshHeld(); }

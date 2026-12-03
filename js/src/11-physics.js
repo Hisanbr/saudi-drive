@@ -13,8 +13,8 @@ function physics(dt) {
   const digital = (IN.right - IN.left) * SET.steer;
   const ramp = (on, v) => (on ? Math.min(1, Math.max(0.05, v + 1.2 * dt)) : 0);
   KB.g = ramp(KB.gas, KB.g); KB.b = ramp(KB.brake, KB.b);
-  // wheel: small dead zone in the middle and a soft centre (fine corrections), full lock still at the end of the turn
-  const shape = (x) => { const a = Math.max(0, Math.abs(x) - 0.04) / 0.96; return Math.sign(x) * (0.55 * a + 0.45 * a * a); };
+  // wheel (v0.33): straight 1:1 like a real car — no dead spot; fine control comes from the long 540° turn to full lock
+  const shape = (x) => x;
   // buttons: steer builds up the longer you hold (a tap = a small correction), faster when slow (parking)
   STB.t = digital ? (Math.sign(digital) === STB.d ? STB.t + dt : 0) : 0; STB.d = Math.sign(digital);
   const dGain = digital ? Math.min(1, 0.35 + STB.t * (Math.abs(P.v) < 6 ? 3.2 : 1.6)) : 0;
