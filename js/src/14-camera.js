@@ -1,3 +1,4 @@
+let CAMA = null;
 // =====================================================================
 // CAMERA
 // =====================================================================
@@ -25,7 +26,7 @@ function updateCamera(dt) {
   if (WHEEL) WHEEL.rotation.z = -P.steer * 1.6;
   if (PM.userData.wheels) { const U = PM.userData; U.spin = ((U.spin || 0) + (P.v * dt) / U.wr) % (Math.PI * 2); for (const w of U.wheels) { w.o.rotation.x = U.spin * w.sg; if (w.front) w.o.rotation.y = w.y0 + P.steer * 0.45; } }
   LOOK.yaw += (LOOK.target - LOOK.yaw) * (1 - Math.exp(-(LOOK.id === null ? 5 : 14) * dt));
-  const f = F(P.a), fl = F(P.a + LOOK.yaw);
+  const f = F(P.a), fl = F(P.a + LOOK.yaw); if (SET.cam !== "chase") CAMA = null;
   let sh = 0;
   if (shake > 0) { shake -= dt; sh = shake * 0.4; }
   if (bump > 0) bump -= dt;
@@ -46,7 +47,9 @@ function updateCamera(dt) {
     camera.lookAt(PM.localToWorld(new THREE.Vector3(SEAT.x + Math.sin(LOOK.yaw) * 20, 0.85, SEAT.z - Math.cos(LOOK.yaw) * 20)));
   } else {
     const back = P.gear < 0 ? -1 : 1;
-    const fb = Math.abs(LOOK.yaw) > 0.02 ? fl : f;
+    // v0.35: the chase camera follows a smoothed heading (small steering wobbles no longer swing the view)
+    CAMA = CAMA === null ? P.a : CAMA + wrapA(P.a - CAMA) * (1 - Math.exp(-7 * dt));
+    const fs = F(CAMA + LOOK.yaw), fb = fs;
     const want = V3(P.x - fb[0] * (5.4 + CAR.len * 0.45) * back, P.y - fb[1] * (5.4 + CAR.len * 0.45) * back, 3.0 + CAR.seat * 0.4);
     if (camPos.lengthSq() === 0) camPos.copy(want);
     camPos.lerp(want, 1 - Math.exp(-11 * dt));

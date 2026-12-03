@@ -1245,8 +1245,10 @@ function tfMakeCar(i) {
       if (this.blockT > 3) { this.blockT = -6; honkAt(this.x, this.y); }
       // turn signals: ~40 m before a turn and through the junction
       const sig = this.nx && (this.mode === "node" || (this.dir > 0 ? this.e.len - this.s : this.s) < 40) ? (this.nx.turn === "R" ? 1 : this.nx.turn === "L" ? -1 : 0) : 0;
-      const blink = sig && Math.floor(performance.now() / 380) % 2 === 0;
-      if (this.sigShown !== (blink ? sig : 0)) { this.sigShown = blink ? sig : 0; ind.forEach((b) => b.material.color.setHex(b.userData.side === this.sigShown ? 0xffa000 : 0x5a3a10)); }
+      // v0.35: after you crash into it, it stops with its hazard lights on (both sides blink), honks once, then drives on
+      if (this.crashT > 0) { this.crashT -= dt; dStop = 0.1; if (!this.honked && this.crashT < 5.2) { this.honked = true; honkAt(this.x, this.y, true); } }
+      const haz = this.crashT > 0, blinkOn = Math.floor(performance.now() / 380) % 2 === 0, blink = (sig || haz) && blinkOn, shown = haz ? (blinkOn ? 2 : 0) : blink ? sig : 0;
+      if (this.sigShown !== shown) { this.sigShown = shown; ind.forEach((b) => b.material.color.setHex(shown === 2 || b.userData.side === shown ? 0xffa000 : 0x5a3a10)); }
       const gap = Math.min(g, dStop), v0 = lim * this.v0;
       const sStar = 2 + this.v * 1.1 + (this.v * (this.v - (gap === g ? lv : 0))) / 6;
       let acc = 2.2 * (1 - Math.pow(this.v / Math.max(v0, 0.1), 4) - Math.pow(Math.max(sStar, 0) / Math.max(gap, 0.1), 2));
@@ -1383,12 +1385,51 @@ function mistake(key, extra = {}) {
   const m = MIST[key]; if (!m || RUN.god) return;
   RUN.mistakes.push({ key, en: m.en, where: pieceName(P.s) }); HUD.mistake(m); vibrate(60);
 }
-function accident(what) {
-  if (RUN.over || T.accident > 0) return;
-  T.accident = 1.6;
+// v0.35: you are NOT sent back any more after hitting something. Walls/kerbs: the car bounces back to where it just was
+// and stops. Only driving far off the road (or out of the map) still puts you back on the road.
+function accident(what, o = {}) {
+  if (RUN.over || T.accident > 0 || RUN.t - (T.lastAcc || -99) < 1.5) return;
+  T.lastAcc = RUN.t;
+  const wall = /kerb|wall|island/.test(what), reset = !wall && !o.stay;
+  if (reset) T.accident = 1.6;
   RUN.mistakes.push({ key: "accident", en: "Accident — " + what, where: pieceName(P.s) });
-  HUD.mistake({ en: "Accident!", tip: what + (FREE ? ". Your car is put back on the road." : ". Back to the last checkpoint.") }, true);
-  vibrate([200, 80, 200]); shake = 0.6; playOnce("impact", 0.6); soundBump(1.2); P.v = 0;
+  HUD.mistake({ en: "Accident!", tip: what + (reset ? (FREE ? ". Your car is put back on the road." : ". Back to the last checkpoint.") : ".") }, true);
+  vibrate([200, 80, 200]); shake = 0.6; playOnce("impact", 0.6); soundBump(1.2);
+  if (wall && SAFE.ok) { P.x = SAFE.x; P.y = SAFE.y; P.a = SAFE.a; P.v = -Math.sign(P.v) * Math.min(1.5, Math.abs(P.v) * 0.15); }
+  else P.v = 0;
+}
+// last good position (0.25 s ago, on the road): where a wall bounces you back to
+const SAFE = { ok: false, x: 0, y: 0, a: 0, t: 0, q: [] };
+function trackSafe(dt) {
+  SAFE.t += dt; if (SAFE.t < 0.05) return; SAFE.t = 0;
+  SAFE.q.push({ x: P.x, y: P.y, a: P.a }); if (SAFE.q.length > 6) { const s0 = SAFE.q.shift(); Object.assign(SAFE, s0); SAFE.ok = true; }
+}
+// v0.35: crashing into a car or truck is physical — you are pushed out of it, lose speed (bounce), get spun if the hit
+// is off-centre; the other car stops with its hazards on and honks. Small taps = a mistake, real hits = an accident.
+function crash(o, hit) {
+  const f = F(P.a), r = RT(P.a), of = F(o.a || 0), ov = o.v || 0;
+  const vmx = f[0] * P.v + (P.push ? P.push[0] : 0), vmy = f[1] * P.v + (P.push ? P.push[1] : 0);
+  const vrx = vmx - of[0] * ov, vry = vmy - of[1] * ov, vn = vrx * hit.nx + vry * hit.ny;   // < 0 = closing
+  // push out of the other car (it is heavier for the game: it barely moves)
+  P.x += hit.nx * (hit.pen + 0.02); P.y += hit.ny * (hit.pen + 0.02);
+  if (vn >= -0.05) return;   // already separating: just resting against it
+  const heavy = o.kind === "truck" ? 0.95 : 0.65, J = -(1 + 0.25) * vn * heavy;   // bounce (restitution 0.25)
+  const nvx = vmx + J * hit.nx, nvy = vmy + J * hit.ny;
+  P.v = nvx * f[0] + nvy * f[1];                       // forward part stays your speed
+  const lat = nvx * r[0] + nvy * r[1]; P.push = [r[0] * lat, r[1] * lat];   // sideways part: you slide, then grip
+  // spin: an off-centre hit turns the car (contact point vs your centre)
+  const cx = hit.A[0] - P.x, cy = hit.A[1] - P.y, torque = cx * (J * hit.ny) - cy * (J * hit.nx);
+  P.spin = clamp((P.spin || 0) - torque * 0.35, -2.2, 2.2);
+  const kmh = Math.abs(vn) * 3.6;
+  if (o.role === "net") { o.v *= 0.3; o.crashT = 6; o.honked = false; }
+  else if (o.v !== undefined) o.v *= 0.3;
+  shake = clamp(kmh / 40, 0.15, 0.7); soundBump(clamp(kmh / 25, 0.3, 1.4)); if (kmh > 8) playOnce("impact", clamp(kmh / 50, 0.2, 0.7));
+  vibrate(kmh > 8 ? [120, 60, 120] : 40);
+  if (RUN.t - (T.lastCrash || -99) < 2) return;        // one penalty per crash, not per frame
+  T.lastCrash = RUN.t;
+  const what = "You crashed into a " + (o.kind === "truck" ? "truck" : "car");
+  if (kmh < 10) mistake("tap", { once: "tap" + Math.floor(RUN.t / 10) });
+  else { RUN.mistakes.push({ key: "accident", en: "Accident — " + what, where: pieceName(P.s) }); HUD.mistake({ en: "Accident!", tip: `${what} at ${Math.round(kmh)} km/h. Keep your distance.` }, true); }
 }
 function speedTier(lim, over) {
   const tab = lim >= 140 ? window.SPEED_TABLE.B : window.SPEED_TABLE.A;
@@ -1678,10 +1719,9 @@ function checkRules(dt, prevS) {
     if (!o.mesh.visible) continue;
     if (Math.abs(o.x - P.x) > 12 || Math.abs(o.y - P.y) > 12) continue;
     const cs = circlesOf(o);
-    if (me.some((a) => cs.some((b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < a[2] + b[2]))) {
-      accident(o.kind === "ped" ? "You hit a pedestrian" : o.kind === "camel" ? "You hit a camel" : "You crashed into a " + (o.kind === "truck" ? "truck" : "car"));
-      break;
-    }
+    let hit = null;
+    for (const A of me) for (const B of cs) { const dx = A[0] - B[0], dy = A[1] - B[1], d = Math.hypot(dx, dy), pen = A[2] + B[2] - d; if (pen > 0 && (!hit || pen > hit.pen)) hit = { A, B, pen, nx: d > 1e-6 ? dx / d : 1, ny: d > 1e-6 ? dy / d : 0 }; }
+    if (hit) { if (o.kind === "car" || o.kind === "truck") crash(o, hit); else accident(o.kind === "ped" ? "You hit a pedestrian" : "You hit a camel", { stay: true }); break; }
   }
   WORLD.cones.forEach((c, i) => {
     if (c.hit || Math.abs(c.x - P.x) > 4 || Math.abs(c.y - P.y) > 4) return;
@@ -1746,7 +1786,7 @@ function placeCar(e, s, dl, dir) {
   const h = p.a + (dir > 0 ? 0 : Math.PI), r = RT(h);
   Object.assign(P, { x: p.x + r[0] * dl, y: p.y + r[1] * dl, a: h, v: 0, steer: 0, gear: 1, ind: 0 });
   P.loc = locate(P.x, P.y, null); P.idx = P.loc.i; P.s = P.loc.s;
-  netReset(); T.accident = 0; respawnT = 0;
+  netReset(); T.accident = 0; respawnT = 0; P.push = null; P.spin = 0; SAFE.q = []; SAFE.ok = false;
 }
 // free drive after an accident: back into the right lane of the road you were on, a few metres back
 function recover() {
@@ -1764,7 +1804,7 @@ function respawn(cpIndex = RUN.cp) {
   RT_.juncs.forEach((J) => { if (J.s0 > s) { J.minV = 99; J.sigL = J.sigR = false; if (J.light) J.light = null; } });
   netReset();
   AG.forEach((o) => { if (o.role !== "ring") o.reset(); });
-  T.accident = 0; respawnT = 0;
+  T.accident = 0; respawnT = 0; P.push = null; P.spin = 0; SAFE.q = []; SAFE.ok = false;
 }
 
 // =====================================================================
@@ -2014,10 +2054,10 @@ function engineAudio(dt) {
 }
 // a traffic car honks: short two-tone beep, quieter when further away; a hint the first time
 let honkHintT = -99;
-function honkAt(x, y) {
+function honkAt(x, y, quiet) {
   const d = Math.hypot(x - P.x, y - P.y); if (d > 60) return;
   TF.honks = (TF.honks || 0) + 1;
-  if (RUN.t - honkHintT > 60) { honkHintT = RUN.t; HUD.banner("📯 The car behind you is honking: go when it is safe.", 2.5); }
+  if (!quiet && RUN.t - honkHintT > 60) { honkHintT = RUN.t; HUD.banner("📯 The car behind you is honking: go when it is safe.", 2.5); }
   if (SET.snd === false || !AC) return;
   try {
     const g = AC.createGain(), t = AC.currentTime, vol = 0.12 * clamp(1 - d / 60, 0.15, 1);
@@ -2239,6 +2279,8 @@ function physics(dt) {
     const f = F(P.a); P.x += f[0] * v * dt; P.y += f[1] * v * dt;
   }
   FEEL.lat += (v * yawRate - FEEL.lat) * (1 - Math.exp(-8 * dt));
+  if (P.push) { P.x += P.push[0] * dt; P.y += P.push[1] * dt; const k = Math.exp(-3.5 * dt); P.push[0] *= k; P.push[1] *= k; if (Math.hypot(P.push[0], P.push[1]) < 0.05) P.push = null; }   // v0.35 crash slide
+  if (P.spin) { P.a = wrapA(P.a + P.spin * dt); P.spin *= Math.exp(-2.2 * dt); if (Math.abs(P.spin) < 0.02) P.spin = 0; }                                                      // v0.35 crash spin
   P.loc = locate(P.x, P.y, P.idx); P.idx = P.loc.i;
   const prevS = P.s; P.s = P.loc.s; P.d = P.loc.d;
   P.dot = Math.cos(P.a - R[P.loc.i].ta);
@@ -2542,6 +2584,7 @@ function beep() {
     o.connect(g); g.connect(AC.destination); o.start(); o.stop(AC.currentTime + 0.08);
   } catch (e) {}
 }
+let CAMA = null;
 // =====================================================================
 // CAMERA
 // =====================================================================
@@ -2569,7 +2612,7 @@ function updateCamera(dt) {
   if (WHEEL) WHEEL.rotation.z = -P.steer * 1.6;
   if (PM.userData.wheels) { const U = PM.userData; U.spin = ((U.spin || 0) + (P.v * dt) / U.wr) % (Math.PI * 2); for (const w of U.wheels) { w.o.rotation.x = U.spin * w.sg; if (w.front) w.o.rotation.y = w.y0 + P.steer * 0.45; } }
   LOOK.yaw += (LOOK.target - LOOK.yaw) * (1 - Math.exp(-(LOOK.id === null ? 5 : 14) * dt));
-  const f = F(P.a), fl = F(P.a + LOOK.yaw);
+  const f = F(P.a), fl = F(P.a + LOOK.yaw); if (SET.cam !== "chase") CAMA = null;
   let sh = 0;
   if (shake > 0) { shake -= dt; sh = shake * 0.4; }
   if (bump > 0) bump -= dt;
@@ -2590,7 +2633,9 @@ function updateCamera(dt) {
     camera.lookAt(PM.localToWorld(new THREE.Vector3(SEAT.x + Math.sin(LOOK.yaw) * 20, 0.85, SEAT.z - Math.cos(LOOK.yaw) * 20)));
   } else {
     const back = P.gear < 0 ? -1 : 1;
-    const fb = Math.abs(LOOK.yaw) > 0.02 ? fl : f;
+    // v0.35: the chase camera follows a smoothed heading (small steering wobbles no longer swing the view)
+    CAMA = CAMA === null ? P.a : CAMA + wrapA(P.a - CAMA) * (1 - Math.exp(-7 * dt));
+    const fs = F(CAMA + LOOK.yaw), fb = fs;
     const want = V3(P.x - fb[0] * (5.4 + CAR.len * 0.45) * back, P.y - fb[1] * (5.4 + CAR.len * 0.45) * back, 3.0 + CAR.seat * 0.4);
     if (camPos.lengthSq() === 0) camPos.copy(want);
     camPos.lerp(want, 1 - Math.exp(-11 * dt));
@@ -2777,6 +2822,14 @@ function setQuality(l) {
   renderer.shadowMap.enabled = !!q.sh; if (sun) sun.castShadow = !!q.sh;
 }
 const FPS = { t: 0, n: 0, warm: 3, slow: 0, fast: 0, fps: 0 };
+// on-screen FPS counter (setting "Show FPS"): frames per second over the last half second + the graphics level
+const FPSC = { t: 0, n: 0, worst: 0, el: null };
+function fpsCounter(dt) {
+  if (!FPSC.el) FPSC.el = $("#fpsBox");
+  const on = SET.fps !== false && state === "play"; FPSC.el.style.display = on ? "block" : "none"; if (!on) return;
+  FPSC.t += dt; FPSC.n++; FPSC.worst = Math.max(FPSC.worst, dt);
+  if (FPSC.t >= 0.5) { FPSC.el.textContent = `${Math.round(FPSC.n / FPSC.t)} fps · slowest ${Math.round(FPSC.worst * 1000)} ms · ${["high", "med", "low", "lowest"][qLevel]}`; FPSC.t = FPSC.n = 0; FPSC.worst = 0; }
+}
 function autoQuality(dt) {
   if (SET.quality !== "auto" || state !== "play") return;
   if (FPS.warm > 0) { FPS.warm -= dt; return; }
@@ -2790,7 +2843,7 @@ function step(dt) {
   RUN.t += dt;
   if (T.accident > 0) { T.accident -= dt; if (T.accident <= 0) (FREE ? recover() : respawn()); updateAgents(dt); updateLights(dt); return; }
   if (respawnT > 0) { respawnT -= dt; if (respawnT <= 0) respawn(); }
-  const prevS = physics(dt);
+  const prevS = physics(dt); trackSafe(dt);
   updateLights(dt);
   updateAgents(dt);
   if (checkBounds(dt)) return;
@@ -2801,19 +2854,20 @@ function loop(t) {
   requestAnimationFrame(loop);
   const dt = Math.min(0.1, (t - last) / 1000 || 0.016); last = t;
   if (state === "play") {
-    ACC += dt * (TEST.fast ? 4 : 1);
-    let n = 0;
-    while (ACC >= STEP && n < 24) { step(STEP); ACC -= STEP; n++; }
-    if (n >= 24) ACC = 0;
+    // v0.35 smoothness: the physics steps exactly up to THIS frame's time (equal small steps, each <= 1/90 s), so every
+    // picture shows the car where it really is now — no stepping out of time with the screen (that was the judder).
+    const fdt = dt * (TEST.fast ? 4 : 1), n = Math.min(24, Math.max(1, Math.ceil(fdt / STEP - 1e-6))), h = fdt / n;
+    for (let i = 0; i < n && state === "play"; i++) step(h);
     HUD.frame(); TEST.frame();
   }
-  autoQuality(dt);
+  autoQuality(dt); fpsCounter(dt);
   if (PM) { updateCamera(dt); updateAids(dt); updateMyCar(dt); }
   renderer.render(scene, camera);
   renderSideMirrors();
   renderMirror();
 }
 function startRun() {
+  T.lastAcc = T.lastCrash = -99; P.push = null; P.spin = 0; SAFE.q = []; SAFE.ok = false;
   RUN.fines = []; RUN.mistakes = []; RUN.spd = {}; RUN.done = new Set(); RUN.doneT = {}; RUN.t = 0; RUN.over = false; RUN.cp = 0; RUN.finished = false;
   WORLD.signs.forEach((g) => (g.shown = false)); RT_.EV.forEach((e) => (e.shown = false));
   RT_.juncs.forEach((J) => { const N = J.n || J; N.light = null; N.sigL = N.sigR = false; N.minV = 99; });
@@ -3133,6 +3187,7 @@ $("#sPhys").addEventListener("click", () => location.reload());
 bindSet("#sWl", "wlock", (v) => `Steering ratio: ${{ 540: "real (1.5 turns)", 360: "medium (1 turn)", 220: "quick" }[+v || 540]}`);
 bindSet("#sTex", "tex", (v) => `Textures: ${{ low: "low (drawn in code, no download)", med: "medium (1K photos)", high: "high (2K photos)" }[v || (TOUCH ? "med" : "high")]}`);
 $("#sTex").addEventListener("click", () => location.reload());
+bindSet("#sFps", "fps", (v) => `Show FPS: ${v === false ? "off" : "on"}`);
 bindSet("#sQ", "quality", (v) => `Graphics: ${v === "auto" ? "auto" : ["high", "medium", "low", "lowest"][+v]}`);
 function tryFull() { if (TOUCH && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); }
 

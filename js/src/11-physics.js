@@ -56,6 +56,8 @@ function physics(dt) {
     const f = F(P.a); P.x += f[0] * v * dt; P.y += f[1] * v * dt;
   }
   FEEL.lat += (v * yawRate - FEEL.lat) * (1 - Math.exp(-8 * dt));
+  if (P.push) { P.x += P.push[0] * dt; P.y += P.push[1] * dt; const k = Math.exp(-3.5 * dt); P.push[0] *= k; P.push[1] *= k; if (Math.hypot(P.push[0], P.push[1]) < 0.05) P.push = null; }   // v0.35 crash slide
+  if (P.spin) { P.a = wrapA(P.a + P.spin * dt); P.spin *= Math.exp(-2.2 * dt); if (Math.abs(P.spin) < 0.02) P.spin = 0; }                                                      // v0.35 crash spin
   P.loc = locate(P.x, P.y, P.idx); P.idx = P.loc.i;
   const prevS = P.s; P.s = P.loc.s; P.d = P.loc.d;
   P.dot = Math.cos(P.a - R[P.loc.i].ta);

@@ -116,10 +116,10 @@ function engineAudio(dt) {
 }
 // a traffic car honks: short two-tone beep, quieter when further away; a hint the first time
 let honkHintT = -99;
-function honkAt(x, y) {
+function honkAt(x, y, quiet) {
   const d = Math.hypot(x - P.x, y - P.y); if (d > 60) return;
   TF.honks = (TF.honks || 0) + 1;
-  if (RUN.t - honkHintT > 60) { honkHintT = RUN.t; HUD.banner("📯 The car behind you is honking: go when it is safe.", 2.5); }
+  if (!quiet && RUN.t - honkHintT > 60) { honkHintT = RUN.t; HUD.banner("📯 The car behind you is honking: go when it is safe.", 2.5); }
   if (SET.snd === false || !AC) return;
   try {
     const g = AC.createGain(), t = AC.currentTime, vol = 0.12 * clamp(1 - d / 60, 0.15, 1);

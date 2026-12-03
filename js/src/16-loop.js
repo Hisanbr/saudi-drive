@@ -64,6 +64,14 @@ function setQuality(l) {
   renderer.shadowMap.enabled = !!q.sh; if (sun) sun.castShadow = !!q.sh;
 }
 const FPS = { t: 0, n: 0, warm: 3, slow: 0, fast: 0, fps: 0 };
+// on-screen FPS counter (setting "Show FPS"): frames per second over the last half second + the graphics level
+const FPSC = { t: 0, n: 0, worst: 0, el: null };
+function fpsCounter(dt) {
+  if (!FPSC.el) FPSC.el = $("#fpsBox");
+  const on = SET.fps !== false && state === "play"; FPSC.el.style.display = on ? "block" : "none"; if (!on) return;
+  FPSC.t += dt; FPSC.n++; FPSC.worst = Math.max(FPSC.worst, dt);
+  if (FPSC.t >= 0.5) { FPSC.el.textContent = `${Math.round(FPSC.n / FPSC.t)} fps · slowest ${Math.round(FPSC.worst * 1000)} ms · ${["high", "med", "low", "lowest"][qLevel]}`; FPSC.t = FPSC.n = 0; FPSC.worst = 0; }
+}
 function autoQuality(dt) {
   if (SET.quality !== "auto" || state !== "play") return;
   if (FPS.warm > 0) { FPS.warm -= dt; return; }
@@ -77,7 +85,7 @@ function step(dt) {
   RUN.t += dt;
   if (T.accident > 0) { T.accident -= dt; if (T.accident <= 0) (FREE ? recover() : respawn()); updateAgents(dt); updateLights(dt); return; }
   if (respawnT > 0) { respawnT -= dt; if (respawnT <= 0) respawn(); }
-  const prevS = physics(dt);
+  const prevS = physics(dt); trackSafe(dt);
   updateLights(dt);
   updateAgents(dt);
   if (checkBounds(dt)) return;
@@ -88,19 +96,20 @@ function loop(t) {
   requestAnimationFrame(loop);
   const dt = Math.min(0.1, (t - last) / 1000 || 0.016); last = t;
   if (state === "play") {
-    ACC += dt * (TEST.fast ? 4 : 1);
-    let n = 0;
-    while (ACC >= STEP && n < 24) { step(STEP); ACC -= STEP; n++; }
-    if (n >= 24) ACC = 0;
+    // v0.35 smoothness: the physics steps exactly up to THIS frame's time (equal small steps, each <= 1/90 s), so every
+    // picture shows the car where it really is now — no stepping out of time with the screen (that was the judder).
+    const fdt = dt * (TEST.fast ? 4 : 1), n = Math.min(24, Math.max(1, Math.ceil(fdt / STEP - 1e-6))), h = fdt / n;
+    for (let i = 0; i < n && state === "play"; i++) step(h);
     HUD.frame(); TEST.frame();
   }
-  autoQuality(dt);
+  autoQuality(dt); fpsCounter(dt);
   if (PM) { updateCamera(dt); updateAids(dt); updateMyCar(dt); }
   renderer.render(scene, camera);
   renderSideMirrors();
   renderMirror();
 }
 function startRun() {
+  T.lastAcc = T.lastCrash = -99; P.push = null; P.spin = 0; SAFE.q = []; SAFE.ok = false;
   RUN.fines = []; RUN.mistakes = []; RUN.spd = {}; RUN.done = new Set(); RUN.doneT = {}; RUN.t = 0; RUN.over = false; RUN.cp = 0; RUN.finished = false;
   WORLD.signs.forEach((g) => (g.shown = false)); RT_.EV.forEach((e) => (e.shown = false));
   RT_.juncs.forEach((J) => { const N = J.n || J; N.light = null; N.sigL = N.sigR = false; N.minV = 99; });

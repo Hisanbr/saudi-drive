@@ -32,6 +32,7 @@ window.SPEED_TABLE = {
 
 // Mistakes: no fine, but they count against a perfect run.
 window.MISTAKES = {
+  tap:       { en: "Bumped another car",                tip: "A small knock still counts. Leave more room." },
   accident:  { en: "Accident!",                         tip: "Keep your distance and watch the road." },
   wrongturn: { en: "Wrong turn",                        tip: "Follow the GPS arrow at the top." },
   amber:     { en: "Went through on amber",             tip: "Amber means stop if you safely can." },

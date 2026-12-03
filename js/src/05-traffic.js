@@ -148,8 +148,10 @@ function tfMakeCar(i) {
       if (this.blockT > 3) { this.blockT = -6; honkAt(this.x, this.y); }
       // turn signals: ~40 m before a turn and through the junction
       const sig = this.nx && (this.mode === "node" || (this.dir > 0 ? this.e.len - this.s : this.s) < 40) ? (this.nx.turn === "R" ? 1 : this.nx.turn === "L" ? -1 : 0) : 0;
-      const blink = sig && Math.floor(performance.now() / 380) % 2 === 0;
-      if (this.sigShown !== (blink ? sig : 0)) { this.sigShown = blink ? sig : 0; ind.forEach((b) => b.material.color.setHex(b.userData.side === this.sigShown ? 0xffa000 : 0x5a3a10)); }
+      // v0.35: after you crash into it, it stops with its hazard lights on (both sides blink), honks once, then drives on
+      if (this.crashT > 0) { this.crashT -= dt; dStop = 0.1; if (!this.honked && this.crashT < 5.2) { this.honked = true; honkAt(this.x, this.y, true); } }
+      const haz = this.crashT > 0, blinkOn = Math.floor(performance.now() / 380) % 2 === 0, blink = (sig || haz) && blinkOn, shown = haz ? (blinkOn ? 2 : 0) : blink ? sig : 0;
+      if (this.sigShown !== shown) { this.sigShown = shown; ind.forEach((b) => b.material.color.setHex(shown === 2 || b.userData.side === shown ? 0xffa000 : 0x5a3a10)); }
       const gap = Math.min(g, dStop), v0 = lim * this.v0;
       const sStar = 2 + this.v * 1.1 + (this.v * (this.v - (gap === g ? lv : 0))) / 6;
       let acc = 2.2 * (1 - Math.pow(this.v / Math.max(v0, 0.1), 4) - Math.pow(Math.max(sStar, 0) / Math.max(gap, 0.1), 2));

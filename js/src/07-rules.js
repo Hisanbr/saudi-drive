@@ -22,12 +22,51 @@ function mistake(key, extra = {}) {
   const m = MIST[key]; if (!m || RUN.god) return;
   RUN.mistakes.push({ key, en: m.en, where: pieceName(P.s) }); HUD.mistake(m); vibrate(60);
 }
-function accident(what) {
-  if (RUN.over || T.accident > 0) return;
-  T.accident = 1.6;
+// v0.35: you are NOT sent back any more after hitting something. Walls/kerbs: the car bounces back to where it just was
+// and stops. Only driving far off the road (or out of the map) still puts you back on the road.
+function accident(what, o = {}) {
+  if (RUN.over || T.accident > 0 || RUN.t - (T.lastAcc || -99) < 1.5) return;
+  T.lastAcc = RUN.t;
+  const wall = /kerb|wall|island/.test(what), reset = !wall && !o.stay;
+  if (reset) T.accident = 1.6;
   RUN.mistakes.push({ key: "accident", en: "Accident — " + what, where: pieceName(P.s) });
-  HUD.mistake({ en: "Accident!", tip: what + (FREE ? ". Your car is put back on the road." : ". Back to the last checkpoint.") }, true);
-  vibrate([200, 80, 200]); shake = 0.6; playOnce("impact", 0.6); soundBump(1.2); P.v = 0;
+  HUD.mistake({ en: "Accident!", tip: what + (reset ? (FREE ? ". Your car is put back on the road." : ". Back to the last checkpoint.") : ".") }, true);
+  vibrate([200, 80, 200]); shake = 0.6; playOnce("impact", 0.6); soundBump(1.2);
+  if (wall && SAFE.ok) { P.x = SAFE.x; P.y = SAFE.y; P.a = SAFE.a; P.v = -Math.sign(P.v) * Math.min(1.5, Math.abs(P.v) * 0.15); }
+  else P.v = 0;
+}
+// last good position (0.25 s ago, on the road): where a wall bounces you back to
+const SAFE = { ok: false, x: 0, y: 0, a: 0, t: 0, q: [] };
+function trackSafe(dt) {
+  SAFE.t += dt; if (SAFE.t < 0.05) return; SAFE.t = 0;
+  SAFE.q.push({ x: P.x, y: P.y, a: P.a }); if (SAFE.q.length > 6) { const s0 = SAFE.q.shift(); Object.assign(SAFE, s0); SAFE.ok = true; }
+}
+// v0.35: crashing into a car or truck is physical — you are pushed out of it, lose speed (bounce), get spun if the hit
+// is off-centre; the other car stops with its hazards on and honks. Small taps = a mistake, real hits = an accident.
+function crash(o, hit) {
+  const f = F(P.a), r = RT(P.a), of = F(o.a || 0), ov = o.v || 0;
+  const vmx = f[0] * P.v + (P.push ? P.push[0] : 0), vmy = f[1] * P.v + (P.push ? P.push[1] : 0);
+  const vrx = vmx - of[0] * ov, vry = vmy - of[1] * ov, vn = vrx * hit.nx + vry * hit.ny;   // < 0 = closing
+  // push out of the other car (it is heavier for the game: it barely moves)
+  P.x += hit.nx * (hit.pen + 0.02); P.y += hit.ny * (hit.pen + 0.02);
+  if (vn >= -0.05) return;   // already separating: just resting against it
+  const heavy = o.kind === "truck" ? 0.95 : 0.65, J = -(1 + 0.25) * vn * heavy;   // bounce (restitution 0.25)
+  const nvx = vmx + J * hit.nx, nvy = vmy + J * hit.ny;
+  P.v = nvx * f[0] + nvy * f[1];                       // forward part stays your speed
+  const lat = nvx * r[0] + nvy * r[1]; P.push = [r[0] * lat, r[1] * lat];   // sideways part: you slide, then grip
+  // spin: an off-centre hit turns the car (contact point vs your centre)
+  const cx = hit.A[0] - P.x, cy = hit.A[1] - P.y, torque = cx * (J * hit.ny) - cy * (J * hit.nx);
+  P.spin = clamp((P.spin || 0) - torque * 0.35, -2.2, 2.2);
+  const kmh = Math.abs(vn) * 3.6;
+  if (o.role === "net") { o.v *= 0.3; o.crashT = 6; o.honked = false; }
+  else if (o.v !== undefined) o.v *= 0.3;
+  shake = clamp(kmh / 40, 0.15, 0.7); soundBump(clamp(kmh / 25, 0.3, 1.4)); if (kmh > 8) playOnce("impact", clamp(kmh / 50, 0.2, 0.7));
+  vibrate(kmh > 8 ? [120, 60, 120] : 40);
+  if (RUN.t - (T.lastCrash || -99) < 2) return;        // one penalty per crash, not per frame
+  T.lastCrash = RUN.t;
+  const what = "You crashed into a " + (o.kind === "truck" ? "truck" : "car");
+  if (kmh < 10) mistake("tap", { once: "tap" + Math.floor(RUN.t / 10) });
+  else { RUN.mistakes.push({ key: "accident", en: "Accident — " + what, where: pieceName(P.s) }); HUD.mistake({ en: "Accident!", tip: `${what} at ${Math.round(kmh)} km/h. Keep your distance.` }, true); }
 }
 function speedTier(lim, over) {
   const tab = lim >= 140 ? window.SPEED_TABLE.B : window.SPEED_TABLE.A;
@@ -317,10 +356,9 @@ function checkRules(dt, prevS) {
     if (!o.mesh.visible) continue;
     if (Math.abs(o.x - P.x) > 12 || Math.abs(o.y - P.y) > 12) continue;
     const cs = circlesOf(o);
-    if (me.some((a) => cs.some((b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < a[2] + b[2]))) {
-      accident(o.kind === "ped" ? "You hit a pedestrian" : o.kind === "camel" ? "You hit a camel" : "You crashed into a " + (o.kind === "truck" ? "truck" : "car"));
-      break;
-    }
+    let hit = null;
+    for (const A of me) for (const B of cs) { const dx = A[0] - B[0], dy = A[1] - B[1], d = Math.hypot(dx, dy), pen = A[2] + B[2] - d; if (pen > 0 && (!hit || pen > hit.pen)) hit = { A, B, pen, nx: d > 1e-6 ? dx / d : 1, ny: d > 1e-6 ? dy / d : 0 }; }
+    if (hit) { if (o.kind === "car" || o.kind === "truck") crash(o, hit); else accident(o.kind === "ped" ? "You hit a pedestrian" : "You hit a camel", { stay: true }); break; }
   }
   WORLD.cones.forEach((c, i) => {
     if (c.hit || Math.abs(c.x - P.x) > 4 || Math.abs(c.y - P.y) > 4) return;
@@ -385,7 +423,7 @@ function placeCar(e, s, dl, dir) {
   const h = p.a + (dir > 0 ? 0 : Math.PI), r = RT(h);
   Object.assign(P, { x: p.x + r[0] * dl, y: p.y + r[1] * dl, a: h, v: 0, steer: 0, gear: 1, ind: 0 });
   P.loc = locate(P.x, P.y, null); P.idx = P.loc.i; P.s = P.loc.s;
-  netReset(); T.accident = 0; respawnT = 0;
+  netReset(); T.accident = 0; respawnT = 0; P.push = null; P.spin = 0; SAFE.q = []; SAFE.ok = false;
 }
 // free drive after an accident: back into the right lane of the road you were on, a few metres back
 function recover() {
@@ -403,6 +441,6 @@ function respawn(cpIndex = RUN.cp) {
   RT_.juncs.forEach((J) => { if (J.s0 > s) { J.minV = 99; J.sigL = J.sigR = false; if (J.light) J.light = null; } });
   netReset();
   AG.forEach((o) => { if (o.role !== "ring") o.reset(); });
-  T.accident = 0; respawnT = 0;
+  T.accident = 0; respawnT = 0; P.push = null; P.spin = 0; SAFE.q = []; SAFE.ok = false;
 }
 

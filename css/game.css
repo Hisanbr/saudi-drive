@@ -176,3 +176,4 @@ body.touch #fineTotal small{display:none}
 body.touch #fineTotal b{font-size:15px;white-space:nowrap}
 body.touch #fineTotal span{font-size:10.5px;margin-top:1px}
 .toast.acc b{font-size:12px}.toast.acc small{font-size:10.5px}
+#fpsBox{position:absolute;top:calc(max(10px,env(safe-area-inset-top)) + 58px);left:50%;transform:translateX(-50%);font:600 10.5px/1.2 system-ui,sans-serif;color:#fff;background:rgba(0,0,0,.45);padding:2px 6px;border-radius:6px;pointer-events:none;display:none}
