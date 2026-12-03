@@ -1,6 +1,6 @@
 // Offline support. Network first (so updates arrive when online), cache as fallback.
 // To force everyone onto a new version, change VERSION.
-const VERSION = "sdz-41";
+const VERSION = "sdz-42";
 // Big files (physics engine, 3D models, sounds, sky + texture photos) live in a second cache that survives updates:
 // they are fetched once and then served from the phone. If you change one of those files, give it a new name.
 const ASSETS = "sdz-assets-1";

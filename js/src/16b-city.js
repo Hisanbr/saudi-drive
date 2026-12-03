@@ -179,8 +179,28 @@ function buildPalace(L) {
   for (let x = 520; x < 780; x += 40) flat(x - 0.15, x + 0.15, 400, 775, new THREE.MeshBasicMaterial({ color: 0xbfb39a }), 0.035);
   sign(12, 3, (c, w, h) => { c.fillStyle = "#2b2b2b"; c.fillRect(0, 0, w, h); c.fillStyle = "#ffcc00"; c.textAlign = "center"; c.font = "bold 74px system-ui"; c.fillText("RESERVED GROUND", w / 2, h * 0.36); c.fillStyle = "#fff"; c.font = "48px system-ui"; c.fillText("coming: garage course · 4x4 start · games", w / 2, h * 0.7); }, 640, 2.6, 420, Math.PI, 0.25);
   for (const x of [636, 644]) cyl(0.1, 0.1, 2.6, dark, x, 1.3, 420.1, 6);
-  g.traverse((o) => { if (o.isMesh) { o.castShadow = o.geometry.type !== "PlaneGeometry"; o.receiveShadow = true; } });
+  // v0.42 speed: ~150 separate pieces -> one mesh per material (the gate leaves stay separate: they move)
+  mergeStatic(g, new Set(GATE.leaves.map((l) => l.o)));
+  g.traverse((o) => { if (o.isMesh) { o.castShadow = !o.userData.flat; o.receiveShadow = true; } });
   scene.add(g); L.mesh = g;
+}
+function mergeStatic(g, keep) {
+  const byMat = new Map();
+  for (const o of [...g.children]) {
+    if (!o.isMesh || keep.has(o) || Array.isArray(o.material)) continue;
+    o.updateMatrix();
+    let geo = o.geometry.clone().applyMatrix4(o.matrix); if (geo.index) geo = geo.toNonIndexed();
+    for (const k of Object.keys(geo.attributes)) if (!["position", "normal", "uv"].includes(k)) geo.deleteAttribute(k);
+    if (!geo.attributes.uv) continue;
+    const k = o.material.uuid, flat = o.geometry.type === "PlaneGeometry";
+    if (!byMat.has(k + flat)) byMat.set(k + flat, { m: o.material, flat, list: [] });
+    byMat.get(k + flat).list.push(geo); g.remove(o);
+  }
+  for (const { m, flat, list } of byMat.values()) {
+    let geo = null; try { geo = BGU.mergeGeometries(list); } catch (e) { geo = null; }
+    if (!geo) { list.forEach((q) => { const o = new THREE.Mesh(q, m); o.userData.flat = flat; g.add(o); }); continue; }
+    const o = new THREE.Mesh(geo, m); o.userData.flat = flat; g.add(o);
+  }
 }
 // ---- the gate: a 📢 MAMU! button pops up when your car stands at the gate (slow, close). Each press plays the next of the
 // owner's recorded shouts; after the shout the gate opens with the chance in js/tuning.js (mamu.chances, 4th = always).

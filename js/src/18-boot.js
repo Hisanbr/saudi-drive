@@ -145,11 +145,14 @@ function pauseTab(t) {
 }
 document.querySelectorAll(".ptabs button").forEach((b) => (b.onclick = () => pauseTab(b.dataset.tab)));
 pauseTab(SET.ptab || "drive");
+if (!SET.carDetail) SET.carDetail = TOUCH ? "lo" : "full";
+bindSet("#sCarDet", "carDetail", (v) => `Your car detail: ${(v || (TOUCH ? "lo" : "full")) === "lo" ? "light (faster, phones)" : "full (best look)"}`);
+$("#sCarDet").addEventListener("click", () => location.reload());
 bindSet("#sQ", "quality", (v) => `Graphics: ${v === "auto" ? "auto" : ["high", "medium", "low", "lowest"][+v]}`);
 function tryFull() { if (TOUCH && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); }
 
 // headless test hooks
-window.SDZ = { WORLD, SET, SG, practiceIn, palaceIn, openIn, GATE, PAL, mamuPress, OFFR, LOOK, get TUN() { return window.TUNING; }, openGarage, practiceStart, PRACT, GAS_CURVE, TILT, WHL, get CAR() { return CAR; }, city: { NAV, JOBS, navGo, navClear, addrOf, startDelivery, stopJobs, hitchSpawn, openMap, closeMap, LANDMARKS, randomSpot: (min, max) => randomSpot(P.x, P.y, min, max) }, hero: () => ({ on: !!PM.userData.hero, err: HERO.err, wheels: (PM.userData.wheels || []).length, car: CARKEY }), sound: () => SG.out || null, wheelDeg: () => WHEEL_DEG(), JPH, jolt: () => joltInfo(), assets: () => assetInfo(), loadAssets, spot: (d) => { const r = spot(d); return { e: r.e.id, dir: r.dir, s: r.s }; }, places: () => window.PLACES, AIDS, toggleLights, toggleHaz, T, tfPut, kerbDist,
+window.SDZ = { WORLD, SET, SG, get renderer() { return renderer; }, get scene() { return scene; }, practiceIn, palaceIn, openIn, GATE, PAL, mamuPress, OFFR, LOOK, get TUN() { return window.TUNING; }, openGarage, practiceStart, PRACT, GAS_CURVE, TILT, WHL, get CAR() { return CAR; }, city: { NAV, JOBS, navGo, navClear, addrOf, startDelivery, stopJobs, hitchSpawn, openMap, closeMap, LANDMARKS, randomSpot: (min, max) => randomSpot(P.x, P.y, min, max) }, hero: () => ({ on: !!PM.userData.hero, err: HERO.err, wheels: (PM.userData.wheels || []).length, car: CARKEY }), sound: () => SG.out || null, wheelDeg: () => WHEEL_DEG(), JPH, jolt: () => joltInfo(), assets: () => assetInfo(), loadAssets, spot: (d) => { const r = spot(d); return { e: r.e.id, dir: r.dir, s: r.s }; }, places: () => window.PLACES, AIDS, toggleLights, toggleHaz, T, tfPut, kerbDist,
   P, RUN, RT: RT_, NET, NP, JM, JOB, AG, TF, findRoute: (a, b) => findRoute(NET, a, b), start: () => { startRun(); Object.assign(P, { engine: true, park: false, gear: 1, sel: "D" }); },   // tests: ready to drive
   startCold: startRun, ignition, selectGear, respawn, IN, AP,
   setAuto(v) { AUTO = v; if (v) { P.belt = true; if (SET.night) { P.beam = 1; applyLights(); } } },

@@ -9,6 +9,7 @@
    mass: kg (Jolt physics)
    brake: full braking in m/s²     steer: turning (1 = normal)     roll: body lean (1 = normal)
    model: Kenney Car Kit file in models/ (CC0) used for the 3D look; the outline above is the fallback if it can't load
+   lo: lighter copy of the hero model for phones (v0.42, tools: gltf-transform simplify --ratio 0.25 --error 0.004 then meshopt)
    sound: base = engine pitch, rough = harshness 0..1, kpr = km/h per 1000 rpm in each gear (v0.39; tall top gears like real cars), idle + redline rpm,
           pops = crackles on lift-off 0..1, turbo = whistle + blow-off 0..1
    hero:  a detailed 3D model (models/hero/*.glb, compressed) used for YOUR car: front = which way the model faces,
@@ -17,7 +18,7 @@
 window.CARS = {
   cls: {
     name: "Mercedes CLS 63", note: "Your car. Twin-turbo V8 sports sedan: quick, sharp, sounds great — and fines still cost the same.", model: "sedan",
-    hero: { file: "hero/cls63.glb", front: "-z", wheels: "WHEELS|TIRES", tyre: "TIRES", paint: "^PAINT$", glass: "^GLASS$", lights: "^LIGHTS$",
+    hero: { file: "hero/cls63.glb", lo: "hero/cls63-lo.glb", front: "-z", wheels: "WHEELS|TIRES", tyre: "TIRES", paint: "^PAINT$", glass: "^GLASS$", lights: "^LIGHTS$",
       lamps: { front: [0.34, 0.52], rear: [0.37, 0.62] }, credit: "Mersedes CLS 63 by Nic / vecarz (sketchfab.com/heynic), CC BY-SA 4.0" },
     width: 1.88, len: 4.95, seat: 1.15, wr: 0.332, wheels: [-1.57, 1.3],
     side: [[2.4, 0.3], [2.45, 0.6], [2.3, 0.8], [1.1, 0.92], [0.35, 1.38], [-0.7, 1.41], [-1.5, 1.0], [-2.3, 0.95], [-2.45, 0.62], [-2.4, 0.3]],
@@ -53,7 +54,7 @@ window.CARS = {
   },
   pickup: {
     name: "Chevrolet Colorado ZR2", note: "Off-road pickup with a turbo diesel: slow to pull away, long and wide, a heavy foot on the brake.", model: "truck",
-    hero: { file: "hero/colorado-zr2.glb", front: "+z", wheels: "Tire|Rim|RimBadge", tyre: "Tire", paint: "CarPaint_Max1$", glass: "Glass_Window(Front|Surround)",
+    hero: { file: "hero/colorado-zr2.glb", lo: "hero/colorado-zr2-lo.glb", front: "+z", wheels: "Tire|Rim|RimBadge", tyre: "Tire", paint: "CarPaint_Max1$", glass: "Glass_Window(Front|Surround)",
       lamps: { front: [0.36, 0.6], rear: [0.45, 0.6] }, credit: "Chevrolet Colorado ZR2 by Outlaw Games (sketchfab.com/Outlaw_Games), CC BY-NC 4.0" },
     width: 1.9, len: 5.4, seat: 1.62, wr: 0.377, wheels: [-1.74, 1.51],
     side: [[2.62, 0.46], [2.67, 0.86], [2.52, 1.08], [1.42, 1.16], [0.86, 1.8], [-0.52, 1.84], [-0.62, 1.16], [-2.66, 1.16], [-2.72, 0.86], [-2.66, 0.46]],

@@ -6,6 +6,7 @@
    "model": "sedan",
    "hero": {
     "file": "hero/cls63.glb",
+    "lo": "hero/cls63-lo.glb",
     "front": "-z",
     "wheels": "WHEELS|TIRES",
     "tyre": "TIRES",
@@ -445,6 +446,7 @@
    "model": "truck",
    "hero": {
     "file": "hero/colorado-zr2.glb",
+    "lo": "hero/colorado-zr2-lo.glb",
     "front": "+z",
     "wheels": "Tire|Rim|RimBadge",
     "tyre": "Tire",

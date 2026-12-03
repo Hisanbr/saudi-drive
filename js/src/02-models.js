@@ -33,7 +33,9 @@ const KM = {}, HERO = { root: null, err: "" };
 function loadModels() {
   const H = (window.CARS[CARKEY] || {}).hero;
   const hero = H ? new Promise((res) => { const L = new GLTFLoader(); L.setMeshoptDecoder(MeshoptDecoder);
-    L.load(`models/${H.file}`, (g) => { HERO.root = g.scene; res(); }, undefined, (e) => { HERO.err = String(e && e.message || e); res(); }); }) : Promise.resolve();
+    // v0.42: phones load the lighter copy (lo, ~1/3 of the triangles, made with gltf-transform simplify) unless Car detail = full
+    HERO.file = H.lo && (SET.carDetail ? SET.carDetail === "lo" : TOUCH) ? H.lo : H.file;
+    L.load(`models/${HERO.file}`, (g) => { HERO.root = g.scene; res(); }, undefined, (e) => { HERO.err = String(e && e.message || e); res(); }); }) : Promise.resolve();
   const names = new Set([...Object.values(window.CARS || {}).map((c) => c.model), ...(window.TRAFFIC_LOOKS || []).map((t) => t.model)].filter(Boolean));
   const L = new GLTFLoader();
   const one = (n) => new Promise((res) => L.load(`models/${n}.glb`, (g) => { try { KM[n] = prepModel(g.scene); } catch (e) { console.warn("model", n, e); } res(); }, undefined, () => res()));

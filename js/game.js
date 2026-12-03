@@ -449,6 +449,19 @@ function buildScenery() {
   palms.push(...EXTRA_PALMS);   // v0.40: palms in the palace grounds (16b-city)
   RT_.rings.forEach((G) => { for (let i = 0; i < 5; i++) { const t = (i / 5) * 6.283; palms.push({ x: G.cx + Math.cos(t) * 4.5, y: G.cy + Math.sin(t) * 4.5, s: 1.1 }); } });
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), col = new THREE.Color();
+  // v0.42 speed: thousands of palms / lamps / dunes were ONE instanced mesh each, always drawn whole (~800k triangles a frame).
+  // Split into 250 m map cells, each its own instanced mesh with its own bounds, so cells out of view or past the fog
+  // (camera far plane) are skipped. place(m4, item, i) sets the matrix of item i. Returns the list of meshes.
+  const chunked = (geo, mat, list, place, o = {}) => {
+    const cells = new Map(), out = [];
+    list.forEach((it, i) => { const k = Math.floor(it.x / 250) + "," + Math.floor(it.y / 250); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(i); });
+    for (const ids of cells.values()) {
+      const im = new THREE.InstancedMesh(geo, mat, ids.length);
+      ids.forEach((id, j) => { place(m4, list[id], id); im.setMatrixAt(j, m4); if (o.color) im.setColorAt(j, col.setHex(o.color(list[id]))); });
+      im.computeBoundingSphere(); im.castShadow = !!o.shadow; if (o.hidden) im.visible = false; scene.add(im); out.push(im);
+    }
+    return out;
+  };
   // ---- buildings (sdz-29): Jeddah-style blocks drawn by floors and bays, shops on the ground floor, roof details ----
   const FLOOR = 3.3, SIGNC = ["#1f8a4c", "#c8342b", "#2c64b0", "#e8822a", "#f2f2f2", "#6a3f9e", "#0f7d86"];
   const facTex = (floors, bays, shop, lit, sd) => {
@@ -515,13 +528,9 @@ function buildScenery() {
     acs.push([b.x + f[0] * b.d * 0.2, b.y + f[1] * b.d * 0.2, b.h, b.a]);
   });
   scene.add(corn);
-  const tk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.75, 0.75, 1.5, 10), lam(0xffffff), Math.max(1, tanks.length));
   const tCols = [0xf4f4f4, 0x4f86c6, 0xe9d9b0];
-  tanks.forEach((t, i) => { m4.compose(V3(t[0], t[1], t[2] + 0.75 + 0.6), q.identity(), sc.set(1, 1, 1)); tk.setMatrixAt(i, m4); tk.setColorAt(i, col.setHex(tCols[t[3]])); });
-  tk.castShadow = true; scene.add(tk);
-  const ac = new THREE.InstancedMesh(bGeo, lam(0xd7dadd), Math.max(1, acs.length));
-  acs.forEach((a, i) => { m4.compose(V3(a[0], a[1], a[2] + 0.6 + 0.45), q.setFromAxisAngle(up, -a[3]), sc.set(1.4, 0.9, 1.0)); ac.setMatrixAt(i, m4); });
-  scene.add(ac);
+  chunked(new THREE.CylinderGeometry(0.75, 0.75, 1.5, 8), lam(0xffffff), tanks.map((t) => ({ x: t[0], y: t[1], z: t[2], c: t[3] })), (m, t) => m.compose(V3(t.x, t.y, t.z + 0.75 + 0.6), q.identity(), sc.set(1, 1, 1)), { shadow: true, color: (t) => tCols[t.c] });
+  chunked(bGeo, lam(0xd7dadd), acs.map((a) => ({ x: a[0], y: a[1], z: a[2], a: a[3] })), (m, a) => m.compose(V3(a.x, a.y, a.z + 0.6 + 0.45), q.setFromAxisAngle(up, -a.a), sc.set(1.4, 0.9, 1.0)));
   // mosques: white hall, green or white dome, minaret with a balcony and a crescent tip
   const domeM = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), lam(0xffffff), Math.max(1, mosques.length));
   const drumM = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 16), lam(0xf6f3ec), Math.max(1, mosques.length));
@@ -571,34 +580,20 @@ function buildScenery() {
     }
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(colr, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
   })();
-  const tm = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.17, 0.26, 1, 7), lam(0xffffff, { map: trunkTex }), palms.length);
-  const cm = new THREE.InstancedMesh(crownGeo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), palms.length);
-  palms.forEach((p, i) => {
-    trunkTex.repeat.set(1, 3);
-    m4.compose(V3(p.x, p.y, 2.9 * p.s), q.identity(), sc.set(1, 5.8 * p.s, 1)); tm.setMatrixAt(i, m4);
-    m4.compose(V3(p.x, p.y, 5.8 * p.s), q.setFromAxisAngle(up, (i * 2.399) % 6.283), sc.set(p.s, p.s, p.s)); cm.setMatrixAt(i, m4);
-  });
-  tm.castShadow = true; cm.castShadow = true;
-  scene.add(tm, cm);
+  trunkTex.repeat.set(1, 3);
+  chunked(new THREE.CylinderGeometry(0.17, 0.26, 1, 7), lam(0xffffff, { map: trunkTex }), palms, (m, p) => m.compose(V3(p.x, p.y, 2.9 * p.s), q.identity(), sc.set(1, 5.8 * p.s, 1)), { shadow: true });
+  chunked(crownGeo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), palms, (m, p, i) => m.compose(V3(p.x, p.y, 5.8 * p.s), q.setFromAxisAngle(up, (i * 2.399) % 6.283), sc.set(p.s, p.s, p.s)), { shadow: true });
   // street lamps
-  const lp = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.09, 0.12, 9, 5), MAT.pole, lamps.length);
-  const lh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.35, 0.18, 1.6), MAT.pole, lamps.length);
-  lamps.forEach((l, i) => {
-    m4.compose(V3(l.x, l.y, 4.5), q.identity(), sc.set(1, 1, 1)); lp.setMatrixAt(i, m4);
-    const r = RT(l.a); m4.compose(V3(l.x - r[0] * 0.8, l.y - r[1] * 0.8, 9), q.setFromAxisAngle(up, -l.a + Math.PI / 2), sc.set(1, 1, 1)); lh.setMatrixAt(i, m4);
-  });
   MAT.lampHead = new THREE.MeshBasicMaterial({ color: 0x8f969c });
-  lh.material = MAT.lampHead;
+  chunked(new THREE.CylinderGeometry(0.09, 0.12, 9, 5), MAT.pole, lamps, (m, l) => m.compose(V3(l.x, l.y, 4.5), q.identity(), sc.set(1, 1, 1)));
+  chunked(new THREE.BoxGeometry(0.35, 0.18, 1.6), MAT.lampHead, lamps, (m, l) => { const r = RT(l.a); m.compose(V3(l.x - r[0] * 0.8, l.y - r[1] * 0.8, 9), q.setFromAxisAngle(up, -l.a + Math.PI / 2), sc.set(1, 1, 1)); });
   // pools of light under the lamps (only shown at night)
   const pool = canvasTex(64, 64, (c, w, h) => { const gr = c.createRadialGradient(32, 32, 2, 32, 32, 31); gr.addColorStop(0, "rgba(255,214,150,0.55)"); gr.addColorStop(1, "rgba(255,214,150,0)"); c.fillStyle = gr; c.fillRect(0, 0, w, h); });
-  const pm = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: pool, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }), lamps.length);
-  lamps.forEach((l, i) => { const r = RT(l.a); m4.compose(V3(l.x - r[0] * 1.6, l.y - r[1] * 1.6, 0.06), q.identity(), sc.set(16, 1, 16)); pm.setMatrixAt(i, m4); });
-  pm.visible = false; WORLD.pools = pm;
-  scene.add(lp, lh, pm);
+  const pools = chunked(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: pool, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }), lamps,
+    (m, l) => { const r = RT(l.a); m.compose(V3(l.x - r[0] * 1.6, l.y - r[1] * 1.6, 0.06), q.identity(), sc.set(16, 1, 16)); }, { hidden: true });
+  WORLD.pools = { set visible(v) { pools.forEach((o) => (o.visible = v)); } };
   // dunes
-  const dm = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 9, 6), MAT.dune, dunes.length);
-  dunes.forEach((d, i) => { m4.compose(V3(d.x, d.y, -0.4), q.setFromAxisAngle(up, d.a), sc.set(d.sx, d.sy, d.sz)); dm.setMatrixAt(i, m4); });
-  scene.add(dm);
+  chunked(new THREE.SphereGeometry(1, 9, 6), MAT.dune, dunes, (m, d) => m.compose(V3(d.x, d.y, -0.4), q.setFromAxisAngle(up, d.a), sc.set(d.sx, d.sy, d.sz)));
   // cones
   const co = new THREE.InstancedMesh(new THREE.ConeGeometry(0.28, 0.75, 8), MAT.cone, Math.max(1, WORLD.cones.length));
   WORLD.cones.forEach((c, i) => { m4.compose(V3(c.x, c.y, 0.38), q.identity(), sc.set(1, 1, 1)); co.setMatrixAt(i, m4); });
@@ -699,7 +694,9 @@ const KM = {}, HERO = { root: null, err: "" };
 function loadModels() {
   const H = (window.CARS[CARKEY] || {}).hero;
   const hero = H ? new Promise((res) => { const L = new GLTFLoader(); L.setMeshoptDecoder(MeshoptDecoder);
-    L.load(`models/${H.file}`, (g) => { HERO.root = g.scene; res(); }, undefined, (e) => { HERO.err = String(e && e.message || e); res(); }); }) : Promise.resolve();
+    // v0.42: phones load the lighter copy (lo, ~1/3 of the triangles, made with gltf-transform simplify) unless Car detail = full
+    HERO.file = H.lo && (SET.carDetail ? SET.carDetail === "lo" : TOUCH) ? H.lo : H.file;
+    L.load(`models/${HERO.file}`, (g) => { HERO.root = g.scene; res(); }, undefined, (e) => { HERO.err = String(e && e.message || e); res(); }); }) : Promise.resolve();
   const names = new Set([...Object.values(window.CARS || {}).map((c) => c.model), ...(window.TRAFFIC_LOOKS || []).map((t) => t.model)].filter(Boolean));
   const L = new GLTFLoader();
   const one = (n) => new Promise((res) => L.load(`models/${n}.glb`, (g) => { try { KM[n] = prepModel(g.scene); } catch (e) { console.warn("model", n, e); } res(); }, undefined, () => res()));
@@ -3411,8 +3408,28 @@ function buildPalace(L) {
   for (let x = 520; x < 780; x += 40) flat(x - 0.15, x + 0.15, 400, 775, new THREE.MeshBasicMaterial({ color: 0xbfb39a }), 0.035);
   sign(12, 3, (c, w, h) => { c.fillStyle = "#2b2b2b"; c.fillRect(0, 0, w, h); c.fillStyle = "#ffcc00"; c.textAlign = "center"; c.font = "bold 74px system-ui"; c.fillText("RESERVED GROUND", w / 2, h * 0.36); c.fillStyle = "#fff"; c.font = "48px system-ui"; c.fillText("coming: garage course · 4x4 start · games", w / 2, h * 0.7); }, 640, 2.6, 420, Math.PI, 0.25);
   for (const x of [636, 644]) cyl(0.1, 0.1, 2.6, dark, x, 1.3, 420.1, 6);
-  g.traverse((o) => { if (o.isMesh) { o.castShadow = o.geometry.type !== "PlaneGeometry"; o.receiveShadow = true; } });
+  // v0.42 speed: ~150 separate pieces -> one mesh per material (the gate leaves stay separate: they move)
+  mergeStatic(g, new Set(GATE.leaves.map((l) => l.o)));
+  g.traverse((o) => { if (o.isMesh) { o.castShadow = !o.userData.flat; o.receiveShadow = true; } });
   scene.add(g); L.mesh = g;
+}
+function mergeStatic(g, keep) {
+  const byMat = new Map();
+  for (const o of [...g.children]) {
+    if (!o.isMesh || keep.has(o) || Array.isArray(o.material)) continue;
+    o.updateMatrix();
+    let geo = o.geometry.clone().applyMatrix4(o.matrix); if (geo.index) geo = geo.toNonIndexed();
+    for (const k of Object.keys(geo.attributes)) if (!["position", "normal", "uv"].includes(k)) geo.deleteAttribute(k);
+    if (!geo.attributes.uv) continue;
+    const k = o.material.uuid, flat = o.geometry.type === "PlaneGeometry";
+    if (!byMat.has(k + flat)) byMat.set(k + flat, { m: o.material, flat, list: [] });
+    byMat.get(k + flat).list.push(geo); g.remove(o);
+  }
+  for (const { m, flat, list } of byMat.values()) {
+    let geo = null; try { geo = BGU.mergeGeometries(list); } catch (e) { geo = null; }
+    if (!geo) { list.forEach((q) => { const o = new THREE.Mesh(q, m); o.userData.flat = flat; g.add(o); }); continue; }
+    const o = new THREE.Mesh(geo, m); o.userData.flat = flat; g.add(o);
+  }
 }
 // ---- the gate: a 📢 MAMU! button pops up when your car stands at the gate (slow, close). Each press plays the next of the
 // owner's recorded shouts; after the shout the gate opens with the chance in js/tuning.js (mamu.chances, 4th = always).
@@ -4058,11 +4075,14 @@ function pauseTab(t) {
 }
 document.querySelectorAll(".ptabs button").forEach((b) => (b.onclick = () => pauseTab(b.dataset.tab)));
 pauseTab(SET.ptab || "drive");
+if (!SET.carDetail) SET.carDetail = TOUCH ? "lo" : "full";
+bindSet("#sCarDet", "carDetail", (v) => `Your car detail: ${(v || (TOUCH ? "lo" : "full")) === "lo" ? "light (faster, phones)" : "full (best look)"}`);
+$("#sCarDet").addEventListener("click", () => location.reload());
 bindSet("#sQ", "quality", (v) => `Graphics: ${v === "auto" ? "auto" : ["high", "medium", "low", "lowest"][+v]}`);
 function tryFull() { if (TOUCH && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); }
 
 // headless test hooks
-window.SDZ = { WORLD, SET, SG, practiceIn, palaceIn, openIn, GATE, PAL, mamuPress, OFFR, LOOK, get TUN() { return window.TUNING; }, openGarage, practiceStart, PRACT, GAS_CURVE, TILT, WHL, get CAR() { return CAR; }, city: { NAV, JOBS, navGo, navClear, addrOf, startDelivery, stopJobs, hitchSpawn, openMap, closeMap, LANDMARKS, randomSpot: (min, max) => randomSpot(P.x, P.y, min, max) }, hero: () => ({ on: !!PM.userData.hero, err: HERO.err, wheels: (PM.userData.wheels || []).length, car: CARKEY }), sound: () => SG.out || null, wheelDeg: () => WHEEL_DEG(), JPH, jolt: () => joltInfo(), assets: () => assetInfo(), loadAssets, spot: (d) => { const r = spot(d); return { e: r.e.id, dir: r.dir, s: r.s }; }, places: () => window.PLACES, AIDS, toggleLights, toggleHaz, T, tfPut, kerbDist,
+window.SDZ = { WORLD, SET, SG, get renderer() { return renderer; }, get scene() { return scene; }, practiceIn, palaceIn, openIn, GATE, PAL, mamuPress, OFFR, LOOK, get TUN() { return window.TUNING; }, openGarage, practiceStart, PRACT, GAS_CURVE, TILT, WHL, get CAR() { return CAR; }, city: { NAV, JOBS, navGo, navClear, addrOf, startDelivery, stopJobs, hitchSpawn, openMap, closeMap, LANDMARKS, randomSpot: (min, max) => randomSpot(P.x, P.y, min, max) }, hero: () => ({ on: !!PM.userData.hero, err: HERO.err, wheels: (PM.userData.wheels || []).length, car: CARKEY }), sound: () => SG.out || null, wheelDeg: () => WHEEL_DEG(), JPH, jolt: () => joltInfo(), assets: () => assetInfo(), loadAssets, spot: (d) => { const r = spot(d); return { e: r.e.id, dir: r.dir, s: r.s }; }, places: () => window.PLACES, AIDS, toggleLights, toggleHaz, T, tfPut, kerbDist,
   P, RUN, RT: RT_, NET, NP, JM, JOB, AG, TF, findRoute: (a, b) => findRoute(NET, a, b), start: () => { startRun(); Object.assign(P, { engine: true, park: false, gear: 1, sel: "D" }); },   // tests: ready to drive
   startCold: startRun, ignition, selectGear, respawn, IN, AP,
   setAuto(v) { AUTO = v; if (v) { P.belt = true; if (SET.night) { P.beam = 1; applyLights(); } } },
