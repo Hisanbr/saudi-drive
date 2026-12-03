@@ -33,7 +33,7 @@ addEventListener("blur", () => { for (const k in IN) IN[k] = 0; KB.gas = KB.brak
 // with a generous margin, so fingers don't have to land exactly on a button and can slide between buttons.
 const CTL = [
   { id: "#tWheel", k: "wheel" }, { id: "#hornBtn", k: "horn" }, { id: "#tLeft", k: "left" }, { id: "#tRight", k: "right" }, { id: "#tGas", k: "gas" }, { id: "#tBrake", k: "brake" },
-  { id: "#gearBtn", tap: () => gearTap() }, { id: "#gP", tap: () => selectGear("P") }, { id: "#gR", tap: () => selectGear("R") }, { id: "#gN", tap: () => selectGear("N") }, { id: "#gD", tap: () => selectGear("D") }, { id: "#gOff", tap: () => ignition() }, { id: "#bL", tap: () => toggleInd(-1) }, { id: "#bR", tap: () => toggleInd(1) },
+  { id: "#shifter", tap: (e) => shifterTap(e) }, { id: "#bL", tap: () => toggleInd(-1) }, { id: "#bR", tap: () => toggleInd(1) },   // v0.41: one thin shifter (🔑 P R N D) beside the wheel
   { id: "#hazBtn", tap: () => toggleHaz() }, { id: "#flashBtn", k: "flash" }, { id: "#lkL", k: "lookL" }, { id: "#lkR", k: "lookR" },
 ];
 CTL.forEach((c) => (c.node = $(c.id)));
@@ -76,7 +76,7 @@ layer.addEventListener("pointerdown", (e) => {
   const c = hitCtl(e.clientX, e.clientY);
   if (!c) { lookStart(e); try { layer.setPointerCapture(e.pointerId); } catch (x) {} return; }
   if (c.k === "wheel") { const r = c.node.getBoundingClientRect(); WHL.id = e.pointerId; WHL.cx = r.left + r.width / 2; WHL.cy = r.top + r.height / 2; WHL.r = r.width / 2; WHL.lx = e.clientX; WHL.la = Math.atan2(e.clientY - WHL.cy, e.clientX - WHL.cx); try { layer.setPointerCapture(e.pointerId); } catch (x) {} return; }
-  if (c.tap) { c.tap(); c.node.classList.add("on"); setTimeout(() => c.node.classList.remove("on"), 150); return; }
+  if (c.tap) { c.tap(e); c.node.classList.add("on"); setTimeout(() => c.node.classList.remove("on"), 150); return; }
   ptrs.set(e.pointerId, c); PY.set(e.pointerId, e.clientY); try { layer.setPointerCapture(e.pointerId); } catch (x) {}
   refreshHeld();
 });
@@ -178,12 +178,12 @@ function ignition() {
   if (!brakeHeld()) { HUD.banner("Hold the brake, then tap 🔑 START", 2.2); return; }
   P.cranking = true; SG.startT = 0.75;   // gearboxStep() finishes the start
 }
-function gearTap() {   // the gear button: 🔑 START while the engine is off, otherwise it opens the P R N D selector
-  if (!P.engine) { ignition(); return; }
-  const g = $("#gearSel"); if (g.classList.contains("open")) { closeGearSel(); return; }
-  const r = $("#gearBtn").getBoundingClientRect(); g.classList.add("open"); for (const k of "PRND") $("#g" + k).classList.toggle("cur", P.sel === k);
-  const h = g.getBoundingClientRect().height; g.style.left = Math.max(4, r.left - 70) + "px"; g.style.top = clamp(r.top + r.height / 2 - h / 2, 4, innerHeight - h - 4) + "px";
-  clearTimeout(gearTap.t); gearTap.t = setTimeout(closeGearSel, 5000);
+// v0.41 gear shifter: thin column 🔑 P R N D. The cell under your finger is the gear you get (same rules as before:
+// brake to leave P, stop for P / R, 🔑 = start with the brake held, or switch off in P).
+function shifterTap(e) {
+  const r = $("#shifter").getBoundingClientRect(), cells = [...$("#shifter").children];
+  const i = clamp(Math.floor(((e ? e.clientY : r.bottom) - r.top) / (r.height / cells.length)), 0, cells.length - 1), g = cells[i].dataset.g;
+  if (g === "K") ignition(); else selectGear(g);
 }
 function closeGearSel() { const g = $("#gearSel"); if (g) g.classList.remove("open"); }
 function toggleInd(d) { P.ind = P.ind === d ? 0 : d; P.indT = 0; }

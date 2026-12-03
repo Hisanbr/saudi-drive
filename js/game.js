@@ -1949,10 +1949,9 @@ const HUD = {
     const kmh = Math.abs(P.v) * 3.6, p = { limit: NP.lim };
     $("#spd").textContent = Math.round(kmh);
     $("#gear").textContent = P.engine ? P.sel : "OFF";
-    const gb = $("#gearBtn"); gb.textContent = P.engine ? P.sel : P.cranking ? "…" : "🔑";
-    gb.classList.toggle("rev", P.gear < 0); gb.classList.toggle("keyoff", !P.engine); gb.classList.toggle("pk", P.engine && P.park); gb.classList.toggle("nt", P.engine && P.sel === "N");
+    { const sh = $("#shifter"), k = (P.engine ? "on" : P.cranking ? "crank" : "off") + P.sel; if (sh.dataset.k !== k) { sh.dataset.k = k; sh.classList.toggle("keyoff", !P.engine); for (const c of sh.children) c.classList.toggle("cur", P.engine && c.dataset.g === P.sel); sh.children[0].textContent = P.cranking ? "…" : P.engine ? "OFF" : "🔑"; } }
     if (!P.engine && !P.cranking && state === "play" && (IN.gas > 0.2 || KB.gas)) HUD.banner("The engine is off: hold the brake and tap 🔑 START", 3);
-    else if (P.engine && P.park && state === "play" && (IN.gas > 0.2 || KB.gas)) HUD.banner("You are in P: hold the brake and tap the gear button → D", 3);
+    else if (P.engine && P.park && state === "play" && (IN.gas > 0.2 || KB.gas)) HUD.banner("You are in P: hold the brake and tap D on the gear shifter", 3);
     if (this.lim !== p.limit) { this.lim = p.limit; $("#limit").innerHTML = window.speedSvg(p.limit); }
     $("#spdBox").classList.toggle("over", kmh > p.limit + 2);
     // v0.37: over-the-limit chime (like real cars): a soft ding, repeated every 2 s while you stay over. Setting "Speed chime".
@@ -2243,7 +2242,7 @@ addEventListener("blur", () => { for (const k in IN) IN[k] = 0; KB.gas = KB.brak
 // with a generous margin, so fingers don't have to land exactly on a button and can slide between buttons.
 const CTL = [
   { id: "#tWheel", k: "wheel" }, { id: "#hornBtn", k: "horn" }, { id: "#tLeft", k: "left" }, { id: "#tRight", k: "right" }, { id: "#tGas", k: "gas" }, { id: "#tBrake", k: "brake" },
-  { id: "#gearBtn", tap: () => gearTap() }, { id: "#gP", tap: () => selectGear("P") }, { id: "#gR", tap: () => selectGear("R") }, { id: "#gN", tap: () => selectGear("N") }, { id: "#gD", tap: () => selectGear("D") }, { id: "#gOff", tap: () => ignition() }, { id: "#bL", tap: () => toggleInd(-1) }, { id: "#bR", tap: () => toggleInd(1) },
+  { id: "#shifter", tap: (e) => shifterTap(e) }, { id: "#bL", tap: () => toggleInd(-1) }, { id: "#bR", tap: () => toggleInd(1) },   // v0.41: one thin shifter (🔑 P R N D) beside the wheel
   { id: "#hazBtn", tap: () => toggleHaz() }, { id: "#flashBtn", k: "flash" }, { id: "#lkL", k: "lookL" }, { id: "#lkR", k: "lookR" },
 ];
 CTL.forEach((c) => (c.node = $(c.id)));
@@ -2286,7 +2285,7 @@ layer.addEventListener("pointerdown", (e) => {
   const c = hitCtl(e.clientX, e.clientY);
   if (!c) { lookStart(e); try { layer.setPointerCapture(e.pointerId); } catch (x) {} return; }
   if (c.k === "wheel") { const r = c.node.getBoundingClientRect(); WHL.id = e.pointerId; WHL.cx = r.left + r.width / 2; WHL.cy = r.top + r.height / 2; WHL.r = r.width / 2; WHL.lx = e.clientX; WHL.la = Math.atan2(e.clientY - WHL.cy, e.clientX - WHL.cx); try { layer.setPointerCapture(e.pointerId); } catch (x) {} return; }
-  if (c.tap) { c.tap(); c.node.classList.add("on"); setTimeout(() => c.node.classList.remove("on"), 150); return; }
+  if (c.tap) { c.tap(e); c.node.classList.add("on"); setTimeout(() => c.node.classList.remove("on"), 150); return; }
   ptrs.set(e.pointerId, c); PY.set(e.pointerId, e.clientY); try { layer.setPointerCapture(e.pointerId); } catch (x) {}
   refreshHeld();
 });
@@ -2388,12 +2387,12 @@ function ignition() {
   if (!brakeHeld()) { HUD.banner("Hold the brake, then tap 🔑 START", 2.2); return; }
   P.cranking = true; SG.startT = 0.75;   // gearboxStep() finishes the start
 }
-function gearTap() {   // the gear button: 🔑 START while the engine is off, otherwise it opens the P R N D selector
-  if (!P.engine) { ignition(); return; }
-  const g = $("#gearSel"); if (g.classList.contains("open")) { closeGearSel(); return; }
-  const r = $("#gearBtn").getBoundingClientRect(); g.classList.add("open"); for (const k of "PRND") $("#g" + k).classList.toggle("cur", P.sel === k);
-  const h = g.getBoundingClientRect().height; g.style.left = Math.max(4, r.left - 70) + "px"; g.style.top = clamp(r.top + r.height / 2 - h / 2, 4, innerHeight - h - 4) + "px";
-  clearTimeout(gearTap.t); gearTap.t = setTimeout(closeGearSel, 5000);
+// v0.41 gear shifter: thin column 🔑 P R N D. The cell under your finger is the gear you get (same rules as before:
+// brake to leave P, stop for P / R, 🔑 = start with the brake held, or switch off in P).
+function shifterTap(e) {
+  const r = $("#shifter").getBoundingClientRect(), cells = [...$("#shifter").children];
+  const i = clamp(Math.floor(((e ? e.clientY : r.bottom) - r.top) / (r.height / cells.length)), 0, cells.length - 1), g = cells[i].dataset.g;
+  if (g === "K") ignition(); else selectGear(g);
 }
 function closeGearSel() { const g = $("#gearSel"); if (g) g.classList.remove("open"); }
 function toggleInd(d) { P.ind = P.ind === d ? 0 : d; P.indT = 0; }
@@ -3417,7 +3416,8 @@ function buildPalace(L) {
 }
 // ---- the gate: a 📢 MAMU! button pops up when your car stands at the gate (slow, close). Each press plays the next of the
 // owner's recorded shouts; after the shout the gate opens with the chance in js/tuning.js (mamu.chances, 4th = always).
-// It slides open, welcomes you, and closes behind you once you have driven through. Works from inside too.
+// It slides open, welcomes you, and closes behind you once you have driven through. v0.41: shows only outside, facing the
+// gate; leaving the palace, a honk near the gate (inside) opens it.
 // Later (multiplayer): a guest pressing MAMU pings the host instead ("X is at the gate").
 function mamuPress() {
   if (!GATE.near || GATE.busy || GATE.f > 0.02 && GATE.target === 1) return;
@@ -3449,7 +3449,10 @@ function palaceStep(dt) {
     if (GATE.closeT > 1.5) { GATE.target = 0; GATE.closeT = 0; }
   }
   if (dG > 30) GATE.tries = 0;   // drove away: the shouting starts again from the first
-  GATE.near = dG < 16 && Math.abs(P.v) < 3.2 && GATE.f < 0.95 && GATE.target === 0;
+  // v0.41: from outside the 📢 MAMU button shows only when you stand at the gate FACING it; from inside a honk opens it
+  const fw = F(P.a), toG = [(PAL.GX - P.x) / (dG || 1), (PAL.Y0 - P.y) / (dG || 1)], facing = fw[0] * toG[0] + fw[1] * toG[1] > 0.75;
+  GATE.near = P.y < PAL.Y0 && dG < 16 && Math.abs(P.v) < 3.2 && facing && GATE.f < 0.95 && GATE.target === 0;
+  if (IN.horn && P.y > PAL.Y0 && dG < 30 && GATE.target === 0 && !GATE.busy) { GATE.target = 1; GATE.tries = 0; GATE.openedFrom = 1; HUD.banner("👋 Ma'a as-salama — drive safely!", 2.5); }
   for (const L of GATE.leaves) L.o.position.x = PAL.GX + L.sd * (PAL.GW / 2 + PAL.GW * GATE.f);
   // collisions: car corners against the walls, buildings, fountain and the gate leaves
   const f = F(P.a), r = RT(P.a), hl = (CAR.len || 4.6) / 2, hw = (CAR.width || 1.8) / 2;

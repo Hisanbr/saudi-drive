@@ -11,19 +11,26 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
   const drive = `(sec, kmh, stopAtY) => { let last; for (let t = 0; t < sec; t += 0.1) { const v = SDZ.P.v * 3.6; SDZ.IN.gas = v < kmh ? 0.35 : 0; SDZ.IN.brake = stopAtY !== undefined && Math.abs(SDZ.P.y - stopAtY) < 6 ? 1 : 0; last = SDZ.sim(0.1); } SDZ.IN.gas = SDZ.IN.brake = 0; return last; }`;
   console.log('start on the Diwan lawn (open ground, facing the gate) =>', await p.evaluate(() => { SDZ.start(); SDZ.P.belt = true;
     return JSON.stringify({ road: SDZ.NP.e.name, y: Math.round(SDZ.P.y), open: SDZ.openIn(SDZ.P.x, SDZ.P.y), gate: SDZ.GATE.f }); }));
-  console.log('drive into the closed gate (expect stopped before it, no mistake) =>', await p.evaluate((D) => { const drive = eval(D);
+  console.log('drive into the closed gate from inside (expect stopped before it, no mistake) =>', await p.evaluate((D) => { const drive = eval(D);
     const o = drive(25, 20); return JSON.stringify({ y: +SDZ.P.y.toFixed(1), through: SDZ.P.y < 195, mistakes: o.mistakes }); }, drive));
-  const btn = await p.evaluate((D) => { const drive = eval(D); drive(2, 0); SDZ.sim(0.3); return getComputedStyle(document.querySelector('#mamuBtn')).display; }, drive);
-  console.log('MAMU button when stopped at the gate (expect flex) =>', btn);
-  await p.evaluate(() => { SDZ.TUN.mamu.chances = [0, 0, 0, 1]; });
-  const presses = [];
-  for (let i = 0; i < 4; i++) { await p.evaluate(() => SDZ.mamuPress()); await sleep(4600); presses.push(await p.evaluate(() => SDZ.GATE.target)); }
-  await p.evaluate(() => { for (let i = 0; i < 60; i++) SDZ.sim(0.1); });
-  await p.screenshot({ path: '/tmp/sd/gate_open_inside.png' });
-  console.log('4 shouts with chances 0/0/0/1 (expect gate opens only after the 4th) =>', JSON.stringify({ targetAfterEach: presses, f: await p.evaluate(() => +SDZ.GATE.f.toFixed(2)) }));
+  console.log('inside: MAMU hidden, a honk opens the gate (v0.41) =>', await p.evaluate((D) => { const drive = eval(D); drive(2, 0); SDZ.sim(0.3);
+    const btn = getComputedStyle(document.querySelector('#mamuBtn')).display; SDZ.IN.horn = 1; SDZ.sim(0.2); SDZ.IN.horn = 0; const t = SDZ.GATE.target; for (let i = 0; i < 50; i++) SDZ.sim(0.1);
+    return JSON.stringify({ mamuInside: btn, targetAfterHonk: t, f: +SDZ.GATE.f.toFixed(2) }); }, drive));
   console.log('drive out through the open gate, gate closes behind (expect through, closed) =>', await p.evaluate((D) => { const drive = eval(D);
     drive(12, 15, 180); const y = SDZ.P.y; SDZ.IN.brake = 1; for (let i = 0; i < 80; i++) SDZ.sim(0.1); SDZ.IN.brake = 0;
-    return JSON.stringify({ y: Math.round(y), outside: y < 195, gateTarget: SDZ.GATE.target, f: +SDZ.GATE.f.toFixed(2), from: SDZ.GATE.openedFrom, x: Math.round(SDZ.P.x), fines: SDZ.RUN.fines.map(f => f.en) }); }, drive));
+    return JSON.stringify({ y: Math.round(y), outside: y < 195, gateTarget: SDZ.GATE.target, f: +SDZ.GATE.f.toFixed(2), fines: SDZ.RUN.fines.map(f => f.en) }); }, drive));
+  const vis = `() => getComputedStyle(document.querySelector('#mamuBtn')).display`;
+  await p.evaluate(() => { Object.assign(SDZ.P, { x: 638, y: 182, a: Math.PI, v: 0 }); SDZ.IN.brake = 1; SDZ.sim(0.3); }); await sleep(500); const away = await p.evaluate((v) => eval(v)(), vis);
+  await p.evaluate(() => { Object.assign(SDZ.P, { x: 638, y: 182, a: 0, v: 0 }); SDZ.sim(0.3); }); await sleep(500); const facing = await p.evaluate((v) => eval(v)() + ' near ' + SDZ.GATE.near, vis);
+  console.log('outside: MAMU only when facing the gate (expect none / flex) =>', away, '/', facing);
+  await p.evaluate(() => { SDZ.TUN.mamu.chances = [0, 0, 0, 1]; });
+  const presses = [];
+  for (let i = 0; i < 4; i++) { await p.evaluate(() => { SDZ.sim(0.05); SDZ.mamuPress(); }); await sleep(4600); presses.push(await p.evaluate(() => SDZ.GATE.target)); }
+  await p.evaluate(() => { SDZ.IN.brake = 0; for (let i = 0; i < 60; i++) SDZ.sim(0.1); });
+  await p.screenshot({ path: '/tmp/sd/gate_open_outside.png' });
+  console.log('4 shouts with chances 0/0/0/1 (expect gate opens only after the 4th) =>', JSON.stringify({ targetAfterEach: presses, f: await p.evaluate(() => +SDZ.GATE.f.toFixed(2)) }));
+  console.log('drive in, gate closes behind you (expect inside, closed) =>', await p.evaluate(() => { for (let t = 0; t < 14; t += 0.1) { SDZ.IN.gas = SDZ.P.v * 3.6 < 15 && SDZ.P.y < 215 ? 0.35 : 0; SDZ.IN.brake = SDZ.P.y >= 215 ? 1 : 0; SDZ.sim(0.1); }
+    SDZ.IN.gas = SDZ.IN.brake = 0; for (let i = 0; i < 60; i++) SDZ.sim(0.1); return JSON.stringify({ y: Math.round(SDZ.P.y), gateTarget: SDZ.GATE.target, f: +SDZ.GATE.f.toFixed(2) }); }));
   // outside view of the gate
   await p.evaluate(() => { const e = SDZ.NET.edges.find(e => e.name === 'Palace Drive'); const toIn = e.n1.kind === 'end' ? 1 : -1; SDZ.place(e.id, toIn > 0 ? 5 : e.len - 5, 'right', toIn, 0); SDZ.sim(0.3); });
   await sleep(500); await p.screenshot({ path: '/tmp/sd/gate_outside.png' });

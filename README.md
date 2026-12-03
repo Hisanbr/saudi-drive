@@ -1,4 +1,5 @@
-# Saudi Drive: Zero Fine
+# Road to KSA: Rukhsa
+By Hisan Enterprises. (Formerly "Saudi Drive: Zero Fine".)
 Installable web game for practising Saudi road signs and traffic rules.
 - `js/level.js` — the map and situations
 - `js/rules.js` — fines (SAR) and mistakes

@@ -3,20 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>Saudi Drive: Zero Fine</title>
+<title>Road to KSA: Rukhsa</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,500..800&family=Noto+Kufi+Arabic:wght@600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/game.css">
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#006c35">
+<meta name="theme-color" content="#0b2216">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Saudi Drive">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Rukhsa">
 <link rel="apple-touch-icon" href="icons/icon-192.png"><link rel="icon" href="icons/icon-192.png">
 <script type="importmap">{"imports":{"three":"./js/three.module.min.js"}}</script>
 </head>
 <body data-state="loading">
 <canvas id="c"></canvas>
-<div id="loading"><div class="lt">Saudi Drive</div><div id="bootMsg">Loading the road…</div></div>
+<div id="loading"><div class="lt">Road to KSA: Rukhsa</div><div class="lby">Hisan Enterprises</div><div id="bootMsg">Loading the road…</div></div>
 
 <!-- ============ HUD ============ -->
 <div id="touchLayer"></div>
@@ -37,16 +37,17 @@
   <div id="cockpit"></div>
   <div id="signCard"></div>
   <div id="touch">
-    <div class="grp left">
+    <div class="grp left"><div class="lmain">
       <div id="tWheel" class="tb wheel" aria-label="Steering wheel"><svg viewBox="-50 -50 100 100"><circle r="44" fill="none" stroke="currentColor" stroke-width="9"/><circle r="11" fill="currentColor"/><path d="M-40 6 L-11 4 M40 6 L11 4 M0 11 L0 40" stroke="currentColor" stroke-width="9" stroke-linecap="round"/><rect x="-4" y="-50" width="8" height="12" rx="3" fill="#ffcc00"/></svg></div>
-      <div class="row look"><button id="lkL" class="tb small look" aria-label="Look left (hold)">👀◀</button><button id="lkR" class="tb small look" aria-label="Look right (hold)">▶👀</button></div>
-      <div class="row"><button id="bL" class="tb small" aria-label="Left signal">◀ sig</button><button id="hazBtn" class="tb small haz" aria-label="Hazard lights">⚠</button><button id="bR" class="tb small" aria-label="Right signal">sig ▶</button></div>
+<div class="row"><button id="bL" class="tb small" aria-label="Left signal">◀ sig</button><button id="hazBtn" class="tb small haz" aria-label="Hazard lights">⚠</button><button id="bR" class="tb small" aria-label="Right signal">sig ▶</button></div>
       <div class="row"><button id="tLeft" class="tb round" aria-label="Steer left"><svg viewBox="0 0 24 24"><path d="M15 5 8 12l7 7" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <button id="tRight" class="tb round" aria-label="Steer right"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
     </div>
+      <div id="shifter" class="tb shifter" aria-label="Gear shifter: key, P, R, N, D"><i data-g="K">🔑</i><i data-g="P">P</i><i data-g="R">R</i><i data-g="N">N</i><i data-g="D">D</i></div>
+    </div>
     <div class="grp right">
-      <div class="pedals"><button id="flashBtn" class="tb horn flash" aria-label="Flash headlights (hold)">🔦</button><button id="hornBtn" class="tb horn" aria-label="Horn">📯</button><button id="gearBtn" class="tb gear" aria-label="Start / gear">D</button></div>
-      <div class="pedals pd"><button id="tGas" class="tb gas">GAS</button><button id="tBrake" class="tb brake">BRAKE</button></div>
+      <div class="pedals"><button id="flashBtn" class="tb horn flash" aria-label="Flash headlights (hold)">🔦</button><button id="hornBtn" class="tb horn" aria-label="Horn">📯</button></div>
+      <div class="pedals pd"><button id="tGas" class="tb gas">GAS</button><div class="pdcol"><div class="row look"><button id="lkL" class="tb small look" aria-label="Look left (hold)">👀◀</button><button id="lkR" class="tb small look" aria-label="Look right (hold)">▶👀</button></div><button id="tBrake" class="tb brake">BRAKE</button></div></div>
     </div>
   </div>
 </div>
@@ -54,9 +55,9 @@
 <!-- ============ MENU ============ -->
 <div id="menu" class="panel">
   <div class="mcard">
-    <div class="mk" dir="rtl" lang="ar">مهمة صفر مخالفات</div>
-    <h1>Saudi Drive<br>Zero-Fine Mission</h1>
-    <p>One drive through a Saudi district, a highway and back into town. Stop at STOP signs, give way at roundabouts, signal, keep to the limits. Every mistake shows its fine. Finish with <b>SAR 0</b>.</p>
+    <h1 class="gtitle">Road to KSA: Rukhsa</h1>
+    <div class="byline">Hisan Enterprises</div>
+    <p class="mintro">Learn to drive the Saudi way: signs, rules and patience. Every mistake shows its fine. Drive with <b>SAR 0</b>.</p>
     <div class="keys"><span><kbd>↑</kbd><kbd>W</kbd> gas</span><span><kbd>↓</kbd><kbd>S</kbd> brake</span><span><kbd>←</kbd><kbd>→</kbd> steer</span><span><kbd>R</kbd> D/R gear</span>
       <span><kbd>Q</kbd><kbd>E</kbd> signals</span><span><kbd>B</kbd> seat belt</span><span><kbd>H</kbd> horn</span><span><kbd>C</kbd> camera</span><span>drag mouse = look around</span><span><kbd>Esc</kbd> pause</span></div>
     <div class="mrow"><button id="startBtn" class="big">▶ Missions</button><button id="freeBtn" class="big">🧭 Free drive · Jeddah</button><button id="garageBtn" class="big">🚗 Garage</button></div>

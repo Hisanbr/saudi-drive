@@ -184,7 +184,8 @@ function buildPalace(L) {
 }
 // ---- the gate: a 📢 MAMU! button pops up when your car stands at the gate (slow, close). Each press plays the next of the
 // owner's recorded shouts; after the shout the gate opens with the chance in js/tuning.js (mamu.chances, 4th = always).
-// It slides open, welcomes you, and closes behind you once you have driven through. Works from inside too.
+// It slides open, welcomes you, and closes behind you once you have driven through. v0.41: shows only outside, facing the
+// gate; leaving the palace, a honk near the gate (inside) opens it.
 // Later (multiplayer): a guest pressing MAMU pings the host instead ("X is at the gate").
 function mamuPress() {
   if (!GATE.near || GATE.busy || GATE.f > 0.02 && GATE.target === 1) return;
@@ -216,7 +217,10 @@ function palaceStep(dt) {
     if (GATE.closeT > 1.5) { GATE.target = 0; GATE.closeT = 0; }
   }
   if (dG > 30) GATE.tries = 0;   // drove away: the shouting starts again from the first
-  GATE.near = dG < 16 && Math.abs(P.v) < 3.2 && GATE.f < 0.95 && GATE.target === 0;
+  // v0.41: from outside the 📢 MAMU button shows only when you stand at the gate FACING it; from inside a honk opens it
+  const fw = F(P.a), toG = [(PAL.GX - P.x) / (dG || 1), (PAL.Y0 - P.y) / (dG || 1)], facing = fw[0] * toG[0] + fw[1] * toG[1] > 0.75;
+  GATE.near = P.y < PAL.Y0 && dG < 16 && Math.abs(P.v) < 3.2 && facing && GATE.f < 0.95 && GATE.target === 0;
+  if (IN.horn && P.y > PAL.Y0 && dG < 30 && GATE.target === 0 && !GATE.busy) { GATE.target = 1; GATE.tries = 0; GATE.openedFrom = 1; HUD.banner("👋 Ma'a as-salama — drive safely!", 2.5); }
   for (const L of GATE.leaves) L.o.position.x = PAL.GX + L.sd * (PAL.GW / 2 + PAL.GW * GATE.f);
   // collisions: car corners against the walls, buildings, fountain and the gate leaves
   const f = F(P.a), r = RT(P.a), hl = (CAR.len || 4.6) / 2, hw = (CAR.width || 1.8) / 2;
