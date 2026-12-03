@@ -194,7 +194,7 @@ body[data-state=map] #mapPanel{display:flex}
 #mapGo{position:absolute;left:12px;bottom:12px;display:none;gap:10px;align-items:center;background:rgba(20,26,22,.92);color:#fff;padding:8px 10px;border-radius:12px;max-width:calc(100% - min(260px,34vw) - 40px);font-size:13px}
 #mapGoB{background:#2fd27a;color:#062b14;border:0;border-radius:8px;padding:8px 12px;font-weight:800;white-space:nowrap}
 /* v0.37 cockpit view: a dashboard strip with big live gauges at the bottom (inspired by classic mobile driving games) */
-#cockpit{position:absolute;left:0;right:0;bottom:0;height:27vh;display:none;pointer-events:none;background:linear-gradient(180deg,rgba(16,18,21,0) 0%,rgba(16,18,21,.92) 28%,#121417 100%);border-top:2px solid rgba(255,255,255,.06)}
+#cockpit{position:absolute;left:0;right:0;bottom:0;height:27vh;display:none;pointer-events:none;background:linear-gradient(180deg,rgba(16,18,21,0) 0%,rgba(16,18,21,.92) 28%,#121417 100%);}
 body.cockpit #cockpit{display:flex;justify-content:center;align-items:flex-end}
 #cockpit canvas{height:88%;width:auto;margin-bottom:1%;border-radius:10px}
 body.cockpit .wheel{color:#2a2d31}body.cockpit .wheel svg{filter:drop-shadow(0 0 1px rgba(255,255,255,.7)) drop-shadow(0 3px 6px rgba(0,0,0,.6))}
@@ -214,3 +214,19 @@ body.practice[data-state=play] #practBox,body.practice[data-state=pause] #practB
 #practBox div{display:flex;flex-direction:column;align-items:flex-start;gap:1px}#practBox span{opacity:.7;font-weight:500;font-size:9.5px}
 #practBox i{display:block;width:44px;height:7px;border-radius:4px;background:rgba(255,255,255,.18);overflow:hidden}#practBox u{display:block;height:100%;width:0;background:#3ddc84;text-decoration:none}#practBox u.br{background:#ff5a4f}
 #pkStart{padding:6px 9px;border-radius:8px;border:0;background:#ffd23a;color:#1d1600;font-weight:700}
+/* v0.39 gear selector (P R N D + engine off), opened from the gear button; the gear button shows 🔑 while the engine is off */
+#gearSel{display:none;position:fixed;flex-direction:column;gap:6px;z-index:5;pointer-events:none}#gearSel.open{display:flex}
+#gearSel .tb{width:58px;height:40px;border-radius:10px;font:800 18px system-ui,sans-serif;background:rgba(20,26,22,.88);color:#fff;border:2px solid rgba(255,255,255,.35)}
+#gearSel #gOff{font-size:12px;background:rgba(120,20,20,.85)}
+#gearBtn.keyoff{background:#ffd23a;color:#1d1600;border-color:#fff;font-size:22px;animation:keyp 1.2s ease-in-out infinite}
+@keyframes keyp{50%{box-shadow:0 0 0 8px rgba(255,210,58,.25)}}
+#gearBtn.pk{color:#9fd8ff}#gearBtn.nt{color:#ddd}
+/* v0.39 garage: the list sits on the left, your car turns slowly on the right (live 3D preview) */
+body[data-state=garage] #garage{background:linear-gradient(90deg,rgba(0,30,16,.82) 0%,rgba(0,30,16,.6) 52%,rgba(0,0,0,0) 62%);backdrop-filter:none;place-items:center start}
+#garage .mcard{max-width:min(480px,56vw)}
+/* v0.39 mission list sections */
+.msec{width:100%;margin:10px 0 2px;font:800 12px system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;opacity:.75;text-align:left}
+.mlist .mtop{display:flex;width:100%;justify-content:space-between;gap:8px;align-items:baseline}.mlist .lvl{font-size:11px;font-weight:700;padding:1px 7px;border-radius:8px;background:rgba(255,255,255,.18)}
+.mlist .best{color:#ffd23a;font-size:13px;letter-spacing:1px}
+.practonly{display:none}body.practice .practonly{display:block}
+#gearSel .tb.cur{border-color:#ffd23a;color:#ffd23a}

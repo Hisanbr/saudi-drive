@@ -69,7 +69,7 @@ function drawCluster() {
   c.textAlign = "center"; c.textBaseline = "middle";
   c.fillStyle = "#fff"; c.font = "bold 34px sans-serif"; c.fillText(String(Math.round(kmh)), W / 2, 70);
   c.fillStyle = "#8a96a3"; c.font = "12px sans-serif"; c.fillText("km/h", W / 2, 94);
-  c.fillStyle = P.gear < 0 ? "#ffcc00" : "#7fe08a"; c.font = "bold 22px sans-serif"; c.fillText(P.gear < 0 ? "R" : "D", W / 2, 124);
+  c.fillStyle = !P.engine ? "#777" : P.gear < 0 ? "#ffcc00" : P.park ? "#9fd8ff" : "#7fe08a"; c.font = "bold 22px sans-serif"; c.fillText(P.engine ? P.sel : "OFF", W / 2, 124);
   const blink = Math.floor(performance.now() / 380) % 2 === 0;
   const lamp = (x, y, on, color, draw) => { c.save(); c.translate(x, y); c.globalAlpha = on ? 1 : 0.13; c.fillStyle = c.strokeStyle = color; draw(); c.restore(); };
   const arrow = (d) => () => { c.beginPath(); c.moveTo(14 * d, 0); c.lineTo(0, -10); c.lineTo(0, -4); c.lineTo(-12 * d, -4); c.lineTo(-12 * d, 4); c.lineTo(0, 4); c.lineTo(0, 10); c.closePath(); c.fill(); };

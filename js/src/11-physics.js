@@ -7,8 +7,10 @@ let shake = 0, bump = 0, bumpAmp = 1; const STB = { t: 0, d: 0 };
 const KMAX = (CAR.steer || 1) / 4.6;
 // where the car will go with the wheel as it is now: curvature (1/m), same maths as the physics, also when standing still
 const previewK = () => { const av = Math.max(Math.abs(P.v), 1.5); return clamp((P.steer * STEER_GAIN(av) * CAR.steer) / av, -KMAX, KMAX); };
-// v0.38 gas pedal: the bottom 20 % creeps (0–8 % power: walking pace up to ~7 km/h, for parking and traffic), then power builds evenly to full.
-const GAS_CURVE = (x) => (x <= 0 ? 0 : x < 0.2 ? x * 0.4 : 0.08 + 0.92 * Math.pow((x - 0.2) / 0.8, 1.1));
+// v0.39 gas pedal: power follows the pedal almost in a straight line (like a real car's drive-by-wire), a little front-loaded at the
+// very start. The walking-pace 'biting point' comes from the automatic's creep (no gas needed), see physics().
+const GAS_CURVE = (x) => (x <= 0.02 ? 0 : Math.pow(x, 0.9));
+const CREEP_V = 7 / 3.6;   // a real automatic in D rolls at ~6–8 km/h on its own when you release the brake
 const STEER_GAIN = (av) => 2.3 * clamp(av / 1.5, 0, 1) / (1 + av * 0.065);
 function physics(dt) {
   // v0.38: let go and the wheel unwinds like a real car's — slowly when parking, quicker at speed (setting: Wheel return)
@@ -29,7 +31,13 @@ function physics(dt) {
   // The wheel picture itself follows your thumb with no delay.
   { const want = (target - P.steer) * (1 - Math.exp(-9 * dt)), mx = (3.4 / (1 + Math.abs(P.v) * 0.035)) * dt; P.steer += clamp(want, -mx, mx); }
   let v = P.v;
-  const br = clamp(+ctl.brake || 0, 0, 1), g = br > 0.08 && !AUTO ? 0 : clamp(+ctl.gas || 0, 0, 1);   // v0.38: brake beats gas (like a real car's brake override)
+  if (AUTO && (!P.engine || P.gear === 0)) { P.engine = true; P.park = false; if (!P.gear) P.gear = 1; P.sel = P.gear > 0 ? "D" : "R"; }   // the autopilot starts the car itself
+  let br = clamp(+ctl.brake || 0, 0, 1); const gPed = br > 0.08 && !AUTO ? 0 : clamp(+ctl.gas || 0, 0, 1);   // v0.38: brake beats gas (like a real car's brake override)
+  if (P.park) br = 1;   // v0.39: P locks the wheels
+  // v0.39: no power with the engine off or in P / N; in D or R with the brake released the car creeps to walking pace
+  const drive = P.engine && P.gear !== 0;
+  let g = drive ? gPed : 0;
+  if (drive && !br && !AUTO) g = Math.max(g, 0.18 * clamp((CREEP_V - Math.abs(v)) / 0.6, 0, 1));
   const Vt = CAR.top / 3.6, av0 = Math.abs(v);
   const sand = FREE ? !NP.node && NP.dist > (NP.p ? NP.p.hw + 5 : 99) && !practiceIn(P.x, P.y) : P.loc && P.loc.dist > 14;
   const resist = 0.16 + 0.00034 * av0 * av0 + (sand ? 2.2 + 0.006 * av0 * av0 : 0);
@@ -42,7 +50,7 @@ function physics(dt) {
   else if (g) {
     if (P.gear > 0) {
       if (v < 0) v = Math.min(0, v + 7 * g * dt);
-      else { const pull = CAR.accel * g * Math.max(0, 1 - Math.pow(v / (Vt * 1.12), 2.2)); v += (pull - resist - (1 - g) * 0.5 * Math.min(1, v / 10)) * dt; v = Math.max(0, v); }
+      else { const pull = CAR.accel * g * Math.max(0, 1 - Math.pow(v / (Vt * 1.12), 2.2)); v += (pull - resist) * dt; v = Math.max(0, v); }
     } else { if (v > 0) v = Math.max(0, v - 7 * g * dt); else v = Math.max(-5, v - 2.2 * g * dt); }
   } else {
     const drag = (resist + 0.75) * dt; v = Math.abs(v) <= drag ? 0 : v - Math.sign(v) * drag;   // coasting: engine braking + rolling + air
@@ -52,8 +60,9 @@ function physics(dt) {
   const lonA = (v - P.v) / dt;
   FEEL.lon += (lonA - FEEL.lon) * (1 - Math.exp(-6 * dt));
   if (lonA < -11 && Math.abs(v) > 6 && FEEL.vibT <= 0) { vibrate(35); FEEL.vibT = 1.2; }
-  FEEL.vibT -= dt; FEEL.gas = g;   // v0.38: after brake override
-  P.v = v; P.braking = !!ctl.brake;
+  FEEL.vibT -= dt; FEEL.gas = P.engine ? gPed : 0;   // the engine's throttle (revs freely in P / N)
+  P.v = v; P.braking = !!ctl.brake && !P.park;
+  gearboxStep(dt);
   const av = Math.abs(v);
   if (yawRate === null) {
     yawRate = P.steer * STEER_GAIN(av) * CAR.steer * Math.sign(v || 1);

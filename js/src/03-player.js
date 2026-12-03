@@ -1,7 +1,7 @@
 // =====================================================================
 // PLAYER
 // =====================================================================
-const P = { x: 0, y: 0, a: 0, v: 0, steer: 0, gear: 1, belt: false, ind: 0, indT: 0, beam: 0, haz: false, braking: false, idx: 0, s: 0, d: 0, dot: 1, loc: null };
+const P = { x: 0, y: 0, a: 0, v: 0, steer: 0, gear: 1, sel: "D", park: false, engine: true, belt: false, ind: 0, indT: 0, beam: 0, haz: false, braking: false, idx: 0, s: 0, d: 0, dot: 1, loc: null };
 let PM, DASH, WHEEL, BL = [], INDL = [], REV;
 // the player's car (garage choice) — see cars.js
 const CARKEY = window.CARS && window.CARS[SET.car] ? SET.car : window.CARS && window.CARS.cls ? "cls" : "sedan", CAR = window.CARS[CARKEY];

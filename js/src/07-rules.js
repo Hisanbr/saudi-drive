@@ -460,7 +460,7 @@ function checkReroute(dt) {   // left the GPS route? find a new one (no checkpoi
 function placeCar(e, s, dl, dir) {
   const p = e.pts.reduce((b, q) => (Math.abs(q.s - s) < Math.abs(b.s - s) ? q : b), e.pts[0]);
   const h = p.a + (dir > 0 ? 0 : Math.PI), r = RT(h);
-  Object.assign(P, { x: p.x + r[0] * dl, y: p.y + r[1] * dl, a: h, v: 0, steer: 0, gear: 1, ind: 0 });
+  Object.assign(P, { x: p.x + r[0] * dl, y: p.y + r[1] * dl, a: h, v: 0, steer: 0, gear: P.park ? 0 : 1, sel: P.park ? "P" : "D", ind: 0 });
   P.loc = locate(P.x, P.y, null); P.idx = P.loc.i; P.s = P.loc.s;
   netReset(); T.accident = 0; respawnT = 0; P.push = null; P.spin = 0; SAFE.q = []; SAFE.ok = false;
 }
@@ -475,7 +475,7 @@ function recover() {
 function respawn(cpIndex = RUN.cp) {
   if (FREE) { const sp = NET.spawn; placeCar(sp.e, sp.s, sp.e.pts[0].off, sp.dir); if (JM) setRoute(sp); AG.forEach((o) => { if (o.role !== "ring") o.reset(); }); return; }
   const s = RT_.cps[cpIndex] ?? 0, q = pointAt(s, 0);
-  Object.assign(P, { x: q.x, y: q.y, a: q.a, v: 0, steer: 0, gear: 1, ind: 0 });
+  Object.assign(P, { x: q.x, y: q.y, a: q.a, v: 0, steer: 0, gear: P.park ? 0 : 1, sel: P.park ? "P" : "D", ind: 0 });
   P.idx = q.p.i; P.loc = locate(P.x, P.y, P.idx); P.s = P.loc.s;
   RT_.juncs.forEach((J) => { if (J.s0 > s) { J.minV = 99; J.sigL = J.sigR = false; if (J.light) J.light = null; } });
   netReset();

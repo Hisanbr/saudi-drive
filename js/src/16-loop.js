@@ -137,7 +137,7 @@ function loop(t) {
     HUD.frame(); TEST.frame();
   }
   autoQuality(dt); fpsCounter(dt);
-  if (PM) { updateCamera(dt); updateAids(dt); updateMyCar(dt); }
+  if (PM) { updateCamera(dt); updateAids(dt); updateMyCar(dt); if (state === "garage") garageCam(dt); }
   renderer.render(scene, camera);
   renderSideMirrors();
   renderMirror();
@@ -151,12 +151,15 @@ function startRun() {
   WORLD.cones.forEach((c) => (c.hit = false));
   const m4 = new THREE.Matrix4();
   WORLD.cones.forEach((c, i) => { m4.makeTranslation(c.x, 0.38, -c.y); WORLD.coneMesh.setMatrixAt(i, m4); }); WORLD.coneMesh.instanceMatrix.needsUpdate = true;
-  P.belt = false; respawn(0); if (PRACTICE) { practiceStart(); RUN.god = true; P.belt = true; } AG.forEach((o) => o.reset()); tfReset();
+  P.belt = false; respawn(0);
+  Object.assign(P, { engine: false, cranking: false, park: true, gear: 0, sel: "P" }); SG.rpm = 0;   // v0.39: every drive starts with the engine off, in P
+  if (PRACTICE) { practiceStart(); RUN.god = true; P.belt = true; } AG.forEach((o) => o.reset()); tfReset();
   HUD.update(); state = "play";
   if (JOBK) { jobSeed = navigator.webdriver ? 12345 : (Date.now() % 2147483646) + 1; /* automated tests repeat the same jobs */ Object.assign(JOB, { stage: "pickup", done: 0, comfort: 100, roughT: 0 }); TARGET = randomSpot(P.x, P.y); setRoute({ e: NET.spawn.e, dir: NET.spawn.dir, s: NET.spawn.s }); jobMarker(); }
   if (PRACTICE) HUD.banner("Practice ground: no traffic, no fines. Try the straight, the slalom, the circles. ↺ Start puts you back.", 6);
   else if (JM) HUD.banner(JM.name + ": " + JM.brief + " Fasten your seat belt.", 6);
   else if (FREE) HUD.banner("Free drive in Jeddah: go anywhere. Fasten your seat belt. Fines still count!", 5);
+  HUD.banner("🔑 Hold the brake and tap the key to start, then shift to D", 6);
   document.body.dataset.state = "play";
   FPS.warm = 3;
 }
@@ -200,6 +203,8 @@ function jobComfort(dt) {   // passenger / fragile parcel aboard: hard braking, 
   const rough = FEEL.lon < -4.0 ? "hard braking" : FEEL.lon > 2.9 ? "hard acceleration" : Math.abs(FEEL.lat) > 4.2 ? "a sharp turn" : null;
   if (rough) { JOB.comfort = Math.max(0, JOB.comfort - 8); JOB.roughT = 1.5; HUD.mistake({ en: JOBK === "taxi" ? "Passenger: that was rough!" : "Careful, fragile parcels!", tip: "Too much " + rough + ". Comfort " + JOB.comfort + "%" }); }
 }
+const bestStars = () => { try { return JSON.parse(localStorage.getItem("sdz.best") || "{}"); } catch (e) { return {}; } };
+const GAR = { cam: null };
 function finishRun() {
   RUN.finished = true; RUN.over = true; state = "result"; document.body.dataset.state = "result";
   const mn = RUN.fines.reduce((a, f) => a + f.min, 0), mx = RUN.fines.reduce((a, f) => a + f.max, 0);
@@ -207,6 +212,7 @@ function finishRun() {
   let stars = perfect ? 3 : !RUN.fines.length ? 2 : 1;   // 3 = no fines, no mistakes; 2 = no fines; 1 = finished
   if (JOBK) stars = RUN.fines.length ? 1 : JOB.comfort >= 90 ? 3 : JOB.comfort >= 70 ? 2 : 1;
   $("#resStars").textContent = "★".repeat(stars) + "☆".repeat(3 - stars);
+  if (!PRACTICE && !(FREE && !JM)) { const b = bestStars(); if ((b[MODE] || 0) < stars) { b[MODE] = stars; try { localStorage.setItem("sdz.best", JSON.stringify(b)); } catch (e) {} } }
   $("#resHead").textContent = perfect ? "Perfect drive!" : RUN.fines.length ? (FREE ? "Drive finished — with fines" : "Mission complete — with fines") : "Zero fines!";
   $("#resSum").textContent = mn ? `SAR ${fmt(mn)}${mx > mn ? " – " + fmt(mx) : ""}` : "SAR 0";
   $("#resSum").classList.toggle("bad", mn > 0);

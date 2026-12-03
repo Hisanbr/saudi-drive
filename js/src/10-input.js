@@ -15,6 +15,8 @@ addEventListener("keydown", (e) => {
   if (e.repeat) return;
   if (KEYS[e.code]) { const k = KEYS[e.code]; if (k === "gas" || k === "brake") KB[k] = 1; else IN[k] = 1; e.preventDefault(); }
   if (e.code === "KeyR") toggleGear();
+  if (e.code === "KeyI" || e.code === "Enter") ignition();
+  if (/^Digit[1-4]$/.test(e.code)) selectGear("PRND"[+e.code.slice(5) - 1]);
   if (e.code === "KeyG") toggleHaz();
   if (e.code === "KeyQ" || e.code === "KeyZ") toggleInd(-1);
   if (e.code === "KeyE" || e.code === "KeyX") toggleInd(1);
@@ -31,7 +33,7 @@ addEventListener("blur", () => { for (const k in IN) IN[k] = 0; KB.gas = KB.brak
 // with a generous margin, so fingers don't have to land exactly on a button and can slide between buttons.
 const CTL = [
   { id: "#tWheel", k: "wheel" }, { id: "#hornBtn", k: "horn" }, { id: "#tLeft", k: "left" }, { id: "#tRight", k: "right" }, { id: "#tGas", k: "gas" }, { id: "#tBrake", k: "brake" },
-  { id: "#gearBtn", tap: () => toggleGear() }, { id: "#bL", tap: () => toggleInd(-1) }, { id: "#bR", tap: () => toggleInd(1) },
+  { id: "#gearBtn", tap: () => gearTap() }, { id: "#gP", tap: () => selectGear("P") }, { id: "#gR", tap: () => selectGear("R") }, { id: "#gN", tap: () => selectGear("N") }, { id: "#gD", tap: () => selectGear("D") }, { id: "#gOff", tap: () => ignition() }, { id: "#bL", tap: () => toggleInd(-1) }, { id: "#bR", tap: () => toggleInd(1) },
   { id: "#hazBtn", tap: () => toggleHaz() }, { id: "#flashBtn", k: "flash" },
 ];
 CTL.forEach((c) => (c.node = $(c.id)));
@@ -152,10 +154,38 @@ $("#opR").oninput = (e) => { SET.btnAlpha = +e.target.value; document.documentEl
 applyLayout();
 const tap = (id, fn) => $(id).addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); fn(); });
 tap("#beltBtn", () => toggleBelt()); tap("#lightBtn", () => toggleLights()); tap("#camBtn", () => toggleCam()); tap("#pauseBtn", () => togglePause());
-function toggleGear() {
-  if (Math.abs(P.v) > 0.6) { HUD.banner("Stop first, then change gear", 1.6); return; }
-  P.gear = -P.gear;
+// ---- v0.39 like a real automatic: start with the engine off in P. Hold the brake + 🔑 to start; hold the brake to shift
+// out of P; P and R only when stopped; N <-> D while rolling is fine. Switch off in P (selector: 🔑 OFF).
+const brakeHeld = () => IN.brake > 0.05 || KB.brake || KB.b > 0.05;
+function toggleGear() { selectGear(P.sel === "R" ? "D" : "R"); }   // key R: D <-> R
+function selectGear(s) {
+  closeGearSel();
+  if (s === P.sel) return;
+  if (!P.engine && s !== "P" && s !== "N") { HUD.banner("Start the engine first: hold the brake and tap 🔑", 2.4); return; }
+  if (P.park && !brakeHeld()) { HUD.banner("Hold the brake to shift out of P", 2); return; }
+  const moving = Math.abs(P.v) > 0.6;
+  if (moving && (s === "P" || s === "R" || (s === "D" && P.gear < 0))) { HUD.banner("Stop first, then change gear", 1.6); return; }
+  P.sel = s; P.park = s === "P"; P.gear = s === "D" ? 1 : s === "R" ? -1 : 0; tick(true);
 }
+function ignition() {
+  closeGearSel();
+  if (P.engine) {
+    if (!P.park || Math.abs(P.v) > 0.5) { HUD.banner("Stop and put it in P first, then switch off", 2); return; }
+    P.engine = false; HUD.banner("Engine off", 1.4); return;
+  }
+  if (P.cranking) return;
+  if (!P.park && P.gear !== 0) { HUD.banner("Put it in P to start the engine", 2); return; }
+  if (!brakeHeld()) { HUD.banner("Hold the brake, then tap 🔑 START", 2.2); return; }
+  P.cranking = true; SG.startT = 0.75;   // gearboxStep() finishes the start
+}
+function gearTap() {   // the gear button: 🔑 START while the engine is off, otherwise it opens the P R N D selector
+  if (!P.engine) { ignition(); return; }
+  const g = $("#gearSel"); if (g.classList.contains("open")) { closeGearSel(); return; }
+  const r = $("#gearBtn").getBoundingClientRect(); g.classList.add("open"); for (const k of "PRND") $("#g" + k).classList.toggle("cur", P.sel === k);
+  const h = g.getBoundingClientRect().height; g.style.left = Math.max(4, r.left - 70) + "px"; g.style.top = clamp(r.top + r.height / 2 - h / 2, 4, innerHeight - h - 4) + "px";
+  clearTimeout(gearTap.t); gearTap.t = setTimeout(closeGearSel, 5000);
+}
+function closeGearSel() { const g = $("#gearSel"); if (g) g.classList.remove("open"); }
 function toggleInd(d) { P.ind = P.ind === d ? 0 : d; P.indT = 0; }
 function toggleBelt() { P.belt = !P.belt; HUD.banner(P.belt ? "Seat belt on ✓" : "Seat belt off", 1.4); }
 // v0.38: on phones the camera button switches Chase <-> Cockpit; the driver's eye is for PC / tablets (settings: Camera)

@@ -48,7 +48,12 @@ function buildPractice() {
   for (let k = 0; k < 3; k++) strip(px + k * 2.6, py, px + k * 2.6, py - 5.5, 0.12);
   strip(px, py - 5.5, px + 5.2, py - 5.5, 0.12); board(g, px + 2.6, py + 3, "PARKING");
   // your trail: the last ~10 s of where the car went
-  PRACT.line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(Array.from({ length: 120 }, () => new THREE.Vector3())), new THREE.LineBasicMaterial({ color: 0xffa531, transparent: true, opacity: 0.75 }));
+  // v0.39: the trail fades from orange (now) into the asphalt (8 s ago); setting "Practice trail"
+  const tg = new THREE.BufferGeometry().setFromPoints(Array.from({ length: 100 }, () => new THREE.Vector3())), cols = new Float32Array(300);
+  const c0 = new THREE.Color(0x2a2c2f), c1 = new THREE.Color(0xffa531), cc = new THREE.Color();
+  for (let i = 0; i < 100; i++) { cc.copy(c0).lerp(c1, Math.pow(i / 99, 1.6)); cols.set([cc.r, cc.g, cc.b], i * 3); }
+  tg.setAttribute("color", new THREE.BufferAttribute(cols, 3));
+  PRACT.line = new THREE.Line(tg, new THREE.LineBasicMaterial({ vertexColors: true }));
   PRACT.line.frustumCulled = false; PRACT.line.visible = false; scene.add(PRACT.line);
 }
 // a small board on two legs with text, facing south-ish (readable from the lot)
@@ -65,7 +70,7 @@ function board(g, x, y, text, col = "#ffffff") {
 }
 // start of the straight, facing east
 function practiceStart() {
-  Object.assign(P, { x: PG.sx0 + 4, y: PG.sy, a: Math.PI / 2, v: 0, steer: 0, gear: 1, ind: 0 });
+  Object.assign(P, { x: PG.sx0 + 4, y: PG.sy, a: Math.PI / 2, v: 0, steer: 0, ind: 0 });
   WHL.v = 0; T.accident = 0; P.push = null; P.spin = 0; SAFE.q = []; SAFE.ok = false; netReset();
   PRACT.trail.length = 0; PRACT.cones.forEach((c) => { c.down = false; c.m.rotation.set(0, 0, 0); c.m.position.copy(V3(c.x, c.y, 0.36)); });
 }
@@ -73,10 +78,10 @@ function practiceStep(dt) {
   if (!PRACTICE) return;
   // trail
   PRACT.trailT -= dt;
-  if (PRACT.trailT <= 0) { PRACT.trailT = 0.08; PRACT.trail.push([P.x, P.y]); if (PRACT.trail.length > 120) PRACT.trail.shift(); }
+  if (PRACT.trailT <= 0) { PRACT.trailT = 0.08; if (Math.abs(P.v) > 0.3 || !PRACT.trail.length) { PRACT.trail.push([P.x, P.y]); if (PRACT.trail.length > 100) PRACT.trail.shift(); } }
   const pos = PRACT.line.geometry.attributes.position, n = PRACT.trail.length;
-  for (let i = 0; i < 120; i++) { const q = PRACT.trail[Math.max(0, n - 120 + i)] || [P.x, P.y]; pos.setXYZ(i, q[0], 0.07, -q[1]); }
-  pos.needsUpdate = true; PRACT.line.visible = n > 1;
+  for (let i = 0; i < 100; i++) { const q = PRACT.trail[Math.max(0, n - 100 + i)] || PRACT.trail[0] || [P.x, P.y]; pos.setXYZ(i, q[0], 0.07, -q[1]); }
+  pos.needsUpdate = true; PRACT.line.visible = n > 1 && SET.trail !== false;
   // cones: knocked over when the car's body passes over them
   const f = F(P.a), r = RT(P.a);
   for (const c of PRACT.cones) {

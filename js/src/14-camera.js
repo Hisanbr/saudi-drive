@@ -15,6 +15,13 @@ function applyCam() {
   if (bon && MYCAR.cv && !$("#cockpit").contains(MYCAR.cv)) $("#cockpit").appendChild(MYCAR.cv);   // v0.37: the live gauges sit in a dashboard strip at the bottom
   camPos.set(0, 0, 0);
 }
+// v0.39 garage preview: the camera circles your car slowly (the list covers the left half, so the car sits right of centre)
+function garageCam(dt) {
+  GAR.t = (GAR.t || 0) + dt * 0.35;
+  const a = P.a + 2.2 + GAR.t, R = CAR.len * 1.35 + 2.2, cx = P.x, cy = P.y, off = CAR.len * 0.32;
+  camera.position.copy(V3(cx + Math.sin(a) * R, cy + Math.cos(a) * R, 1.6 + CAR.seat * 0.35));
+  camera.lookAt(V3(cx + Math.cos(a) * off, cy - Math.sin(a) * off, 0.7));   // look a little left of the car -> the car sits right
+}
 function updateCamera(dt) {
   place(PM, P.x, P.y, P.a);
   if (SKY) SKY.position.set(P.x, 0, -P.y);

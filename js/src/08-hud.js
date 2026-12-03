@@ -51,9 +51,11 @@ const HUD = {
   frame() {
     const kmh = Math.abs(P.v) * 3.6, p = { limit: NP.lim };
     $("#spd").textContent = Math.round(kmh);
-    $("#gear").textContent = P.gear > 0 ? "D" : "R";
-    $("#gearBtn").textContent = P.gear > 0 ? "D" : "R";
-    $("#gearBtn").classList.toggle("rev", P.gear < 0);
+    $("#gear").textContent = P.engine ? P.sel : "OFF";
+    const gb = $("#gearBtn"); gb.textContent = P.engine ? P.sel : P.cranking ? "…" : "🔑";
+    gb.classList.toggle("rev", P.gear < 0); gb.classList.toggle("keyoff", !P.engine); gb.classList.toggle("pk", P.engine && P.park); gb.classList.toggle("nt", P.engine && P.sel === "N");
+    if (!P.engine && !P.cranking && state === "play" && (IN.gas > 0.2 || KB.gas)) HUD.banner("The engine is off: hold the brake and tap 🔑 START", 3);
+    else if (P.engine && P.park && state === "play" && (IN.gas > 0.2 || KB.gas)) HUD.banner("You are in P: hold the brake and tap the gear button → D", 3);
     if (this.lim !== p.limit) { this.lim = p.limit; $("#limit").innerHTML = window.speedSvg(p.limit); }
     $("#spdBox").classList.toggle("over", kmh > p.limit + 2);
     // v0.37: over-the-limit chime (like real cars): a soft ding, repeated every 2 s while you stay over. Setting "Speed chime".

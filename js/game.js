@@ -902,7 +902,7 @@ const place = (obj, x, y, a, h = 0) => { obj.position.set(x, h, -y); obj.rotatio
 // =====================================================================
 // PLAYER
 // =====================================================================
-const P = { x: 0, y: 0, a: 0, v: 0, steer: 0, gear: 1, belt: false, ind: 0, indT: 0, beam: 0, haz: false, braking: false, idx: 0, s: 0, d: 0, dot: 1, loc: null };
+const P = { x: 0, y: 0, a: 0, v: 0, steer: 0, gear: 1, sel: "D", park: false, engine: true, belt: false, ind: 0, indT: 0, beam: 0, haz: false, braking: false, idx: 0, s: 0, d: 0, dot: 1, loc: null };
 let PM, DASH, WHEEL, BL = [], INDL = [], REV;
 // the player's car (garage choice) — see cars.js
 const CARKEY = window.CARS && window.CARS[SET.car] ? SET.car : window.CARS && window.CARS.cls ? "cls" : "sedan", CAR = window.CARS[CARKEY];
@@ -1853,7 +1853,7 @@ function checkReroute(dt) {   // left the GPS route? find a new one (no checkpoi
 function placeCar(e, s, dl, dir) {
   const p = e.pts.reduce((b, q) => (Math.abs(q.s - s) < Math.abs(b.s - s) ? q : b), e.pts[0]);
   const h = p.a + (dir > 0 ? 0 : Math.PI), r = RT(h);
-  Object.assign(P, { x: p.x + r[0] * dl, y: p.y + r[1] * dl, a: h, v: 0, steer: 0, gear: 1, ind: 0 });
+  Object.assign(P, { x: p.x + r[0] * dl, y: p.y + r[1] * dl, a: h, v: 0, steer: 0, gear: P.park ? 0 : 1, sel: P.park ? "P" : "D", ind: 0 });
   P.loc = locate(P.x, P.y, null); P.idx = P.loc.i; P.s = P.loc.s;
   netReset(); T.accident = 0; respawnT = 0; P.push = null; P.spin = 0; SAFE.q = []; SAFE.ok = false;
 }
@@ -1868,7 +1868,7 @@ function recover() {
 function respawn(cpIndex = RUN.cp) {
   if (FREE) { const sp = NET.spawn; placeCar(sp.e, sp.s, sp.e.pts[0].off, sp.dir); if (JM) setRoute(sp); AG.forEach((o) => { if (o.role !== "ring") o.reset(); }); return; }
   const s = RT_.cps[cpIndex] ?? 0, q = pointAt(s, 0);
-  Object.assign(P, { x: q.x, y: q.y, a: q.a, v: 0, steer: 0, gear: 1, ind: 0 });
+  Object.assign(P, { x: q.x, y: q.y, a: q.a, v: 0, steer: 0, gear: P.park ? 0 : 1, sel: P.park ? "P" : "D", ind: 0 });
   P.idx = q.p.i; P.loc = locate(P.x, P.y, P.idx); P.s = P.loc.s;
   RT_.juncs.forEach((J) => { if (J.s0 > s) { J.minV = 99; J.sigL = J.sigR = false; if (J.light) J.light = null; } });
   netReset();
@@ -1929,9 +1929,11 @@ const HUD = {
   frame() {
     const kmh = Math.abs(P.v) * 3.6, p = { limit: NP.lim };
     $("#spd").textContent = Math.round(kmh);
-    $("#gear").textContent = P.gear > 0 ? "D" : "R";
-    $("#gearBtn").textContent = P.gear > 0 ? "D" : "R";
-    $("#gearBtn").classList.toggle("rev", P.gear < 0);
+    $("#gear").textContent = P.engine ? P.sel : "OFF";
+    const gb = $("#gearBtn"); gb.textContent = P.engine ? P.sel : P.cranking ? "…" : "🔑";
+    gb.classList.toggle("rev", P.gear < 0); gb.classList.toggle("keyoff", !P.engine); gb.classList.toggle("pk", P.engine && P.park); gb.classList.toggle("nt", P.engine && P.sel === "N");
+    if (!P.engine && !P.cranking && state === "play" && (IN.gas > 0.2 || KB.gas)) HUD.banner("The engine is off: hold the brake and tap 🔑 START", 3);
+    else if (P.engine && P.park && state === "play" && (IN.gas > 0.2 || KB.gas)) HUD.banner("You are in P: hold the brake and tap the gear button → D", 3);
     if (this.lim !== p.limit) { this.lim = p.limit; $("#limit").innerHTML = window.speedSvg(p.limit); }
     $("#spdBox").classList.toggle("over", kmh > p.limit + 2);
     // v0.37: over-the-limit chime (like real cars): a soft ding, repeated every 2 s while you stay over. Setting "Speed chime".
@@ -2043,7 +2045,34 @@ function playOnce(k, vol = 0.5, rate = 1) { if (!SND[k] || SET.snd === false) re
 // crossfaded and pitched by rpm; louder and brighter on the gas, muffled on the overrun; gear changes (cut + drop),
 // rev limiter, crackles on lift-off, turbo whistle + blow-off, wind, road rumble, bump thumps, tyre squeal.
 // Each car's character is data in cars.js -> sound {base, rough, gears, redline, pops, turbo}.
-const SG = { rpm: 850, gi: 1, cut: 0, boost: 0, popT: 0, lim: 0, lastGas: 0 };
+const SG = { rpm: 0, gi: 1, cut: 0, boost: 0, popT: 0, lim: 0, lastGas: 0, upShift: false, startT: 0 };
+// ---- v0.39 automatic gearbox + rev counter (runs every physics step; the needle, the sound and the shifts all use it).
+// cars.js sound.kpr[g] = km/h per 1000 rpm in gear g (real-car-like: tall top gears, e.g. Camry ≈ 1,900 rpm at 100 km/h).
+// Gentle gas shifts up early (~1,700 rpm), flat out near the redline; kickdown when you floor it; converter slip in 1st;
+// P / N: the engine revs freely; engine off: 0 rpm.
+function gearboxStep(dt) {
+  const SD = CAR.sound, kpr = SD.kpr, kmh = Math.abs(P.v) * 3.6, gas = FEEL.gas || 0, idle = SD.idle || 780, red = SD.redline, nG = kpr.length - 1;
+  SG.startT = Math.max(0, SG.startT - dt);
+  if (P.cranking && SG.startT <= 0) { P.cranking = false; P.engine = true; SG.rpm = idle * 1.6; HUD.banner("Engine on ✓ Hold the brake and shift to D", 2.6); }
+  let target;
+  if (!P.engine) target = SG.startT > 0 ? 250 + 150 * Math.sin(SG.startT * 40) : 0;
+  else if (P.gear === 0) target = idle + gas * (red * 0.9 - idle);
+  else {
+    const rpmAt = (g) => (kmh / kpr[g]) * 1000;
+    let gi = clamp(SG.gi || 1, 1, nG);
+    const upAt = 1700 + (red * 0.92 - 1700) * Math.pow(gas, 1.4);
+    if (P.gear < 0 || kmh < 2) gi = 1;
+    else {
+      while (gi < nG && rpmAt(gi) > upAt && rpmAt(gi + 1) > 1150) gi++;
+      while (gi > 1 && (rpmAt(gi) < 1050 || (gas > 0.8 && rpmAt(gi - 1) < red * 0.85 && rpmAt(gi) < red * 0.5))) gi--;
+    }
+    if (gi !== SG.gi) { if (gi > SG.gi) { SG.cut = 0.13; SG.upShift = true; } else if (P.braking) SG.rpm += (red - idle) * 0.12; SG.gi = gi; }
+    target = Math.max(rpmAt(gi), idle, gi === 1 ? idle + gas * 1700 * clamp(1 - kmh / 20, 0, 1) : 0);
+    if (gas > 0.9 && kmh > CAR.top * 0.97) target = red * 1.02;   // top speed: on the limiter
+  }
+  SG.rpm += (target - SG.rpm) * (1 - Math.exp(-(target > SG.rpm ? 7 + gas * 6 : 5) * dt));
+  SG.lim = P.engine && SG.rpm > red * 0.995 ? SG.lim + dt : 0;
+}
 function noiseBuf() { if (SG.nb) return SG.nb; const b = AC.createBuffer(1, AC.sampleRate * 2, AC.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) { d[i] = Math.random() * 2 - 1; } return (SG.nb = b); }
 function loopSrc(buf, out) { const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = buf; s.loop = true; g.gain.value = 0; s.connect(g); g.connect(out); s.start(); return { s, g }; }
 function burst(fq, q, dur, vol, out) {   // a short filtered noise burst (crackle, blow-off, thump body)
@@ -2087,32 +2116,14 @@ function engineAudio(dt) {
     }
     if (!ENG.lo && SND.englo && SND.enghi) { ENG.lo = loopSrc(SND.englo, ENG.eng); ENG.hi = loopSrc(SND.enghi, ENG.eng); }
     if (!ENG.skid && SND.skid) ENG.skid = loopSrc(SND.skid, ENG.bus);
-    const t = AC.currentTime, SD = CAR.sound, kmh = Math.abs(P.v) * 3.6, tops = SD.gears, gas = FEEL.gas || 0;
-    ENG.bus.gain.setTargetAtTime(1, t, 0.05);
+    const t = AC.currentTime, SD = CAR.sound, kmh = Math.abs(P.v) * 3.6, gas = FEEL.gas || 0;
+    if (P.engine) ENG.bus.gain.setTargetAtTime(1, t, 0.05);
     ENG.cabin.frequency.setTargetAtTime(SET.cam === "chase" ? 9000 : 2600, t, 0.1);
-    // automatic gearbox (v0.38): like a real automatic — gentle gas shifts up early (~2,200 rpm, quiet cruising),
-    // flat out shifts near the redline; kickdown to a lower gear when you floor it; a slipping converter when pulling away.
-    // gears[g] = speed (km/h) at the redline in gear g.
-    const span = SD.redline - 850, nG = tops.length - 1, topOf = (g) => (tops[g] >= 900 ? Math.max(CAR.top * 1.12, tops[g - 1] * 1.3) : tops[g]);
-    const rpmAt = (g) => 850 + span * kmh / topOf(g);
-    let gi = clamp(SG.gi || 1, 1, nG);
-    const upAt = 2200 + (SD.redline * 0.93 - 2200) * Math.pow(gas, 1.6);
-    if (P.gear < 0 || kmh < 2) gi = 1;
-    else {
-      while (gi < nG && rpmAt(gi) > upAt && rpmAt(gi + 1) > 1300) gi++;
-      while (gi > 1 && (rpmAt(gi) < 1200 || (gas > 0.85 && rpmAt(gi - 1) < SD.redline * 0.82 && rpmAt(gi) < SD.redline * 0.55))) gi--;
-    }
-    let target = Math.max(rpmAt(gi), gi === 1 ? 850 + gas * 1900 * clamp(1 - kmh / 25, 0, 1) : 0) + gas * 250;
-    if (gi !== SG.gi) {   // gear change: short torque cut, rpm drops (up) or blips (down)
-      if (gi > SG.gi && gas > 0.3) { SG.cut = 0.13; burst(220, 2, 0.06, 0.12); }
-      if (gi < SG.gi && P.braking) { SG.rpm += span * 0.18; }
-      SG.gi = gi;
-    }
-    // rev limiter: flat out but the car can't go faster (standing on the brake, top speed, stuck)
-    const stuck = gas > 0.9 && (P.braking || (kmh < 3 && P.gear > 0) || kmh > CAR.top * 0.97);
-    if (stuck) target = SD.redline * 1.02;
-    SG.rpm += (target - SG.rpm) * (1 - Math.exp(-(target > SG.rpm ? 7 + gas * 6 : 5) * dt));
-    let rpm = SG.rpm; SG.lim = rpm > SD.redline * 0.995 ? SG.lim + dt : 0;
+    // v0.39: gear + rpm come from gearboxStep() (runs with the physics, sound on or off); here only the sound reacts
+    const gi = SG.gi; let rpm = SG.rpm;
+    if (SG.upShift) { SG.upShift = false; if (gas > 0.3) burst(220, 2, 0.06, 0.12); }
+    if (SG.startT > 0 && Math.random() < dt * 14) burst(120 + Math.random() * 70, 3, 0.07, 0.22);   // starter motor
+    if (!P.engine) { ENG.bus.gain.setTargetAtTime(SG.startT > 0 ? 1 : 0.0001, t, 0.08); }
     const limCut = SG.lim > 0 && Math.floor(SG.lim / 0.07) % 2 === 1;   // bouncing off the limiter
     SG.cut = Math.max(0, SG.cut - dt);
     // load: on the gas = louder + brighter; off the gas = quieter + muffled (overrun)
@@ -2194,6 +2205,8 @@ addEventListener("keydown", (e) => {
   if (e.repeat) return;
   if (KEYS[e.code]) { const k = KEYS[e.code]; if (k === "gas" || k === "brake") KB[k] = 1; else IN[k] = 1; e.preventDefault(); }
   if (e.code === "KeyR") toggleGear();
+  if (e.code === "KeyI" || e.code === "Enter") ignition();
+  if (/^Digit[1-4]$/.test(e.code)) selectGear("PRND"[+e.code.slice(5) - 1]);
   if (e.code === "KeyG") toggleHaz();
   if (e.code === "KeyQ" || e.code === "KeyZ") toggleInd(-1);
   if (e.code === "KeyE" || e.code === "KeyX") toggleInd(1);
@@ -2210,7 +2223,7 @@ addEventListener("blur", () => { for (const k in IN) IN[k] = 0; KB.gas = KB.brak
 // with a generous margin, so fingers don't have to land exactly on a button and can slide between buttons.
 const CTL = [
   { id: "#tWheel", k: "wheel" }, { id: "#hornBtn", k: "horn" }, { id: "#tLeft", k: "left" }, { id: "#tRight", k: "right" }, { id: "#tGas", k: "gas" }, { id: "#tBrake", k: "brake" },
-  { id: "#gearBtn", tap: () => toggleGear() }, { id: "#bL", tap: () => toggleInd(-1) }, { id: "#bR", tap: () => toggleInd(1) },
+  { id: "#gearBtn", tap: () => gearTap() }, { id: "#gP", tap: () => selectGear("P") }, { id: "#gR", tap: () => selectGear("R") }, { id: "#gN", tap: () => selectGear("N") }, { id: "#gD", tap: () => selectGear("D") }, { id: "#gOff", tap: () => ignition() }, { id: "#bL", tap: () => toggleInd(-1) }, { id: "#bR", tap: () => toggleInd(1) },
   { id: "#hazBtn", tap: () => toggleHaz() }, { id: "#flashBtn", k: "flash" },
 ];
 CTL.forEach((c) => (c.node = $(c.id)));
@@ -2331,10 +2344,38 @@ $("#opR").oninput = (e) => { SET.btnAlpha = +e.target.value; document.documentEl
 applyLayout();
 const tap = (id, fn) => $(id).addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); fn(); });
 tap("#beltBtn", () => toggleBelt()); tap("#lightBtn", () => toggleLights()); tap("#camBtn", () => toggleCam()); tap("#pauseBtn", () => togglePause());
-function toggleGear() {
-  if (Math.abs(P.v) > 0.6) { HUD.banner("Stop first, then change gear", 1.6); return; }
-  P.gear = -P.gear;
+// ---- v0.39 like a real automatic: start with the engine off in P. Hold the brake + 🔑 to start; hold the brake to shift
+// out of P; P and R only when stopped; N <-> D while rolling is fine. Switch off in P (selector: 🔑 OFF).
+const brakeHeld = () => IN.brake > 0.05 || KB.brake || KB.b > 0.05;
+function toggleGear() { selectGear(P.sel === "R" ? "D" : "R"); }   // key R: D <-> R
+function selectGear(s) {
+  closeGearSel();
+  if (s === P.sel) return;
+  if (!P.engine && s !== "P" && s !== "N") { HUD.banner("Start the engine first: hold the brake and tap 🔑", 2.4); return; }
+  if (P.park && !brakeHeld()) { HUD.banner("Hold the brake to shift out of P", 2); return; }
+  const moving = Math.abs(P.v) > 0.6;
+  if (moving && (s === "P" || s === "R" || (s === "D" && P.gear < 0))) { HUD.banner("Stop first, then change gear", 1.6); return; }
+  P.sel = s; P.park = s === "P"; P.gear = s === "D" ? 1 : s === "R" ? -1 : 0; tick(true);
 }
+function ignition() {
+  closeGearSel();
+  if (P.engine) {
+    if (!P.park || Math.abs(P.v) > 0.5) { HUD.banner("Stop and put it in P first, then switch off", 2); return; }
+    P.engine = false; HUD.banner("Engine off", 1.4); return;
+  }
+  if (P.cranking) return;
+  if (!P.park && P.gear !== 0) { HUD.banner("Put it in P to start the engine", 2); return; }
+  if (!brakeHeld()) { HUD.banner("Hold the brake, then tap 🔑 START", 2.2); return; }
+  P.cranking = true; SG.startT = 0.75;   // gearboxStep() finishes the start
+}
+function gearTap() {   // the gear button: 🔑 START while the engine is off, otherwise it opens the P R N D selector
+  if (!P.engine) { ignition(); return; }
+  const g = $("#gearSel"); if (g.classList.contains("open")) { closeGearSel(); return; }
+  const r = $("#gearBtn").getBoundingClientRect(); g.classList.add("open"); for (const k of "PRND") $("#g" + k).classList.toggle("cur", P.sel === k);
+  const h = g.getBoundingClientRect().height; g.style.left = Math.max(4, r.left - 70) + "px"; g.style.top = clamp(r.top + r.height / 2 - h / 2, 4, innerHeight - h - 4) + "px";
+  clearTimeout(gearTap.t); gearTap.t = setTimeout(closeGearSel, 5000);
+}
+function closeGearSel() { const g = $("#gearSel"); if (g) g.classList.remove("open"); }
 function toggleInd(d) { P.ind = P.ind === d ? 0 : d; P.indT = 0; }
 function toggleBelt() { P.belt = !P.belt; HUD.banner(P.belt ? "Seat belt on ✓" : "Seat belt off", 1.4); }
 // v0.38: on phones the camera button switches Chase <-> Cockpit; the driver's eye is for PC / tablets (settings: Camera)
@@ -2370,8 +2411,10 @@ let shake = 0, bump = 0, bumpAmp = 1; const STB = { t: 0, d: 0 };
 const KMAX = (CAR.steer || 1) / 4.6;
 // where the car will go with the wheel as it is now: curvature (1/m), same maths as the physics, also when standing still
 const previewK = () => { const av = Math.max(Math.abs(P.v), 1.5); return clamp((P.steer * STEER_GAIN(av) * CAR.steer) / av, -KMAX, KMAX); };
-// v0.38 gas pedal: the bottom 20 % creeps (0–8 % power: walking pace up to ~7 km/h, for parking and traffic), then power builds evenly to full.
-const GAS_CURVE = (x) => (x <= 0 ? 0 : x < 0.2 ? x * 0.4 : 0.08 + 0.92 * Math.pow((x - 0.2) / 0.8, 1.1));
+// v0.39 gas pedal: power follows the pedal almost in a straight line (like a real car's drive-by-wire), a little front-loaded at the
+// very start. The walking-pace 'biting point' comes from the automatic's creep (no gas needed), see physics().
+const GAS_CURVE = (x) => (x <= 0.02 ? 0 : Math.pow(x, 0.9));
+const CREEP_V = 7 / 3.6;   // a real automatic in D rolls at ~6–8 km/h on its own when you release the brake
 const STEER_GAIN = (av) => 2.3 * clamp(av / 1.5, 0, 1) / (1 + av * 0.065);
 function physics(dt) {
   // v0.38: let go and the wheel unwinds like a real car's — slowly when parking, quicker at speed (setting: Wheel return)
@@ -2392,7 +2435,13 @@ function physics(dt) {
   // The wheel picture itself follows your thumb with no delay.
   { const want = (target - P.steer) * (1 - Math.exp(-9 * dt)), mx = (3.4 / (1 + Math.abs(P.v) * 0.035)) * dt; P.steer += clamp(want, -mx, mx); }
   let v = P.v;
-  const br = clamp(+ctl.brake || 0, 0, 1), g = br > 0.08 && !AUTO ? 0 : clamp(+ctl.gas || 0, 0, 1);   // v0.38: brake beats gas (like a real car's brake override)
+  if (AUTO && (!P.engine || P.gear === 0)) { P.engine = true; P.park = false; if (!P.gear) P.gear = 1; P.sel = P.gear > 0 ? "D" : "R"; }   // the autopilot starts the car itself
+  let br = clamp(+ctl.brake || 0, 0, 1); const gPed = br > 0.08 && !AUTO ? 0 : clamp(+ctl.gas || 0, 0, 1);   // v0.38: brake beats gas (like a real car's brake override)
+  if (P.park) br = 1;   // v0.39: P locks the wheels
+  // v0.39: no power with the engine off or in P / N; in D or R with the brake released the car creeps to walking pace
+  const drive = P.engine && P.gear !== 0;
+  let g = drive ? gPed : 0;
+  if (drive && !br && !AUTO) g = Math.max(g, 0.18 * clamp((CREEP_V - Math.abs(v)) / 0.6, 0, 1));
   const Vt = CAR.top / 3.6, av0 = Math.abs(v);
   const sand = FREE ? !NP.node && NP.dist > (NP.p ? NP.p.hw + 5 : 99) && !practiceIn(P.x, P.y) : P.loc && P.loc.dist > 14;
   const resist = 0.16 + 0.00034 * av0 * av0 + (sand ? 2.2 + 0.006 * av0 * av0 : 0);
@@ -2405,7 +2454,7 @@ function physics(dt) {
   else if (g) {
     if (P.gear > 0) {
       if (v < 0) v = Math.min(0, v + 7 * g * dt);
-      else { const pull = CAR.accel * g * Math.max(0, 1 - Math.pow(v / (Vt * 1.12), 2.2)); v += (pull - resist - (1 - g) * 0.5 * Math.min(1, v / 10)) * dt; v = Math.max(0, v); }
+      else { const pull = CAR.accel * g * Math.max(0, 1 - Math.pow(v / (Vt * 1.12), 2.2)); v += (pull - resist) * dt; v = Math.max(0, v); }
     } else { if (v > 0) v = Math.max(0, v - 7 * g * dt); else v = Math.max(-5, v - 2.2 * g * dt); }
   } else {
     const drag = (resist + 0.75) * dt; v = Math.abs(v) <= drag ? 0 : v - Math.sign(v) * drag;   // coasting: engine braking + rolling + air
@@ -2415,8 +2464,9 @@ function physics(dt) {
   const lonA = (v - P.v) / dt;
   FEEL.lon += (lonA - FEEL.lon) * (1 - Math.exp(-6 * dt));
   if (lonA < -11 && Math.abs(v) > 6 && FEEL.vibT <= 0) { vibrate(35); FEEL.vibT = 1.2; }
-  FEEL.vibT -= dt; FEEL.gas = g;   // v0.38: after brake override
-  P.v = v; P.braking = !!ctl.brake;
+  FEEL.vibT -= dt; FEEL.gas = P.engine ? gPed : 0;   // the engine's throttle (revs freely in P / N)
+  P.v = v; P.braking = !!ctl.brake && !P.park;
+  gearboxStep(dt);
   const av = Math.abs(v);
   if (yawRate === null) {
     yawRate = P.steer * STEER_GAIN(av) * CAR.steer * Math.sign(v || 1);
@@ -2537,7 +2587,7 @@ function joltStep(dt, g, br, resist, Vt) {
   // under gas / brake the speed is pulled towards the garage numbers (Classic pull curve, CAR.brake), so every car keeps its
   // character (0–100 km/h, top speed) whatever Jolt's gearbox does; gear changes still show as small dips.
   // a shadow speed runs the Classic model; Jolt's speed is pulled towards it (gaps from gear changes still show)
-  if (fwd > 0) { const sv = JPH.vS; JPH.vS = sv + (CAR.accel * fwd - (0.16 + 0.00034 * sv * sv) - (1 - g) * 0.5 * Math.min(1, Math.abs(sv) / 10)) * dt; }   // v0.38: part-throttle drag grows with speed, so a light foot still pulls away
+  if (fwd > 0) { const sv = JPH.vS; JPH.vS = sv + (CAR.accel * fwd - (0.16 + 0.00034 * sv * sv) - 0.0 * g) * dt; }   // v0.39: no part-throttle drag (a light foot pulls away like a real car)
   else if (brake && as > 0.3) { const b = (CAR.brake * brake + resist) * dt; JPH.vS = Math.abs(JPH.vS) <= b ? 0 : JPH.vS - Math.sign(JPH.vS) * b; }
   else JPH.vS = null;
   if (JPH.vS !== null) { JPH.vS = clamp(JPH.vS, s.v - 2, s.v + 2); v = s.v + (JPH.vS - s.v) * (1 - Math.exp(-10 * dt)); }
@@ -2628,7 +2678,7 @@ function drawCluster() {
   c.textAlign = "center"; c.textBaseline = "middle";
   c.fillStyle = "#fff"; c.font = "bold 34px sans-serif"; c.fillText(String(Math.round(kmh)), W / 2, 70);
   c.fillStyle = "#8a96a3"; c.font = "12px sans-serif"; c.fillText("km/h", W / 2, 94);
-  c.fillStyle = P.gear < 0 ? "#ffcc00" : "#7fe08a"; c.font = "bold 22px sans-serif"; c.fillText(P.gear < 0 ? "R" : "D", W / 2, 124);
+  c.fillStyle = !P.engine ? "#777" : P.gear < 0 ? "#ffcc00" : P.park ? "#9fd8ff" : "#7fe08a"; c.font = "bold 22px sans-serif"; c.fillText(P.engine ? P.sel : "OFF", W / 2, 124);
   const blink = Math.floor(performance.now() / 380) % 2 === 0;
   const lamp = (x, y, on, color, draw) => { c.save(); c.translate(x, y); c.globalAlpha = on ? 1 : 0.13; c.fillStyle = c.strokeStyle = color; draw(); c.restore(); };
   const arrow = (d) => () => { c.beginPath(); c.moveTo(14 * d, 0); c.lineTo(0, -10); c.lineTo(0, -4); c.lineTo(-12 * d, -4); c.lineTo(-12 * d, 4); c.lineTo(0, 4); c.lineTo(0, 10); c.closePath(); c.fill(); };
@@ -2753,6 +2803,13 @@ function applyCam() {
   document.body.classList.toggle("cockpit", bon);
   if (bon && MYCAR.cv && !$("#cockpit").contains(MYCAR.cv)) $("#cockpit").appendChild(MYCAR.cv);   // v0.37: the live gauges sit in a dashboard strip at the bottom
   camPos.set(0, 0, 0);
+}
+// v0.39 garage preview: the camera circles your car slowly (the list covers the left half, so the car sits right of centre)
+function garageCam(dt) {
+  GAR.t = (GAR.t || 0) + dt * 0.35;
+  const a = P.a + 2.2 + GAR.t, R = CAR.len * 1.35 + 2.2, cx = P.x, cy = P.y, off = CAR.len * 0.32;
+  camera.position.copy(V3(cx + Math.sin(a) * R, cy + Math.cos(a) * R, 1.6 + CAR.seat * 0.35));
+  camera.lookAt(V3(cx + Math.cos(a) * off, cy - Math.sin(a) * off, 0.7));   // look a little left of the car -> the car sits right
 }
 function updateCamera(dt) {
   place(PM, P.x, P.y, P.a);
@@ -3055,7 +3112,7 @@ function loop(t) {
     HUD.frame(); TEST.frame();
   }
   autoQuality(dt); fpsCounter(dt);
-  if (PM) { updateCamera(dt); updateAids(dt); updateMyCar(dt); }
+  if (PM) { updateCamera(dt); updateAids(dt); updateMyCar(dt); if (state === "garage") garageCam(dt); }
   renderer.render(scene, camera);
   renderSideMirrors();
   renderMirror();
@@ -3069,12 +3126,15 @@ function startRun() {
   WORLD.cones.forEach((c) => (c.hit = false));
   const m4 = new THREE.Matrix4();
   WORLD.cones.forEach((c, i) => { m4.makeTranslation(c.x, 0.38, -c.y); WORLD.coneMesh.setMatrixAt(i, m4); }); WORLD.coneMesh.instanceMatrix.needsUpdate = true;
-  P.belt = false; respawn(0); if (PRACTICE) { practiceStart(); RUN.god = true; P.belt = true; } AG.forEach((o) => o.reset()); tfReset();
+  P.belt = false; respawn(0);
+  Object.assign(P, { engine: false, cranking: false, park: true, gear: 0, sel: "P" }); SG.rpm = 0;   // v0.39: every drive starts with the engine off, in P
+  if (PRACTICE) { practiceStart(); RUN.god = true; P.belt = true; } AG.forEach((o) => o.reset()); tfReset();
   HUD.update(); state = "play";
   if (JOBK) { jobSeed = navigator.webdriver ? 12345 : (Date.now() % 2147483646) + 1; /* automated tests repeat the same jobs */ Object.assign(JOB, { stage: "pickup", done: 0, comfort: 100, roughT: 0 }); TARGET = randomSpot(P.x, P.y); setRoute({ e: NET.spawn.e, dir: NET.spawn.dir, s: NET.spawn.s }); jobMarker(); }
   if (PRACTICE) HUD.banner("Practice ground: no traffic, no fines. Try the straight, the slalom, the circles. ↺ Start puts you back.", 6);
   else if (JM) HUD.banner(JM.name + ": " + JM.brief + " Fasten your seat belt.", 6);
   else if (FREE) HUD.banner("Free drive in Jeddah: go anywhere. Fasten your seat belt. Fines still count!", 5);
+  HUD.banner("🔑 Hold the brake and tap the key to start, then shift to D", 6);
   document.body.dataset.state = "play";
   FPS.warm = 3;
 }
@@ -3118,6 +3178,8 @@ function jobComfort(dt) {   // passenger / fragile parcel aboard: hard braking, 
   const rough = FEEL.lon < -4.0 ? "hard braking" : FEEL.lon > 2.9 ? "hard acceleration" : Math.abs(FEEL.lat) > 4.2 ? "a sharp turn" : null;
   if (rough) { JOB.comfort = Math.max(0, JOB.comfort - 8); JOB.roughT = 1.5; HUD.mistake({ en: JOBK === "taxi" ? "Passenger: that was rough!" : "Careful, fragile parcels!", tip: "Too much " + rough + ". Comfort " + JOB.comfort + "%" }); }
 }
+const bestStars = () => { try { return JSON.parse(localStorage.getItem("sdz.best") || "{}"); } catch (e) { return {}; } };
+const GAR = { cam: null };
 function finishRun() {
   RUN.finished = true; RUN.over = true; state = "result"; document.body.dataset.state = "result";
   const mn = RUN.fines.reduce((a, f) => a + f.min, 0), mx = RUN.fines.reduce((a, f) => a + f.max, 0);
@@ -3125,6 +3187,7 @@ function finishRun() {
   let stars = perfect ? 3 : !RUN.fines.length ? 2 : 1;   // 3 = no fines, no mistakes; 2 = no fines; 1 = finished
   if (JOBK) stars = RUN.fines.length ? 1 : JOB.comfort >= 90 ? 3 : JOB.comfort >= 70 ? 2 : 1;
   $("#resStars").textContent = "★".repeat(stars) + "☆".repeat(3 - stars);
+  if (!PRACTICE && !(FREE && !JM)) { const b = bestStars(); if ((b[MODE] || 0) < stars) { b[MODE] = stars; try { localStorage.setItem("sdz.best", JSON.stringify(b)); } catch (e) {} } }
   $("#resHead").textContent = perfect ? "Perfect drive!" : RUN.fines.length ? (FREE ? "Drive finished — with fines" : "Mission complete — with fines") : "Zero fines!";
   $("#resSum").textContent = mn ? `SAR ${fmt(mn)}${mx > mn ? " – " + fmt(mx) : ""}` : "SAR 0";
   $("#resSum").classList.toggle("bad", mn > 0);
@@ -3506,7 +3569,12 @@ function buildPractice() {
   for (let k = 0; k < 3; k++) strip(px + k * 2.6, py, px + k * 2.6, py - 5.5, 0.12);
   strip(px, py - 5.5, px + 5.2, py - 5.5, 0.12); board(g, px + 2.6, py + 3, "PARKING");
   // your trail: the last ~10 s of where the car went
-  PRACT.line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(Array.from({ length: 120 }, () => new THREE.Vector3())), new THREE.LineBasicMaterial({ color: 0xffa531, transparent: true, opacity: 0.75 }));
+  // v0.39: the trail fades from orange (now) into the asphalt (8 s ago); setting "Practice trail"
+  const tg = new THREE.BufferGeometry().setFromPoints(Array.from({ length: 100 }, () => new THREE.Vector3())), cols = new Float32Array(300);
+  const c0 = new THREE.Color(0x2a2c2f), c1 = new THREE.Color(0xffa531), cc = new THREE.Color();
+  for (let i = 0; i < 100; i++) { cc.copy(c0).lerp(c1, Math.pow(i / 99, 1.6)); cols.set([cc.r, cc.g, cc.b], i * 3); }
+  tg.setAttribute("color", new THREE.BufferAttribute(cols, 3));
+  PRACT.line = new THREE.Line(tg, new THREE.LineBasicMaterial({ vertexColors: true }));
   PRACT.line.frustumCulled = false; PRACT.line.visible = false; scene.add(PRACT.line);
 }
 // a small board on two legs with text, facing south-ish (readable from the lot)
@@ -3523,7 +3591,7 @@ function board(g, x, y, text, col = "#ffffff") {
 }
 // start of the straight, facing east
 function practiceStart() {
-  Object.assign(P, { x: PG.sx0 + 4, y: PG.sy, a: Math.PI / 2, v: 0, steer: 0, gear: 1, ind: 0 });
+  Object.assign(P, { x: PG.sx0 + 4, y: PG.sy, a: Math.PI / 2, v: 0, steer: 0, ind: 0 });
   WHL.v = 0; T.accident = 0; P.push = null; P.spin = 0; SAFE.q = []; SAFE.ok = false; netReset();
   PRACT.trail.length = 0; PRACT.cones.forEach((c) => { c.down = false; c.m.rotation.set(0, 0, 0); c.m.position.copy(V3(c.x, c.y, 0.36)); });
 }
@@ -3531,10 +3599,10 @@ function practiceStep(dt) {
   if (!PRACTICE) return;
   // trail
   PRACT.trailT -= dt;
-  if (PRACT.trailT <= 0) { PRACT.trailT = 0.08; PRACT.trail.push([P.x, P.y]); if (PRACT.trail.length > 120) PRACT.trail.shift(); }
+  if (PRACT.trailT <= 0) { PRACT.trailT = 0.08; if (Math.abs(P.v) > 0.3 || !PRACT.trail.length) { PRACT.trail.push([P.x, P.y]); if (PRACT.trail.length > 100) PRACT.trail.shift(); } }
   const pos = PRACT.line.geometry.attributes.position, n = PRACT.trail.length;
-  for (let i = 0; i < 120; i++) { const q = PRACT.trail[Math.max(0, n - 120 + i)] || [P.x, P.y]; pos.setXYZ(i, q[0], 0.07, -q[1]); }
-  pos.needsUpdate = true; PRACT.line.visible = n > 1;
+  for (let i = 0; i < 100; i++) { const q = PRACT.trail[Math.max(0, n - 100 + i)] || PRACT.trail[0] || [P.x, P.y]; pos.setXYZ(i, q[0], 0.07, -q[1]); }
+  pos.needsUpdate = true; PRACT.line.visible = n > 1 && SET.trail !== false;
   // cones: knocked over when the car's body passes over them
   const f = F(P.a), r = RT(P.a);
   for (const c of PRACT.cones) {
@@ -3747,20 +3815,34 @@ function chooseMode(m) {
 $("#startBtn").onclick = () => { document.body.dataset.state = "missions"; state = "missions"; };
 $("#mBack").onclick = () => { document.body.dataset.state = "menu"; state = "menu"; };
 (() => {   // mission list: the Training route first, the jobs, then the Jeddah missions
-  const list = [{ m: "practice", name: "🅿 Practice ground", sub: "Empty lot + loop road · try the steering and pedals · no fines" }, { m: "mission", name: "Training route", sub: "Town, highway & desert · checkpoints" },
-    { m: "taxi", name: "🚕 Taxi shift (Jeddah)", sub: "3 random passengers · smooth driving scores comfort" },
-    { m: "delivery", name: "📦 Delivery run (Jeddah)", sub: "4 fragile parcels and back to the depot" }]
-    .concat(((window.JEDDAH && window.JEDDAH.missions) || []).map((q, i) => ({ m: "jm:" + i, name: "Jeddah · " + q.name, sub: q.level + " · " + q.brief })));
-  list.forEach((q) => {
-    const b = document.createElement("button"); b.className = "mlist" + (q.m === MODE ? " cur" : "");
-    b.innerHTML = "<b></b><small></small>"; b.querySelector("b").textContent = q.name; b.querySelector("small").textContent = q.sub;
-    b.onclick = () => chooseMode(q.m); $("#mList").appendChild(b);
-  });
+  // v0.39: grouped, with level and your best stars (saved on this device by finishRun)
+  const best = bestStars();
+  const groups = [
+    ["Jeddah missions", ((window.JEDDAH && window.JEDDAH.missions) || []).map((q, i) => ({ m: "jm:" + i, name: q.name, sub: q.brief, lvl: q.level }))],
+    ["Jobs", [{ m: "taxi", name: "🚕 Taxi shift", sub: "3 random passengers · smooth driving scores comfort" }, { m: "delivery", name: "📦 Delivery run", sub: "4 fragile parcels and back to the depot" }]],
+    ["Training", [{ m: "mission", name: "Training route", sub: "Town, highway & desert · checkpoints", lvl: "Easy" }, { m: "practice", name: "🅿 Practice ground", sub: "Empty lot + loop road · no traffic, no fines" }]],
+  ];
+  for (const [title, list] of groups) {
+    const h = document.createElement("div"); h.className = "msec"; h.textContent = title; $("#mList").appendChild(h);
+    list.forEach((q) => {
+      const b = document.createElement("button"); b.className = "mlist" + (q.m === MODE ? " cur" : "");
+      b.innerHTML = '<span class="mtop"><b></b><span><span class="best"></span> <span class="lvl"></span></span></span><small></small>';
+      b.querySelector("b").textContent = q.name; b.querySelector("small").textContent = q.sub;
+      const lv = b.querySelector(".lvl"); if (q.lvl) lv.textContent = q.lvl; else lv.remove();
+      const st = best[q.m]; b.querySelector(".best").textContent = st ? "★".repeat(st) + "☆".repeat(3 - st) : "";
+      b.onclick = () => chooseMode(q.m); $("#mList").appendChild(b);
+    });
+  }
 })();
 $("#freeBtn").onclick = () => chooseMode("free");
 // garage: pick your car and colour (saved on this device; the page reloads to build the new car)
-$("#garageBtn").onclick = () => { document.body.dataset.state = "garage"; state = "garage"; };
-$("#gBack").onclick = () => { document.body.dataset.state = "menu"; state = "menu"; };
+// v0.39: the garage shows your car turning slowly (camera orbit in updateCamera); picking a car or colour reloads straight
+// back into the garage; "Test drive" opens the practice ground with this car.
+function openGarage() { document.body.dataset.state = "garage"; state = "garage"; GAR.cam = SET.cam; SET.cam = "chase"; applyCam(); }
+$("#garageBtn").onclick = openGarage;
+$("#gBack").onclick = () => { SET.cam = GAR.cam || SET.cam; applyCam(); document.body.dataset.state = "menu"; state = "menu"; };
+$("#gTest").onclick = () => { SET.cam = GAR.cam || SET.cam; saveSet(); chooseMode("practice"); };
+const toGarage = () => { try { sessionStorage.setItem("sdz.garage", "1"); } catch (e) {} location.reload(); };
 (() => {
   const list = $("#gList"), cols = $("#gCols");
   const bar = (v) => `<i style="width:${Math.round(clamp(v, 0, 1) * 100)}%"></i>`;
@@ -3768,16 +3850,17 @@ $("#gBack").onclick = () => { document.body.dataset.state = "menu"; state = "men
     const b = document.createElement("button"); b.className = "mlist" + (k === CARKEY ? " cur" : "");
     b.innerHTML = `<b></b><small></small><span class="gstats">Pull <span class="gb">${bar(C.accel / 3.4)}</span> Top <span class="gb">${bar((C.top - 140) / 60)}</span> Brakes <span class="gb">${bar((C.brake - 7) / 3)}</span> Turning <span class="gb">${bar((C.steer - 0.7) / 0.5)}</span> Size <span class="gb">${bar((C.len - 3.8) / 1.6)}</span></span>`;
     b.querySelector("b").textContent = C.name; b.querySelector("small").textContent = C.note;
-    b.onclick = () => { SET.car = k; saveSet(); location.reload(); };
+    b.onclick = () => { SET.car = k; SET.cam = GAR.cam || SET.cam; saveSet(); toGarage(); };
     list.appendChild(b);
   });
   (window.CAR_COLORS || []).forEach((c, i) => {
     const s = document.createElement("button"); s.className = "swatch" + ((SET.color ?? 0) === i ? " cur" : ""); s.style.background = "#" + c.toString(16).padStart(6, "0");
-    s.onclick = () => { SET.color = i; saveSet(); location.reload(); }; cols.appendChild(s);
+    s.onclick = () => { SET.color = i; SET.cam = GAR.cam || SET.cam; saveSet(); toGarage(); }; cols.appendChild(s);
   });
 })();
 $("#endFree").onclick = () => { finishRun(); };
 if (PRACTICE) document.body.classList.add("practice");
+try { if (sessionStorage.getItem("sdz.garage")) { sessionStorage.removeItem("sdz.garage"); setTimeout(openGarage, 0); } } catch (e) {}
 tap("#pkStart", () => { if (state === "play") practiceStart(); });
 if (FREE) { document.body.classList.add("free"); $("#toCp").textContent = "Put my car back on the road"; $("#restart").textContent = JM ? "Restart mission" : "Restart free drive"; }
 $("#againBtn").onclick = () => startRun();
@@ -3795,6 +3878,7 @@ $("#sSide").addEventListener("click", applyCtlMode);
 bindSet("#sRet", "ret", (v) => `Wheel return: ${+v >= 1.5 ? "quick" : +v && +v < 0.9 ? "slow" : "normal"} (how fast it straightens when you let go)`);
 bindSet("#sTiltInv", "tiltInv", (v) => `Tilt direction: ${v ? "inverted" : "normal"} (tilt steering)`);
 $("#sCtl").addEventListener("click", applyCtlMode);
+bindSet("#sTrail", "trail", (v) => `Practice trail: ${v === false ? "off" : "on"} (where you drove)`);
 bindSet("#sGood", "good", (v) => `Good-job chime: ${v === false ? "off" : "on"} (when you follow a rule)`);
 bindSet("#sSteer", "steer", (v) => `Steering sensitivity: ${v <= 0.8 ? "gentle" : v >= 1.25 ? "sharp" : "normal"}`);
 bindSet("#sCards", "cards", (v) => `Sign cards: ${v ? "on" : "off"}`);
@@ -3815,15 +3899,16 @@ bindSet("#sQ", "quality", (v) => `Graphics: ${v === "auto" ? "auto" : ["high", "
 function tryFull() { if (TOUCH && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); }
 
 // headless test hooks
-window.SDZ = { WORLD, SET, practiceIn, practiceStart, PRACT, GAS_CURVE, TILT, WHL, get CAR() { return CAR; }, city: { NAV, JOBS, navGo, navClear, addrOf, startDelivery, stopJobs, hitchSpawn, openMap, closeMap, LANDMARKS, randomSpot: (min, max) => randomSpot(P.x, P.y, min, max) }, hero: () => ({ on: !!PM.userData.hero, err: HERO.err, wheels: (PM.userData.wheels || []).length, car: CARKEY }), sound: () => SG.out || null, wheelDeg: () => WHEEL_DEG(), JPH, jolt: () => joltInfo(), assets: () => assetInfo(), loadAssets, spot: (d) => { const r = spot(d); return { e: r.e.id, dir: r.dir, s: r.s }; }, places: () => window.PLACES, AIDS, toggleLights, toggleHaz, T, tfPut, kerbDist,
-  P, RUN, RT: RT_, NET, NP, JM, JOB, AG, TF, findRoute: (a, b) => findRoute(NET, a, b), start: startRun, respawn, IN, AP,
+window.SDZ = { WORLD, SET, SG, practiceIn, practiceStart, PRACT, GAS_CURVE, TILT, WHL, get CAR() { return CAR; }, city: { NAV, JOBS, navGo, navClear, addrOf, startDelivery, stopJobs, hitchSpawn, openMap, closeMap, LANDMARKS, randomSpot: (min, max) => randomSpot(P.x, P.y, min, max) }, hero: () => ({ on: !!PM.userData.hero, err: HERO.err, wheels: (PM.userData.wheels || []).length, car: CARKEY }), sound: () => SG.out || null, wheelDeg: () => WHEEL_DEG(), JPH, jolt: () => joltInfo(), assets: () => assetInfo(), loadAssets, spot: (d) => { const r = spot(d); return { e: r.e.id, dir: r.dir, s: r.s }; }, places: () => window.PLACES, AIDS, toggleLights, toggleHaz, T, tfPut, kerbDist,
+  P, RUN, RT: RT_, NET, NP, JM, JOB, AG, TF, findRoute: (a, b) => findRoute(NET, a, b), start: () => { startRun(); Object.assign(P, { engine: true, park: false, gear: 1, sel: "D" }); },   // tests: ready to drive
+  startCold: startRun, ignition, selectGear, respawn, IN, AP,
   setAuto(v) { AUTO = v; if (v) { P.belt = true; if (SET.night) { P.beam = 1; applyLights(); } } },
   // put the car on any road of the network: edge id, metres along it, metres right of the centre (in the driving direction), direction +1/-1
   place(eid, s, dl = "right", dir = 1, kmh = 0) {   // dl: metres right of the centre, or "right" / "inner" lane
     const e = NET.edges[eid], p = e.pts.reduce((b, q) => (Math.abs(q.s - s) < Math.abs(b.s - s) ? q : b), e.pts[0]);
     if (dl === "right") dl = p.off; else if (dl === "inner") dl = p.off - LANE * (lanesOfPt(p) - 1);
     const h = p.a + (dir > 0 ? 0 : Math.PI), r = RT(h);
-    Object.assign(P, { x: p.x + r[0] * dl, y: p.y + r[1] * dl, a: h, v: kmh / 3.6, gear: 1, steer: 0, ind: 0 });
+    Object.assign(P, { x: p.x + r[0] * dl, y: p.y + r[1] * dl, a: h, v: kmh / 3.6, gear: 1, sel: "D", park: false, engine: true, steer: 0, ind: 0 });
     P.loc = locate(P.x, P.y, null); P.idx = P.loc.i; P.s = P.loc.s; netReset();
     return { e: e.id, kind: e.route ? "route" : "side", lim: NP.lim };
   },

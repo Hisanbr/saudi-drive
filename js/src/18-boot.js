@@ -47,20 +47,34 @@ function chooseMode(m) {
 $("#startBtn").onclick = () => { document.body.dataset.state = "missions"; state = "missions"; };
 $("#mBack").onclick = () => { document.body.dataset.state = "menu"; state = "menu"; };
 (() => {   // mission list: the Training route first, the jobs, then the Jeddah missions
-  const list = [{ m: "practice", name: "🅿 Practice ground", sub: "Empty lot + loop road · try the steering and pedals · no fines" }, { m: "mission", name: "Training route", sub: "Town, highway & desert · checkpoints" },
-    { m: "taxi", name: "🚕 Taxi shift (Jeddah)", sub: "3 random passengers · smooth driving scores comfort" },
-    { m: "delivery", name: "📦 Delivery run (Jeddah)", sub: "4 fragile parcels and back to the depot" }]
-    .concat(((window.JEDDAH && window.JEDDAH.missions) || []).map((q, i) => ({ m: "jm:" + i, name: "Jeddah · " + q.name, sub: q.level + " · " + q.brief })));
-  list.forEach((q) => {
-    const b = document.createElement("button"); b.className = "mlist" + (q.m === MODE ? " cur" : "");
-    b.innerHTML = "<b></b><small></small>"; b.querySelector("b").textContent = q.name; b.querySelector("small").textContent = q.sub;
-    b.onclick = () => chooseMode(q.m); $("#mList").appendChild(b);
-  });
+  // v0.39: grouped, with level and your best stars (saved on this device by finishRun)
+  const best = bestStars();
+  const groups = [
+    ["Jeddah missions", ((window.JEDDAH && window.JEDDAH.missions) || []).map((q, i) => ({ m: "jm:" + i, name: q.name, sub: q.brief, lvl: q.level }))],
+    ["Jobs", [{ m: "taxi", name: "🚕 Taxi shift", sub: "3 random passengers · smooth driving scores comfort" }, { m: "delivery", name: "📦 Delivery run", sub: "4 fragile parcels and back to the depot" }]],
+    ["Training", [{ m: "mission", name: "Training route", sub: "Town, highway & desert · checkpoints", lvl: "Easy" }, { m: "practice", name: "🅿 Practice ground", sub: "Empty lot + loop road · no traffic, no fines" }]],
+  ];
+  for (const [title, list] of groups) {
+    const h = document.createElement("div"); h.className = "msec"; h.textContent = title; $("#mList").appendChild(h);
+    list.forEach((q) => {
+      const b = document.createElement("button"); b.className = "mlist" + (q.m === MODE ? " cur" : "");
+      b.innerHTML = '<span class="mtop"><b></b><span><span class="best"></span> <span class="lvl"></span></span></span><small></small>';
+      b.querySelector("b").textContent = q.name; b.querySelector("small").textContent = q.sub;
+      const lv = b.querySelector(".lvl"); if (q.lvl) lv.textContent = q.lvl; else lv.remove();
+      const st = best[q.m]; b.querySelector(".best").textContent = st ? "★".repeat(st) + "☆".repeat(3 - st) : "";
+      b.onclick = () => chooseMode(q.m); $("#mList").appendChild(b);
+    });
+  }
 })();
 $("#freeBtn").onclick = () => chooseMode("free");
 // garage: pick your car and colour (saved on this device; the page reloads to build the new car)
-$("#garageBtn").onclick = () => { document.body.dataset.state = "garage"; state = "garage"; };
-$("#gBack").onclick = () => { document.body.dataset.state = "menu"; state = "menu"; };
+// v0.39: the garage shows your car turning slowly (camera orbit in updateCamera); picking a car or colour reloads straight
+// back into the garage; "Test drive" opens the practice ground with this car.
+function openGarage() { document.body.dataset.state = "garage"; state = "garage"; GAR.cam = SET.cam; SET.cam = "chase"; applyCam(); }
+$("#garageBtn").onclick = openGarage;
+$("#gBack").onclick = () => { SET.cam = GAR.cam || SET.cam; applyCam(); document.body.dataset.state = "menu"; state = "menu"; };
+$("#gTest").onclick = () => { SET.cam = GAR.cam || SET.cam; saveSet(); chooseMode("practice"); };
+const toGarage = () => { try { sessionStorage.setItem("sdz.garage", "1"); } catch (e) {} location.reload(); };
 (() => {
   const list = $("#gList"), cols = $("#gCols");
   const bar = (v) => `<i style="width:${Math.round(clamp(v, 0, 1) * 100)}%"></i>`;
@@ -68,16 +82,17 @@ $("#gBack").onclick = () => { document.body.dataset.state = "menu"; state = "men
     const b = document.createElement("button"); b.className = "mlist" + (k === CARKEY ? " cur" : "");
     b.innerHTML = `<b></b><small></small><span class="gstats">Pull <span class="gb">${bar(C.accel / 3.4)}</span> Top <span class="gb">${bar((C.top - 140) / 60)}</span> Brakes <span class="gb">${bar((C.brake - 7) / 3)}</span> Turning <span class="gb">${bar((C.steer - 0.7) / 0.5)}</span> Size <span class="gb">${bar((C.len - 3.8) / 1.6)}</span></span>`;
     b.querySelector("b").textContent = C.name; b.querySelector("small").textContent = C.note;
-    b.onclick = () => { SET.car = k; saveSet(); location.reload(); };
+    b.onclick = () => { SET.car = k; SET.cam = GAR.cam || SET.cam; saveSet(); toGarage(); };
     list.appendChild(b);
   });
   (window.CAR_COLORS || []).forEach((c, i) => {
     const s = document.createElement("button"); s.className = "swatch" + ((SET.color ?? 0) === i ? " cur" : ""); s.style.background = "#" + c.toString(16).padStart(6, "0");
-    s.onclick = () => { SET.color = i; saveSet(); location.reload(); }; cols.appendChild(s);
+    s.onclick = () => { SET.color = i; SET.cam = GAR.cam || SET.cam; saveSet(); toGarage(); }; cols.appendChild(s);
   });
 })();
 $("#endFree").onclick = () => { finishRun(); };
 if (PRACTICE) document.body.classList.add("practice");
+try { if (sessionStorage.getItem("sdz.garage")) { sessionStorage.removeItem("sdz.garage"); setTimeout(openGarage, 0); } } catch (e) {}
 tap("#pkStart", () => { if (state === "play") practiceStart(); });
 if (FREE) { document.body.classList.add("free"); $("#toCp").textContent = "Put my car back on the road"; $("#restart").textContent = JM ? "Restart mission" : "Restart free drive"; }
 $("#againBtn").onclick = () => startRun();
@@ -95,6 +110,7 @@ $("#sSide").addEventListener("click", applyCtlMode);
 bindSet("#sRet", "ret", (v) => `Wheel return: ${+v >= 1.5 ? "quick" : +v && +v < 0.9 ? "slow" : "normal"} (how fast it straightens when you let go)`);
 bindSet("#sTiltInv", "tiltInv", (v) => `Tilt direction: ${v ? "inverted" : "normal"} (tilt steering)`);
 $("#sCtl").addEventListener("click", applyCtlMode);
+bindSet("#sTrail", "trail", (v) => `Practice trail: ${v === false ? "off" : "on"} (where you drove)`);
 bindSet("#sGood", "good", (v) => `Good-job chime: ${v === false ? "off" : "on"} (when you follow a rule)`);
 bindSet("#sSteer", "steer", (v) => `Steering sensitivity: ${v <= 0.8 ? "gentle" : v >= 1.25 ? "sharp" : "normal"}`);
 bindSet("#sCards", "cards", (v) => `Sign cards: ${v ? "on" : "off"}`);
@@ -115,15 +131,16 @@ bindSet("#sQ", "quality", (v) => `Graphics: ${v === "auto" ? "auto" : ["high", "
 function tryFull() { if (TOUCH && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); }
 
 // headless test hooks
-window.SDZ = { WORLD, SET, practiceIn, practiceStart, PRACT, GAS_CURVE, TILT, WHL, get CAR() { return CAR; }, city: { NAV, JOBS, navGo, navClear, addrOf, startDelivery, stopJobs, hitchSpawn, openMap, closeMap, LANDMARKS, randomSpot: (min, max) => randomSpot(P.x, P.y, min, max) }, hero: () => ({ on: !!PM.userData.hero, err: HERO.err, wheels: (PM.userData.wheels || []).length, car: CARKEY }), sound: () => SG.out || null, wheelDeg: () => WHEEL_DEG(), JPH, jolt: () => joltInfo(), assets: () => assetInfo(), loadAssets, spot: (d) => { const r = spot(d); return { e: r.e.id, dir: r.dir, s: r.s }; }, places: () => window.PLACES, AIDS, toggleLights, toggleHaz, T, tfPut, kerbDist,
-  P, RUN, RT: RT_, NET, NP, JM, JOB, AG, TF, findRoute: (a, b) => findRoute(NET, a, b), start: startRun, respawn, IN, AP,
+window.SDZ = { WORLD, SET, SG, practiceIn, practiceStart, PRACT, GAS_CURVE, TILT, WHL, get CAR() { return CAR; }, city: { NAV, JOBS, navGo, navClear, addrOf, startDelivery, stopJobs, hitchSpawn, openMap, closeMap, LANDMARKS, randomSpot: (min, max) => randomSpot(P.x, P.y, min, max) }, hero: () => ({ on: !!PM.userData.hero, err: HERO.err, wheels: (PM.userData.wheels || []).length, car: CARKEY }), sound: () => SG.out || null, wheelDeg: () => WHEEL_DEG(), JPH, jolt: () => joltInfo(), assets: () => assetInfo(), loadAssets, spot: (d) => { const r = spot(d); return { e: r.e.id, dir: r.dir, s: r.s }; }, places: () => window.PLACES, AIDS, toggleLights, toggleHaz, T, tfPut, kerbDist,
+  P, RUN, RT: RT_, NET, NP, JM, JOB, AG, TF, findRoute: (a, b) => findRoute(NET, a, b), start: () => { startRun(); Object.assign(P, { engine: true, park: false, gear: 1, sel: "D" }); },   // tests: ready to drive
+  startCold: startRun, ignition, selectGear, respawn, IN, AP,
   setAuto(v) { AUTO = v; if (v) { P.belt = true; if (SET.night) { P.beam = 1; applyLights(); } } },
   // put the car on any road of the network: edge id, metres along it, metres right of the centre (in the driving direction), direction +1/-1
   place(eid, s, dl = "right", dir = 1, kmh = 0) {   // dl: metres right of the centre, or "right" / "inner" lane
     const e = NET.edges[eid], p = e.pts.reduce((b, q) => (Math.abs(q.s - s) < Math.abs(b.s - s) ? q : b), e.pts[0]);
     if (dl === "right") dl = p.off; else if (dl === "inner") dl = p.off - LANE * (lanesOfPt(p) - 1);
     const h = p.a + (dir > 0 ? 0 : Math.PI), r = RT(h);
-    Object.assign(P, { x: p.x + r[0] * dl, y: p.y + r[1] * dl, a: h, v: kmh / 3.6, gear: 1, steer: 0, ind: 0 });
+    Object.assign(P, { x: p.x + r[0] * dl, y: p.y + r[1] * dl, a: h, v: kmh / 3.6, gear: 1, sel: "D", park: false, engine: true, steer: 0, ind: 0 });
     P.loc = locate(P.x, P.y, null); P.idx = P.loc.i; P.s = P.loc.s; netReset();
     return { e: e.id, kind: e.route ? "route" : "side", lim: NP.lim };
   },

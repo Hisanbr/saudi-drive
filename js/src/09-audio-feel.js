@@ -12,7 +12,34 @@ function playOnce(k, vol = 0.5, rate = 1) { if (!SND[k] || SET.snd === false) re
 // crossfaded and pitched by rpm; louder and brighter on the gas, muffled on the overrun; gear changes (cut + drop),
 // rev limiter, crackles on lift-off, turbo whistle + blow-off, wind, road rumble, bump thumps, tyre squeal.
 // Each car's character is data in cars.js -> sound {base, rough, gears, redline, pops, turbo}.
-const SG = { rpm: 850, gi: 1, cut: 0, boost: 0, popT: 0, lim: 0, lastGas: 0 };
+const SG = { rpm: 0, gi: 1, cut: 0, boost: 0, popT: 0, lim: 0, lastGas: 0, upShift: false, startT: 0 };
+// ---- v0.39 automatic gearbox + rev counter (runs every physics step; the needle, the sound and the shifts all use it).
+// cars.js sound.kpr[g] = km/h per 1000 rpm in gear g (real-car-like: tall top gears, e.g. Camry ≈ 1,900 rpm at 100 km/h).
+// Gentle gas shifts up early (~1,700 rpm), flat out near the redline; kickdown when you floor it; converter slip in 1st;
+// P / N: the engine revs freely; engine off: 0 rpm.
+function gearboxStep(dt) {
+  const SD = CAR.sound, kpr = SD.kpr, kmh = Math.abs(P.v) * 3.6, gas = FEEL.gas || 0, idle = SD.idle || 780, red = SD.redline, nG = kpr.length - 1;
+  SG.startT = Math.max(0, SG.startT - dt);
+  if (P.cranking && SG.startT <= 0) { P.cranking = false; P.engine = true; SG.rpm = idle * 1.6; HUD.banner("Engine on ✓ Hold the brake and shift to D", 2.6); }
+  let target;
+  if (!P.engine) target = SG.startT > 0 ? 250 + 150 * Math.sin(SG.startT * 40) : 0;
+  else if (P.gear === 0) target = idle + gas * (red * 0.9 - idle);
+  else {
+    const rpmAt = (g) => (kmh / kpr[g]) * 1000;
+    let gi = clamp(SG.gi || 1, 1, nG);
+    const upAt = 1700 + (red * 0.92 - 1700) * Math.pow(gas, 1.4);
+    if (P.gear < 0 || kmh < 2) gi = 1;
+    else {
+      while (gi < nG && rpmAt(gi) > upAt && rpmAt(gi + 1) > 1150) gi++;
+      while (gi > 1 && (rpmAt(gi) < 1050 || (gas > 0.8 && rpmAt(gi - 1) < red * 0.85 && rpmAt(gi) < red * 0.5))) gi--;
+    }
+    if (gi !== SG.gi) { if (gi > SG.gi) { SG.cut = 0.13; SG.upShift = true; } else if (P.braking) SG.rpm += (red - idle) * 0.12; SG.gi = gi; }
+    target = Math.max(rpmAt(gi), idle, gi === 1 ? idle + gas * 1700 * clamp(1 - kmh / 20, 0, 1) : 0);
+    if (gas > 0.9 && kmh > CAR.top * 0.97) target = red * 1.02;   // top speed: on the limiter
+  }
+  SG.rpm += (target - SG.rpm) * (1 - Math.exp(-(target > SG.rpm ? 7 + gas * 6 : 5) * dt));
+  SG.lim = P.engine && SG.rpm > red * 0.995 ? SG.lim + dt : 0;
+}
 function noiseBuf() { if (SG.nb) return SG.nb; const b = AC.createBuffer(1, AC.sampleRate * 2, AC.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) { d[i] = Math.random() * 2 - 1; } return (SG.nb = b); }
 function loopSrc(buf, out) { const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = buf; s.loop = true; g.gain.value = 0; s.connect(g); g.connect(out); s.start(); return { s, g }; }
 function burst(fq, q, dur, vol, out) {   // a short filtered noise burst (crackle, blow-off, thump body)
@@ -56,32 +83,14 @@ function engineAudio(dt) {
     }
     if (!ENG.lo && SND.englo && SND.enghi) { ENG.lo = loopSrc(SND.englo, ENG.eng); ENG.hi = loopSrc(SND.enghi, ENG.eng); }
     if (!ENG.skid && SND.skid) ENG.skid = loopSrc(SND.skid, ENG.bus);
-    const t = AC.currentTime, SD = CAR.sound, kmh = Math.abs(P.v) * 3.6, tops = SD.gears, gas = FEEL.gas || 0;
-    ENG.bus.gain.setTargetAtTime(1, t, 0.05);
+    const t = AC.currentTime, SD = CAR.sound, kmh = Math.abs(P.v) * 3.6, gas = FEEL.gas || 0;
+    if (P.engine) ENG.bus.gain.setTargetAtTime(1, t, 0.05);
     ENG.cabin.frequency.setTargetAtTime(SET.cam === "chase" ? 9000 : 2600, t, 0.1);
-    // automatic gearbox (v0.38): like a real automatic — gentle gas shifts up early (~2,200 rpm, quiet cruising),
-    // flat out shifts near the redline; kickdown to a lower gear when you floor it; a slipping converter when pulling away.
-    // gears[g] = speed (km/h) at the redline in gear g.
-    const span = SD.redline - 850, nG = tops.length - 1, topOf = (g) => (tops[g] >= 900 ? Math.max(CAR.top * 1.12, tops[g - 1] * 1.3) : tops[g]);
-    const rpmAt = (g) => 850 + span * kmh / topOf(g);
-    let gi = clamp(SG.gi || 1, 1, nG);
-    const upAt = 2200 + (SD.redline * 0.93 - 2200) * Math.pow(gas, 1.6);
-    if (P.gear < 0 || kmh < 2) gi = 1;
-    else {
-      while (gi < nG && rpmAt(gi) > upAt && rpmAt(gi + 1) > 1300) gi++;
-      while (gi > 1 && (rpmAt(gi) < 1200 || (gas > 0.85 && rpmAt(gi - 1) < SD.redline * 0.82 && rpmAt(gi) < SD.redline * 0.55))) gi--;
-    }
-    let target = Math.max(rpmAt(gi), gi === 1 ? 850 + gas * 1900 * clamp(1 - kmh / 25, 0, 1) : 0) + gas * 250;
-    if (gi !== SG.gi) {   // gear change: short torque cut, rpm drops (up) or blips (down)
-      if (gi > SG.gi && gas > 0.3) { SG.cut = 0.13; burst(220, 2, 0.06, 0.12); }
-      if (gi < SG.gi && P.braking) { SG.rpm += span * 0.18; }
-      SG.gi = gi;
-    }
-    // rev limiter: flat out but the car can't go faster (standing on the brake, top speed, stuck)
-    const stuck = gas > 0.9 && (P.braking || (kmh < 3 && P.gear > 0) || kmh > CAR.top * 0.97);
-    if (stuck) target = SD.redline * 1.02;
-    SG.rpm += (target - SG.rpm) * (1 - Math.exp(-(target > SG.rpm ? 7 + gas * 6 : 5) * dt));
-    let rpm = SG.rpm; SG.lim = rpm > SD.redline * 0.995 ? SG.lim + dt : 0;
+    // v0.39: gear + rpm come from gearboxStep() (runs with the physics, sound on or off); here only the sound reacts
+    const gi = SG.gi; let rpm = SG.rpm;
+    if (SG.upShift) { SG.upShift = false; if (gas > 0.3) burst(220, 2, 0.06, 0.12); }
+    if (SG.startT > 0 && Math.random() < dt * 14) burst(120 + Math.random() * 70, 3, 0.07, 0.22);   // starter motor
+    if (!P.engine) { ENG.bus.gain.setTargetAtTime(SG.startT > 0 ? 1 : 0.0001, t, 0.08); }
     const limCut = SG.lim > 0 && Math.floor(SG.lim / 0.07) % 2 === 1;   // bouncing off the limiter
     SG.cut = Math.max(0, SG.cut - dt);
     // load: on the gas = louder + brighter; off the gas = quieter + muffled (overrun)
