@@ -92,6 +92,6 @@ function updateMyCar(dt) {
   if (HGLOW && (drv || bon)) HGLOW.forEach((g) => (g.visible = false));
   INDL.forEach((m) => (m.visible = !(drv || bon) && (!PM.userData.hero || m.userData.lit)));   // detailed car: only the blinking light shows (its own lamps are in the model)
   MYCAR.t -= dt;
-  if (drv && MYCAR.t <= 0) { MYCAR.t = 1 / 15; drawCluster(); }
+  if ((drv || bon) && MYCAR.t <= 0) { MYCAR.t = 1 / 15; drawCluster(); }
 }
 

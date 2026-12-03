@@ -524,7 +524,8 @@ window.SIGN_NAMES={
 };
 
 // Speed sign maker: kind 'max' (red ring), 'min' (blue), 'end' (grey, crossed)
-window.speedSvg=function(n,kind){kind=kind||'max';
+window.speedSvg=function(n,kind){kind=kind||'max';if(n>=999&&kind==='max')return window.SIGNS.r_endspeed;   // v0.37: 999 = no speed limit (end-of-limit sign)
+
  const east=String(n).replace(/\d/g,d=>'٠١٢٣٤٥٦٧٨٩'[d]);
  const col=kind==='min'?'#fff':kind==='end'?'#8a8a8a':'#111';
  const t=(s,y,sz,f)=>`<text x="0" y="${y}" font-family="${f}" font-size="${sz}" font-weight="700" fill="${col}" text-anchor="middle" dominant-baseline="central">${s}</text>`;

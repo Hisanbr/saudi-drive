@@ -5,6 +5,7 @@
    'sign' = which sign picture shows on the fine card (ids from signs.js), or null.
    ===================================================================== */
 window.FINES = {
+  rightpass:  { en: "Overtook on the right",                ar: "التجاوز من جهة اليمين",            min: 300,  max: 500,  sign: null },
   seatbelt:   { en: "No seat belt",                          ar: "عدم ربط حزام الأمان",              min: 150,  max: 300,  sign: null },
   stop:       { en: "Did not stop fully at the STOP sign",   ar: "عدم التوقف عند إشارة قف",          min: 500,  max: 900,  sign: "p_stop" },
   giveway:    { en: "Did not give way",                      ar: "عدم إعطاء الأولوية",               min: 500,  max: 900,  sign: "p_yield" },
@@ -32,6 +33,8 @@ window.SPEED_TABLE = {
 
 // Mistakes: no fine, but they count against a perfect run.
 window.MISTAKES = {
+  keepright: { en: "Stayed in the left lanes",           tip: "On the highway keep right unless you are overtaking." },
+  tailgate:  { en: "Too close to the car ahead",        tip: "Keep at least 2 seconds behind (count: one thousand one, one thousand two)." },
   nosigstop: { en: "Pulled over without signalling",   tip: "Signal right (or hazards) before you stop at the kerb." },
   tap:       { en: "Bumped another car",                tip: "A small knock still counts. Leave more room." },
   accident:  { en: "Accident!",                         tip: "Keep your distance and watch the road." },

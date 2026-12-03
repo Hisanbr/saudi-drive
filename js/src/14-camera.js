@@ -10,7 +10,9 @@ function applyCam() {
   if (!PM) return;
   PM.userData.cab.visible = !(drv || bon); PM.userData.roof.visible = !(drv || bon); DASH.visible = drv;
   FEEL.hfov = drv ? 92 : bon ? 86 : 78; FEEL.fov0 = vFov(FEEL.hfov); camera.fov = FEEL.fov0; camera.near = drv || bon ? 0.05 : 0.3; camera.updateProjectionMatrix();
-  $("#camBtn").textContent = drv ? "👁 Driver" : bon ? "🔺 Bonnet" : "🚗 Chase";
+  $("#camBtn").textContent = drv ? "👁 Driver" : bon ? "🎮 Cockpit" : "🚗 Chase";
+  document.body.classList.toggle("cockpit", bon);
+  if (bon && MYCAR.cv && !$("#cockpit").contains(MYCAR.cv)) $("#cockpit").appendChild(MYCAR.cv);   // v0.37: the live gauges sit in a dashboard strip at the bottom
   camPos.set(0, 0, 0);
 }
 function updateCamera(dt) {
@@ -33,13 +35,13 @@ function updateCamera(dt) {
   const bob = bump > 0 ? Math.sin(bump * 30) * 0.07 * bumpAmp : 0;
   // feel: the body leans out of turns and dips its nose under braking; the camera sways a little and widens with speed
   PM.rotation.z = clamp(FEEL.lat * 0.009 * CAR.roll, -0.09, 0.09); PM.rotation.x = clamp(FEEL.lon * 0.006 * CAR.roll, -0.06, 0.05);
-  FEEL.fov0 = vFov(FEEL.hfov || 78); const fovW = FEEL.fov0 + clamp(Math.abs(P.v) * 0.15, 0, 6);
+  FEEL.fov0 = vFov(FEEL.hfov || 78); const fovW = FEEL.fov0 + clamp(Math.abs(P.v) * 0.26, 0, 11);   // v0.37: the view widens more with speed (sense of speed)
   if (Math.abs(camera.fov - fovW) > 0.05) { camera.fov += (fovW - camera.fov) * (1 - Math.exp(-3 * dt)); camera.updateProjectionMatrix(); }
   if (SET.cam === "bonnet") {
     const r = RT(P.a);
     PM.updateMatrixWorld(true);   // on the car's centre line just behind the bonnet, moving with the car
-    camera.position.copy(PM.localToWorld(new THREE.Vector3(0, CAR.seat, -0.75))); camera.position.y += bob;
-    camera.lookAt(PM.localToWorld(new THREE.Vector3(Math.sin(LOOK.yaw) * 20, 0.2, -0.75 - Math.cos(LOOK.yaw) * 20)));
+    camera.position.copy(PM.localToWorld(new THREE.Vector3(-0.12, CAR.seat + 0.06, -0.25))); camera.position.y += bob;   // cockpit view: just behind the windscreen, bonnet in front of you
+    camera.lookAt(PM.localToWorld(new THREE.Vector3(-0.12 + Math.sin(LOOK.yaw) * 20, 0.35, -0.25 - Math.cos(LOOK.yaw) * 20)));
   } else if (SET.cam === "driver") {
     // the eye sits in the car (moves with its lean), looks over the bonnet; swipe turns the head
     PM.updateMatrixWorld(true);
@@ -50,7 +52,7 @@ function updateCamera(dt) {
     // v0.35: the chase camera follows a smoothed heading (small steering wobbles no longer swing the view)
     CAMA = CAMA === null ? P.a : CAMA + wrapA(P.a - CAMA) * (1 - Math.exp(-7 * dt));
     const fs = F(CAMA + LOOK.yaw), fb = fs;
-    const want = V3(P.x - fb[0] * (5.4 + CAR.len * 0.45) * back, P.y - fb[1] * (5.4 + CAR.len * 0.45) * back, 3.0 + CAR.seat * 0.4);
+    const want = V3(P.x - fb[0] * (4.9 + CAR.len * 0.42) * back, P.y - fb[1] * (4.9 + CAR.len * 0.42) * back, 2.55 + CAR.seat * 0.38);   // v0.37: a little lower and closer = more sense of speed
     if (camPos.lengthSq() === 0) camPos.copy(want);
     camPos.lerp(want, 1 - Math.exp(-11 * dt));
     camera.position.copy(camPos);
@@ -58,6 +60,7 @@ function updateCamera(dt) {
     camera.lookAt(camLook);
   }
   if (sh) { camera.position.x += (Math.random() - 0.5) * sh; camera.position.y += (Math.random() - 0.5) * sh; }
+  { const rv = Math.min(1, Math.abs(P.v) / 35) * (SET.cam === "chase" ? 0.006 : 0.004), tt = performance.now() / 1000; camera.position.y += Math.sin(tt * 37) * rv + Math.sin(tt * 23.7) * rv * 0.6; }   // road vibration grows with speed
   camera.rotateZ(clamp(FEEL.lat * (SET.cam === "chase" ? 0.004 : 0.0025), -0.04, 0.04));
   engineAudio(dt);
 }

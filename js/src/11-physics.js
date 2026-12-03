@@ -18,7 +18,8 @@ function physics(dt) {
   // buttons: steer builds up the longer you hold (a tap = a small correction), faster when slow (parking)
   STB.t = digital ? (Math.sign(digital) === STB.d ? STB.t + dt : 0) : 0; STB.d = Math.sign(digital);
   const dGain = digital ? Math.min(1, 0.35 + STB.t * (Math.abs(P.v) < 6 ? 3.2 : 1.6)) : 0;
-  const ctl = AUTO ? autopilot(dt) : { gas: Math.max(IN.gas, KB.g), brake: Math.max(IN.brake, KB.b), steer: digital ? digital * dGain : shape(WHL.v) * SET.steer };
+  const ctl = AUTO ? autopilot(dt) : { gas: Math.pow(Math.max(IN.gas, KB.g), 1.6),   // v0.37: gentle first half of the pedal, full power only near the top
+    brake: Math.max(IN.brake, KB.b), steer: digital ? digital * dGain : shape(WHL.v) * SET.steer };
   const target = clamp(ctl.steer, -1, 1);
   P.steer += (target - P.steer) * (1 - Math.exp(-(target === 0 ? 10 + Math.abs(P.v) * 0.4 : 11) * dt));   // lets go: wheel returns to centre, quicker at speed
   let v = P.v;

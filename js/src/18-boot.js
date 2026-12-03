@@ -91,7 +91,7 @@ bindSet("#sCtl", "ctl", (v) => `Steering control: ${(v || "wheel") === "wheel" ?
 $("#sCtl").addEventListener("click", applyCtlMode);
 bindSet("#sSteer", "steer", (v) => `Steering: ${v <= 0.8 ? "gentle" : v >= 1.25 ? "sharp" : "normal"}`);
 bindSet("#sCards", "cards", (v) => `Sign cards: ${v ? "on" : "off"}`);
-bindSet("#sCam", "cam", (v) => `Camera: ${v === "driver" ? "driver's eye" : v === "bonnet" ? "bonnet" : "behind car"}`);
+bindSet("#sCam", "cam", (v) => `Camera: ${v === "driver" ? "driver's eye" : v === "bonnet" ? "cockpit" : "behind car"}`);
 bindSet("#sSnd", "snd", (v) => `Sound: ${v === false ? "off" : "on"}`);
 $("#sTime").onclick = $("#mTime").onclick = () => cycleTime();
 bindSet("#sAids", "aids", (v) => `Driving aids: ${v === false ? "off" : "on"} (wheel-path lines + kerb sensor)`);
@@ -102,12 +102,13 @@ $("#sPhys").addEventListener("click", () => location.reload());
 bindSet("#sWl", "wlock", (v) => `Steering ratio: ${{ 540: "real (1.5 turns)", 360: "medium (1 turn)", 220: "quick" }[+v || 540]}`);
 bindSet("#sTex", "tex", (v) => `Textures: ${{ low: "low (drawn in code, no download)", med: "medium (1K photos)", high: "high (2K photos)" }[v || (TOUCH ? "med" : "high")]}`);
 $("#sTex").addEventListener("click", () => location.reload());
+bindSet("#sChime", "chime", (v) => `Speed chime: ${v === false ? "off" : "on"} (ding when over the limit)`);
 bindSet("#sFps", "fps", (v) => `Show FPS: ${v === false ? "off" : "on"}`);
 bindSet("#sQ", "quality", (v) => `Graphics: ${v === "auto" ? "auto" : ["high", "medium", "low", "lowest"][+v]}`);
 function tryFull() { if (TOUCH && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); }
 
 // headless test hooks
-window.SDZ = { WORLD, city: { NAV, JOBS, navGo, navClear, addrOf, startDelivery, stopJobs, hitchSpawn, openMap, closeMap, LANDMARKS, randomSpot: (min, max) => randomSpot(P.x, P.y, min, max) }, hero: () => ({ on: !!PM.userData.hero, err: HERO.err, wheels: (PM.userData.wheels || []).length, car: CARKEY }), sound: () => SG.out || null, wheelDeg: () => WHEEL_DEG(), JPH, jolt: () => joltInfo(), assets: () => assetInfo(), loadAssets, spot: (d) => { const r = spot(d); return { e: r.e.id, dir: r.dir, s: r.s }; }, places: () => window.PLACES, AIDS, toggleLights, toggleHaz, T, tfPut, kerbDist,
+window.SDZ = { WORLD, SET, city: { NAV, JOBS, navGo, navClear, addrOf, startDelivery, stopJobs, hitchSpawn, openMap, closeMap, LANDMARKS, randomSpot: (min, max) => randomSpot(P.x, P.y, min, max) }, hero: () => ({ on: !!PM.userData.hero, err: HERO.err, wheels: (PM.userData.wheels || []).length, car: CARKEY }), sound: () => SG.out || null, wheelDeg: () => WHEEL_DEG(), JPH, jolt: () => joltInfo(), assets: () => assetInfo(), loadAssets, spot: (d) => { const r = spot(d); return { e: r.e.id, dir: r.dir, s: r.s }; }, places: () => window.PLACES, AIDS, toggleLights, toggleHaz, T, tfPut, kerbDist,
   P, RUN, RT: RT_, NET, NP, JM, JOB, AG, TF, findRoute: (a, b) => findRoute(NET, a, b), start: startRun, respawn, IN, AP,
   setAuto(v) { AUTO = v; if (v) { P.belt = true; if (SET.night) { P.beam = 1; applyLights(); } } },
   // put the car on any road of the network: edge id, metres along it, metres right of the centre (in the driving direction), direction +1/-1

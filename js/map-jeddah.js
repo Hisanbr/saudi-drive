@@ -44,7 +44,7 @@ window.JEDDAH = (() => {
   for (const [x, y] of [[-800, -E], [-800, E], [-E, -800], [160, -E], [160, E], [800, -E], [800, E], [-E, 800], [E, 800]]) N(x, y, { kind: "ring", cars: 1, name: "Turnaround roundabout" });
   // east: Palestine Street meets the road to Makkah at a roundabout; a 2 km highway with stepped limits (patience!)
   N(E, -800, { kind: "ring", cars: 3, name: "Makkah Road roundabout" });
-  N(3460, -800, { kind: "ring", cars: 1, name: "Highway turnaround" });
+  N(3460, -800, { kind: "ring", cars: 1, name: "Highway roundabout" });
   const R = (a, b, o) => roads.push(Object.assign({ from: id(...a), to: id(...b) }, o));
   const chain = (pts, o) => { for (let i = 0; i < pts.length - 1; i++) R(pts[i], pts[i + 1], typeof o === "function" ? o(i) : o); };
   // outer big roads
@@ -62,6 +62,18 @@ window.JEDDAH = (() => {
     zones: [{ z: "limit", at: 0, len: 260, limit: 80 }, { z: "limit", at: 260, len: 300, limit: 100 }, { z: "minspeed", at: 700, len: 600 },
             { z: "limit", at: 1460, len: 270, limit: 100 }, { z: "limit", at: 1730, len: 300, limit: 80 }],
     signs: [{ id: "m_minspeed", at: 700, dir: 1 }, { id: "w_camel", at: 1000, dir: 1 }, { id: "w_dunes", at: 500, dir: -1 }] });
+  // v0.37: the DESERT HIGHWAY out of Jeddah (freeway, 4 lanes each way): 12 km east from the Makkah Road roundabout.
+  // Limits step one at a time (100 -> 120 -> 140 -> no limit -> 140 -> 120 -> 100, same both ways), a U-turn opening
+  // in the median halfway, and a big turnaround at the far end. Later highways to Makkah, Madinah, Riyadh... use the
+  // same layout data (see 'corridor' below).
+  const HW0 = 3460, HWL = 12000;
+  N(HW0 + HWL, -800, { kind: "ring", cars: 2, name: "Desert turnaround" });
+  const corridor = { len: HWL, limits: [[0, 100], [1000, 120], [2500, 140], [4500, 999], [7500, 140], [9500, 120], [11000, 100]], uturn: [5980], minspeed: [[2600, 1800]] };
+  R([HW0, -800], [HW0 + HWL, -800], { type: "freeway", name: "Desert Highway", limit: 100,
+    zones: corridor.limits.map(([at, v], i) => ({ z: "limit", at, len: (corridor.limits[i + 1] ? corridor.limits[i + 1][0] : HWL) - at, limit: v }))
+      .concat(corridor.uturn.map((at) => ({ z: "uopen", at, len: 40 })), corridor.minspeed.map(([at, len]) => ({ z: "minspeed", at, len }))),
+    signs: [{ id: "i_motorway", at: 60, dir: 1 }, { id: "i_motorway", at: 60, dir: -1 }, { id: "g_mecca", at: 400, dir: 1 }, { id: "w_camel", at: 3200, dir: 1 }, { id: "w_camel", at: 3200, dir: -1 },
+            { id: "w_dunes", at: 6800, dir: 1 }, { id: "w_dunes", at: 6800, dir: -1 }, { id: "m_minspeed", at: 2620, dir: 1 }, { id: "m_minspeed", at: 7620, dir: -1 }, { id: "i_motorway_end", at: 11800, dir: 1 }] });
   // inner avenues (now joined to the outer roads)
   chain([[160, -E], [160, -800], [160, -480], [160, -160], [160, 160], [160, 480], [160, 800], [160, E]], (i) => ({ type: "avenue", name: "Prince Sultan Road", limit: 70,
     crossings: i === 3 ? [180] : [] }));

@@ -70,7 +70,7 @@ function joltTeleport() {
   JPH.rv.Set(P.x, JPH.restH, -P.y);
   bi.SetPositionAndRotation(JPH.id, JPH.rv, J.Quat.prototype.sRotation(JPH.up, Math.PI - P.a), J.EActivation_Activate);
   JPH.tv.Set(f[0] * P.v, 0, -f[1] * P.v); bi.SetLinearVelocity(JPH.id, JPH.tv);
-  JPH.tv.Set(0, 0, 0); bi.SetAngularVelocity(JPH.id, JPH.tv);
+  JPH.tv.Set(0, 0, 0); bi.SetAngularVelocity(JPH.id, JPH.tv); JPH.aRef = P.a;
   for (let i = 0; i < 4; i++) JPH.con.GetWheel(i).SetAngularVelocity(P.v / CAR.wr);
 }
 // one physics step with Jolt; returns forward speed and yaw rate; writes P.x, P.y, P.a
@@ -93,6 +93,7 @@ function joltStep(dt, g, br, resist, Vt) {
   // assists (responsive beats realistic) + rolling / air drag (+ engine braking when coasting)
   const s = joltRead(), as = Math.abs(s.v);
   let wt = s.v * k; if (as > 3) wt = clamp(wt, -8.5 / as, 8.5 / as);
+  // v0.37: hold the steering's yaw firmly (Jolt's tyres made the car pull slowly to one side at speed with the wheel straight)
   const w = s.w + (wt - s.w) * (1 - Math.exp(-12 * dt));
   const lat = s.lat * Math.exp(-(as < 6 ? 10 : 5) * dt);
   const dr = (resist + (!g && !br ? 0.45 : 0)) * dt; let v = as <= dr ? 0 : s.v - Math.sign(s.v) * dr;
@@ -108,7 +109,12 @@ function joltStep(dt, g, br, resist, Vt) {
   JPH.tv.Set(fx * v + fy * lat, s.vh, -(fy * v - fx * lat)); JPH.bi.SetLinearVelocity(JPH.id, JPH.tv);
   const avv = JPH.body.GetAngularVelocity(); JPH.tv.Set(avv.GetX(), -w, avv.GetZ()); JPH.bi.SetAngularVelocity(JPH.id, JPH.tv);
   if (v !== s.v) for (let i = 0; i < 4; i++) { const wh = JPH.con.GetWheel(i); wh.SetAngularVelocity(wh.GetAngularVelocity() + (v - s.v) / CAR.wr); }   // wheels keep rolling with the corrected speed
-  P.x = s.x; P.y = s.y; P.a = wrapA(s.a); JPH.pitch = s.pitch; JPH.roll = s.roll;
+  // v0.37: the heading follows the steering exactly (yaw from the steering model, like the wheel-path lines); Jolt keeps
+  // pitch, roll, suspension and grip. Without this the tyres made the car creep sideways off a straight line at speed.
+  JPH.aRef = wrapA((JPH.aRef ?? s.a) + wt * dt);
+  const dA = wrapA(JPH.aRef - s.a);
+  if (Math.abs(dA) > 1e-6) { const q = JPH.body.GetRotation(), J = JPH.J, qn = J.Quat.prototype.sRotation(JPH.up, -dA).MulQuat(q).Normalized(); JPH.bi.SetRotation(JPH.id, qn, J.EActivation_Activate); }
+  P.x = s.x; P.y = s.y; P.a = JPH.aRef; JPH.pitch = s.pitch; JPH.roll = s.roll;
   JPH.last = { x: P.x, y: P.y, a: P.a, v };
   return { v, yaw: w };
 }

@@ -22,6 +22,26 @@ function mistake(key, extra = {}) {
   const m = MIST[key]; if (!m || RUN.god) return;
   RUN.mistakes.push({ key, en: m.en, where: pieceName(P.s) }); HUD.mistake(m); vibrate(60);
 }
+// v0.37 highway rules (freeway roads): overtaking on the right = fine; dawdling in the left lanes with the right lane
+// free = mistake; closer than ~1 s behind the car ahead for 3 s = mistake (the 2-second rule).
+function highwayRules(dt) {
+  if (!NP.e || NP.node || NP.p.type !== "freeway" || NP.li === null || NP.li === undefined) { T.keep = T.tail = 0; return; }
+  const e = NP.e, dir = NP.dir, kp = NP.lanes - 1 - NP.li, v = Math.abs(P.v);
+  let ahead = null, passingSomeone = false, rightFree = kp > 0;
+  for (const o of TF.cars) {
+    if (!o.active || o.e !== e || o.dir !== dir || o.mode !== "edge") continue;
+    const d = (o.s - NP.s) * dir, ok = o.kf ?? o.k;
+    if (Math.abs(ok - kp) < 0.6 && d > 0 && (!ahead || d < ahead.d)) ahead = { o, d };
+    if (ok < kp - 0.4 && d > -15 && d < 90) { rightFree = false; if (d < 40 && (o.v || 0) < v) passingSomeone = true; }
+    // overtaking on the right: a car in a lane to your LEFT goes from ahead of you to behind you
+    const rel = d, prev = o.relP; o.relP = rel;
+    if (ok > kp + 0.6 && prev !== undefined && prev > 1 && rel <= 1 && v > (o.v || 0) + 1 && v > 12) fine("rightpass", { once: "rp" + TF.cars.indexOf(o) + ":" + Math.floor(RUN.t / 30) });
+  }
+  if (ahead && v > 16) { const gap = ahead.d - CAR.len / 2 - 2.3, hw = gap / v; T.tail = hw < 1.0 ? (T.tail || 0) + dt : 0; } else T.tail = 0;
+  if (T.tail > 3) { T.tail = -20; mistake("tailgate", { once: "tg" + Math.floor(RUN.t / 20) }); }
+  T.keep = rightFree && !passingSomeone && v > 15 ? (T.keep || 0) + dt : 0;
+  if (T.keep > 20) { T.keep = -40; mistake("keepright", { once: "kr" + Math.floor(RUN.t / 60) }); }
+}
 // v0.35: you are NOT sent back any more after hitting something. Walls/kerbs: the car bounces back to where it just was
 // and stops. Only driving far off the road (or out of the map) still puts you back on the road.
 function accident(what, o = {}) {
@@ -350,6 +370,7 @@ function checkRules(dt, prevS) {
   // minimum speed
   T.min = (NP.zone & ZB.minspeed) && kmh < 60 && kmh > 0 ? T.min + dt : 0;
   if (T.min > 6) mistake("minspeed", { once: "ms" });
+  highwayRules(dt);
   // collisions
   const me = circlesOf({ kind: "car", x: P.x, y: P.y, a: P.a });
   for (const o of AG) {

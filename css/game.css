@@ -193,3 +193,8 @@ body[data-state=map] #mapPanel{display:flex}
 #mapClose{margin-top:auto;background:#e53935;color:#fff;border:0;border-radius:8px;padding:8px;font-weight:700}
 #mapGo{position:absolute;left:12px;bottom:12px;display:none;gap:10px;align-items:center;background:rgba(20,26,22,.92);color:#fff;padding:8px 10px;border-radius:12px;max-width:calc(100% - min(260px,34vw) - 40px);font-size:13px}
 #mapGoB{background:#2fd27a;color:#062b14;border:0;border-radius:8px;padding:8px 12px;font-weight:800;white-space:nowrap}
+/* v0.37 cockpit view: a dashboard strip with big live gauges at the bottom (inspired by classic mobile driving games) */
+#cockpit{position:absolute;left:0;right:0;bottom:0;height:27vh;display:none;pointer-events:none;background:linear-gradient(180deg,rgba(16,18,21,0) 0%,rgba(16,18,21,.92) 28%,#121417 100%);border-top:2px solid rgba(255,255,255,.06)}
+body.cockpit #cockpit{display:flex;justify-content:center;align-items:flex-end}
+#cockpit canvas{height:88%;width:auto;margin-bottom:1%;border-radius:10px}
+body.cockpit .wheel{color:#2a2d31}body.cockpit .wheel svg{filter:drop-shadow(0 0 1px rgba(255,255,255,.7)) drop-shadow(0 3px 6px rgba(0,0,0,.6))}

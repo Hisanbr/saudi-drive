@@ -433,7 +433,7 @@ function buildScenery() {
           if (!RT_.juncs.some((J) => Math.hypot(J.cx - x, J.cy - y) < J.B + 5) && !RT_.rings.some((G) => Math.hypot(G.cx - x, G.cy - y) < RING.Ro + 6)) palms.push({ x, y, s: 0.85 + rnd() * 0.4 });
         }
       } else {
-        if (seg.type === "highway" && i % 55 === 0) { const r = RT(p.a), o = p.hw + 1.8; lamps.push({ x: p.x + r[0] * o, y: p.y + r[1] * o, a: p.a }); lamps.push({ x: p.x - r[0] * o, y: p.y - r[1] * o, a: p.a + Math.PI }); }
+        if ((seg.type === "highway" || (seg.type === "freeway" && i % 110 === 0)) && i % 55 === 0) { const r = RT(p.a), o = p.hw + 1.8; lamps.push({ x: p.x + r[0] * o, y: p.y + r[1] * o, a: p.a }); lamps.push({ x: p.x - r[0] * o, y: p.y - r[1] * o, a: p.a + Math.PI }); }
         if (i % 9 === 0) for (const sd of [-1, 1]) {
           const o = p.hw + 25 + rnd() * 140, r = RT(p.a), x = p.x + r[0] * o * sd, y = p.y + r[1] * o * sd;
           if (!nearRoad(x, y, 18)) dunes.push({ x, y, sx: 10 + rnd() * 26, sy: 2 + rnd() * 6, sz: 8 + rnd() * 20, a: rnd() * 6 });
@@ -1207,7 +1207,7 @@ function tfMakeCar(i) {
   const ind = [];   // turn signals: front + back, left (-1) and right (+1)
   const U = m.userData, hx = U.hx || U.C.width / 2 - 0.04;
   for (const [x, z, side] of [[-hx, -U.front + 0.15, -1], [hx, -U.front + 0.15, 1], [-hx, -U.back - 0.15, -1], [hx, -U.back - 0.15, 1]]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 0.12), new THREE.MeshBasicMaterial({ color: 0x5a3a10 })); b.position.set(x, U.indY || U.C.wr + 0.42, z); b.userData.side = side; m.add(b); ind.push(b); }
-  const c = { kind: "car", role: "net", mesh: m, active: false, x: 0, y: 0, a: 0, v: 0, e: null, dir: 1, s: 0, k: 0, mode: "edge", u: 0, nx: null, stopT: 0, stopped: false, v0: 0.85,
+  const c = { kind: "car", role: "net", mesh: m, slowLook: !!(look && look.model === "van"), active: false, x: 0, y: 0, a: 0, v: 0, e: null, dir: 1, s: 0, k: 0, mode: "edge", u: 0, nx: null, stopT: 0, stopped: false, v0: 0.85,
     reset() { this.active = false; this.mesh.visible = false; },
     update(dt) {
       if (!this.active) return;
@@ -1218,8 +1218,11 @@ function tfMakeCar(i) {
       let pos, lim, dStop = 99;
       if (this.mode === "edge") {
         const e = this.e, dn = this.dir > 0 ? e.len - this.s : this.s, n = this.dir > 0 ? e.n1 : e.n0;
-        pos = ePos(e, this.s, this.dir, edgeEnd(e, n).p.off - LANE * this.k);
-        lim = e.lim[pos.p.i] / 3.6;
+        if (this.kf === undefined || this.kf === null) this.kf = this.k;
+        if (e.pts[0].type === "freeway") tfHighway(this, e, dt);   // v0.37: lane changes, overtaking, keep right, flashing
+        else this.kf = this.k;
+        pos = ePos(e, this.s, this.dir, edgeEnd(e, n).p.off - LANE * this.kf);
+        lim = Math.min(e.lim[pos.p.i], 150) / 3.6;   // no-limit stretch: traffic cruises up to ~150
         if (!this.nx && dn < 70) { this.nx = tfPlan(this); if (!this.nx) { if (dn < 4) { this.reset(); return; } dStop = dn; } }
         for (const c of e.crossings || []) { const d = (c.s - this.s) * this.dir; if (d > 0 && d < 35 && c.walker && c.walker.onRoad()) dStop = Math.min(dStop, d - 2.5); }
         for (const b of e.bumps || []) { const d = (b.s - this.s) * this.dir; if (d > -1 && d < 30) lim = Math.min(lim, (18 + d * 0.8) / 3.6); }
@@ -1245,7 +1248,7 @@ function tfMakeCar(i) {
       this.blockT = lead && lead.isPlayer && g < 9 && dStop > 60 && this.v < 0.5 && Math.abs(P.v) < 0.5 ? (this.blockT || 0) + dt : 0;
       if (this.blockT > 3) { this.blockT = -6; honkAt(this.x, this.y); }
       // turn signals: ~40 m before a turn and through the junction
-      const sig = this.nx && (this.mode === "node" || (this.dir > 0 ? this.e.len - this.s : this.s) < 40) ? (this.nx.turn === "R" ? 1 : this.nx.turn === "L" ? -1 : 0) : 0;
+      const sig = this.lcSig ? this.lcSig : this.nx && (this.mode === "node" || (this.dir > 0 ? this.e.len - this.s : this.s) < 40) ? (this.nx.turn === "R" ? 1 : this.nx.turn === "L" ? -1 : 0) : 0;
       // v0.35: after you crash into it, it stops with its hazard lights on (both sides blink), honks once, then drives on
       if (this.crashT > 0) { this.crashT -= dt; dStop = 0.1; if (!this.honked && this.crashT < 5.2) { this.honked = true; honkAt(this.x, this.y, true); } }
       const haz = this.crashT > 0, blinkOn = Math.floor(performance.now() / 380) % 2 === 0, blink = (sig || haz) && blinkOn, shown = haz ? (blinkOn ? 2 : 0) : blink ? sig : 0;
@@ -1263,7 +1266,7 @@ function tfMakeCar(i) {
       } else {
         this.u += step;
         if (this.u >= this.nx.cum[this.nx.cum.length - 1]) {
-          const nx = this.nx; this.e = nx.to; this.dir = nx.away; this.k = nx.k; this.s = nx.away > 0 ? 0.5 : nx.to.len - 0.5; this.mode = "edge"; this.nx = null;
+          const nx = this.nx; this.e = nx.to; this.dir = nx.away; this.k = nx.k; this.kf = nx.k; this.s = nx.away > 0 ? 0.5 : nx.to.len - 0.5; this.mode = "edge"; this.nx = null;
         }
       }
       const q = this.mode === "edge" ? pos : polyAt(this.nx, this.u);
@@ -1275,17 +1278,38 @@ function tfMakeCar(i) {
 function tfSpawn(near) {
   const c = TF.cars.find((q) => !q.active); if (!c) return;
   for (let tries = 0; tries < 12; tries++) {
-    const e = NET.edges[(rnd() * NET.edges.length) | 0]; if (e.len < 30) continue;
+    const e = NP.e && NP.e.len > 1500 && rnd() < 0.75 ? NP.e : NET.edges[(rnd() * NET.edges.length) | 0]; if (e.len < 30) continue;   // long roads (the highway): most cars around you
     const s = 8 + rnd() * (e.len - 16);
     let dir = rnd() < 0.5 ? 1 : -1; if (e.oneway) dir = e.oneway;
     const n = dir > 0 ? e.n1 : e.n0, lanes = lanesOf(e.pts[0]), k = lanes >= 2 && (e.works || []).some((w) => w.dir === dir) ? 1 : (rnd() * lanes) | 0, p = ePos(e, s, dir, edgeEnd(e, n).p.off - LANE * k);
     const d = Math.hypot(p.x - P.x, p.y - P.y);
     if (d < (near ? 40 : 120) || d > 380) continue;
     if (TF.cars.some((o) => o.active && Math.hypot(o.x - p.x, o.y - p.y) < 14) || Math.hypot(p.x - P.x, p.y - P.y) < 30) continue;
-    Object.assign(c, { active: true, e, s, dir, k, mode: "edge", u: 0, nx: null, stopped: false, stopT: 0, v: e.lim[p.p.i] / 3.6 * 0.6, v0: 0.78 + rnd() * 0.17, x: p.x, y: p.y, a: p.h });
+    const fw = e.pts[0].type === "freeway", slow = fw && c.slowLook;
+    Object.assign(c, { active: true, e, s, dir, k: slow ? 0 : k, kf: slow ? 0 : k, lcT: 0, lcSig: 0, mode: "edge", u: 0, nx: null, stopped: false, stopT: 0, v: Math.min(e.lim[p.p.i], 130) / 3.6 * 0.8, v0: slow ? 0.62 + rnd() * 0.08 : fw ? 0.82 + rnd() * 0.3 : 0.78 + rnd() * 0.17, x: p.x, y: p.y, a: p.h });
     c.mesh.visible = true; place(c.mesh, p.x, p.y, p.h);
     return;
   }
+}
+// ---- v0.37 highway behaviour (freeway edges): overtake slower cars on the LEFT, return to the right when there is room,
+// vans/trucks keep right and slow, fast cars flash their lights when you dawdle in the left lanes.
+function laneOccupied(e, dir, s, kk, back, ahead, me) {
+  for (const o of TF.cars) { if (!o.active || o === me || o.e !== e || o.dir !== dir || o.mode !== "edge") continue; const d = (o.s - s) * dir; if (d > -back && d < ahead && Math.abs((o.kf ?? o.k) - kk) < 0.75) return o; }
+  if (NP.e === e && NP.dir === dir && !NP.node && NP.li !== null && NP.li !== undefined) { const kp = NP.lanes - 1 - NP.li, d = (NP.s - s) * dir; if (d > -back && d < ahead && Math.abs(kp - kk) < 0.75) return { isPlayer: true, v: Math.abs(P.v) }; }
+  return null;
+}
+function tfHighway(c, e, dt) {
+  const lanes = lanesOf(e.pts[0]);
+  if (Math.abs(c.kf - c.k) > 0.01) { c.kf += Math.sign(c.k - c.kf) * Math.min(Math.abs(c.k - c.kf), dt * 0.33); c.lcSig = c.k > c.kf ? -1 : 1; return; }   // moving across (~3 s per lane), signalling
+  c.kf = c.k; c.lcSig = 0;
+  c.lcT = (c.lcT || 0) - dt; if (c.lcT > 0) return; c.lcT = 0.8 + Math.random() * 0.6;
+  const want = Math.min(e.lim[Math.round((c.s / e.len) * (e.pts.length - 1))] || 120, 150) / 3.6 * c.v0;
+  const lead = laneOccupied(e, c.dir, c.s, c.k, 0.1, 45, c);
+  if (lead && (lead.v || 0) < want - 2 && c.k < lanes - 1 && !c.slowLook && !laneOccupied(e, c.dir, c.s, c.k + 1, 18, 30, c)) { c.k += 1; return; }   // overtake on the left
+  if (c.k > 0 && !laneOccupied(e, c.dir, c.s, c.k - 1, 14, 70, c)) { c.k -= 1; return; }                                                           // keep right when there is room
+  // flash a slow player sitting in a left lane in front of us
+  const pl = laneOccupied(e, c.dir, c.s, c.k, 0.1, 30, c);
+  if (pl && pl.isPlayer && c.k > 0 && Math.abs(P.v) < want - 3 && RUN.t - (TF.flashT || -99) > 25) { TF.flashT = RUN.t; c.flashT = 1.2; HUD.banner("🔦 The car behind is flashing its lights: keep right unless you are overtaking.", 3); }
 }
 // test hook: put a traffic car on road e at s metres, driving direction dir, lane k (0 = right lane)
 function tfPut(eid, s, dir, k = 0) {
@@ -1385,6 +1409,26 @@ function mistake(key, extra = {}) {
   RUN.done.add(once); RUN.doneT[once] = RUN.t;
   const m = MIST[key]; if (!m || RUN.god) return;
   RUN.mistakes.push({ key, en: m.en, where: pieceName(P.s) }); HUD.mistake(m); vibrate(60);
+}
+// v0.37 highway rules (freeway roads): overtaking on the right = fine; dawdling in the left lanes with the right lane
+// free = mistake; closer than ~1 s behind the car ahead for 3 s = mistake (the 2-second rule).
+function highwayRules(dt) {
+  if (!NP.e || NP.node || NP.p.type !== "freeway" || NP.li === null || NP.li === undefined) { T.keep = T.tail = 0; return; }
+  const e = NP.e, dir = NP.dir, kp = NP.lanes - 1 - NP.li, v = Math.abs(P.v);
+  let ahead = null, passingSomeone = false, rightFree = kp > 0;
+  for (const o of TF.cars) {
+    if (!o.active || o.e !== e || o.dir !== dir || o.mode !== "edge") continue;
+    const d = (o.s - NP.s) * dir, ok = o.kf ?? o.k;
+    if (Math.abs(ok - kp) < 0.6 && d > 0 && (!ahead || d < ahead.d)) ahead = { o, d };
+    if (ok < kp - 0.4 && d > -15 && d < 90) { rightFree = false; if (d < 40 && (o.v || 0) < v) passingSomeone = true; }
+    // overtaking on the right: a car in a lane to your LEFT goes from ahead of you to behind you
+    const rel = d, prev = o.relP; o.relP = rel;
+    if (ok > kp + 0.6 && prev !== undefined && prev > 1 && rel <= 1 && v > (o.v || 0) + 1 && v > 12) fine("rightpass", { once: "rp" + TF.cars.indexOf(o) + ":" + Math.floor(RUN.t / 30) });
+  }
+  if (ahead && v > 16) { const gap = ahead.d - CAR.len / 2 - 2.3, hw = gap / v; T.tail = hw < 1.0 ? (T.tail || 0) + dt : 0; } else T.tail = 0;
+  if (T.tail > 3) { T.tail = -20; mistake("tailgate", { once: "tg" + Math.floor(RUN.t / 20) }); }
+  T.keep = rightFree && !passingSomeone && v > 15 ? (T.keep || 0) + dt : 0;
+  if (T.keep > 20) { T.keep = -40; mistake("keepright", { once: "kr" + Math.floor(RUN.t / 60) }); }
 }
 // v0.35: you are NOT sent back any more after hitting something. Walls/kerbs: the car bounces back to where it just was
 // and stops. Only driving far off the road (or out of the map) still puts you back on the road.
@@ -1714,6 +1758,7 @@ function checkRules(dt, prevS) {
   // minimum speed
   T.min = (NP.zone & ZB.minspeed) && kmh < 60 && kmh > 0 ? T.min + dt : 0;
   if (T.min > 6) mistake("minspeed", { once: "ms" });
+  highwayRules(dt);
   // collisions
   const me = circlesOf({ kind: "car", x: P.x, y: P.y, a: P.a });
   for (const o of AG) {
@@ -1849,7 +1894,7 @@ const HUD = {
   },
   signCard(id, speed) {   // the sign you just passed: picture + English + Arabic, in the side column
     if (!SET.cards) return;
-    const n = speed ? { en: `Speed limit ${speed} km/h`, ar: "الحد الأقصى للسرعة", tr: "al-hadd al-aqsa lis-sur'a" } : SNAMES[id];
+    const n = speed >= 999 ? { en: "End of speed limit: no limit here, drive safely", ar: "نهاية تحديد السرعة" } : speed ? { en: `Speed limit ${speed} km/h`, ar: "الحد الأقصى للسرعة", tr: "al-hadd al-aqsa lis-sur'a" } : SNAMES[id];
     if (!n) return;
     const el = this.toast(`<span class="ti">${speed ? window.speedSvg(speed) : SIGNS[id]}</span><span class="tt"><b></b><small dir="rtl" lang="ar"></small></span>`, "sign", 3200);
     el.querySelector("b").textContent = n.en; el.querySelector("small").textContent = n.ar;
@@ -1862,6 +1907,8 @@ const HUD = {
     $("#gearBtn").classList.toggle("rev", P.gear < 0);
     if (this.lim !== p.limit) { this.lim = p.limit; $("#limit").innerHTML = window.speedSvg(p.limit); }
     $("#spdBox").classList.toggle("over", kmh > p.limit + 2);
+    // v0.37: over-the-limit chime (like real cars): a soft ding, repeated every 2 s while you stay over. Setting "Speed chime".
+    if (kmh > p.limit + 2 && p.limit < 999 && SET.chime !== false && state === "play") { if (performance.now() - (this.chT || 0) > 2000) { this.chT = performance.now(); chime(); } } else this.chT = 0;
     const blink = Math.floor(performance.now() / 380) % 2 === 0;
     $("#indL").classList.toggle("on", P.ind === -1 && blink); $("#indR").classList.toggle("on", P.ind === 1 && blink);
     $("#bL").classList.toggle("on", P.ind === -1); $("#bR").classList.toggle("on", P.ind === 1);
@@ -1920,6 +1967,11 @@ function drawMinimap() {
   mctx.stroke();
   mctx.restore();
   mctx.fillStyle = "#fff"; mctx.beginPath(); const cx = W / 2, cy = H / 2 + W * 0.18; mctx.moveTo(cx, cy - 8); mctx.lineTo(cx + 6, cy + 6); mctx.lineTo(cx - 6, cy + 6); mctx.closePath(); mctx.fill();
+}
+function chime() {
+  if (SET.snd === false) return;
+  try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); const t = AC.currentTime;
+    for (const [fq, dl] of [[1318, 0], [1046, 0.16]]) { const o = AC.createOscillator(), g = AC.createGain(); o.type = "sine"; o.frequency.value = fq; g.gain.setValueAtTime(0.0001, t + dl); g.gain.exponentialRampToValueAtTime(0.09, t + dl + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dl + 0.35); o.connect(g); g.connect(AC.destination); o.start(t + dl); o.stop(t + dl + 0.4); } } catch (e) {}
 }
 // simple two-tone car horn made with Web Audio (no sound files needed)
 let AC = null, HN = null;
@@ -2243,7 +2295,8 @@ function physics(dt) {
   // buttons: steer builds up the longer you hold (a tap = a small correction), faster when slow (parking)
   STB.t = digital ? (Math.sign(digital) === STB.d ? STB.t + dt : 0) : 0; STB.d = Math.sign(digital);
   const dGain = digital ? Math.min(1, 0.35 + STB.t * (Math.abs(P.v) < 6 ? 3.2 : 1.6)) : 0;
-  const ctl = AUTO ? autopilot(dt) : { gas: Math.max(IN.gas, KB.g), brake: Math.max(IN.brake, KB.b), steer: digital ? digital * dGain : shape(WHL.v) * SET.steer };
+  const ctl = AUTO ? autopilot(dt) : { gas: Math.pow(Math.max(IN.gas, KB.g), 1.6),   // v0.37: gentle first half of the pedal, full power only near the top
+    brake: Math.max(IN.brake, KB.b), steer: digital ? digital * dGain : shape(WHL.v) * SET.steer };
   const target = clamp(ctl.steer, -1, 1);
   P.steer += (target - P.steer) * (1 - Math.exp(-(target === 0 ? 10 + Math.abs(P.v) * 0.4 : 11) * dt));   // lets go: wheel returns to centre, quicker at speed
   let v = P.v;
@@ -2362,7 +2415,7 @@ function joltTeleport() {
   JPH.rv.Set(P.x, JPH.restH, -P.y);
   bi.SetPositionAndRotation(JPH.id, JPH.rv, J.Quat.prototype.sRotation(JPH.up, Math.PI - P.a), J.EActivation_Activate);
   JPH.tv.Set(f[0] * P.v, 0, -f[1] * P.v); bi.SetLinearVelocity(JPH.id, JPH.tv);
-  JPH.tv.Set(0, 0, 0); bi.SetAngularVelocity(JPH.id, JPH.tv);
+  JPH.tv.Set(0, 0, 0); bi.SetAngularVelocity(JPH.id, JPH.tv); JPH.aRef = P.a;
   for (let i = 0; i < 4; i++) JPH.con.GetWheel(i).SetAngularVelocity(P.v / CAR.wr);
 }
 // one physics step with Jolt; returns forward speed and yaw rate; writes P.x, P.y, P.a
@@ -2385,6 +2438,7 @@ function joltStep(dt, g, br, resist, Vt) {
   // assists (responsive beats realistic) + rolling / air drag (+ engine braking when coasting)
   const s = joltRead(), as = Math.abs(s.v);
   let wt = s.v * k; if (as > 3) wt = clamp(wt, -8.5 / as, 8.5 / as);
+  // v0.37: hold the steering's yaw firmly (Jolt's tyres made the car pull slowly to one side at speed with the wheel straight)
   const w = s.w + (wt - s.w) * (1 - Math.exp(-12 * dt));
   const lat = s.lat * Math.exp(-(as < 6 ? 10 : 5) * dt);
   const dr = (resist + (!g && !br ? 0.45 : 0)) * dt; let v = as <= dr ? 0 : s.v - Math.sign(s.v) * dr;
@@ -2400,7 +2454,12 @@ function joltStep(dt, g, br, resist, Vt) {
   JPH.tv.Set(fx * v + fy * lat, s.vh, -(fy * v - fx * lat)); JPH.bi.SetLinearVelocity(JPH.id, JPH.tv);
   const avv = JPH.body.GetAngularVelocity(); JPH.tv.Set(avv.GetX(), -w, avv.GetZ()); JPH.bi.SetAngularVelocity(JPH.id, JPH.tv);
   if (v !== s.v) for (let i = 0; i < 4; i++) { const wh = JPH.con.GetWheel(i); wh.SetAngularVelocity(wh.GetAngularVelocity() + (v - s.v) / CAR.wr); }   // wheels keep rolling with the corrected speed
-  P.x = s.x; P.y = s.y; P.a = wrapA(s.a); JPH.pitch = s.pitch; JPH.roll = s.roll;
+  // v0.37: the heading follows the steering exactly (yaw from the steering model, like the wheel-path lines); Jolt keeps
+  // pitch, roll, suspension and grip. Without this the tyres made the car creep sideways off a straight line at speed.
+  JPH.aRef = wrapA((JPH.aRef ?? s.a) + wt * dt);
+  const dA = wrapA(JPH.aRef - s.a);
+  if (Math.abs(dA) > 1e-6) { const q = JPH.body.GetRotation(), J = JPH.J, qn = J.Quat.prototype.sRotation(JPH.up, -dA).MulQuat(q).Normalized(); JPH.bi.SetRotation(JPH.id, qn, J.EActivation_Activate); }
+  P.x = s.x; P.y = s.y; P.a = JPH.aRef; JPH.pitch = s.pitch; JPH.roll = s.roll;
   JPH.last = { x: P.x, y: P.y, a: P.a, v };
   return { v, yaw: w };
 }
@@ -2500,7 +2559,7 @@ function updateMyCar(dt) {
   if (HGLOW && (drv || bon)) HGLOW.forEach((g) => (g.visible = false));
   INDL.forEach((m) => (m.visible = !(drv || bon) && (!PM.userData.hero || m.userData.lit)));   // detailed car: only the blinking light shows (its own lamps are in the model)
   MYCAR.t -= dt;
-  if (drv && MYCAR.t <= 0) { MYCAR.t = 1 / 15; drawCluster(); }
+  if ((drv || bon) && MYCAR.t <= 0) { MYCAR.t = 1 / 15; drawCluster(); }
 }
 
 // =====================================================================
@@ -2598,7 +2657,9 @@ function applyCam() {
   if (!PM) return;
   PM.userData.cab.visible = !(drv || bon); PM.userData.roof.visible = !(drv || bon); DASH.visible = drv;
   FEEL.hfov = drv ? 92 : bon ? 86 : 78; FEEL.fov0 = vFov(FEEL.hfov); camera.fov = FEEL.fov0; camera.near = drv || bon ? 0.05 : 0.3; camera.updateProjectionMatrix();
-  $("#camBtn").textContent = drv ? "👁 Driver" : bon ? "🔺 Bonnet" : "🚗 Chase";
+  $("#camBtn").textContent = drv ? "👁 Driver" : bon ? "🎮 Cockpit" : "🚗 Chase";
+  document.body.classList.toggle("cockpit", bon);
+  if (bon && MYCAR.cv && !$("#cockpit").contains(MYCAR.cv)) $("#cockpit").appendChild(MYCAR.cv);   // v0.37: the live gauges sit in a dashboard strip at the bottom
   camPos.set(0, 0, 0);
 }
 function updateCamera(dt) {
@@ -2621,13 +2682,13 @@ function updateCamera(dt) {
   const bob = bump > 0 ? Math.sin(bump * 30) * 0.07 * bumpAmp : 0;
   // feel: the body leans out of turns and dips its nose under braking; the camera sways a little and widens with speed
   PM.rotation.z = clamp(FEEL.lat * 0.009 * CAR.roll, -0.09, 0.09); PM.rotation.x = clamp(FEEL.lon * 0.006 * CAR.roll, -0.06, 0.05);
-  FEEL.fov0 = vFov(FEEL.hfov || 78); const fovW = FEEL.fov0 + clamp(Math.abs(P.v) * 0.15, 0, 6);
+  FEEL.fov0 = vFov(FEEL.hfov || 78); const fovW = FEEL.fov0 + clamp(Math.abs(P.v) * 0.26, 0, 11);   // v0.37: the view widens more with speed (sense of speed)
   if (Math.abs(camera.fov - fovW) > 0.05) { camera.fov += (fovW - camera.fov) * (1 - Math.exp(-3 * dt)); camera.updateProjectionMatrix(); }
   if (SET.cam === "bonnet") {
     const r = RT(P.a);
     PM.updateMatrixWorld(true);   // on the car's centre line just behind the bonnet, moving with the car
-    camera.position.copy(PM.localToWorld(new THREE.Vector3(0, CAR.seat, -0.75))); camera.position.y += bob;
-    camera.lookAt(PM.localToWorld(new THREE.Vector3(Math.sin(LOOK.yaw) * 20, 0.2, -0.75 - Math.cos(LOOK.yaw) * 20)));
+    camera.position.copy(PM.localToWorld(new THREE.Vector3(-0.12, CAR.seat + 0.06, -0.25))); camera.position.y += bob;   // cockpit view: just behind the windscreen, bonnet in front of you
+    camera.lookAt(PM.localToWorld(new THREE.Vector3(-0.12 + Math.sin(LOOK.yaw) * 20, 0.35, -0.25 - Math.cos(LOOK.yaw) * 20)));
   } else if (SET.cam === "driver") {
     // the eye sits in the car (moves with its lean), looks over the bonnet; swipe turns the head
     PM.updateMatrixWorld(true);
@@ -2638,7 +2699,7 @@ function updateCamera(dt) {
     // v0.35: the chase camera follows a smoothed heading (small steering wobbles no longer swing the view)
     CAMA = CAMA === null ? P.a : CAMA + wrapA(P.a - CAMA) * (1 - Math.exp(-7 * dt));
     const fs = F(CAMA + LOOK.yaw), fb = fs;
-    const want = V3(P.x - fb[0] * (5.4 + CAR.len * 0.45) * back, P.y - fb[1] * (5.4 + CAR.len * 0.45) * back, 3.0 + CAR.seat * 0.4);
+    const want = V3(P.x - fb[0] * (4.9 + CAR.len * 0.42) * back, P.y - fb[1] * (4.9 + CAR.len * 0.42) * back, 2.55 + CAR.seat * 0.38);   // v0.37: a little lower and closer = more sense of speed
     if (camPos.lengthSq() === 0) camPos.copy(want);
     camPos.lerp(want, 1 - Math.exp(-11 * dt));
     camera.position.copy(camPos);
@@ -2646,6 +2707,7 @@ function updateCamera(dt) {
     camera.lookAt(camLook);
   }
   if (sh) { camera.position.x += (Math.random() - 0.5) * sh; camera.position.y += (Math.random() - 0.5) * sh; }
+  { const rv = Math.min(1, Math.abs(P.v) / 35) * (SET.cam === "chase" ? 0.006 : 0.004), tt = performance.now() / 1000; camera.position.y += Math.sin(tt * 37) * rv + Math.sin(tt * 23.7) * rv * 0.6; }   // road vibration grows with speed
   camera.rotateZ(clamp(FEEL.lat * (SET.cam === "chase" ? 0.004 : 0.0025), -0.04, 0.04));
   engineAudio(dt);
 }
@@ -3289,12 +3351,12 @@ $("#tQ").onclick = () => { SET.quality = String((qLevel + 1) % 4); setQuality(+S
 const AP = { waitStop: 0, skip: new Set() };
 function autopilot(dt) {
   const L = P.loc, p = R[L.i], kmh = P.v * 3.6;
-  let target = p.limit - 6 + (AP.skip.has("speed") ? 32 : 0);
+  let target = Math.min(p.limit, 140) - 6 + (AP.skip.has("speed") ? 32 : 0);   // no-limit stretch (999): cruise at ~134
   // look ahead for curvature
   for (let k = 5; k < 60; k += 5) {
     const q = sampleAt(P.s + k), dA = Math.abs(wrapA(q.ta - p.ta));
     if (dA > 0.05) target = Math.min(target, Math.max(16, 3.6 * Math.sqrt((2.6 * k) / (dA + 0.01)) ));
-    const lim = q.limit - 6 + (AP.skip.has("speed") ? 32 : 0); if (lim < target && k < 45) target = Math.min(target, lim + k * 0.6);
+    const lim = Math.min(q.limit, 140) - 6 + (AP.skip.has("speed") ? 32 : 0); if (lim < target && k < 45) target = Math.min(target, lim + k * 0.6);
   }
   const stopAt = (x, why) => { const dd = x - P.s; if (dd > -0.5 && dd < 60) target = Math.min(target, dd < 1.2 ? 0 : Math.max(0, Math.sqrt(2 * 3.2 * Math.max(0, dd - 1.2)) * 3.6)); };
   RT_.juncs.forEach((J) => {
@@ -3492,7 +3554,7 @@ bindSet("#sCtl", "ctl", (v) => `Steering control: ${(v || "wheel") === "wheel" ?
 $("#sCtl").addEventListener("click", applyCtlMode);
 bindSet("#sSteer", "steer", (v) => `Steering: ${v <= 0.8 ? "gentle" : v >= 1.25 ? "sharp" : "normal"}`);
 bindSet("#sCards", "cards", (v) => `Sign cards: ${v ? "on" : "off"}`);
-bindSet("#sCam", "cam", (v) => `Camera: ${v === "driver" ? "driver's eye" : v === "bonnet" ? "bonnet" : "behind car"}`);
+bindSet("#sCam", "cam", (v) => `Camera: ${v === "driver" ? "driver's eye" : v === "bonnet" ? "cockpit" : "behind car"}`);
 bindSet("#sSnd", "snd", (v) => `Sound: ${v === false ? "off" : "on"}`);
 $("#sTime").onclick = $("#mTime").onclick = () => cycleTime();
 bindSet("#sAids", "aids", (v) => `Driving aids: ${v === false ? "off" : "on"} (wheel-path lines + kerb sensor)`);
@@ -3503,12 +3565,13 @@ $("#sPhys").addEventListener("click", () => location.reload());
 bindSet("#sWl", "wlock", (v) => `Steering ratio: ${{ 540: "real (1.5 turns)", 360: "medium (1 turn)", 220: "quick" }[+v || 540]}`);
 bindSet("#sTex", "tex", (v) => `Textures: ${{ low: "low (drawn in code, no download)", med: "medium (1K photos)", high: "high (2K photos)" }[v || (TOUCH ? "med" : "high")]}`);
 $("#sTex").addEventListener("click", () => location.reload());
+bindSet("#sChime", "chime", (v) => `Speed chime: ${v === false ? "off" : "on"} (ding when over the limit)`);
 bindSet("#sFps", "fps", (v) => `Show FPS: ${v === false ? "off" : "on"}`);
 bindSet("#sQ", "quality", (v) => `Graphics: ${v === "auto" ? "auto" : ["high", "medium", "low", "lowest"][+v]}`);
 function tryFull() { if (TOUCH && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); }
 
 // headless test hooks
-window.SDZ = { WORLD, city: { NAV, JOBS, navGo, navClear, addrOf, startDelivery, stopJobs, hitchSpawn, openMap, closeMap, LANDMARKS, randomSpot: (min, max) => randomSpot(P.x, P.y, min, max) }, hero: () => ({ on: !!PM.userData.hero, err: HERO.err, wheels: (PM.userData.wheels || []).length, car: CARKEY }), sound: () => SG.out || null, wheelDeg: () => WHEEL_DEG(), JPH, jolt: () => joltInfo(), assets: () => assetInfo(), loadAssets, spot: (d) => { const r = spot(d); return { e: r.e.id, dir: r.dir, s: r.s }; }, places: () => window.PLACES, AIDS, toggleLights, toggleHaz, T, tfPut, kerbDist,
+window.SDZ = { WORLD, SET, city: { NAV, JOBS, navGo, navClear, addrOf, startDelivery, stopJobs, hitchSpawn, openMap, closeMap, LANDMARKS, randomSpot: (min, max) => randomSpot(P.x, P.y, min, max) }, hero: () => ({ on: !!PM.userData.hero, err: HERO.err, wheels: (PM.userData.wheels || []).length, car: CARKEY }), sound: () => SG.out || null, wheelDeg: () => WHEEL_DEG(), JPH, jolt: () => joltInfo(), assets: () => assetInfo(), loadAssets, spot: (d) => { const r = spot(d); return { e: r.e.id, dir: r.dir, s: r.s }; }, places: () => window.PLACES, AIDS, toggleLights, toggleHaz, T, tfPut, kerbDist,
   P, RUN, RT: RT_, NET, NP, JM, JOB, AG, TF, findRoute: (a, b) => findRoute(NET, a, b), start: startRun, respawn, IN, AP,
   setAuto(v) { AUTO = v; if (v) { P.belt = true; if (SET.night) { P.beam = 1; applyLights(); } } },
   // put the car on any road of the network: edge id, metres along it, metres right of the centre (in the driving direction), direction +1/-1

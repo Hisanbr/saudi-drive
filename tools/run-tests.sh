@@ -19,4 +19,5 @@ echo "== hero car + engine sound (hero on for cls/pickup, rpm climbs + drops at 
 echo "== crashes (physical, no teleport; tap = mistake, crash = accident; other car stops with hazards) =="; node tools/crash.js
 echo "== city: palace start, landmarks, GPS to a place, food delivery, hitchhiker, garage at home =="; node tools/city.js
 echo "== Jolt physics vs Classic per car (t100 / stop100 close; jolt true) =="; node tools/jolt.js
+echo "== highway: limits step 100-140/none, autopilot, traffic lane changes, right-pass fine, keep right, tailgating =="; node tools/highway.js
 kill $SRV

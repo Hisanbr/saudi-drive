@@ -39,7 +39,7 @@ const HUD = {
   },
   signCard(id, speed) {   // the sign you just passed: picture + English + Arabic, in the side column
     if (!SET.cards) return;
-    const n = speed ? { en: `Speed limit ${speed} km/h`, ar: "الحد الأقصى للسرعة", tr: "al-hadd al-aqsa lis-sur'a" } : SNAMES[id];
+    const n = speed >= 999 ? { en: "End of speed limit: no limit here, drive safely", ar: "نهاية تحديد السرعة" } : speed ? { en: `Speed limit ${speed} km/h`, ar: "الحد الأقصى للسرعة", tr: "al-hadd al-aqsa lis-sur'a" } : SNAMES[id];
     if (!n) return;
     const el = this.toast(`<span class="ti">${speed ? window.speedSvg(speed) : SIGNS[id]}</span><span class="tt"><b></b><small dir="rtl" lang="ar"></small></span>`, "sign", 3200);
     el.querySelector("b").textContent = n.en; el.querySelector("small").textContent = n.ar;
@@ -52,6 +52,8 @@ const HUD = {
     $("#gearBtn").classList.toggle("rev", P.gear < 0);
     if (this.lim !== p.limit) { this.lim = p.limit; $("#limit").innerHTML = window.speedSvg(p.limit); }
     $("#spdBox").classList.toggle("over", kmh > p.limit + 2);
+    // v0.37: over-the-limit chime (like real cars): a soft ding, repeated every 2 s while you stay over. Setting "Speed chime".
+    if (kmh > p.limit + 2 && p.limit < 999 && SET.chime !== false && state === "play") { if (performance.now() - (this.chT || 0) > 2000) { this.chT = performance.now(); chime(); } } else this.chT = 0;
     const blink = Math.floor(performance.now() / 380) % 2 === 0;
     $("#indL").classList.toggle("on", P.ind === -1 && blink); $("#indR").classList.toggle("on", P.ind === 1 && blink);
     $("#bL").classList.toggle("on", P.ind === -1); $("#bR").classList.toggle("on", P.ind === 1);
@@ -110,6 +112,11 @@ function drawMinimap() {
   mctx.stroke();
   mctx.restore();
   mctx.fillStyle = "#fff"; mctx.beginPath(); const cx = W / 2, cy = H / 2 + W * 0.18; mctx.moveTo(cx, cy - 8); mctx.lineTo(cx + 6, cy + 6); mctx.lineTo(cx - 6, cy + 6); mctx.closePath(); mctx.fill();
+}
+function chime() {
+  if (SET.snd === false) return;
+  try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); const t = AC.currentTime;
+    for (const [fq, dl] of [[1318, 0], [1046, 0.16]]) { const o = AC.createOscillator(), g = AC.createGain(); o.type = "sine"; o.frequency.value = fq; g.gain.setValueAtTime(0.0001, t + dl); g.gain.exponentialRampToValueAtTime(0.09, t + dl + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dl + 0.35); o.connect(g); g.connect(AC.destination); o.start(t + dl); o.stop(t + dl + 0.4); } } catch (e) {}
 }
 // simple two-tone car horn made with Web Audio (no sound files needed)
 let AC = null, HN = null;

@@ -25,12 +25,12 @@ $("#tQ").onclick = () => { SET.quality = String((qLevel + 1) % 4); setQuality(+S
 const AP = { waitStop: 0, skip: new Set() };
 function autopilot(dt) {
   const L = P.loc, p = R[L.i], kmh = P.v * 3.6;
-  let target = p.limit - 6 + (AP.skip.has("speed") ? 32 : 0);
+  let target = Math.min(p.limit, 140) - 6 + (AP.skip.has("speed") ? 32 : 0);   // no-limit stretch (999): cruise at ~134
   // look ahead for curvature
   for (let k = 5; k < 60; k += 5) {
     const q = sampleAt(P.s + k), dA = Math.abs(wrapA(q.ta - p.ta));
     if (dA > 0.05) target = Math.min(target, Math.max(16, 3.6 * Math.sqrt((2.6 * k) / (dA + 0.01)) ));
-    const lim = q.limit - 6 + (AP.skip.has("speed") ? 32 : 0); if (lim < target && k < 45) target = Math.min(target, lim + k * 0.6);
+    const lim = Math.min(q.limit, 140) - 6 + (AP.skip.has("speed") ? 32 : 0); if (lim < target && k < 45) target = Math.min(target, lim + k * 0.6);
   }
   const stopAt = (x, why) => { const dd = x - P.s; if (dd > -0.5 && dd < 60) target = Math.min(target, dd < 1.2 ? 0 : Math.max(0, Math.sqrt(2 * 3.2 * Math.max(0, dd - 1.2)) * 3.6)); };
   RT_.juncs.forEach((J) => {

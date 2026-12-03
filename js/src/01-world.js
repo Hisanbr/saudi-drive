@@ -338,7 +338,7 @@ function buildScenery() {
           if (!RT_.juncs.some((J) => Math.hypot(J.cx - x, J.cy - y) < J.B + 5) && !RT_.rings.some((G) => Math.hypot(G.cx - x, G.cy - y) < RING.Ro + 6)) palms.push({ x, y, s: 0.85 + rnd() * 0.4 });
         }
       } else {
-        if (seg.type === "highway" && i % 55 === 0) { const r = RT(p.a), o = p.hw + 1.8; lamps.push({ x: p.x + r[0] * o, y: p.y + r[1] * o, a: p.a }); lamps.push({ x: p.x - r[0] * o, y: p.y - r[1] * o, a: p.a + Math.PI }); }
+        if ((seg.type === "highway" || (seg.type === "freeway" && i % 110 === 0)) && i % 55 === 0) { const r = RT(p.a), o = p.hw + 1.8; lamps.push({ x: p.x + r[0] * o, y: p.y + r[1] * o, a: p.a }); lamps.push({ x: p.x - r[0] * o, y: p.y - r[1] * o, a: p.a + Math.PI }); }
         if (i % 9 === 0) for (const sd of [-1, 1]) {
           const o = p.hw + 25 + rnd() * 140, r = RT(p.a), x = p.x + r[0] * o * sd, y = p.y + r[1] * o * sd;
           if (!nearRoad(x, y, 18)) dunes.push({ x, y, sx: 10 + rnd() * 26, sy: 2 + rnd() * 6, sz: 8 + rnd() * 20, a: rnd() * 6 });

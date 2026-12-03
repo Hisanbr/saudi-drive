@@ -2,6 +2,7 @@
 - Engine, tyre-skid and impact sounds: from Kenney "Starter Kit Racing" (https://github.com/KenneyNL/Starter-Kit-Racing), 3D models & sounds CC0 (public domain); converted to MP3. Thank you, Kenney (www.kenney.nl).
 - Car physics: JoltPhysics.js by Jorrit Rouwe (MIT licence, js/vendor/jolt/LICENSE.txt), https://github.com/jrouwe/JoltPhysics.js
 - Your car (detailed model): "Mersedes CLS 63 | www.vecarz.com" by Nic / vecarz (https://sketchfab.com/heynic), CC BY-SA 4.0 — https://sketchfab.com/3d-models/mersedes-cls-63-wwwvecarzcom-a5e6b676eb484211bf13d9fa48bb2c51 (compressed for the game: meshopt geometry, WebP textures; changes shared under the same licence).
+- Family sedan (detailed model): "2006 Toyota Camry 24 G Dignis Edition" by tonielpro520 (https://sketchfab.com/tonielpro520), CC BY 4.0 — https://sketchfab.com/3d-models/2006-toyota-camry-24-g-dignis-edition-c3181c2d916b4298a6eab78ecfdcb7a6 (changed: the four wheels split apart so they spin and steer; compressed for the game).
 - Pickup (detailed model): "Chevrolet Colorado ZR2" by Outlaw Games (https://sketchfab.com/Outlaw_Games), CC BY-NC 4.0 — https://sketchfab.com/3d-models/chevrolet-colorado-zr2-7dd2513bfce6408a80dda698a5b05f10 (non-commercial: this game is a free hobby project, never sold).
 - Engine recordings: muted.io "Free Sample Pack: Performance Cars" (CC0), two loops cut from recordings 029 and 039 (audio/eng-*.ogg).
 - Car 3D models: Kenney "Car Kit" (CC0), models/KENNEY-LICENSE.txt.
