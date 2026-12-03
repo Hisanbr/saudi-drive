@@ -106,3 +106,10 @@ State at transfer (3 Dec 2026): version **sdz-20**. Next item: **night mode**, t
 - Earlier NEXT (owner: 'go wild', Dr. Driving-level look ASAP, accept some slowness first then optimise; may use free/CC0 web assets legally): (1) more car detail (mirrors, door lines), better cockpit per car; (2) graphics closer to Dr. Driving (brighter colours, building variety + windows, palm/tree look, sky gradient, simple shadows under objects, kerb paint); (3) better physics feel; (4) better sounds; then night mode, taxi/delivery, parking lot, calm police, fuel stations (decoration).
 - Always: run `sh tools/run-tests.sh`, bump `sw.js` VERSION, push, update this log.
 
+
+## Android app (native wrapper, 3 Dec 2026)
+- `native/` = Capacitor 7 wrapper. The app loads the LIVE site (https://hisanbr.github.io/saudi-drive/), so every normal game release reaches the app automatically; a bundled copy (`native/www`, made at build time) is the offline fallback (`errorPath`).
+- `native/MainActivity.java`: immersive full screen, screen stays on, audio without extra tap. Landscape + VIBRATE patched into the manifest by `native/build.sh`.
+- `.github/workflows/android.yml` builds on changes to `native/**` (or by hand: Actions → Android APK → Run workflow) and uploads `SaudiDrive.apk` to the GitHub release tagged `app`: https://github.com/Hisanbr/saudi-drive/releases/download/app/SaudiDrive.apk
+- Signed with the committed `native/debug.keystore` (password `android`) so each new APK installs over the old one. Personal sideload only — for the Play Store make a private key kept in repo secrets.
+- Next native steps: Kenney Car Kit models (owner attached kenney_car-kit.zip on 3 Dec — GLB models, CC0), then graphics passes towards Dr. Driving.

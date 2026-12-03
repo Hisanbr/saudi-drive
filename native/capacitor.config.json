@@ -1,0 +1,11 @@
+{
+  "appId": "io.github.hisanbr.saudidrive",
+  "appName": "Saudi Drive",
+  "webDir": "www",
+  "server": {
+    "url": "https://hisanbr.github.io/saudi-drive/",
+    "errorPath": "index.html",
+    "androidScheme": "https"
+  },
+  "android": { "backgroundColor": "#006c35" }
+}
