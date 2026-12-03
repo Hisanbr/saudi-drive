@@ -53,7 +53,7 @@ const puppeteer = require('puppeteer-core');
   console.log('night, high beam with oncoming cars (expect high-beam mistake) =>', await beam(2));
   console.log('night, low beam (expect nothing) =>', await beam(1));
   console.log('out of bounds -> back on the road =>', await p.evaluate(() => { SDZ.start(); SDZ.P.belt = true; const e = SDZ.NET.edges.find(e => e.name === 'Sari Street');
-    SDZ.place(e.id, 100, 'right', 1, 40); for (let t = 0; t < 3; t += 0.25) { SDZ.IN.gas = 1; SDZ.sim(0.25); } SDZ.IN.gas = 0;
+    SDZ.place(e.id, 100, 'right', 1, 40); for (let t = 0; t < 3; t += 0.25) { SDZ.IN.gas = SDZ.P.v * 3.6 < 60 ? 1 : 0; SDZ.sim(0.25); } SDZ.IN.gas = 0;
     SDZ.P.x = 9000; SDZ.P.y = 9000; SDZ.sim(0.1); return JSON.stringify({ x: Math.round(SDZ.P.x), y: Math.round(SDZ.P.y), road: SDZ.NP.e && SDZ.NP.e.name, fines: SDZ.RUN.fines.length }); }));
   console.log('turnaround route (Makkah Road east -> back west) =>', await p.evaluate(() => { const e = SDZ.NET.edges.find(e => e.name === 'Makkah Road');
     const items = SDZ.findRoute({ e, dir: 1, s: 300 }, { e, dir: -1, s: 1500 }); return items ? items.map(i => i.e ? i.e.name + (i.dir > 0 ? '→' : '←') : i.n.name).join(' | ') : 'none'; }));

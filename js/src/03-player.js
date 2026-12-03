@@ -4,14 +4,14 @@
 const P = { x: 0, y: 0, a: 0, v: 0, steer: 0, gear: 1, belt: false, ind: 0, indT: 0, beam: 0, haz: false, braking: false, idx: 0, s: 0, d: 0, dot: 1, loc: null };
 let PM, DASH, WHEEL, BL = [], INDL = [], REV;
 // the player's car (garage choice) — see cars.js
-const CARKEY = window.CARS && window.CARS[SET.car] ? SET.car : "sedan", CAR = window.CARS[CARKEY];
+const CARKEY = window.CARS && window.CARS[SET.car] ? SET.car : window.CARS && window.CARS.cls ? "cls" : "sedan", CAR = window.CARS[CARKEY];
 const SEAT = new THREE.Vector3(-0.4, CAR.seat, 0.08);   // driver's eye in the car
 function buildPlayer() {
-  PM = carMesh(window.CAR_COLORS[SET.color ?? 0] ?? 0xf7f7f7, CARKEY);
+  PM = carMesh(window.CAR_COLORS[SET.color ?? 0] ?? 0xf7f7f7, CARKEY, null, true);
   PM.rotation.order = "YXZ";   // heading, then pitch, then roll (for body lean)
   const ind = new THREE.MeshBasicMaterial({ color: 0x5a3a10 }), fz = -PM.userData.front + 0.15, bz = -PM.userData.back - 0.15, hx = PM.userData.hx || CAR.width / 2 - 0.04, iy = PM.userData.indY || 0.75;
   for (const [x, z, side] of [[-hx, fz, -1], [hx, fz, 1], [-hx, bz, -1], [hx, bz, 1]]) {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.12), ind.clone()); m.position.set(x, iy, z); m.userData.side = side; PM.add(m); INDL.push(m);
+    const m = new THREE.Mesh(PM.userData.hero ? new THREE.SphereGeometry(0.06, 8, 6) : new THREE.BoxGeometry(0.12, 0.12, 0.12), ind.clone()); m.position.set(x, iy, z); m.userData.side = side; PM.add(m); INDL.push(m);
   }
   BL = [PM.userData.tail];
   REV = new THREE.MeshBasicMaterial({ color: 0x555555 });
@@ -40,7 +40,10 @@ function buildPlayer() {
     box(0.06, 0.45, 1.45, cDoor, sd * 0.88, 0.72, -0.12);
     box(0.1, 0.04, 1.45, cTrim, sd * 0.86, 0.95, -0.12);
     box(0.06, 0.14, 0.22, cTop, sd * 1.04, 1.08, -0.98, 0, sd * 0.3);
-    box(0.012, 0.11, 0.19, lam(0x9fb4c4), sd * 1.0, 1.08, -0.98, 0, sd * 0.3);
+    // mirror glass: a plane facing your eye; v0.34 shows a live picture (side mirrors, see SIDEMIR in the loop)
+    const gl = new THREE.Mesh(new THREE.PlaneGeometry(0.19, 0.11), new THREE.MeshBasicMaterial({ color: 0x9fb4c4 }));
+    gl.position.set(sd * 1.0 - sd * 0.012, 1.08, -0.98); DASH.add(gl); gl.lookAt(new THREE.Vector3(SEAT.x, SEAT.y - (CAR.seat - 1.3), SEAT.z));
+    gl.userData.side = sd; (DASH.userData.mirrors = DASH.userData.mirrors || []).push(gl);
   }
   // steering wheel: rim, hub and three spokes, in a tilted holder so it turns about its own axis
   const holder = new THREE.Group(); holder.position.set(-0.4, 0.94, -0.6); holder.rotation.x = -0.45; DASH.add(holder);

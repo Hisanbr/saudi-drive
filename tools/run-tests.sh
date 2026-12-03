@@ -15,5 +15,6 @@ echo "== touch: buttons, sliding, editor =="; node tools/touch.js | grep -vE "DB
 echo "== moved buttons still work =="; node tools/saved_layout.js | tail -1
 echo "== wheel + horn rule =="; node tools/wheel_horn.js
 echo "== assets (textures, sky light, time of day) + places =="; node tools/assets.js
+echo "== hero car + engine sound (hero on for cls/pickup, rpm climbs + drops at shifts, boost, limiter) =="; node tools/hero.js
 echo "== Jolt physics vs Classic per car (t100 / stop100 close; jolt true) =="; node tools/jolt.js
 kill $SRV

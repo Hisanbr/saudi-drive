@@ -1,6 +1,9 @@
 # Credits
 - Engine, tyre-skid and impact sounds: from Kenney "Starter Kit Racing" (https://github.com/KenneyNL/Starter-Kit-Racing), 3D models & sounds CC0 (public domain); converted to MP3. Thank you, Kenney (www.kenney.nl).
 - Car physics: JoltPhysics.js by Jorrit Rouwe (MIT licence, js/vendor/jolt/LICENSE.txt), https://github.com/jrouwe/JoltPhysics.js
+- Your car (detailed model): "Mersedes CLS 63 | www.vecarz.com" by Nic / vecarz (https://sketchfab.com/heynic), CC BY-SA 4.0 — https://sketchfab.com/3d-models/mersedes-cls-63-wwwvecarzcom-a5e6b676eb484211bf13d9fa48bb2c51 (compressed for the game: meshopt geometry, WebP textures; changes shared under the same licence).
+- Pickup (detailed model): "Chevrolet Colorado ZR2" by Outlaw Games (https://sketchfab.com/Outlaw_Games), CC BY-NC 4.0 — https://sketchfab.com/3d-models/chevrolet-colorado-zr2-7dd2513bfce6408a80dda698a5b05f10 (non-commercial: this game is a free hobby project, never sold).
+- Engine recordings: muted.io "Free Sample Pack: Performance Cars" (CC0), two loops cut from recordings 029 and 039 (audio/eng-*.ogg).
 - Car 3D models: Kenney "Car Kit" (CC0), models/KENNEY-LICENSE.txt.
 - Sky lighting (HDRI, CC0): Poly Haven — Kloofendal 43d Clear, Venice Sunset, Cobblestone Street Night (polyhaven.com).
 - Road, pavement and sand textures (CC0): ambientCG — Asphalt025C, PavingStones128, Ground093C (ambientcg.com).

@@ -29,6 +29,33 @@ function renderMirror() {
   renderer.render(MIR.sc, MIR.oc);
   renderer.setScissorTest(false); renderer.setViewport(0, 0, innerWidth, innerHeight); renderer.autoClear = true;
 }
+// ---- side mirrors (v0.34, driver view): each door mirror shows the road behind on its side, live.
+// Phones refresh them in turns (every 4th frame each); setting "Side mirrors" switches them off.
+const SIDEMIR = { n: 0, list: [] };
+function initSideMirrors() {
+  for (const gl of (DASH && DASH.userData.mirrors) || []) {
+    const rt = new THREE.WebGLRenderTarget(TOUCH ? 192 : 288, TOUCH ? 112 : 168), cam = new THREE.PerspectiveCamera(28, 0.19 / 0.11, 0.5, 160);
+    rt.texture.repeat.set(-1, 1); rt.texture.offset.set(1, 0); rt.texture.colorSpace = THREE.SRGBColorSpace;
+    gl.material = new THREE.MeshBasicMaterial({ map: rt.texture, fog: false }); SIDEMIR.list.push({ gl, rt, cam, sd: gl.userData.side });
+  }
+}
+function renderSideMirrors() {
+  if (!SIDEMIR.list.length || SET.sidemir === false || SET.cam !== "driver" || state !== "play") return;
+  SIDEMIR.n++;
+  const f = F(P.a), r = RT(P.a);
+  for (let i = 0; i < SIDEMIR.list.length; i++) {
+    if (TOUCH ? SIDEMIR.n % 4 !== i * 2 : SIDEMIR.n % 2 !== i) continue;
+    const M = SIDEMIR.list[i], sd = M.sd;
+    // camera at the mirror, looking back and a little outwards (like a well-set mirror)
+    const mx = P.x + r[0] * sd * 1.05 + f[0] * 0.98, my = P.y + r[1] * sd * 1.05 + f[1] * 0.98, mh = CAR.seat - 0.22;
+    M.cam.position.copy(V3(mx, my, mh));
+    M.cam.lookAt(V3(mx - f[0] * 30 + r[0] * sd * 4, my - f[1] * 30 + r[1] * sd * 4, mh - 0.5));
+    const bodyVis = PM.userData.body ? PM.userData.body.visible : true;
+    DASH.visible = false; if (PM.userData.body) PM.userData.body.visible = true;   // you see your own car's flank, not the inside
+    renderer.setRenderTarget(M.rt); renderer.render(scene, M.cam); renderer.setRenderTarget(null);
+    DASH.visible = true; if (PM.userData.body) PM.userData.body.visible = bodyVis;
+  }
+}
 function setQuality(l) {
   qLevel = clamp(l, 0, 3); const q = QL[qLevel];
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, q.pr));
@@ -70,6 +97,7 @@ function loop(t) {
   autoQuality(dt);
   if (PM) { updateCamera(dt); updateAids(dt); updateMyCar(dt); }
   renderer.render(scene, camera);
+  renderSideMirrors();
   renderMirror();
 }
 function startRun() {

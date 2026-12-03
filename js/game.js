@@ -688,12 +688,17 @@ function carGeo(key) {
 }
 const CAR_KEYS = () => Object.keys(window.CARS);
 // ---- Kenney Car Kit models (models/*.glb, CC0). Loaded before boot; if any fails, that car uses the outline model.
-const KM = {};
+import { MeshoptDecoder } from "./meshopt_decoder.module.js";
+import * as BGU from "./BufferGeometryUtils.js";
+const KM = {}, HERO = { root: null, err: "" };
 function loadModels() {
+  const H = (window.CARS[CARKEY] || {}).hero;
+  const hero = H ? new Promise((res) => { const L = new GLTFLoader(); L.setMeshoptDecoder(MeshoptDecoder);
+    L.load(`models/${H.file}`, (g) => { HERO.root = g.scene; res(); }, undefined, (e) => { HERO.err = String(e && e.message || e); res(); }); }) : Promise.resolve();
   const names = new Set([...Object.values(window.CARS || {}).map((c) => c.model), ...(window.TRAFFIC_LOOKS || []).map((t) => t.model)].filter(Boolean));
   const L = new GLTFLoader();
   const one = (n) => new Promise((res) => L.load(`models/${n}.glb`, (g) => { try { KM[n] = prepModel(g.scene); } catch (e) { console.warn("model", n, e); } res(); }, undefined, () => res()));
-  return Promise.race([Promise.all([...names].map(one)), new Promise((r) => setTimeout(r, 20000))]);
+  return Promise.race([Promise.all([...[...names].map(one), hero]), new Promise((r) => setTimeout(r, 25000))]);
 }
 // one palette texture (colormap.png): the car's paint is the palette cell its body uses most; we repaint that cell per colour
 function prepModel(root) {
@@ -764,7 +769,84 @@ function kenneyMesh(color, key, model, keep) {
   g.userData = { tail, cab: none, roof: none, body: inner, C, front, back, headMat: head, wheels, wr: 0.3 * s, kenney: true, hx: W / 2 - 0.06, indY: H * 0.42, revY: H * 0.32 };
   return g;
 }
-function carMesh(color, key = "sedan", look = null) {
+// ---- HERO CAR (v0.34): a detailed model (models/hero/*.glb, meshopt-compressed) for YOUR car only.
+// Sized to the garage numbers, front turned to -z, the four wheels found by material + position and put on pivots
+// (spin + steer), the rest merged per material (few draw calls), paint recoloured, glass made see-through.
+function heroMesh(color) {
+  const C = CAR, H = C.hero, g = new THREE.Group(), inner = new THREE.Group(), src = HERO.root;
+  inner.add(src); g.add(inner);
+  src.updateMatrixWorld(true);
+  const b0 = new THREE.Box3().setFromObject(src), sz = b0.getSize(new THREE.Vector3()), c0 = b0.getCenter(new THREE.Vector3());
+  const s = C.len / sz.z, flip = H.front === "+z";
+  src.scale.multiplyScalar(s); src.position.set(-c0.x * s, -b0.min.y * s, -c0.z * s);
+  if (flip) inner.rotation.y = Math.PI;
+  g.updateMatrixWorld(true);
+  const re = (r) => (r ? new RegExp(r, "i") : null), wRe = re(H.wheels), tRe = re(H.tyre), pRe = re(H.paint), gRe = re(H.glass), lRe = re(H.lights);
+  const inv = new THREE.Matrix4().copy(g.matrixWorld).invert(), tmp = new THREE.Box3(), meshes = [];
+  src.traverse((o) => { if (o.isMesh) meshes.push(o); });
+  const boxOf = (o) => tmp.setFromObject(o).clone().applyMatrix4(inv);
+  // wheels: tyres give each corner's centre and radius; other wheel parts join the nearest tyre
+  const corners = {};
+  for (const o of meshes) if (tRe && tRe.test(o.material.name)) { const b = boxOf(o), c = b.getCenter(new THREE.Vector3()); if (Math.abs(c.x) < C.width * 0.25) continue; corners[(c.x < 0 ? "L" : "R") + (c.z < 0 ? "F" : "B")] = { c, r: (b.max.y - b.min.y) / 2, parts: [] }; }
+  for (const o of meshes) {
+    if (!wRe || !wRe.test(o.material.name)) continue;
+    const b = boxOf(o), c = b.getCenter(new THREE.Vector3()); let best = null, bd = 1e9;
+    for (const k in corners) { const d = c.distanceTo(corners[k].c); if (d < bd) { bd = d; best = corners[k]; } }
+    if (best && bd < best.r * 0.8 && b.max.y - b.min.y < best.r * 2.3) { best.parts.push(o); o.userData.wheel = true; }
+  }
+  const wheels = [];
+  for (const k in corners) {
+    const W = corners[k], pv = new THREE.Group(); pv.position.copy(W.c); pv.rotation.order = "YXZ"; g.add(pv);
+    for (const o of W.parts) pv.attach(o);
+    wheels.push({ o: pv, front: k[1] === "F", y0: 0, sg: 1 });
+  }
+  // materials: paint, glass, lights; then merge the body per material
+  const col = new THREE.Color(color), mats = new Map();
+  const fix = (m) => {
+    if (mats.has(m)) return mats.get(m);
+    let n = m;
+    if (pRe && pRe.test(m.name)) { n = m.clone(); n.color = col.clone(); n.roughness = 0.28; n.metalness = 0.35; n.userData.paint = true; }
+    else if (gRe && gRe.test(m.name)) { n = m.clone(); n.transparent = true; n.opacity = 0.38; n.color = new THREE.Color(0x1d2429); n.roughness = 0.05; n.metalness = 0.2; n.depthWrite = false; n.map = null; }
+    else if (lRe && lRe.test(m.name)) { n = m.clone(); n.emissive = new THREE.Color(0x2a2a2a); }
+    mats.set(m, n); return n;
+  };
+  const groups = new Map();
+  for (const o of meshes) {
+    if (o.userData.wheel) { o.material = fix(o.material); o.castShadow = true; continue; }
+    const m = fix(o.material), geo = o.geometry.clone(), M = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld);
+    // un-pack compressed attributes so the pieces can be joined
+    const out = new THREE.BufferGeometry();
+    for (const an of ["position", "normal", "uv"]) { const at = geo.getAttribute(an); if (!at) continue; const n = at.itemSize, arr = new Float32Array(at.count * n);
+      for (let i = 0; i < at.count; i++) { arr[i * n] = at.getX(i); if (n > 1) arr[i * n + 1] = at.getY(i); if (n > 2) arr[i * n + 2] = at.getZ(i); } out.setAttribute(an, new THREE.BufferAttribute(arr, n)); }
+    if (geo.index) out.setIndex(Array.from(geo.index.array)); out.applyMatrix4(M);
+    const key = m.uuid + (out.getAttribute("uv") ? "u" : "") + (out.getAttribute("normal") ? "n" : "");
+    if (!groups.has(key)) groups.set(key, { m, list: [] }); groups.get(key).list.push(out);
+    o.parent.remove(o);
+  }
+  const body = new THREE.Group(); g.add(body);
+  for (const { m, list } of groups.values()) {
+    let geo = null; try { geo = list.length > 1 ? BGU.mergeGeometries(list) : list[0]; } catch (e) { geo = null; }
+    const parts = geo ? [geo] : list;
+    for (const pg of parts) { if (!pg.getAttribute("normal")) pg.computeVertexNormals(); const mm = new THREE.Mesh(pg, m); mm.castShadow = !m.transparent; body.add(mm); }
+  }
+  inner.remove(src);
+  // lamps you can switch: soft glowing patches over the model's own lamps (head: white, tail: red, brighter when braking)
+  const bb = new THREE.Box3().setFromObject(body).applyMatrix4(inv), W = bb.max.x - bb.min.x, Ht = bb.max.y - bb.min.y, front = -bb.min.z, back = -bb.max.z;
+  const head = new THREE.MeshBasicMaterial({ color: 0xe8e2c8, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false });
+  const tail = new THREE.MeshBasicMaterial({ color: 0x7a0f14, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
+  const lampG = new THREE.PlaneGeometry(0.3, 0.1), Lm = H.lamps || { front: [0.34, 0.55], rear: [0.36, 0.6] };
+  for (const sd of [-1, 1]) {
+    const h = new THREE.Mesh(lampG, head); h.position.set(sd * Lm.front[0] * W, Lm.front[1] * Ht, -front - 0.03); h.rotation.y = Math.PI; g.add(h);
+    const t = new THREE.Mesh(lampG, tail); t.position.set(sd * Lm.rear[0] * W, Lm.rear[1] * Ht, -back + 0.03); g.add(t);
+  }
+  const sh = new THREE.Mesh(GEO.shadow, MAT.shadow); sh.scale.set(C.width / 1.8, 1, C.len / 4.3); sh.position.y = 0.03; g.add(sh);
+  const none = new THREE.Object3D(), wr = Object.values(corners)[0] ? Object.values(corners)[0].r : C.wr;
+  g.userData = { tail, cab: none, roof: none, body, C, front, back, headMat: head, wheels, wr, kenney: true, hero: true,
+    paintMats: [...mats.values()].filter((m) => m.userData.paint), hx: C.width / 2 - 0.08, indY: Ht * 0.5, revY: Ht * 0.5 };
+  return g;
+}
+function carMesh(color, key = "sedan", look = null, player = false) {
+  if (player && HERO.root && CAR.hero) { try { return heroMesh(color); } catch (e) { HERO.err = "build: " + e.message; console.warn("hero car", e); } }
   const model = look ? look.model : (window.CARS[key] || {}).model;
   if (model && KM[model]) return kenneyMesh(color, key, model, look && look.keep);
   const g = new THREE.Group(), S = carGeo(key), C = S.C, paint = new THREE.MeshLambertMaterial({ color });
@@ -819,14 +901,14 @@ const place = (obj, x, y, a, h = 0) => { obj.position.set(x, h, -y); obj.rotatio
 const P = { x: 0, y: 0, a: 0, v: 0, steer: 0, gear: 1, belt: false, ind: 0, indT: 0, beam: 0, haz: false, braking: false, idx: 0, s: 0, d: 0, dot: 1, loc: null };
 let PM, DASH, WHEEL, BL = [], INDL = [], REV;
 // the player's car (garage choice) — see cars.js
-const CARKEY = window.CARS && window.CARS[SET.car] ? SET.car : "sedan", CAR = window.CARS[CARKEY];
+const CARKEY = window.CARS && window.CARS[SET.car] ? SET.car : window.CARS && window.CARS.cls ? "cls" : "sedan", CAR = window.CARS[CARKEY];
 const SEAT = new THREE.Vector3(-0.4, CAR.seat, 0.08);   // driver's eye in the car
 function buildPlayer() {
-  PM = carMesh(window.CAR_COLORS[SET.color ?? 0] ?? 0xf7f7f7, CARKEY);
+  PM = carMesh(window.CAR_COLORS[SET.color ?? 0] ?? 0xf7f7f7, CARKEY, null, true);
   PM.rotation.order = "YXZ";   // heading, then pitch, then roll (for body lean)
   const ind = new THREE.MeshBasicMaterial({ color: 0x5a3a10 }), fz = -PM.userData.front + 0.15, bz = -PM.userData.back - 0.15, hx = PM.userData.hx || CAR.width / 2 - 0.04, iy = PM.userData.indY || 0.75;
   for (const [x, z, side] of [[-hx, fz, -1], [hx, fz, 1], [-hx, bz, -1], [hx, bz, 1]]) {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.12), ind.clone()); m.position.set(x, iy, z); m.userData.side = side; PM.add(m); INDL.push(m);
+    const m = new THREE.Mesh(PM.userData.hero ? new THREE.SphereGeometry(0.06, 8, 6) : new THREE.BoxGeometry(0.12, 0.12, 0.12), ind.clone()); m.position.set(x, iy, z); m.userData.side = side; PM.add(m); INDL.push(m);
   }
   BL = [PM.userData.tail];
   REV = new THREE.MeshBasicMaterial({ color: 0x555555 });
@@ -855,7 +937,10 @@ function buildPlayer() {
     box(0.06, 0.45, 1.45, cDoor, sd * 0.88, 0.72, -0.12);
     box(0.1, 0.04, 1.45, cTrim, sd * 0.86, 0.95, -0.12);
     box(0.06, 0.14, 0.22, cTop, sd * 1.04, 1.08, -0.98, 0, sd * 0.3);
-    box(0.012, 0.11, 0.19, lam(0x9fb4c4), sd * 1.0, 1.08, -0.98, 0, sd * 0.3);
+    // mirror glass: a plane facing your eye; v0.34 shows a live picture (side mirrors, see SIDEMIR in the loop)
+    const gl = new THREE.Mesh(new THREE.PlaneGeometry(0.19, 0.11), new THREE.MeshBasicMaterial({ color: 0x9fb4c4 }));
+    gl.position.set(sd * 1.0 - sd * 0.012, 1.08, -0.98); DASH.add(gl); gl.lookAt(new THREE.Vector3(SEAT.x, SEAT.y - (CAR.seat - 1.3), SEAT.z));
+    gl.userData.side = sd; (DASH.userData.mirrors = DASH.userData.mirrors || []).push(gl);
   }
   // steering wheel: rim, hub and three spokes, in a tilted holder so it turns about its own axis
   const holder = new THREE.Group(); holder.position.set(-0.4, 0.94, -0.6); holder.rotation.x = -0.45; DASH.add(holder);
@@ -1303,7 +1388,7 @@ function accident(what) {
   T.accident = 1.6;
   RUN.mistakes.push({ key: "accident", en: "Accident — " + what, where: pieceName(P.s) });
   HUD.mistake({ en: "Accident!", tip: what + (FREE ? ". Your car is put back on the road." : ". Back to the last checkpoint.") }, true);
-  vibrate([200, 80, 200]); shake = 0.6; playOnce("impact", 0.6); P.v = 0;
+  vibrate([200, 80, 200]); shake = 0.6; playOnce("impact", 0.6); soundBump(1.2); P.v = 0;
 }
 function speedTier(lim, over) {
   const tab = lim >= 140 ? window.SPEED_TABLE.B : window.SPEED_TABLE.A;
@@ -1438,7 +1523,7 @@ function networkRules(dt, kmh) {
   const prevNode = netTrack();
   if (NP.e && NP.e === pe && !NP.node && !pn && ps !== NP.s) {   // passing a zebra crossing or a speed bump on this road
     for (const c of NP.e.crossings || []) if ((ps - c.s) * (NP.s - c.s) <= 0 && c.walker && c.walker.onRoad()) fine("pedestrian", { once: "pd" + NP.e.id + ":" + Math.round(c.s) });
-    for (const b of NP.e.bumps || []) if ((ps - b.s) * (NP.s - b.s) <= 0) { bump = 0.35; bumpAmp = clamp((kmh - 6) / 30, 0, 1.4); if (kmh > 30) mistake("bump", { once: "bp" + NP.e.id + ":" + Math.round(b.s) }); }
+    for (const b of NP.e.bumps || []) if ((ps - b.s) * (NP.s - b.s) <= 0) { bump = 0.35; bumpAmp = clamp((kmh - 6) / 30, 0, 1.4); soundBump(bumpAmp); if (kmh > 30) mistake("bump", { once: "bp" + NP.e.id + ":" + Math.round(b.s) }); }
   }
   if (NP.node && NP.node !== prevNode) onEnterNode(NP.node);
   if (!NP.node && prevNode) NP.pend = prevNode;
@@ -1577,7 +1662,7 @@ function checkRules(dt, prevS) {
   WORLD.crossings.forEach((c) => {
     if (crossed(c.s - 1.5)) { const w = AG.find((o) => o.role === "walker" && o.c === c); if (w && w.onRoad()) fine("pedestrian", { once: "pd" + c.s }); }
   });
-  WORLD.bumps.forEach((b) => { if (crossed(b.s)) { bump = 0.35; bumpAmp = clamp((kmh - 6) / 30, 0, 1.4); if (kmh > 30) mistake("bump", { once: "bp" + b.s }); } });
+  WORLD.bumps.forEach((b) => { if (crossed(b.s)) { bump = 0.35; bumpAmp = clamp((kmh - 6) / 30, 0, 1.4); soundBump(bumpAmp); if (kmh > 30) mistake("bump", { once: "bp" + b.s }); } });
   // horn
   hornAudio(IN.horn && state === "play");
   if (IN.horn && (NP.zone & ZB.nohorn)) fine("horn", { once: "hn" + (NP.p ? NP.p.pi : 0) });
@@ -1811,61 +1896,120 @@ function hornAudio(on) {
     try { h.g.gain.exponentialRampToValueAtTime(0.0001, AC.currentTime + 0.06); setTimeout(() => { h.o1.stop(); h.o2.stop(); }, 120); } catch (e) {}
   }
 }
-// ---- feel state + engine sound (made in code: no sound files) ----
+// ---- feel state + engine sound ----
 const FEEL = { lat: 0, lon: 0, gas: 0, vibT: 0, fov0: 62 };
 let ENG = null;
 // recorded sounds (CC0, Kenney "Starter Kit Racing"): engine loop, tyre skid, impact — see docs/CREDITS.md
 const SND = {};
 function loadSounds() {
   if (SND.loading || !AC) return; SND.loading = true;
-  for (const k of ["engine", "skid", "impact"]) fetch("audio/" + k + ".mp3").then((r) => r.arrayBuffer()).then((b) => AC.decodeAudioData(b)).then((buf) => (SND[k] = buf)).catch(() => {});
+  for (const [k, f] of [["skid", "skid.mp3"], ["impact", "impact.mp3"], ["englo", "eng-low-v1.ogg"], ["enghi", "eng-high-v1.ogg"]]) fetch("audio/" + f).then((r) => r.arrayBuffer()).then((b) => AC.decodeAudioData(b)).then((buf) => (SND[k] = buf)).catch(() => {});
 }
 function playOnce(k, vol = 0.5, rate = 1) { if (!SND[k] || SET.snd === false) return; try { const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = SND[k]; s.playbackRate.value = rate; g.gain.value = vol; s.connect(g); g.connect(AC.destination); s.start(); } catch (e) {} }
+// ---- SOUND v2 (v0.34): real V8 recordings (muted.io "Performance Cars", CC0) — an idle loop and a high-rev loop,
+// crossfaded and pitched by rpm; louder and brighter on the gas, muffled on the overrun; gear changes (cut + drop),
+// rev limiter, crackles on lift-off, turbo whistle + blow-off, wind, road rumble, bump thumps, tyre squeal.
+// Each car's character is data in cars.js -> sound {base, rough, gears, redline, pops, turbo}.
+const SG = { rpm: 850, gi: 1, cut: 0, boost: 0, popT: 0, lim: 0, lastGas: 0 };
+function noiseBuf() { if (SG.nb) return SG.nb; const b = AC.createBuffer(1, AC.sampleRate * 2, AC.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) { d[i] = Math.random() * 2 - 1; } return (SG.nb = b); }
+function loopSrc(buf, out) { const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = buf; s.loop = true; g.gain.value = 0; s.connect(g); g.connect(out); s.start(); return { s, g }; }
+function burst(fq, q, dur, vol, out) {   // a short filtered noise burst (crackle, blow-off, thump body)
+  try { const t = AC.currentTime, s = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain();
+    s.buffer = noiseBuf(); f.type = "bandpass"; f.frequency.value = fq; f.Q.value = q; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f); f.connect(g); g.connect(out || ENG.bus); s.start(t, Math.random()); s.stop(t + dur + 0.05); } catch (e) {}
+}
+function soundBump(amp) {   // speed bump / kerb: a low thump
+  if (!ENG || SET.snd === false) return;
+  try { const t = AC.currentTime, o = AC.createOscillator(), g = AC.createGain(); o.frequency.setValueAtTime(70, t); o.frequency.exponentialRampToValueAtTime(38, t + 0.18);
+    g.gain.setValueAtTime(0.35 * clamp(amp, 0.2, 1.4), t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22); o.connect(g); g.connect(ENG.bus); o.start(t); o.stop(t + 0.25);
+    burst(180, 1.2, 0.12, 0.25 * clamp(amp, 0.2, 1.4)); } catch (e) {}
+}
 function engineAudio(dt) {
   const on = SET.snd !== false && state === "play" && !document.hidden;
-  if (!on) { if (ENG) { const t = AC.currentTime; ENG.g.gain.setTargetAtTime(0, t, 0.05); ENG.sq.gain.setTargetAtTime(0, t, 0.05); if (ENG.smp) ENG.smp.sg.gain.setTargetAtTime(0, t, 0.05); if (ENG.skid) ENG.skid.sg.gain.setTargetAtTime(0, t, 0.05); } return; }
+  if (!on) { if (ENG) ENG.bus.gain.setTargetAtTime(0, AC.currentTime, 0.05); return; }
   try {
     AC = AC || new (window.AudioContext || window.webkitAudioContext)();
     if (AC.state === "suspended") AC.resume();
     loadSounds();
-    if (ENG && !ENG.smp && SND.engine) {   // the recorded engine arrived: loop it, pitch follows rpm
-      const s = AC.createBufferSource(), sg = AC.createGain(); s.buffer = SND.engine; s.loop = true; s.loopStart = 0.06; s.loopEnd = SND.engine.duration - 0.06;
-      sg.gain.value = 0; s.connect(sg); sg.connect(AC.destination); s.start(); ENG.smp = { s, sg };
-    }
-    if (ENG && !ENG.skid && SND.skid) {
-      const s = AC.createBufferSource(), sg = AC.createGain(); s.buffer = SND.skid; s.loop = true; sg.gain.value = 0; s.connect(sg); sg.connect(AC.destination); s.start(); ENG.skid = { s, sg };
-    }
     if (!ENG) {
-      const g = AC.createGain(); g.gain.value = 0;
-      const lp = AC.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 700; lp.Q.value = 2;
+      const bus = AC.createGain(); bus.gain.value = 0;
+      const cabin = AC.createBiquadFilter(); cabin.type = "lowpass"; cabin.frequency.value = 9000;   // inside the car: duller
+      bus.connect(cabin); cabin.connect(AC.destination);
+      const eng = AC.createGain(); const tone = AC.createBiquadFilter(); tone.type = "lowpass"; tone.frequency.value = 3000; tone.Q.value = 0.7;
+      eng.connect(tone); tone.connect(bus);
+      // synth layer: this car's own roughness underneath the recordings (and the whole engine until they load)
       const o1 = AC.createOscillator(), o2 = AC.createOscillator(); o1.type = "sawtooth"; o2.type = "square";
-      const g2 = AC.createGain(); g2.gain.value = 0.35;
-      o1.connect(lp); o2.connect(g2); g2.connect(lp); lp.connect(g); g.connect(AC.destination); o1.start(); o2.start();
-      // tyre squeal: filtered noise, only heard when you turn too hard for the speed
-      const nb = AC.createBuffer(1, AC.sampleRate, AC.sampleRate), d = nb.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-      const ns = AC.createBufferSource(); ns.buffer = nb; ns.loop = true;
-      const bp = AC.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 2300; bp.Q.value = 6;
-      const sq = AC.createGain(); sq.gain.value = 0; ns.connect(bp); bp.connect(sq); sq.connect(AC.destination); ns.start();
-      ENG = { g, o1, o2, lp, sq, g2 };
+      const sg = AC.createGain(); sg.gain.value = 0; const lp = AC.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 600;
+      o1.connect(lp); o2.connect(lp); lp.connect(sg); sg.connect(eng); o1.start(); o2.start();
+      // turbo whistle
+      const tw = AC.createOscillator(), twg = AC.createGain(); tw.type = "sine"; tw.frequency.value = 2400; twg.gain.value = 0; tw.connect(twg); twg.connect(bus); tw.start();
+      // wind + road rumble (noise)
+      const wn = AC.createBufferSource(); wn.buffer = noiseBuf(); wn.loop = true;
+      const wf = AC.createBiquadFilter(); wf.type = "bandpass"; wf.frequency.value = 900; wf.Q.value = 0.5; const wg = AC.createGain(); wg.gain.value = 0;
+      const rf = AC.createBiquadFilter(); rf.type = "lowpass"; rf.frequency.value = 160; const rg = AC.createGain(); rg.gain.value = 0;
+      wn.connect(wf); wf.connect(wg); wg.connect(bus); wn.connect(rf); rf.connect(rg); rg.connect(bus); wn.start();
+      // tyre squeal fallback (filtered noise) until the recorded skid loads
+      const bp = AC.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 2300; bp.Q.value = 6; const sq = AC.createGain(); sq.gain.value = 0; wn.connect(bp); bp.connect(sq); sq.connect(bus);
+      ENG = { bus, cabin, eng, tone, o1, o2, sg, lp, tw, twg, wg, rg, rf, sq };
     }
-    // a simple automatic gearbox: rpm climbs inside each gear, drops at the shift
-    const SD = CAR.sound, kmh = Math.abs(P.v) * 3.6, tops = SD.gears;
+    if (!ENG.lo && SND.englo && SND.enghi) { ENG.lo = loopSrc(SND.englo, ENG.eng); ENG.hi = loopSrc(SND.enghi, ENG.eng); }
+    if (!ENG.skid && SND.skid) ENG.skid = loopSrc(SND.skid, ENG.bus);
+    const t = AC.currentTime, SD = CAR.sound, kmh = Math.abs(P.v) * 3.6, tops = SD.gears, gas = FEEL.gas || 0;
+    ENG.bus.gain.setTargetAtTime(1, t, 0.05);
+    ENG.cabin.frequency.setTargetAtTime(SET.cam === "chase" ? 9000 : 2600, t, 0.1);
+    // automatic gearbox: which gear, how far through it -> target rpm
     let gi = 1; while (kmh > tops[gi] && gi < tops.length - 1) gi++;
     const frac = clamp((kmh - tops[gi - 1]) / (tops[gi] - tops[gi - 1]), 0, 1), span = SD.redline - 850;
-    const rpm = 850 + frac * span * (gi === 1 ? 0.75 : 0.6) + (gi > 1 ? span * 0.22 : 0) * (1 - frac * 0.3) + FEEL.gas * 450, f0 = (rpm / 60) * 2 * SD.base;
-    if (ENG.rough !== SD.rough) { ENG.rough = SD.rough; ENG.g2.gain.value = 0.2 + SD.rough * 0.6; }
-    const t = AC.currentTime;
-    ENG.o1.frequency.setTargetAtTime(f0, t, 0.05); ENG.o2.frequency.setTargetAtTime(f0 * 0.5, t, 0.05);
-    ENG.lp.frequency.setTargetAtTime(400 + FEEL.gas * 900 + rpm * 0.12, t, 0.08);
-    const loud = 0.035 + FEEL.gas * 0.05 + Math.min(kmh, 120) * 0.0002;
-    if (ENG.smp) {   // recorded engine carries the sound; the made-up one adds this car's character underneath
-      const rate = clamp((0.42 + ((rpm - 850) / (SD.redline - 850)) * 1.25) * Math.sqrt(SD.base), 0.35, 2.1);
-      ENG.smp.s.playbackRate.setTargetAtTime(rate, t, 0.06); ENG.smp.sg.gain.setTargetAtTime(loud * 3.2, t, 0.08);
-      ENG.g.gain.setTargetAtTime(loud * 0.35 * (0.4 + SD.rough), t, 0.08);
-    } else ENG.g.gain.setTargetAtTime(loud, t, 0.08);
+    let target = 850 + frac * span * (gi === 1 ? 0.75 : 0.6) + (gi > 1 ? span * 0.22 : 0) * (1 - frac * 0.3) + gas * 450;
+    if (gi !== SG.gi) {   // gear change: short torque cut, rpm drops (up) or blips (down)
+      if (gi > SG.gi && gas > 0.3) { SG.cut = 0.13; burst(220, 2, 0.06, 0.12); }
+      if (gi < SG.gi && P.braking) { SG.rpm += span * 0.18; }
+      SG.gi = gi;
+    }
+    // rev limiter: flat out but the car can't go faster (standing on the brake, top speed, stuck)
+    const stuck = gas > 0.9 && (P.braking || (kmh < 3 && P.gear > 0) || kmh > CAR.top * 0.97);
+    if (stuck) target = SD.redline * 1.02;
+    SG.rpm += (target - SG.rpm) * (1 - Math.exp(-(target > SG.rpm ? 7 + gas * 6 : 5) * dt));
+    let rpm = SG.rpm; SG.lim = rpm > SD.redline * 0.995 ? SG.lim + dt : 0;
+    const limCut = SG.lim > 0 && Math.floor(SG.lim / 0.07) % 2 === 1;   // bouncing off the limiter
+    SG.cut = Math.max(0, SG.cut - dt);
+    // load: on the gas = louder + brighter; off the gas = quieter + muffled (overrun)
+    const load = SG.cut > 0 || limCut ? 0.15 : 0.35 + gas * 0.65;
+    ENG.tone.frequency.setTargetAtTime(700 + load * 4200 + rpm * 0.25, t, 0.05);
+    ENG.eng.gain.setTargetAtTime((0.22 + load * 0.55) * (0.75 + Math.min(kmh, 140) / 400), t, 0.03);
+    // recordings: idle loop = ~930 rpm, high loop = ~4830 rpm (V8 firing frequency); crossfade 1600 -> 3800 rpm
+    const pitch = Math.sqrt(SD.base || 1);
+    if (ENG.lo) {
+      const x = clamp((rpm - 1600) / 2200, 0, 1), wl = Math.cos(x * Math.PI / 2), wh = Math.sin(x * Math.PI / 2);
+      ENG.lo.s.playbackRate.setTargetAtTime(clamp((rpm / 930) * pitch, 0.5, 4), t, 0.03);
+      ENG.hi.s.playbackRate.setTargetAtTime(clamp((rpm / 4830) * pitch, 0.25, 2), t, 0.03);
+      ENG.lo.g.gain.setTargetAtTime(wl * 0.9, t, 0.04); ENG.hi.g.gain.setTargetAtTime(wh * 0.8, t, 0.04);
+    }
+    // synth layer: the car's own grit
+    const f0 = (rpm / 60) * 2 * (SD.base || 1);
+    ENG.o1.frequency.setTargetAtTime(f0, t, 0.03); ENG.o2.frequency.setTargetAtTime(f0 * 0.5, t, 0.03);
+    ENG.lp.frequency.setTargetAtTime(300 + gas * 700 + rpm * 0.1, t, 0.05);
+    ENG.sg.gain.setTargetAtTime(ENG.lo ? 0.05 + (SD.rough || 0.3) * 0.12 : 0.18, t, 0.05);
+    // crackles on lift-off from high revs (more on sporty cars)
+    if (SG.lastGas > 0.6 && gas < 0.2 && rpm > 3000 && (SD.pops || 0) > 0) SG.popT = 0.5 + SD.pops * 0.6;
+    if (SG.popT > 0) { SG.popT -= dt; if (Math.random() < dt * 14 * (SD.pops || 0)) burst(500 + Math.random() * 900, 3, 0.03 + Math.random() * 0.04, 0.22 * SD.pops); }
+    // turbo: boost builds with gas + revs; whistle while on boost, "pssh" when you lift
+    const tb = SD.turbo || 0;
+    if (tb) {
+      SG.boost += ((gas > 0.4 ? clamp((rpm - 1800) / 2500, 0, 1) * gas : 0) - SG.boost) * (1 - Math.exp(-(gas > 0.4 ? 2.5 : 8) * dt));
+      ENG.tw.frequency.setTargetAtTime(1800 + SG.boost * 2600, t, 0.05); ENG.twg.gain.setTargetAtTime(SG.boost * 0.018 * tb, t, 0.05);
+      if (SG.lastGas > 0.6 && gas < 0.2 && SG.boost > 0.5) burst(3200, 0.8, 0.45, 0.16 * tb);
+    }
+    SG.lastGas = gas;
+    // wind (grows with speed²) and road rumble (with speed; much more on sand)
+    const sand = FREE ? !NP.node && NP.dist > (NP.p ? NP.p.hw + 5 : 99) : P.loc && P.loc.dist > 14;
+    ENG.wg.gain.setTargetAtTime(Math.min(0.22, Math.pow(kmh / 130, 2) * 0.16), t, 0.2);
+    ENG.rg.gain.setTargetAtTime(Math.min(0.5, kmh / 120 * 0.12) * (sand ? 3 : 1), t, 0.1);
+    // tyres
     const slip = clamp((Math.abs(FEEL.lat) - 5.5) / 4, 0, 1) * (kmh > 15 ? 1 : 0);
-    if (ENG.skid) { ENG.skid.sg.gain.setTargetAtTime(slip * 0.45, t, 0.05); ENG.sq.gain.setTargetAtTime(0, t, 0.05); }
+    if (ENG.skid) { ENG.skid.g.gain.setTargetAtTime(slip * 0.45, t, 0.05); ENG.sq.gain.setTargetAtTime(0, t, 0.05); }
     else ENG.sq.gain.setTargetAtTime(slip * 0.07, t, 0.05);
+    SG.out = { rpm: Math.round(rpm), gi, boost: +SG.boost.toFixed(2), lim: SG.lim > 0, rec: !!ENG.lo };
   } catch (e) {}
 }
 // a traffic car honks: short two-tone beep, quieter when further away; a hint the first time
@@ -2235,7 +2379,8 @@ function buildMyCar() {
   const col = new THREE.Color(window.CAR_COLORS[SET.color ?? 0] ?? 0xf7f7f7);
   // 1) glossy paint on the outside model (keeps the model's own texture: glass, lights, trim)
   const inner = PM.userData.body;
-  if (PM.userData.kenney && inner) {
+  if (PM.userData.hero) { MYCAR.paint = PM.userData.paintMats; MYCAR.paint.forEach((m) => (m.envMap = MYCAR.env)); }   // detailed model: keeps its own materials (reflections come from the sky light)
+  else if (PM.userData.kenney && inner) {
     const mats = new Map();
     inner.traverse((o) => { if (!o.isMesh) return; const m0 = o.material; if (!mats.has(m0)) mats.set(m0, new THREE.MeshStandardMaterial({ map: m0.map, roughness: 0.34, metalness: 0.08, envMap: MYCAR.env, envMapIntensity: 0.7 })); o.material = mats.get(m0); });
     MYCAR.paint = [...mats.values()];
@@ -2265,12 +2410,7 @@ function buildMyCar() {
   cl.position.set(-0.4, 0.99, -0.87); cl.rotation.x = -0.3; DASH.add(cl); MYCAR.cluster = cl;
   drawCluster();
 }
-function engineRpm() {
-  const SD = CAR.sound, kmh = Math.abs(P.v) * 3.6, tops = SD.gears;
-  let gi = 1; while (kmh > tops[gi] && gi < tops.length - 1) gi++;
-  const frac = clamp((kmh - tops[gi - 1]) / (tops[gi] - tops[gi - 1]), 0, 1), span = SD.redline - 850;
-  return 850 + frac * span * (gi === 1 ? 0.75 : 0.6) + (gi > 1 ? span * 0.22 : 0) * (1 - frac * 0.3) + (FEEL.gas || 0) * 450;
-}
+function engineRpm() { return SG.rpm || 850; }   // same rpm as the engine sound (js/src/09-audio-feel.js)
 function drawCluster() {
   const c = MYCAR.cx, W = 512, H = 192, night = SET.night === true;
   c.fillStyle = "#07090c"; c.fillRect(0, 0, W, H);
@@ -2314,7 +2454,7 @@ function updateMyCar(dt) {
   // headlamp boxes and their glow sit just past the nose: not shown from inside (the light beam still is)
   PM.traverse((o) => { if (o.isMesh && o.material === PM.userData.headMat) o.visible = !(drv || bon); });
   if (HGLOW && (drv || bon)) HGLOW.forEach((g) => (g.visible = false));
-  INDL.forEach((m) => (m.visible = !(drv || bon)));
+  INDL.forEach((m) => (m.visible = !(drv || bon) && (!PM.userData.hero || m.userData.lit)));   // detailed car: only the blinking light shows (its own lamps are in the model)
   MYCAR.t -= dt;
   if (drv && MYCAR.t <= 0) { MYCAR.t = 1 / 15; drawCluster(); }
 }
@@ -2421,7 +2561,7 @@ function updateCamera(dt) {
   if (SKY) SKY.position.set(P.x, 0, -P.y);
   sun.position.set(P.x + SUNOFF[0], SUNOFF[1], -P.y + SUNOFF[2]); sun.target.position.set(P.x, 0, -P.y);   // shadows follow you
   const blinkOn = Math.floor(performance.now() / 380) % 2 === 0;
-  INDL.forEach((m) => m.material.color.setHex(((P.ind && m.userData.side === P.ind) || P.haz) && blinkOn ? 0xffa000 : 0x5a3a10));
+  INDL.forEach((m) => { const lit = ((P.ind && m.userData.side === P.ind) || P.haz) && blinkOn; m.material.color.setHex(lit ? 0xffa000 : 0x5a3a10); if (PM.userData.hero) m.userData.lit = lit; });
   if ((P.ind || P.haz) && state === "play" && blinkOn !== AIDS.blink) tick(blinkOn);
   AIDS.blink = blinkOn;
   if (AIDS.lightKey !== (P.lights || IN.flash > 0 ? 1 : 0) + (P.beam === 2 || IN.flash > 0 ? 2 : 0)) applyLights();
@@ -2602,6 +2742,33 @@ function renderMirror() {
   renderer.render(MIR.sc, MIR.oc);
   renderer.setScissorTest(false); renderer.setViewport(0, 0, innerWidth, innerHeight); renderer.autoClear = true;
 }
+// ---- side mirrors (v0.34, driver view): each door mirror shows the road behind on its side, live.
+// Phones refresh them in turns (every 4th frame each); setting "Side mirrors" switches them off.
+const SIDEMIR = { n: 0, list: [] };
+function initSideMirrors() {
+  for (const gl of (DASH && DASH.userData.mirrors) || []) {
+    const rt = new THREE.WebGLRenderTarget(TOUCH ? 192 : 288, TOUCH ? 112 : 168), cam = new THREE.PerspectiveCamera(28, 0.19 / 0.11, 0.5, 160);
+    rt.texture.repeat.set(-1, 1); rt.texture.offset.set(1, 0); rt.texture.colorSpace = THREE.SRGBColorSpace;
+    gl.material = new THREE.MeshBasicMaterial({ map: rt.texture, fog: false }); SIDEMIR.list.push({ gl, rt, cam, sd: gl.userData.side });
+  }
+}
+function renderSideMirrors() {
+  if (!SIDEMIR.list.length || SET.sidemir === false || SET.cam !== "driver" || state !== "play") return;
+  SIDEMIR.n++;
+  const f = F(P.a), r = RT(P.a);
+  for (let i = 0; i < SIDEMIR.list.length; i++) {
+    if (TOUCH ? SIDEMIR.n % 4 !== i * 2 : SIDEMIR.n % 2 !== i) continue;
+    const M = SIDEMIR.list[i], sd = M.sd;
+    // camera at the mirror, looking back and a little outwards (like a well-set mirror)
+    const mx = P.x + r[0] * sd * 1.05 + f[0] * 0.98, my = P.y + r[1] * sd * 1.05 + f[1] * 0.98, mh = CAR.seat - 0.22;
+    M.cam.position.copy(V3(mx, my, mh));
+    M.cam.lookAt(V3(mx - f[0] * 30 + r[0] * sd * 4, my - f[1] * 30 + r[1] * sd * 4, mh - 0.5));
+    const bodyVis = PM.userData.body ? PM.userData.body.visible : true;
+    DASH.visible = false; if (PM.userData.body) PM.userData.body.visible = true;   // you see your own car's flank, not the inside
+    renderer.setRenderTarget(M.rt); renderer.render(scene, M.cam); renderer.setRenderTarget(null);
+    DASH.visible = true; if (PM.userData.body) PM.userData.body.visible = bodyVis;
+  }
+}
 function setQuality(l) {
   qLevel = clamp(l, 0, 3); const q = QL[qLevel];
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, q.pr));
@@ -2643,6 +2810,7 @@ function loop(t) {
   autoQuality(dt);
   if (PM) { updateCamera(dt); updateAids(dt); updateMyCar(dt); }
   renderer.render(scene, camera);
+  renderSideMirrors();
   renderMirror();
 }
 function startRun() {
@@ -2794,7 +2962,14 @@ function autopilot(dt) {
   if (TF.on && TF.V) {   // network traffic: keep distance, give way, wait for oncoming before turning left
     const me = TF.V.find((o) => o.isPlayer);
     const { g } = tfGap(me, TF.V, P.x, P.y, P.a);
-    if (g < 45) target = Math.min(target, Math.max(0, (g - 3) * 2.4));
+    if (g < 45) target = Math.min(target, Math.max(0, (g - 3 - (CAR.len - 4.6)) * 2.2));   // longer / quicker cars keep a bit more room
+    { // safety net: any car straight ahead within 40 m (also inside junctions / slowing to turn off) keeps us back
+      const f = F(P.a), r = RT(P.a);
+      for (const o of TF.V) { if (o.isPlayer || o.on === false) continue;
+        for (const tt of [0, 0.8, 1.6]) {   // where it is now and where it will be (a car turning across our path)
+          const of = o.a !== undefined ? F(o.a) : [0, 0], ox = o.x + of[0] * (o.v || 0) * tt, oy = o.y + of[1] * (o.v || 0) * tt;
+          const dx = ox - P.x, dy = oy - P.y, fw = dx * f[0] + dy * f[1], lat = Math.abs(dx * r[0] + dy * r[1]);
+          if (fw > 0 && fw < 40 && lat < 2.4) target = Math.min(target, Math.max(0, (fw - CAR.len / 2 - 5 - P.v * tt) * 2.2)); } } }
     const ap = approachOf();
     if (ap && ap.dn < 18) {
       const n = ap.n, ctl = n.kind === "ring" ? "ring" : n.ctl[ap.e.id] || "prio";
@@ -2873,7 +3048,7 @@ function boot() {
   for (let i = 0; i < sky.attributes.position.count; i++) { const y = sky.attributes.position.getY(i) / 250; const c = hor.clone().lerp(top, clamp(y * 2.2, 0, 1)); cols.push(c.r, c.g, c.b); }
   sky.setAttribute("color", new THREE.Float32BufferAttribute(cols, 3));
   SKY = new THREE.Mesh(sky, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false, depthTest: false })); SKY.renderOrder = -1; scene.add(SKY);
-  initMats(); initGeo(); buildWorld(); buildPlayer(); makeAgents(); initMirror(); initAids();
+  initMats(); initGeo(); buildWorld(); buildPlayer(); makeAgents(); initMirror(); initSideMirrors(); initAids();
   // your headlights: one spotlight from the front of the car
   HEAD = new THREE.SpotLight(0xfff3d6, 60, 90, 0.55, 0.45, 1.2); HEAD.position.set(0, 0.8, -1.8); HEAD.target.position.set(0, 0, -20); PM.add(HEAD); PM.add(HEAD.target);
   // glow around your headlamps (bigger on high beam)
@@ -2951,6 +3126,7 @@ bindSet("#sCam", "cam", (v) => `Camera: ${v === "driver" ? "driver's eye" : v ==
 bindSet("#sSnd", "snd", (v) => `Sound: ${v === false ? "off" : "on"}`);
 $("#sTime").onclick = $("#mTime").onclick = () => cycleTime();
 bindSet("#sAids", "aids", (v) => `Driving aids: ${v === false ? "off" : "on"} (wheel-path lines + kerb sensor)`);
+bindSet("#sSmir", "sidemir", (v) => `Side mirrors: ${v === false ? "off" : "on"} (driver view)`);
 bindSet("#sMir", "mirror", (v) => `Rear-view mirror: ${v === false ? "off" : "on"} (driver/bonnet view)`);
 bindSet("#sPhys", "phys", (v) => `Physics: ${(v || "jolt") === "jolt" ? "Jolt (real suspension + tyres)" : "Classic"}${(v || "jolt") === "jolt" && !JPH.on && JPH.err ? " — not available here" : ""}`);
 $("#sPhys").addEventListener("click", () => location.reload());
@@ -2961,7 +3137,7 @@ bindSet("#sQ", "quality", (v) => `Graphics: ${v === "auto" ? "auto" : ["high", "
 function tryFull() { if (TOUCH && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); }
 
 // headless test hooks
-window.SDZ = { WORLD, wheelDeg: () => WHEEL_DEG(), JPH, jolt: () => joltInfo(), assets: () => assetInfo(), loadAssets, spot: (d) => { const r = spot(d); return { e: r.e.id, dir: r.dir, s: r.s }; }, places: () => window.PLACES, AIDS, toggleLights, toggleHaz, T, tfPut, kerbDist,
+window.SDZ = { WORLD, hero: () => ({ on: !!PM.userData.hero, err: HERO.err, wheels: (PM.userData.wheels || []).length, car: CARKEY }), sound: () => SG.out || null, wheelDeg: () => WHEEL_DEG(), JPH, jolt: () => joltInfo(), assets: () => assetInfo(), loadAssets, spot: (d) => { const r = spot(d); return { e: r.e.id, dir: r.dir, s: r.s }; }, places: () => window.PLACES, AIDS, toggleLights, toggleHaz, T, tfPut, kerbDist,
   P, RUN, RT: RT_, NET, NP, JM, JOB, AG, TF, findRoute: (a, b) => findRoute(NET, a, b), start: startRun, respawn, IN, AP,
   setAuto(v) { AUTO = v; if (v) { P.belt = true; if (SET.night) { P.beam = 1; applyLights(); } } },
   // put the car on any road of the network: edge id, metres along it, metres right of the centre (in the driving direction), direction +1/-1

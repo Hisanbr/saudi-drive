@@ -17,7 +17,7 @@ function updateCamera(dt) {
   if (SKY) SKY.position.set(P.x, 0, -P.y);
   sun.position.set(P.x + SUNOFF[0], SUNOFF[1], -P.y + SUNOFF[2]); sun.target.position.set(P.x, 0, -P.y);   // shadows follow you
   const blinkOn = Math.floor(performance.now() / 380) % 2 === 0;
-  INDL.forEach((m) => m.material.color.setHex(((P.ind && m.userData.side === P.ind) || P.haz) && blinkOn ? 0xffa000 : 0x5a3a10));
+  INDL.forEach((m) => { const lit = ((P.ind && m.userData.side === P.ind) || P.haz) && blinkOn; m.material.color.setHex(lit ? 0xffa000 : 0x5a3a10); if (PM.userData.hero) m.userData.lit = lit; });
   if ((P.ind || P.haz) && state === "play" && blinkOn !== AIDS.blink) tick(blinkOn);
   AIDS.blink = blinkOn;
   if (AIDS.lightKey !== (P.lights || IN.flash > 0 ? 1 : 0) + (P.beam === 2 || IN.flash > 0 ? 2 : 0)) applyLights();

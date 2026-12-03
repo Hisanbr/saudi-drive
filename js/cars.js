@@ -9,9 +9,22 @@
    mass: kg (Jolt physics)
    brake: full braking in m/s²     steer: turning (1 = normal)     roll: body lean (1 = normal)
    model: Kenney Car Kit file in models/ (CC0) used for the 3D look; the outline above is the fallback if it can't load
-   sound: base = engine pitch, rough = harshness 0..1, gears = top speed of each gear (km/h), redline rpm
+   sound: base = engine pitch, rough = harshness 0..1, gears = top speed of each gear (km/h), redline rpm,
+          pops = crackles on lift-off 0..1, turbo = whistle + blow-off 0..1
+   hero:  a detailed 3D model (models/hero/*.glb, compressed) used for YOUR car: front = which way the model faces,
+          wheels / tyre / paint / glass / lights = material-name patterns, lamps = [x, y] of head/tail lamps as a share of width/height
    ===================================================================== */
 window.CARS = {
+  cls: {
+    name: "Mercedes CLS 63", note: "Your car. Twin-turbo V8 sports sedan: quick, sharp, sounds great — and fines still cost the same.", model: "sedan",
+    hero: { file: "hero/cls63.glb", front: "-z", wheels: "WHEELS|TIRES", tyre: "TIRES", paint: "^PAINT$", glass: "^GLASS$", lights: "^LIGHTS$",
+      lamps: { front: [0.34, 0.52], rear: [0.37, 0.62] }, credit: "Mersedes CLS 63 by Nic / vecarz (sketchfab.com/heynic), CC BY-SA 4.0" },
+    width: 1.88, len: 4.95, seat: 1.15, wr: 0.332, wheels: [-1.57, 1.3],
+    side: [[2.4, 0.3], [2.45, 0.6], [2.3, 0.8], [1.1, 0.92], [0.35, 1.38], [-0.7, 1.41], [-1.5, 1.0], [-2.3, 0.95], [-2.45, 0.62], [-2.4, 0.3]],
+    glass: [[1.06, 0.95], [0.36, 1.37], [-0.68, 1.4], [-1.46, 1.0], [-1.46, 0.95], [1.06, 0.94]],
+    mass: 1900, accel: 5.0, top: 250, brake: 10.5, steer: 1.05, roll: 0.75,
+    sound: { base: 0.92, rough: 0.35, gears: [0, 42, 72, 108, 145, 185, 225, 999], redline: 6800, pops: 0.8, turbo: 1 },
+  },
   sedan: {
     name: "Family sedan", note: "Camry-style. Smooth and balanced: the everyday Saudi car.", model: "sedan",
     width: 1.8, len: 4.6, seat: 1.3, wr: 0.34, wheels: [-1.42, 1.38],
@@ -26,7 +39,7 @@ window.CARS = {
     side: [[1.95, 0.32], [2.0, 0.6], [1.9, 0.82], [1.0, 0.95], [0.3, 1.45], [-1.3, 1.48], [-1.95, 1.2], [-2.0, 0.62], [-1.95, 0.32]],
     glass: [[0.95, 0.98], [0.32, 1.43], [-1.25, 1.46], [-1.86, 1.17], [-1.86, 0.98]],
     mass: 1100, accel: 2.8, top: 170, brake: 9.2, steer: 1.18, roll: 0.9,
-    sound: { base: 1.3, rough: 0.45, gears: [0, 22, 42, 66, 96, 130, 999], redline: 6800 },
+    sound: { base: 1.3, rough: 0.45, gears: [0, 22, 42, 66, 96, 130, 999], redline: 6800, pops: 0.2, turbo: 0 },
   },
   suv: {
     name: "Big SUV", note: "Land Cruiser-style. Strong V8, sits high, leans in turns, long to stop and to park.", model: "suv",
@@ -34,15 +47,17 @@ window.CARS = {
     side: [[2.4, 0.45], [2.45, 0.82], [2.35, 1.08], [1.3, 1.18], [0.65, 1.82], [-1.95, 1.87], [-2.4, 1.76], [-2.47, 0.82], [-2.42, 0.45]],
     glass: [[1.25, 1.21], [0.67, 1.8], [-1.9, 1.84], [-2.32, 1.72], [-2.32, 1.2]],
     mass: 2600, accel: 3.0, top: 195, brake: 8.4, steer: 0.86, roll: 1.55,
-    sound: { base: 0.78, rough: 0.55, gears: [0, 26, 52, 84, 120, 160, 999], redline: 5600 },
+    sound: { base: 0.78, rough: 0.55, gears: [0, 26, 52, 84, 120, 160, 999], redline: 5600, pops: 0.3, turbo: 0.2 },
   },
   pickup: {
-    name: "Pickup", note: "Hilux-style diesel. Slow to pull away, long, wide turns and a heavy foot on the brake.", model: "truck",
-    width: 1.86, len: 5.33, seat: 1.62, wr: 0.4, wheels: [-1.65, 1.6],
+    name: "Chevrolet Colorado ZR2", note: "Off-road pickup with a turbo diesel: slow to pull away, long and wide, a heavy foot on the brake.", model: "truck",
+    hero: { file: "hero/colorado-zr2.glb", front: "+z", wheels: "Tire|Rim|RimBadge", tyre: "Tire", paint: "CarPaint_Max1$", glass: "Glass_Window(Front|Surround)",
+      lamps: { front: [0.36, 0.6], rear: [0.45, 0.6] }, credit: "Chevrolet Colorado ZR2 by Outlaw Games (sketchfab.com/Outlaw_Games), CC BY-NC 4.0" },
+    width: 1.9, len: 5.4, seat: 1.62, wr: 0.377, wheels: [-1.74, 1.51],
     side: [[2.62, 0.46], [2.67, 0.86], [2.52, 1.08], [1.42, 1.16], [0.86, 1.8], [-0.52, 1.84], [-0.62, 1.16], [-2.66, 1.16], [-2.72, 0.86], [-2.66, 0.46]],
     glass: [[1.36, 1.19], [0.88, 1.77], [-0.47, 1.8], [-0.56, 1.19]],
     mass: 2100, accel: 2.4, top: 165, brake: 8.0, steer: 0.8, roll: 1.35,
-    sound: { base: 0.62, rough: 0.75, gears: [0, 20, 40, 66, 98, 135, 999], redline: 4300 },
+    sound: { base: 0.62, rough: 0.75, gears: [0, 20, 40, 66, 98, 135, 999], redline: 4300, pops: 0, turbo: 0.7 },
   },
 };
 window.CAR_COLORS = [0xf7f7f7, 0xc9ced3, 0x22262b, 0xb8322f, 0x2f5fa8, 0xd8c3a0];

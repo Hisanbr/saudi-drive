@@ -27,7 +27,7 @@ function accident(what) {
   T.accident = 1.6;
   RUN.mistakes.push({ key: "accident", en: "Accident — " + what, where: pieceName(P.s) });
   HUD.mistake({ en: "Accident!", tip: what + (FREE ? ". Your car is put back on the road." : ". Back to the last checkpoint.") }, true);
-  vibrate([200, 80, 200]); shake = 0.6; playOnce("impact", 0.6); P.v = 0;
+  vibrate([200, 80, 200]); shake = 0.6; playOnce("impact", 0.6); soundBump(1.2); P.v = 0;
 }
 function speedTier(lim, over) {
   const tab = lim >= 140 ? window.SPEED_TABLE.B : window.SPEED_TABLE.A;
@@ -162,7 +162,7 @@ function networkRules(dt, kmh) {
   const prevNode = netTrack();
   if (NP.e && NP.e === pe && !NP.node && !pn && ps !== NP.s) {   // passing a zebra crossing or a speed bump on this road
     for (const c of NP.e.crossings || []) if ((ps - c.s) * (NP.s - c.s) <= 0 && c.walker && c.walker.onRoad()) fine("pedestrian", { once: "pd" + NP.e.id + ":" + Math.round(c.s) });
-    for (const b of NP.e.bumps || []) if ((ps - b.s) * (NP.s - b.s) <= 0) { bump = 0.35; bumpAmp = clamp((kmh - 6) / 30, 0, 1.4); if (kmh > 30) mistake("bump", { once: "bp" + NP.e.id + ":" + Math.round(b.s) }); }
+    for (const b of NP.e.bumps || []) if ((ps - b.s) * (NP.s - b.s) <= 0) { bump = 0.35; bumpAmp = clamp((kmh - 6) / 30, 0, 1.4); soundBump(bumpAmp); if (kmh > 30) mistake("bump", { once: "bp" + NP.e.id + ":" + Math.round(b.s) }); }
   }
   if (NP.node && NP.node !== prevNode) onEnterNode(NP.node);
   if (!NP.node && prevNode) NP.pend = prevNode;
@@ -301,7 +301,7 @@ function checkRules(dt, prevS) {
   WORLD.crossings.forEach((c) => {
     if (crossed(c.s - 1.5)) { const w = AG.find((o) => o.role === "walker" && o.c === c); if (w && w.onRoad()) fine("pedestrian", { once: "pd" + c.s }); }
   });
-  WORLD.bumps.forEach((b) => { if (crossed(b.s)) { bump = 0.35; bumpAmp = clamp((kmh - 6) / 30, 0, 1.4); if (kmh > 30) mistake("bump", { once: "bp" + b.s }); } });
+  WORLD.bumps.forEach((b) => { if (crossed(b.s)) { bump = 0.35; bumpAmp = clamp((kmh - 6) / 30, 0, 1.4); soundBump(bumpAmp); if (kmh > 30) mistake("bump", { once: "bp" + b.s }); } });
   // horn
   hornAudio(IN.horn && state === "play");
   if (IN.horn && (NP.zone & ZB.nohorn)) fine("horn", { once: "hn" + (NP.p ? NP.p.pi : 0) });

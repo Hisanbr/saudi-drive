@@ -68,7 +68,14 @@ function autopilot(dt) {
   if (TF.on && TF.V) {   // network traffic: keep distance, give way, wait for oncoming before turning left
     const me = TF.V.find((o) => o.isPlayer);
     const { g } = tfGap(me, TF.V, P.x, P.y, P.a);
-    if (g < 45) target = Math.min(target, Math.max(0, (g - 3) * 2.4));
+    if (g < 45) target = Math.min(target, Math.max(0, (g - 3 - (CAR.len - 4.6)) * 2.2));   // longer / quicker cars keep a bit more room
+    { // safety net: any car straight ahead within 40 m (also inside junctions / slowing to turn off) keeps us back
+      const f = F(P.a), r = RT(P.a);
+      for (const o of TF.V) { if (o.isPlayer || o.on === false) continue;
+        for (const tt of [0, 0.8, 1.6]) {   // where it is now and where it will be (a car turning across our path)
+          const of = o.a !== undefined ? F(o.a) : [0, 0], ox = o.x + of[0] * (o.v || 0) * tt, oy = o.y + of[1] * (o.v || 0) * tt;
+          const dx = ox - P.x, dy = oy - P.y, fw = dx * f[0] + dy * f[1], lat = Math.abs(dx * r[0] + dy * r[1]);
+          if (fw > 0 && fw < 40 && lat < 2.4) target = Math.min(target, Math.max(0, (fw - CAR.len / 2 - 5 - P.v * tt) * 2.2)); } } }
     const ap = approachOf();
     if (ap && ap.dn < 18) {
       const n = ap.n, ctl = n.kind === "ring" ? "ring" : n.ctl[ap.e.id] || "prio";

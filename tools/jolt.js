@@ -4,7 +4,7 @@ const puppeteer = require('puppeteer-core');
 (async () => {
   const b = await puppeteer.launch({executablePath: '/usr/bin/google-chrome', headless: 'new', args: ['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
   const logs=[];
-  for (const car of ['sedan','hatch','suv','pickup']) for (const phys of ['jolt','classic']) {
+  for (const car of ['cls','sedan','hatch','suv','pickup']) for (const phys of ['jolt','classic']) {
     const p = await b.newPage(); await p.setViewport({width: 900, height: 500});
     p.on('pageerror', e => logs.push('PAGEERR '+e.message));
     await p.goto('http://localhost:8766/index.html', {waitUntil:'load'});

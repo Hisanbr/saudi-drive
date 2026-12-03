@@ -27,12 +27,17 @@ function carGeo(key) {
 }
 const CAR_KEYS = () => Object.keys(window.CARS);
 // ---- Kenney Car Kit models (models/*.glb, CC0). Loaded before boot; if any fails, that car uses the outline model.
-const KM = {};
+import { MeshoptDecoder } from "./meshopt_decoder.module.js";
+import * as BGU from "./BufferGeometryUtils.js";
+const KM = {}, HERO = { root: null, err: "" };
 function loadModels() {
+  const H = (window.CARS[CARKEY] || {}).hero;
+  const hero = H ? new Promise((res) => { const L = new GLTFLoader(); L.setMeshoptDecoder(MeshoptDecoder);
+    L.load(`models/${H.file}`, (g) => { HERO.root = g.scene; res(); }, undefined, (e) => { HERO.err = String(e && e.message || e); res(); }); }) : Promise.resolve();
   const names = new Set([...Object.values(window.CARS || {}).map((c) => c.model), ...(window.TRAFFIC_LOOKS || []).map((t) => t.model)].filter(Boolean));
   const L = new GLTFLoader();
   const one = (n) => new Promise((res) => L.load(`models/${n}.glb`, (g) => { try { KM[n] = prepModel(g.scene); } catch (e) { console.warn("model", n, e); } res(); }, undefined, () => res()));
-  return Promise.race([Promise.all([...names].map(one)), new Promise((r) => setTimeout(r, 20000))]);
+  return Promise.race([Promise.all([...[...names].map(one), hero]), new Promise((r) => setTimeout(r, 25000))]);
 }
 // one palette texture (colormap.png): the car's paint is the palette cell its body uses most; we repaint that cell per colour
 function prepModel(root) {
@@ -103,7 +108,84 @@ function kenneyMesh(color, key, model, keep) {
   g.userData = { tail, cab: none, roof: none, body: inner, C, front, back, headMat: head, wheels, wr: 0.3 * s, kenney: true, hx: W / 2 - 0.06, indY: H * 0.42, revY: H * 0.32 };
   return g;
 }
-function carMesh(color, key = "sedan", look = null) {
+// ---- HERO CAR (v0.34): a detailed model (models/hero/*.glb, meshopt-compressed) for YOUR car only.
+// Sized to the garage numbers, front turned to -z, the four wheels found by material + position and put on pivots
+// (spin + steer), the rest merged per material (few draw calls), paint recoloured, glass made see-through.
+function heroMesh(color) {
+  const C = CAR, H = C.hero, g = new THREE.Group(), inner = new THREE.Group(), src = HERO.root;
+  inner.add(src); g.add(inner);
+  src.updateMatrixWorld(true);
+  const b0 = new THREE.Box3().setFromObject(src), sz = b0.getSize(new THREE.Vector3()), c0 = b0.getCenter(new THREE.Vector3());
+  const s = C.len / sz.z, flip = H.front === "+z";
+  src.scale.multiplyScalar(s); src.position.set(-c0.x * s, -b0.min.y * s, -c0.z * s);
+  if (flip) inner.rotation.y = Math.PI;
+  g.updateMatrixWorld(true);
+  const re = (r) => (r ? new RegExp(r, "i") : null), wRe = re(H.wheels), tRe = re(H.tyre), pRe = re(H.paint), gRe = re(H.glass), lRe = re(H.lights);
+  const inv = new THREE.Matrix4().copy(g.matrixWorld).invert(), tmp = new THREE.Box3(), meshes = [];
+  src.traverse((o) => { if (o.isMesh) meshes.push(o); });
+  const boxOf = (o) => tmp.setFromObject(o).clone().applyMatrix4(inv);
+  // wheels: tyres give each corner's centre and radius; other wheel parts join the nearest tyre
+  const corners = {};
+  for (const o of meshes) if (tRe && tRe.test(o.material.name)) { const b = boxOf(o), c = b.getCenter(new THREE.Vector3()); if (Math.abs(c.x) < C.width * 0.25) continue; corners[(c.x < 0 ? "L" : "R") + (c.z < 0 ? "F" : "B")] = { c, r: (b.max.y - b.min.y) / 2, parts: [] }; }
+  for (const o of meshes) {
+    if (!wRe || !wRe.test(o.material.name)) continue;
+    const b = boxOf(o), c = b.getCenter(new THREE.Vector3()); let best = null, bd = 1e9;
+    for (const k in corners) { const d = c.distanceTo(corners[k].c); if (d < bd) { bd = d; best = corners[k]; } }
+    if (best && bd < best.r * 0.8 && b.max.y - b.min.y < best.r * 2.3) { best.parts.push(o); o.userData.wheel = true; }
+  }
+  const wheels = [];
+  for (const k in corners) {
+    const W = corners[k], pv = new THREE.Group(); pv.position.copy(W.c); pv.rotation.order = "YXZ"; g.add(pv);
+    for (const o of W.parts) pv.attach(o);
+    wheels.push({ o: pv, front: k[1] === "F", y0: 0, sg: 1 });
+  }
+  // materials: paint, glass, lights; then merge the body per material
+  const col = new THREE.Color(color), mats = new Map();
+  const fix = (m) => {
+    if (mats.has(m)) return mats.get(m);
+    let n = m;
+    if (pRe && pRe.test(m.name)) { n = m.clone(); n.color = col.clone(); n.roughness = 0.28; n.metalness = 0.35; n.userData.paint = true; }
+    else if (gRe && gRe.test(m.name)) { n = m.clone(); n.transparent = true; n.opacity = 0.38; n.color = new THREE.Color(0x1d2429); n.roughness = 0.05; n.metalness = 0.2; n.depthWrite = false; n.map = null; }
+    else if (lRe && lRe.test(m.name)) { n = m.clone(); n.emissive = new THREE.Color(0x2a2a2a); }
+    mats.set(m, n); return n;
+  };
+  const groups = new Map();
+  for (const o of meshes) {
+    if (o.userData.wheel) { o.material = fix(o.material); o.castShadow = true; continue; }
+    const m = fix(o.material), geo = o.geometry.clone(), M = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld);
+    // un-pack compressed attributes so the pieces can be joined
+    const out = new THREE.BufferGeometry();
+    for (const an of ["position", "normal", "uv"]) { const at = geo.getAttribute(an); if (!at) continue; const n = at.itemSize, arr = new Float32Array(at.count * n);
+      for (let i = 0; i < at.count; i++) { arr[i * n] = at.getX(i); if (n > 1) arr[i * n + 1] = at.getY(i); if (n > 2) arr[i * n + 2] = at.getZ(i); } out.setAttribute(an, new THREE.BufferAttribute(arr, n)); }
+    if (geo.index) out.setIndex(Array.from(geo.index.array)); out.applyMatrix4(M);
+    const key = m.uuid + (out.getAttribute("uv") ? "u" : "") + (out.getAttribute("normal") ? "n" : "");
+    if (!groups.has(key)) groups.set(key, { m, list: [] }); groups.get(key).list.push(out);
+    o.parent.remove(o);
+  }
+  const body = new THREE.Group(); g.add(body);
+  for (const { m, list } of groups.values()) {
+    let geo = null; try { geo = list.length > 1 ? BGU.mergeGeometries(list) : list[0]; } catch (e) { geo = null; }
+    const parts = geo ? [geo] : list;
+    for (const pg of parts) { if (!pg.getAttribute("normal")) pg.computeVertexNormals(); const mm = new THREE.Mesh(pg, m); mm.castShadow = !m.transparent; body.add(mm); }
+  }
+  inner.remove(src);
+  // lamps you can switch: soft glowing patches over the model's own lamps (head: white, tail: red, brighter when braking)
+  const bb = new THREE.Box3().setFromObject(body).applyMatrix4(inv), W = bb.max.x - bb.min.x, Ht = bb.max.y - bb.min.y, front = -bb.min.z, back = -bb.max.z;
+  const head = new THREE.MeshBasicMaterial({ color: 0xe8e2c8, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false });
+  const tail = new THREE.MeshBasicMaterial({ color: 0x7a0f14, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
+  const lampG = new THREE.PlaneGeometry(0.3, 0.1), Lm = H.lamps || { front: [0.34, 0.55], rear: [0.36, 0.6] };
+  for (const sd of [-1, 1]) {
+    const h = new THREE.Mesh(lampG, head); h.position.set(sd * Lm.front[0] * W, Lm.front[1] * Ht, -front - 0.03); h.rotation.y = Math.PI; g.add(h);
+    const t = new THREE.Mesh(lampG, tail); t.position.set(sd * Lm.rear[0] * W, Lm.rear[1] * Ht, -back + 0.03); g.add(t);
+  }
+  const sh = new THREE.Mesh(GEO.shadow, MAT.shadow); sh.scale.set(C.width / 1.8, 1, C.len / 4.3); sh.position.y = 0.03; g.add(sh);
+  const none = new THREE.Object3D(), wr = Object.values(corners)[0] ? Object.values(corners)[0].r : C.wr;
+  g.userData = { tail, cab: none, roof: none, body, C, front, back, headMat: head, wheels, wr, kenney: true, hero: true,
+    paintMats: [...mats.values()].filter((m) => m.userData.paint), hx: C.width / 2 - 0.08, indY: Ht * 0.5, revY: Ht * 0.5 };
+  return g;
+}
+function carMesh(color, key = "sedan", look = null, player = false) {
+  if (player && HERO.root && CAR.hero) { try { return heroMesh(color); } catch (e) { HERO.err = "build: " + e.message; console.warn("hero car", e); } }
   const model = look ? look.model : (window.CARS[key] || {}).model;
   if (model && KM[model]) return kenneyMesh(color, key, model, look && look.keep);
   const g = new THREE.Group(), S = carGeo(key), C = S.C, paint = new THREE.MeshLambertMaterial({ color });

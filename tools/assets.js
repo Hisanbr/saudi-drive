@@ -9,7 +9,7 @@ const puppeteer = require('puppeteer-core');
     await p.goto('http://localhost:8766/index.html#free', {waitUntil:'load'});
     await p.evaluate((t)=>{ localStorage.setItem('sdz.settings', JSON.stringify({tex:t, time:'day'})); localStorage.setItem('sdz.mode','free'); }, tex);
     await p.reload({waitUntil:'load'}); await p.waitForFunction(()=>window.SDZ && SDZ.assets().tex !== 'none', {timeout: 60000}).catch(()=>{});
-    const r = await p.evaluate(async ()=>{ const a = SDZ.assets(); document.querySelector('#mTime').click(); await new Promise(r=>setTimeout(r,4000)); const s = SDZ.assets().sky; document.querySelector('#mTime').click(); await new Promise(r=>setTimeout(r,4000)); return Object.assign(a, {sunset: s, night: SDZ.assets().sky, nightFlag: document.body.classList.contains('night')}); });
+    const r = await p.evaluate(async ()=>{ const a = SDZ.assets(); const until = async (k) => { for (let i = 0; i < 60 && SDZ.assets().sky !== k && SDZ.assets().q !== 'low'; i++) await new Promise(r=>setTimeout(r,500)); }; document.querySelector('#mTime').click(); await until('sunset'); const s = SDZ.assets().sky; document.querySelector('#mTime').click(); await until('night'); return Object.assign(a, {sunset: s, night: SDZ.assets().sky, nightFlag: document.body.classList.contains('night')}); });
     console.log('textures', tex, '=>', JSON.stringify(r));
     if (tex === 'med') {
       const pl = await p.evaluate(()=>{ SDZ.start(); const out=[]; const s0 = SDZ.spot(SDZ.places()[0].road);

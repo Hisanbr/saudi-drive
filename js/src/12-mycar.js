@@ -15,7 +15,8 @@ function buildMyCar() {
   const col = new THREE.Color(window.CAR_COLORS[SET.color ?? 0] ?? 0xf7f7f7);
   // 1) glossy paint on the outside model (keeps the model's own texture: glass, lights, trim)
   const inner = PM.userData.body;
-  if (PM.userData.kenney && inner) {
+  if (PM.userData.hero) { MYCAR.paint = PM.userData.paintMats; MYCAR.paint.forEach((m) => (m.envMap = MYCAR.env)); }   // detailed model: keeps its own materials (reflections come from the sky light)
+  else if (PM.userData.kenney && inner) {
     const mats = new Map();
     inner.traverse((o) => { if (!o.isMesh) return; const m0 = o.material; if (!mats.has(m0)) mats.set(m0, new THREE.MeshStandardMaterial({ map: m0.map, roughness: 0.34, metalness: 0.08, envMap: MYCAR.env, envMapIntensity: 0.7 })); o.material = mats.get(m0); });
     MYCAR.paint = [...mats.values()];
@@ -45,12 +46,7 @@ function buildMyCar() {
   cl.position.set(-0.4, 0.99, -0.87); cl.rotation.x = -0.3; DASH.add(cl); MYCAR.cluster = cl;
   drawCluster();
 }
-function engineRpm() {
-  const SD = CAR.sound, kmh = Math.abs(P.v) * 3.6, tops = SD.gears;
-  let gi = 1; while (kmh > tops[gi] && gi < tops.length - 1) gi++;
-  const frac = clamp((kmh - tops[gi - 1]) / (tops[gi] - tops[gi - 1]), 0, 1), span = SD.redline - 850;
-  return 850 + frac * span * (gi === 1 ? 0.75 : 0.6) + (gi > 1 ? span * 0.22 : 0) * (1 - frac * 0.3) + (FEEL.gas || 0) * 450;
-}
+function engineRpm() { return SG.rpm || 850; }   // same rpm as the engine sound (js/src/09-audio-feel.js)
 function drawCluster() {
   const c = MYCAR.cx, W = 512, H = 192, night = SET.night === true;
   c.fillStyle = "#07090c"; c.fillRect(0, 0, W, H);
@@ -94,7 +90,7 @@ function updateMyCar(dt) {
   // headlamp boxes and their glow sit just past the nose: not shown from inside (the light beam still is)
   PM.traverse((o) => { if (o.isMesh && o.material === PM.userData.headMat) o.visible = !(drv || bon); });
   if (HGLOW && (drv || bon)) HGLOW.forEach((g) => (g.visible = false));
-  INDL.forEach((m) => (m.visible = !(drv || bon)));
+  INDL.forEach((m) => (m.visible = !(drv || bon) && (!PM.userData.hero || m.userData.lit)));   // detailed car: only the blinking light shows (its own lamps are in the model)
   MYCAR.t -= dt;
   if (drv && MYCAR.t <= 0) { MYCAR.t = 1 / 15; drawCluster(); }
 }
