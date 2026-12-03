@@ -15,7 +15,7 @@ function applyCam() {
 function updateCamera(dt) {
   place(PM, P.x, P.y, P.a);
   if (SKY) SKY.position.set(P.x, 0, -P.y);
-  sun.position.set(P.x + 60, 140, -P.y + 45); sun.target.position.set(P.x, 0, -P.y);   // shadows follow you
+  sun.position.set(P.x + SUNOFF[0], SUNOFF[1], -P.y + SUNOFF[2]); sun.target.position.set(P.x, 0, -P.y);   // shadows follow you
   const blinkOn = Math.floor(performance.now() / 380) % 2 === 0;
   INDL.forEach((m) => m.material.color.setHex(((P.ind && m.userData.side === P.ind) || P.haz) && blinkOn ? 0xffa000 : 0x5a3a10));
   if ((P.ind || P.haz) && state === "play" && blinkOn !== AIDS.blink) tick(blinkOn);

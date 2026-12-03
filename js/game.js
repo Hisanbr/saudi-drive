@@ -2411,7 +2411,7 @@ function applyCam() {
 function updateCamera(dt) {
   place(PM, P.x, P.y, P.a);
   if (SKY) SKY.position.set(P.x, 0, -P.y);
-  sun.position.set(P.x + 60, 140, -P.y + 45); sun.target.position.set(P.x, 0, -P.y);   // shadows follow you
+  sun.position.set(P.x + SUNOFF[0], SUNOFF[1], -P.y + SUNOFF[2]); sun.target.position.set(P.x, 0, -P.y);   // shadows follow you
   const blinkOn = Math.floor(performance.now() / 380) % 2 === 0;
   INDL.forEach((m) => m.material.color.setHex(((P.ind && m.userData.side === P.ind) || P.haz) && blinkOn ? 0xffa000 : 0x5a3a10));
   if ((P.ind || P.haz) && state === "play" && blinkOn !== AIDS.blink) tick(blinkOn);
@@ -2459,20 +2459,30 @@ function updateCamera(dt) {
 // DAY / NIGHT — night: dark sky, lit windows and street lamps, headlights (switch yours on!)
 // =====================================================================
 let HEAD = null;
+// time of day: day · sunset (Update 0: low warm sun, orange haze) · night. SET.night stays true only at night (rules use it).
+const TIMES = ["day", "sunset", "night"];
+const timeKey = () => (TIMES.includes(SET.time) ? SET.time : SET.night === true ? "night" : "day");
+const TLOOK = {
+  day:    { bg: 0xd9ecf7, top: 0x3f8fd8, hemi: [1.05, 0xffffff, 0xc9a877], sun: [1.65, 0xfff4e0], sunOff: [60, 140, 45] },
+  sunset: { bg: 0xf0b98a, top: 0x5a6fa8, hemi: [0.8, 0xffd6b0, 0x9a7458], sun: [1.45, 0xffa45c], sunOff: [120, 38, 60] },
+  night:  { bg: 0x0c1526, top: 0x050a18, hemi: [0.32, 0x8fa6d6, 0x2a2418], sun: [0.12, 0x9fb6ff], sunOff: [60, 140, 45], hor: 0x1c2a48 },
+};
+function cycleTime() { const i = TIMES.indexOf(timeKey()); SET.time = TIMES[(i + 1) % 3]; SET.night = SET.time === "night"; saveSet(); applyTime(); }
 function applyTime() {
-  const n = SET.night === true;
-  document.body.classList.toggle("night", n);
-  const bg = new THREE.Color(n ? 0x0c1526 : 0xd9ecf7);
+  const tk = timeKey(), L = TLOOK[tk], n = tk === "night"; SET.night = n;
+  document.body.classList.toggle("night", n); document.body.classList.toggle("sunset", tk === "sunset");
+  const bg = new THREE.Color(L.bg);
   scene.background = bg; scene.fog.color.copy(bg);
-  HEMI.intensity = n ? 0.32 : 1.05; HEMI.color.setHex(n ? 0x8fa6d6 : 0xffffff); HEMI.groundColor.setHex(n ? 0x2a2418 : 0xc9a877);
-  sun.intensity = n ? 0.12 : 1.65; sun.color.setHex(n ? 0x9fb6ff : 0xfff4e0);
-  if (SKY) { const top = new THREE.Color(n ? 0x050a18 : 0x3f8fd8), hor = new THREE.Color(n ? 0x1c2a48 : 0xd9ecf7), pos = SKY.geometry.attributes.position, col = SKY.geometry.attributes.color;
+  HEMI.intensity = L.hemi[0]; HEMI.color.setHex(L.hemi[1]); HEMI.groundColor.setHex(L.hemi[2]);
+  sun.intensity = L.sun[0]; sun.color.setHex(L.sun[1]); SUNOFF = L.sunOff;
+  if (renderer) loadSky();
+  if (SKY) { const top = new THREE.Color(L.top), hor = new THREE.Color(L.hor ?? L.bg), pos = SKY.geometry.attributes.position, col = SKY.geometry.attributes.color;
     for (let i = 0; i < pos.count; i++) { const c = hor.clone().lerp(top, clamp((pos.getY(i) / 250) * 2.2, 0, 1)); col.setXYZ(i, c.r, c.g, c.b); } col.needsUpdate = true; }
   (WORLD.bldMats || []).forEach((m) => { m.emissive.setHex(n ? 0xffffff : 0x000000); m.emissiveIntensity = n ? 0.85 : 0; });
   if (WORLD.pools) WORLD.pools.visible = n;
   if (MAT.lampHead) MAT.lampHead.color.setHex(n ? 0xfff2c8 : 0x8f969c);
   if (HEAD) applyLights();
-  $("#sTime").textContent = `Time: ${n ? "night" : "day"}`; $("#mTime").textContent = n ? "🌙 Night drive" : "☀️ Day drive";
+  $("#sTime").textContent = `Time: ${tk}`; $("#mTime").textContent = n ? "🌙 Night drive" : tk === "sunset" ? "🌇 Sunset drive" : "☀️ Day drive";
 }
 function applyLights() {   // your headlights
   // beam: 0 off, 1 low (dipped), 2 high (main). Holding Flash = high beam for as long as you hold it.
@@ -2488,8 +2498,71 @@ function applyLights() {   // your headlights
 }
 function toggleLights() { P.beam = (P.beam + 1) % 3; applyLights(); HUD.banner(P.beam === 2 ? "High beam" : P.beam === 1 ? "Headlights on (low beam)" : "Headlights off", 1.2); }
 function toggleHaz() { P.haz = !P.haz; $("#hazBtn").classList.toggle("on", P.haz); HUD.banner(P.haz ? "Hazard lights on" : "Hazard lights off", 1.2); }
-let HGLOW = null;
+let HGLOW = null, SUNOFF = [60, 140, 45];
 
+// =====================================================================
+// ASSETS (Update 0): HDR skies for lighting + reflections, PBR road / pavement / sand textures (data in js/assets.js).
+// Loaded in the background after boot; the game starts with the textures drawn in code and swaps when ready.
+// Setting "Textures" (pause menu): low = drawn in code (no download) · medium = 1K · high = 2K.
+// =====================================================================
+import { RGBELoader } from "./RGBELoader.js";
+const ASSET = { q: null, tex: "none", sky: null, skyKey: null, envTex: null, busy: false, errs: [], swapped: [] };
+const TEXQ = () => SET.tex || (TOUCH ? "med" : "high");
+const UVM = { asphalt: 4, walk: 4, sand: 9000 };   // metres per 1.0 of UV on that material (see MB in the world code, and the ground plane)
+function texLoad(url, srgb) {
+  return new THREE.TextureLoader().loadAsync(url).then((t) => {
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); return t;
+  });
+}
+// swap a material everywhere in the scene (also inside material arrays)
+function swapMat(old, m) {
+  scene.traverse((o) => {
+    if (!o.isMesh) return;
+    if (o.material === old) o.material = m;
+    else if (Array.isArray(o.material)) o.material = o.material.map((x) => (x === old ? m : x));
+  });
+}
+async function loadTextures() {
+  const q = (ASSET.q = TEXQ()); if (q === "low") { ASSET.tex = "code"; return; }
+  const res = q === "high" ? "2k" : "1k";
+  for (const [name, a] of Object.entries((window.ASSETS || {}).textures || {})) {
+    const old = MAT[a.mat]; if (!old) continue;
+    try {
+      const [c, n, r] = await Promise.all([texLoad(`${a.dir}/${res}/color.jpg`, true), texLoad(`${a.dir}/${res}/normal.jpg`, false), texLoad(`${a.dir}/${res}/roughness.jpg`, false)]);
+      const rep = (UVM[a.mat] || 4) / a.tile; [c, n, r].forEach((t) => t.repeat.set(rep, rep));
+      const m = new THREE.MeshStandardMaterial({ map: c, normalMap: n, roughnessMap: r, roughness: 1, metalness: 0, color: a.tint ?? 0xffffff,
+        side: old.side, polygonOffset: old.polygonOffset, polygonOffsetFactor: old.polygonOffsetFactor, envMapIntensity: 0.35 });
+      m.normalScale.set(0.8, 0.8);
+      swapMat(old, m); MAT[a.mat] = m; old.dispose(); ASSET.swapped.push(name);
+    } catch (e) { ASSET.errs.push(name + ": " + (e.message || e)); }
+  }
+  ASSET.tex = res;
+}
+// sky light for the current time of day: the HDR photo becomes the environment (soft light + reflections)
+async function loadSky() {
+  const key = timeKey(), a = ((window.ASSETS || {}).skies || {})[key];
+  if (!a || ASSET.skyKey === key || TEXQ() === "low") return;
+  ASSET.skyKey = key;
+  try {
+    const hdr = await new RGBELoader().loadAsync(a.file);
+    if (ASSET.skyKey !== key) { hdr.dispose(); return; }   // time changed while loading
+    hdr.mapping = THREE.EquirectangularReflectionMapping;
+    const pm = new THREE.PMREMGenerator(renderer), env = pm.fromEquirectangular(hdr).texture; pm.dispose(); hdr.dispose();
+    if (ASSET.envTex) ASSET.envTex.dispose();
+    ASSET.envTex = env; ASSET.sky = key; scene.environment = env;   // lights world PBR materials
+    // your car's paint and bonnet reflect the real sky now
+    const was = MYCAR.env;
+    PM.traverse((o) => { if (o.isMesh && o.material && o.material.envMap === was) o.material.envMap = env; });
+    if (MYCAR.bonnet) MYCAR.bonnet.traverse((o) => { if (o.isMesh && o.material && o.material.envMap) o.material.envMap = env; });
+    MYCAR.env = env;
+  } catch (e) { ASSET.errs.push("sky " + key + ": " + (e.message || e)); ASSET.skyKey = null; }
+}
+async function loadAssets() {
+  if (ASSET.busy) return; ASSET.busy = true;
+  try { await loadSky(); await loadTextures(); } finally { ASSET.busy = false; }
+}
+const assetInfo = () => ({ q: ASSET.q, tex: ASSET.tex, sky: ASSET.sky, swapped: ASSET.swapped, errs: ASSET.errs, env: !!(scene && scene.environment) });
 // =====================================================================
 // GAME STATES, LOOP, AUTO-QUALITY
 // =====================================================================
@@ -2802,6 +2875,7 @@ function boot() {
   buildMyCar();
   applyTime();
   setQuality(qLevel); applyCam();
+  setTimeout(() => loadAssets(), 400);   // photos + sky light in the background (js/assets.js)
   addEventListener("resize", () => { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
   respawn(0); updateCamera(0.016);
   document.body.dataset.state = "menu"; document.body.classList.toggle("touch", TOUCH);
@@ -2865,16 +2939,18 @@ bindSet("#sSteer", "steer", (v) => `Steering: ${v <= 0.8 ? "gentle" : v >= 1.25 
 bindSet("#sCards", "cards", (v) => `Sign cards: ${v ? "on" : "off"}`);
 bindSet("#sCam", "cam", (v) => `Camera: ${v === "driver" ? "driver's eye" : v === "bonnet" ? "bonnet" : "behind car"}`);
 bindSet("#sSnd", "snd", (v) => `Sound: ${v === false ? "off" : "on"}`);
-$("#sTime").onclick = $("#mTime").onclick = () => { SET.night = !SET.night; saveSet(); applyTime(); };
+$("#sTime").onclick = $("#mTime").onclick = () => cycleTime();
 bindSet("#sAids", "aids", (v) => `Driving aids: ${v === false ? "off" : "on"} (wheel-path lines + kerb sensor)`);
 bindSet("#sMir", "mirror", (v) => `Rear-view mirror: ${v === false ? "off" : "on"} (driver/bonnet view)`);
 bindSet("#sPhys", "phys", (v) => `Physics: ${(v || "jolt") === "jolt" ? "Jolt (real suspension + tyres)" : "Classic"}${(v || "jolt") === "jolt" && !JPH.on && JPH.err ? " — not available here" : ""}`);
 $("#sPhys").addEventListener("click", () => location.reload());
+bindSet("#sTex", "tex", (v) => `Textures: ${{ low: "low (drawn in code, no download)", med: "medium (1K photos)", high: "high (2K photos)" }[v || (TOUCH ? "med" : "high")]}`);
+$("#sTex").addEventListener("click", () => location.reload());
 bindSet("#sQ", "quality", (v) => `Graphics: ${v === "auto" ? "auto" : ["high", "medium", "low", "lowest"][+v]}`);
 function tryFull() { if (TOUCH && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); }
 
 // headless test hooks
-window.SDZ = { WORLD, JPH, jolt: () => joltInfo(), AIDS, toggleLights, toggleHaz, T, tfPut, kerbDist,
+window.SDZ = { WORLD, JPH, jolt: () => joltInfo(), assets: () => assetInfo(), loadAssets, spot: (d) => { const r = spot(d); return { e: r.e.id, dir: r.dir, s: r.s }; }, places: () => window.PLACES, AIDS, toggleLights, toggleHaz, T, tfPut, kerbDist,
   P, RUN, RT: RT_, NET, NP, JM, JOB, AG, TF, findRoute: (a, b) => findRoute(NET, a, b), start: startRun, respawn, IN, AP,
   setAuto(v) { AUTO = v; if (v) { P.belt = true; if (SET.night) { P.beam = 1; applyLights(); } } },
   // put the car on any road of the network: edge id, metres along it, metres right of the centre (in the driving direction), direction +1/-1

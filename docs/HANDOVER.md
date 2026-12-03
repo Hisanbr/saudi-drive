@@ -16,7 +16,12 @@ red flash + vibration. Installable as an app (manifest + service worker), works 
 | `js/rules.js` | `FINES` (SAR min/max, English, Arabic, sign), `SPEED_TABLE`, `MISTAKES` (no-fine errors) | changing amounts or wording |
 | `js/signs.js` | 104 sign SVGs + names (generated from the signs guide) + `speedSvg()` | adding sign drawings |
 | `js/net.js` | **Road network** (stage 1): nodes (junction / ring / end) + edges (roads), `levelToNet()` converter from level.js, turn paths, `buildRouteLine()` (mission route → driving line `R[]`), spatial index, `nodeAt()` / `nearestEdge()` | the map structure, junction/roundabout paths |
-| `js/game.js` | Engine: world drawing (from the network), agents, physics, rules engine, HUD, touch layer, camera, auto-quality, test mode + autopilot | anything about behaviour |
+| `js/src/NN-*.js` | **Engine source** (Update 0): 00-core, 01-world, 02-models, 03-player, 04-agents, 05-traffic, 06-lights, 07-rules, 08-hud, 09-audio-feel, 10-input, 11-physics, **11b-physics-jolt**, 12-mycar, 13-aids, 14-camera, 15-daynight, **15b-assets**, 16-loop, 17-testmode, 18-boot. They share one scope (joined in name order). | anything about behaviour — edit here |
+| `js/game.js` | **GENERATED** by `node tools/build.js` from js/src (run-tests.sh builds first). Never edit by hand. | never (rebuild) |
+| `js/assets.js` | Asset manifest: HDR skies per time of day, PBR texture sets per world material (tile size, tint, source) | adding skies/textures |
+| `js/places-jeddah.js` | `PLACES`: fixed named destinations (mosque, school, hospital, mall, food, fuel, park, offices, market, café, Makkah Road, Home) = road (node ids) + metres | map / destination update |
+| `js/vendor/jolt/` | JoltPhysics.js 1.1.2 WASM build (MIT) — loaded at boot unless Physics = Classic | upgrading Jolt |
+| `skies/`, `textures/` | 1K HDR skies (Poly Haven, CC0); textures/<name>/{1k,2k}/{color,normal,roughness}.jpg (ambientCG, CC0) | art passes |
 | `css/game.css` | HUD, toasts, touch controls, menus | look of the interface |
 | `index.html` | DOM for HUD/menus/controls | new buttons or panels |
 | `sw.js` | Offline cache. **Bump `VERSION` on every release** or installed apps keep old files | every release |
@@ -27,7 +32,8 @@ It uses the same js/css, but its `index.html` loads three.js from
 `https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.module.min.js` and has no manifest / service-worker lines.
 Keeping it in sync is optional; the website is the main version.
 
-## Engine notes (game.js)
+## Engine notes (js/src → game.js)
+- **Update 0 (sdz-32, 3 Dec 2026)**: (1) engine split into `js/src/` parts joined by `tools/build.js` (one shared scope, so nothing changed at runtime; real ES-module boundaries can be cut later part by part). (2) **Jolt physics** default (`SET.phys` "jolt" | "classic", pause → Physics, reloads): `initJolt()` before boot; flat ground box (friction 1); car = box body + 4 `WheelSettingsWV` (AWD, 2 differentials, anti-roll bars, suspension per car `roll`), mass in cars.js. `joltStep()` in physics(): steering → Jolt steer angle from `previewK()` (same KMAX turning circle), then assists: yaw pulled to the steering curvature (rate 12/s), side slip removed (5–10/s), a **shadow speed** `JPH.vS` running the Classic pull/brake model pulls Jolt's speed towards the garage numbers under gas/brake (rate 10/s; wheel spin corrected too). Teleports detected by comparing P with `JPH.last`. Result: same 0–100 / braking as Classic per car (tools/jolt.js), all rule tests unchanged; Jolt adds suspension, pitch/roll, gearbox (`SDZ.jolt()` = gear, rpm, height, pitch, roll). Next uses: kerbs/ramps/parking bumps and solid cars as Jolt bodies. (3) **Assets** (`15b-assets.js`): `loadAssets()` 0.4 s after boot: HDR sky → PMREM → `scene.environment` + car paint reflections; ground materials swapped to MeshStandard with color/normal/roughness (`swapMat`). Setting Textures: low (code-drawn, no download) / medium 1K (phones default) / high 2K (PC default). (4) **Time of day** day → sunset → night (`SET.time`, `cycleTime()`, `TLOOK`, sun offset `SUNOFF`; `SET.night` still true only at night for the rules). (5) sw.js: big files (vendor, models, audio, skies, textures) in cache `sdz-assets-1`, cache-first, **kept across VERSION bumps** — rename a big file if you change it.
 - Coordinates: 2D (x, y) ground plane, heading `a` (0 = north, + clockwise). `F(a)` forward, `RT(a)` right. Three.js uses (x, h, -y).
 - **Modes**: Training route, Jeddah missions (`jm:N`, sdz-14), free drive. (sdz-10): menu buttons *Mission* and *Free drive · Jeddah*. Mode is saved in localStorage `sdz.mode`; switching reloads the page (`#free-go` / `#mission-go` auto-start). `#free` opens free drive (tests). In free drive: `mapToNet(JEDDAH)` builds the network, `freeRoute()` gives a dummy one-road route, no GPS route/checkpoints/autopilot/scripted traffic (only roundabout cars), wrong-way/no-entry/banned turns are fined but never reset you, accidents put the car back on the nearest road (`recover()`), the same fine at the same place can repeat after 45 s, signs are auto-placed from the map, light junctions run a 32 s cycle (N-S and E-W take turns, `cycleSt()`), pause menu has *End drive · see my fines*. Road type `avenue` = 2 lanes each way, raised planted median, pavements.
 - **Two layers (since stage 1, 3 Dec 2026):**
@@ -51,7 +57,9 @@ Keeping it in sync is optional; the website is the main version.
 - `window.SDZ` exposes state for headless tests: `start()`, `sim(seconds)`, `setAuto()`, `respawn(i)`, `place(edgeId, s, dl, dir, kmh)` (put the car on any road), `IN`, `AP.skip`, `P`, `RUN`, `RT`, `NET`, `NP`.
 
 ## Testing (do before every release)
-`sh tools/run-tests.sh` — needs Chrome + `npm i puppeteer-core@22`. Expect:
+`sh tools/run-tests.sh` — needs Chrome + `npm i puppeteer-core@22`. It runs `node tools/build.js` first. Expect:
+- jolt: `jolt:true` for all 4 cars, t100 / stop100 within ~5 % of the Classic rows
+- assets: medium → 1k, high → 2k, low → code; sky day/sunset/night; all 12 places on a road
 - mission: `state: result`, no fines, no mistakes (autopilot drives legally end to end)
 - violations: no-belt, STOP, signals, red light, speeding, banned left turn, no entry all fined; give way at STOP turning right: car from the right (far lane) = no fine, from the left = fine (`giveWayConflict()` checks only cars whose lane your path meets, by turn)
 - touch: progressive gas (bottom ≈0.3, top ≈1), gas from outside its edge, slide gas→brake, steer, editor saves layout
@@ -92,7 +100,7 @@ Say: *"Continue Saudi Drive"* (or use the saudi-drive-release skill). The new ch
 1. Attach + clone `Hisanbr/saudi-drive` (push access), read this file first.
 2. Install the test tools: `npm i puppeteer-core@22` in a scratch folder, then from the repo root `NODE_PATH=<that>/node_modules sh tools/run-tests.sh` — everything must pass before and after changes (Training route + Jeddah missions SAR 0, violations, network, free drive, traffic, touch, wheel/horn).
 3. Release = bump `VERSION` in `sw.js`, commit, push to `main`, check the live `sw.js`, tell the owner to close and reopen the app.
-State at transfer (3 Dec 2026): version **sdz-20**. Next item: **night mode**, then taxi + delivery, parking lot, calm police, fuel stations (decoration only). See "Agreed plan" above. Owner: replies in English when they write English; confirm before heavy work; muscle-memory trainer, no racing/crime/money/chores.
+State at transfer (3 Dec 2026): version **sdz-20** (old note; see STATE AFTER UPDATE 0 for the current state). Next item: **night mode**, then taxi + delivery, parking lot, calm police, fuel stations (decoration only). See "Agreed plan" above. Owner: replies in English when they write English; confirm before heavy work; muscle-memory trainer, no racing/crime/money/chores.
 
 ## WORK LOG (to resume after a usage break)
 - 3 Dec 2026, sdz-21: longer map, turnaround roundabouts, out-of-bounds reset, more traffic.
@@ -104,7 +112,8 @@ State at transfer (3 Dec 2026): version **sdz-20**. Next item: **night mode**, t
 - 3 Dec 2026, sdz-24: look upgrade (textures, sky, shadows, longer view, wider-feeling cameras), garage with 4 cars, real physics.
 - NEXT after sdz-27: parking-lot mode; calm police; fuel stations (decoration); Kenney Car Kit models if the owner attaches kenney_car-kit.zip (CC0; kenney.nl not reachable from the sandbox); more cockpit detail per car; autopilot/traffic safety at big light junctions; performance tuning on phones (owner accepted slowness first).
 - Earlier NEXT (owner: 'go wild', Dr. Driving-level look ASAP, accept some slowness first then optimise; may use free/CC0 web assets legally): (1) more car detail (mirrors, door lines), better cockpit per car; (2) graphics closer to Dr. Driving (brighter colours, building variety + windows, palm/tree look, sky gradient, simple shadows under objects, kerb paint); (3) better physics feel; (4) better sounds; then night mode, taxi/delivery, parking lot, calm police, fuel stations (decoration).
-- Always: run `sh tools/run-tests.sh`, bump `sw.js` VERSION, push, update this log.
+- 3 Dec 2026, sdz-32: **Update 0 foundation** — js/src parts + tools/build.js, Jolt physics (default; Classic in settings), assets system (Textures low/med/high, HDR sky light + reflections, PBR asphalt/pavement/sand), sunset time, places-jeddah.js, sw.js asset cache. New tests: tools/jolt.js, tools/assets.js.
+- Always: edit js/src (not game.js), run `sh tools/run-tests.sh`, bump `sw.js` VERSION, push, update this log.
 
 
 ## Android app (native wrapper, 3 Dec 2026)
@@ -136,6 +145,13 @@ Owner decisions since the plan above:
 - **Waiting on the owner**: 2–3 Sketchfab car links (check licence: CC0 or CC-BY with in-game credit; tris; interior) before downloading; Poly Haven HDRIs at 2K HDR: kloofendal_43d_clear (day), venice_sunset (sunset), one night sky.
 Resource list given to the owner: Poly Haven (HDRIs/textures, CC0), ambientCG (CC0), Sketchfab downloadable (check each licence), CGTrader "Low-Poly Car No.1", Cosmo Low Poly Cars, rg-poly "Cars – Low Poly Massive" (CC0), Quaternius Downtown City MegaKit + Buildings Pack, Retro Modular House Pack (CC0), muted.io Performance Cars engine sounds (CC0). Avoid Poliigon (mostly paid). No assets ripped from other games (owner offered the Dr. Driving APK — declined, copyright).
 - **Assets** (3 Dec 2026): owner's Google Drive folder "all in one, not sorted": https://drive.google.com/drive/folders/1EbFEMCOfK4nEHWYsmlP6lCAtL9Ojdsb9 — use the Google Drive connector to list/download (zips as uploaded; models mostly .glb). Sort into the repo yourself (models/, textures/, skies/, audio/); don't ask the owner to organise. If a file is too big for the connector, ask the owner to attach just that file. Check every licence before using a model.
+
+## STATE AFTER UPDATE 0 (sdz-32, 3 Dec 2026) — read this first
+- Update 0 (foundation) is DONE and live: modules (js/src), Jolt physics (default), assets + quality setting, HDR sky light, PBR ground textures, sunset, places file. Details in "Engine notes".
+- Owner decision 3 Dec: **the game will never be sold** (personal hobby). Non-commercial (CC-BY-NC) assets are therefore OK with a credit line; "personal use only" assets are still not OK while the repo + site are public.
+- **NEXT = Update 1, hero car** (owner's list): high-quality player car + keep sdz-31 lights/cluster/steering features, **working left + right door mirrors** (rendered like the rear-view mirror, on/off setting, lower refresh on phones), HDRI reflections already in place.
+- Hero-car candidates in the owner's Drive folder: Mercedes CLS 63 (vecarz, 6.5 MB glb — vecarz publishes on Sketchfab as CC-BY, not yet confirmed for this car), Chevrolet Colorado ZR2 (7.9–9.3 MB), Pontiac GTO 1965, "dirty car", Porsche 911 (21 MB, too heavy), Ford F-150 Raptor (42 MB zip), lowpoly_cars_free (traffic). **Licences unchecked**: the Drive connector can only hand over whole files (too costly); ask the owner for the Sketchfab page links (cheap) or to attach the zips in chat.
+- The 2K sky HDRs in Drive are not needed (1K is used: reflections are blurred anyway); 4K EXRs can be deleted.
 
 ## ENGINE DECISION + UPDATE 0 (owner approved, 3 Dec 2026) — this is the owner's long-term hobby project: build for the future
 - **Stay on three.js/web now; no Godot rewrite.** Build a solid foundation here. Godot only if a real limit appears (phone FPS at Medium after the art upgrades, or the home base needing interiors/editor tools). Keep everything portable: assets as .glb, all game data (roads, places, signs, limits, fines, missions, car specs) in plain data files, logic in clean modules → a later port is a translation, not a restart.

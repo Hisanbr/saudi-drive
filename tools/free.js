@@ -46,7 +46,7 @@ const puppeteer = require('puppeteer-core');
     SDZ.place(e.id, e.len - 26, 'right', 1, 20); SDZ.P.ind = -1; let o = SDZ.sim(0.6); const r = [Math.cos(SDZ.P.a), -Math.sin(SDZ.P.a)]; SDZ.P.x -= r[0] * 3.75; SDZ.P.y -= r[1] * 3.75; o = SDZ.sim(0.5); SDZ.P.ind = 0;
     return JSON.stringify({ fines: o.fines, mistakes: o.mistakes.map(m => m.split(' @')[0]) }); }));
   // lights: high beam towards oncoming traffic at night = mistake; low beam = fine; hazard + flash don't count as turn signals
-  const beam = (b) => p.evaluate((b) => { SDZ.start(); SDZ.P.belt = true; if (!document.body.classList.contains('night')) document.querySelector('#mTime').click();
+  const beam = (b) => p.evaluate((b) => { SDZ.start(); SDZ.P.belt = true; for (let k = 0; k < 3 && !document.body.classList.contains('night'); k++) document.querySelector('#mTime').click();
     const e = SDZ.NET.edges.find(e => e.name === 'Sari Street' && e.len > 250 && e.oneway === 0); SDZ.place(e.id, 20, 'right', 1, 40); SDZ.P.beam = b - 1; SDZ.toggleLights(); SDZ.tfPut(e.id, 170, -1, 0); SDZ.tfPut(e.id, 230, -1, 1);
     let o; for (let t = 0; t < 60; t += 0.5) { SDZ.IN.gas = SDZ.P.v * 3.6 < 45 ? 1 : 0; o = SDZ.sim(0.5); if (o.mistakes.some(m => /High beam/.test(m))) break; } SDZ.IN.gas = 0;
     const r = JSON.stringify({ beam: SDZ.P.beam, mistakes: o.mistakes.map(m => m.split(' @')[0]) }); document.querySelector('#mTime').click(); return r; }, b);

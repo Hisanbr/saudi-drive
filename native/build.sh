@@ -8,6 +8,8 @@ npm install --no-audit --no-fund
 rm -rf www && mkdir www
 cp -r "$ROOT/index.html" "$ROOT/manifest.webmanifest" "$ROOT/sw.js" "$ROOT/css" "$ROOT/js" "$ROOT/icons" "$ROOT/audio" www/
 [ -d "$ROOT/models" ] && cp -r "$ROOT/models" www/ || true
+[ -d "$ROOT/skies" ] && cp -r "$ROOT/skies" www/ || true
+[ -d "$ROOT/textures" ] && cp -r "$ROOT/textures" www/ || true
 rm -rf android
 npx cap add android
 npx cap sync android

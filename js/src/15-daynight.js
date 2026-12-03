@@ -2,20 +2,30 @@
 // DAY / NIGHT — night: dark sky, lit windows and street lamps, headlights (switch yours on!)
 // =====================================================================
 let HEAD = null;
+// time of day: day · sunset (Update 0: low warm sun, orange haze) · night. SET.night stays true only at night (rules use it).
+const TIMES = ["day", "sunset", "night"];
+const timeKey = () => (TIMES.includes(SET.time) ? SET.time : SET.night === true ? "night" : "day");
+const TLOOK = {
+  day:    { bg: 0xd9ecf7, top: 0x3f8fd8, hemi: [1.05, 0xffffff, 0xc9a877], sun: [1.65, 0xfff4e0], sunOff: [60, 140, 45] },
+  sunset: { bg: 0xf0b98a, top: 0x5a6fa8, hemi: [0.8, 0xffd6b0, 0x9a7458], sun: [1.45, 0xffa45c], sunOff: [120, 38, 60] },
+  night:  { bg: 0x0c1526, top: 0x050a18, hemi: [0.32, 0x8fa6d6, 0x2a2418], sun: [0.12, 0x9fb6ff], sunOff: [60, 140, 45], hor: 0x1c2a48 },
+};
+function cycleTime() { const i = TIMES.indexOf(timeKey()); SET.time = TIMES[(i + 1) % 3]; SET.night = SET.time === "night"; saveSet(); applyTime(); }
 function applyTime() {
-  const n = SET.night === true;
-  document.body.classList.toggle("night", n);
-  const bg = new THREE.Color(n ? 0x0c1526 : 0xd9ecf7);
+  const tk = timeKey(), L = TLOOK[tk], n = tk === "night"; SET.night = n;
+  document.body.classList.toggle("night", n); document.body.classList.toggle("sunset", tk === "sunset");
+  const bg = new THREE.Color(L.bg);
   scene.background = bg; scene.fog.color.copy(bg);
-  HEMI.intensity = n ? 0.32 : 1.05; HEMI.color.setHex(n ? 0x8fa6d6 : 0xffffff); HEMI.groundColor.setHex(n ? 0x2a2418 : 0xc9a877);
-  sun.intensity = n ? 0.12 : 1.65; sun.color.setHex(n ? 0x9fb6ff : 0xfff4e0);
-  if (SKY) { const top = new THREE.Color(n ? 0x050a18 : 0x3f8fd8), hor = new THREE.Color(n ? 0x1c2a48 : 0xd9ecf7), pos = SKY.geometry.attributes.position, col = SKY.geometry.attributes.color;
+  HEMI.intensity = L.hemi[0]; HEMI.color.setHex(L.hemi[1]); HEMI.groundColor.setHex(L.hemi[2]);
+  sun.intensity = L.sun[0]; sun.color.setHex(L.sun[1]); SUNOFF = L.sunOff;
+  if (renderer) loadSky();
+  if (SKY) { const top = new THREE.Color(L.top), hor = new THREE.Color(L.hor ?? L.bg), pos = SKY.geometry.attributes.position, col = SKY.geometry.attributes.color;
     for (let i = 0; i < pos.count; i++) { const c = hor.clone().lerp(top, clamp((pos.getY(i) / 250) * 2.2, 0, 1)); col.setXYZ(i, c.r, c.g, c.b); } col.needsUpdate = true; }
   (WORLD.bldMats || []).forEach((m) => { m.emissive.setHex(n ? 0xffffff : 0x000000); m.emissiveIntensity = n ? 0.85 : 0; });
   if (WORLD.pools) WORLD.pools.visible = n;
   if (MAT.lampHead) MAT.lampHead.color.setHex(n ? 0xfff2c8 : 0x8f969c);
   if (HEAD) applyLights();
-  $("#sTime").textContent = `Time: ${n ? "night" : "day"}`; $("#mTime").textContent = n ? "🌙 Night drive" : "☀️ Day drive";
+  $("#sTime").textContent = `Time: ${tk}`; $("#mTime").textContent = n ? "🌙 Night drive" : tk === "sunset" ? "🌇 Sunset drive" : "☀️ Day drive";
 }
 function applyLights() {   // your headlights
   // beam: 0 off, 1 low (dipped), 2 high (main). Holding Flash = high beam for as long as you hold it.
@@ -31,5 +41,5 @@ function applyLights() {   // your headlights
 }
 function toggleLights() { P.beam = (P.beam + 1) % 3; applyLights(); HUD.banner(P.beam === 2 ? "High beam" : P.beam === 1 ? "Headlights on (low beam)" : "Headlights off", 1.2); }
 function toggleHaz() { P.haz = !P.haz; $("#hazBtn").classList.toggle("on", P.haz); HUD.banner(P.haz ? "Hazard lights on" : "Hazard lights off", 1.2); }
-let HGLOW = null;
+let HGLOW = null, SUNOFF = [60, 140, 45];
 
