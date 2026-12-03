@@ -23,7 +23,7 @@
 <div id="hud">
   <div id="fineTotal"><small>Total fines</small><b id="fineSum">SAR 0</b><span id="mistakeN">No mistakes</span></div>
   <div id="gps"><span id="gpsI">↑</span><div><b id="gpsT">Follow the road</b><small id="gpsD"></small></div></div>
-  <div id="topR"><canvas id="mini" width="132" height="132"></canvas>
+  <div id="topR"><div class="mcol2"><canvas id="mini" width="132" height="132"></canvas><button id="mapBtn" class="chip cityonly">🗺 Map</button></div>
     <div class="col"><button id="pauseBtn" class="chip" aria-label="Pause">❚❚</button><button id="camBtn" class="chip">🚗 Chase</button><button id="beltBtn" class="chip">Belt</button><button id="lightBtn" class="chip">💡 Lights</button></div></div>
   <div id="spdBox"><span id="indL" class="ind">◀</span><div id="limit"></div><div><b id="spd">0</b><small>km/h · <em id="gear">D</em></small></div><span id="indR" class="ind">▶</span></div>
   <div id="progBar"><div id="prog"></div></div>
@@ -31,6 +31,7 @@
   <div id="mirror"></div>
   <div id="toasts"></div>
   <div id="fpsBox"></div>
+  <div id="jobChip"></div>
   <div id="signCard"></div>
   <div id="touch">
     <div class="grp left">
@@ -62,6 +63,12 @@
 </div>
 <div id="missions" class="panel">
   <div class="mcard"><h2>Choose a mission</h2><div class="mcol" id="mList"></div><div class="mrow"><button id="mBack">Back</button></div></div>
+</div>
+<div id="mapPanel"><canvas id="bigMap"></canvas>
+  <div id="mapSide"><b>Places</b><div id="mapList"></div>
+    <div class="mjobs"><b>Jobs</b><button id="jobDel"></button><button id="jobHitch"></button><small id="jobStats"></small></div>
+    <button id="mapClose">✕ Back to driving</button></div>
+  <div id="mapGo"><span id="mapGoT"></span><button id="mapGoB"></button></div>
 </div>
 <div id="garage" class="panel">
   <div class="mcard"><h2>Garage</h2><div class="mcol" id="gList"></div><div class="gcolrow"><span>Colour</span><div id="gCols"></div></div><div class="mrow"><button id="gBack">Back</button></div></div>

@@ -56,6 +56,7 @@ const randomSpot = (x, y, min = 450, max = 1500) => {
   return { e: NET.spawn ? NET.spawn.e : NET.edges[0], dir: 1, s: 20 };
 };
 let TARGET = JM && !JM.job ? spot(JM.to) : null;
+if (FREE && !JM) try { NET.spawn = spot({ from: "n660_370", to: "n480_370", at: 30 }); } catch (e) {}   // v0.36: free drive starts at your palace
 if (JM && !JM.job) NET.spawn = spot(JM.from);
 if (JM && JM.job) { NET.spawn = randomSpot(0, 0, 0, 700); TARGET = randomSpot(NET.spawn.e.pts[0].x, NET.spawn.e.pts[0].y); }
 const RT_ = JM ? buildNetRoute(NET, findRoute(NET, NET.spawn, TARGET), NET.spawn, TARGET)   // Jeddah mission: GPS route

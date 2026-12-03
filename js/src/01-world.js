@@ -321,7 +321,7 @@ function buildScenery() {
         if (i % 15 === 0) for (const sd of [-1, 1]) {
           const w = 9 + rnd() * 7, dp = 9 + rnd() * 7, h = 5 + rnd() * 14, o = p.hw + walkW(seg.type) + 1.2 + dp / 2;
           const r = RT(p.a), x = p.x + r[0] * o * sd, y = p.y + r[1] * o * sd;
-          if (!nearRoad(x, y, Math.max(w, dp) * 0.5) && !blds.some((b) => Math.hypot(b.x - x, b.y - y) < (Math.max(b.w, b.d) + Math.max(w, dp)) * 0.5) && !mosques.some((b) => Math.hypot(b.x - x, b.y - y) < (Math.max(b.w, b.d) + Math.max(w, dp)) * 0.5) && !stations.some((b) => Math.hypot(b.x - x, b.y - y) < 16 + Math.max(w, dp) * 0.5))
+          if (!nearRoad(x, y, Math.max(w, dp) * 0.5) && !isReserved(x, y, Math.max(w, dp) * 0.5) && !blds.some((b) => Math.hypot(b.x - x, b.y - y) < (Math.max(b.w, b.d) + Math.max(w, dp)) * 0.5) && !mosques.some((b) => Math.hypot(b.x - x, b.y - y) < (Math.max(b.w, b.d) + Math.max(w, dp)) * 0.5) && !stations.some((b) => Math.hypot(b.x - x, b.y - y) < 16 + Math.max(w, dp) * 0.5))
           {
             const big = seg.type === "avenue" || seg.type === "avenue3", u = rnd();
             if (!big && w > 12 && dp > 12 && mosqueGap-- <= 0) { mosques.push({ x, y, a: p.a + (sd > 0 ? 0 : Math.PI), w: w + 4, d: dp + 4 }); mosqueGap = 26; }

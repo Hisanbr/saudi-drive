@@ -60,7 +60,7 @@ const HUD = {
     // GPS
     const m = RT_.mans.find((q) => q.s > P.s - 4);
     let t = "Follow the road", ic = "↑", dist = "";
-    if (FREE && !JM) { t = pieceName() || "Free drive"; ic = "🧭"; dist = "Free drive"; }
+    if (FREE && !JM && !NAV.on) { t = pieceName() || "Free drive"; ic = "🧭"; dist = "Free drive"; }
     else if (P.dot < -0.3 && P.gear > 0) { t = "Turn around"; ic = "↺"; }
     else if (m) {
       const dd = m.s - P.s; dist = dd > 5 ? `${Math.max(10, Math.round(dd / 10) * 10)} m` : "now";
@@ -82,7 +82,7 @@ const HUD = {
     });
     // messages
     RT_.EV.forEach((e) => { if (e.k === "msg" && !e.shown && P.s > e.s) { e.shown = true; HUD.banner(e.text, 5); } });
-    drawMinimap();
+    drawMinimap(); cityHud();
     // progress
     if (!FREE || JM) $("#prog").style.width = (clamp(P.s / (WORLD.finish ? WORLD.finish.s : RT_.total), 0, 1) * 100).toFixed(1) + "%";
   },
@@ -103,6 +103,7 @@ function drawMinimap() {
     if (n.kind === "junction") n.edges.forEach((e) => { const p = edgeEnd(e, n).p; drawPts([{ x: n.cx, y: n.cy }, 0, 0, p].map((q) => q || p)); });
     if (n.kind === "ring") { const [a, b] = tr(n.cx, n.cy); mctx.beginPath(); mctx.arc(a, b, RING.Rl, 0, 7); mctx.stroke(); n.edges.forEach((e) => { const p = edgeEnd(e, n).p, q = { x: n.cx + (p.x - n.cx) * 0.6, y: n.cy + (p.y - n.cy) * 0.6 }; drawPts([q, 0, 0, p].map((z) => z || p)); }); }
   });
+  if (FREE && !JM && !NAV.on) { mctx.restore(); mctx.fillStyle = "#fff"; mctx.beginPath(); const cx0 = W / 2, cy0 = H / 2 + W * 0.18; mctx.moveTo(cx0, cy0 - 8); mctx.lineTo(cx0 + 6, cy0 + 6); mctx.lineTo(cx0 - 6, cy0 + 6); mctx.closePath(); mctx.fill(); return; }
   mctx.strokeStyle = "#3fa9f5"; mctx.lineWidth = 3.5; mctx.beginPath();
   let started = false;
   for (let i = Math.max(0, P.loc.i); i < R.length; i += 2) { const p = R[i]; if (p.s > P.s + 180) break; const [a, b] = tr(p.x, p.y); if (!started) { mctx.moveTo(a, b); started = true; } else mctx.lineTo(a, b); }

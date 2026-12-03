@@ -82,7 +82,10 @@ window.JEDDAH = (() => {
     zones: i === 1 ? [{ z: "school", at: 100, len: 120, limit: 30 }] : [] }));
   chain([[-160, -480], [-160, -160], [-160, 160], [-160, 480]], (i) => ({ type: "city", name: "Al-Rawdah Street", limit: 40, oneway: i === 2 ? 1 : 0,
     bumps: i === 2 ? [150] : i === 0 ? [120] : [] }));
-  chain([[480, -480], [480, -160], [480, 160], [480, 480]], (i) => ({ type: "city", name: "Al-Mohammadiyah Street", limit: 50,
+  // v0.36: the owner's palace — a private drive off Al-Mohammadiyah Street (STOP when you come out), ends at the garage
+  N(480, 370, { stop: "EW", name: "Palace Drive junction" }); N(660, 370, { kind: "end", name: "Palace garage" });
+  R([480, 370], [660, 370], { type: "city", name: "Palace Drive", limit: 30 });
+  chain([[480, -480], [480, -160], [480, 160], [480, 370], [480, 480]], (i) => ({ type: "city", name: "Al-Mohammadiyah Street", limit: 50,
     crossings: i === 0 ? [150] : [],
     zones: i === 1 ? [{ z: "nostop", at: 60, len: 200 }] : [], signs: i === 1 ? [{ id: "r_nostop", at: 60, dir: 1 }, { id: "r_nostop", at: 60, dir: -1 }] : [] }));
   return {

@@ -81,7 +81,7 @@ function autopilot(dt) {
       const n = ap.n, ctl = n.kind === "ring" ? "ring" : n.ctl[ap.e.id] || "prio";
       const W = RT_.juncs.find((q) => q.n === n && q.inE === ap.e);
       const minorGo = ctl === "none" || ctl === "ring" || (ctl === "stop" && (n.minV ?? 99) <= 1);
-      if (minorGo && tfPrioConflict(n, ap.e, me, TF.V)) stopAt(P.s + ap.dn - 1.6, "tf");
+      if (minorGo && (tfPrioConflict(n, ap.e, me, TF.V) || (ctl !== "ring" && boxBusy(n, ap.e, me, TF.V)))) stopAt(P.s + ap.dn - 1.6, "tf");   // give way: also wait while someone is crossing the box
       if (W && W.turn === "L" && (ctl === "light" || ctl === "prio") && ap.dn < 8 && tfOncoming(n, ap.e, me, TF.V)) stopAt(P.s + ap.dn - 1.6, "tf");
       if ((ctl === "light" || ctl === "prio") && ap.dn < 14 && boxBusy(n, ap.e, me, TF.V)) stopAt(P.s + ap.dn - 1.6, "tf");
       if (ctl === "stop" && (n.minV ?? 99) > 1 && ap.dn > 0.9 && !AP.skip.has("stop")) stopAt(P.s + ap.dn - 1.6, "stop");

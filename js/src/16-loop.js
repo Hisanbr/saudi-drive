@@ -91,6 +91,7 @@ function step(dt) {
   if (checkBounds(dt)) return;
   checkRules(dt, prevS);
   if (JM) checkReroute(dt);
+  cityStep(dt);
 }
 function loop(t) {
   requestAnimationFrame(loop);

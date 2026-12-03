@@ -177,3 +177,19 @@ body.touch #fineTotal b{font-size:15px;white-space:nowrap}
 body.touch #fineTotal span{font-size:10.5px;margin-top:1px}
 .toast.acc b{font-size:12px}.toast.acc small{font-size:10.5px}
 #fpsBox{position:absolute;top:calc(max(10px,env(safe-area-inset-top)) + 58px);left:50%;transform:translateX(-50%);font:600 10.5px/1.2 system-ui,sans-serif;color:#fff;background:rgba(0,0,0,.45);padding:2px 6px;border-radius:6px;pointer-events:none;display:none}
+/* v0.36 city: map button, job chip, full-screen map */
+.cityonly{display:none}body.city .cityonly{display:inline-flex}
+.mcol2{display:flex;flex-direction:column;gap:4px;align-items:center}
+#jobChip{position:absolute;top:calc(max(10px,env(safe-area-inset-top)) + 72px);left:50%;transform:translateX(-50%);background:rgba(10,16,12,.7);color:#fff;font:600 12px/1.25 system-ui,sans-serif;padding:3px 10px;border-radius:9px;pointer-events:none;display:none;max-width:46vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mapPanel{position:fixed;inset:0;display:none;background:#e9dcc2;z-index:40}
+body[data-state=map] #mapPanel{display:flex}
+#bigMap{flex:1;min-width:0;height:100%;touch-action:none}
+#mapSide{width:min(260px,34vw);height:100%;overflow:auto;background:#1c231e;color:#fff;padding:10px;box-sizing:border-box;display:flex;flex-direction:column;gap:6px}
+#mapSide b{font-size:13px;opacity:.8}
+#mapList{display:flex;flex-direction:column;gap:4px}
+.mplace{text-align:left;background:#2b352e;color:#fff;border:0;border-radius:8px;padding:6px 8px;font-size:13px}
+.mplace.star{background:#ffb300;color:#2a1c00;font-weight:800}
+.mjobs{display:flex;flex-direction:column;gap:4px;margin-top:6px}.mjobs button{background:#2f6f4a;color:#fff;border:0;border-radius:8px;padding:7px 8px;font-size:13px;text-align:left}.mjobs small{opacity:.75;font-size:11px}
+#mapClose{margin-top:auto;background:#e53935;color:#fff;border:0;border-radius:8px;padding:8px;font-weight:700}
+#mapGo{position:absolute;left:12px;bottom:12px;display:none;gap:10px;align-items:center;background:rgba(20,26,22,.92);color:#fff;padding:8px 10px;border-radius:12px;max-width:calc(100% - min(260px,34vw) - 40px);font-size:13px}
+#mapGoB{background:#2fd27a;color:#062b14;border:0;border-radius:8px;padding:8px 12px;font-weight:800;white-space:nowrap}
