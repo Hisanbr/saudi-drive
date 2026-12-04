@@ -174,6 +174,17 @@ Dropped: calm police, fuel-pump chores, racing/crime/money.
 ## G1 status (4 Dec 2026, build g1-a)
 Done + tested headless: F1–F5, F7, P1–P10, P12–P14, K1–K7, H1–H2. Done, checked by screenshots: V1–V7, S1–S2. Waiting: F6 (APK on the owner's phone + FPS), K8 (vibration on the phone). P11 car crashes come with traffic in G3 (walls/kerbs/island already stop you).
 
+## Owner's look comparison (4 Dec 2026, phone screenshots g1-a vs web v0.42) — fix list
+FPS on the owner's phone: web chase 17, web cockpit 28; Godot g1-a chase 17, cockpit 20 (both at "lowest"). Target stays 55.
+**g1-b:** measure CPU vs GPU time on the phone and fix · cockpit dashboard must not cover the shifter / horn (web fades the
+controls in cockpit) · lamp markers sticking out at the back (same bug on the web pickup) · mirrors smaller, rounded frames ·
+darker asphalt like the web.
+**Before v1.0 (never plainer than the web):** cockpit = full-width dash with numbered speedo (0–200) + rev counter (1–8),
+arrow / beam / warning icons, and the car's own bonnet in view · icons on the buttons (horn, flash torch, eyes for quick
+look, hazard triangle) instead of words · palms on city streets too · shop signboards (green/red/blue with marks), darker
+window frames, more facade variety, distant buildings fading into the haze · keep: real interior in driver view.
+**Note:** layouts saved in the web app don't carry over to the Godot app (separate storage) — re-place controls once in the editor.
+
 ## Parity gate (before the APK switches to Godot)
 1. Every item above ticked, its Godot check passing.
 2. Training route + 7 Jeddah missions on autopilot: SAR 0, no mistakes. Every R-row violation fined exactly once.
