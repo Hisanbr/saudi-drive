@@ -213,6 +213,21 @@ Owner decision change: money now exists (cars cost money). Earlier rule "no mone
 - Fines vs impound: the forgiveness box reduces traffic fines; an impounded car always needs the impound fee paid. No money: borrow from "Mamu's palace accounts" or earn with a basic car (details later).
 - Limits for now: uncomfortable screen pulse from **1,500 SAR**; car impounded at **5,000 SAR** of fines (in tuning.json, easy to change).
 
+## SHORTER ROAD TO v1.0 (owner, 4 Dec 2026): "drop what can come with easier updates later, push for the final version first"
+**v1.0 = the Jeddah free-drive trainer**: rules + fines (G2), traffic, highway, GPS + map, your cars, controls, settings, auto-updater.
+It replaces the current app. The parity gate now covers only these parts; the web app keeps a few extras until the small updates below.
+- **G3 → v0.70 "Traffic"**: traffic cars on every road (lanes, lights, STOP, give way, roundabouts, signals, honk), highway traffic with
+  lane changes, overtaking, trucks and the polite / normal / stubborn drivers, real crashes (P11), the rules that need traffic (R3 give way,
+  roundabout entry, R12 high beam, R13 highway rules), N4 (no car circling a roundabout for ever), horns from the owner's Drive sounds
+  (licences checked). Traffic drives on the same lane-path system as the autopilot, so curved roads later change only the road shapes.
+- **v0.80 "Release"**: auto-updater (content pack + "Restart now / Later", Settings → Check for updates), the 60 fps work, loading < 5 s,
+  a graphics pass (lighting, car paint, city), settings complete + saved, offline check, the app name / icon, replaces the old app.
+- **v1.0**: owner plays it and says go.
+**After v1.0, small updates (each its own size, owner picks the order):** palace + Grand Mamu Gate + garage building · forgiveness box
+(N9) · food delivery + taxi jobs · hitchhikers as random open-world pick-ups · missions inside the open world (a job board at the palace,
+rewards = driver experience) · practice ground · curved roads / odd-angle junctions (engine) then real Jeddah (OpenStreetMap) and new maps ·
+progression (driver rating, money, impound — N11) · licence test + points · multiplayer "Together".
+
 ## Parity gate (before the APK switches to Godot)
 1. Every item above ticked, its Godot check passing.
 2. Training route + 7 Jeddah missions on autopilot: SAR 0, no mistakes. Every R-row violation fined exactly once.
