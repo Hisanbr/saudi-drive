@@ -1,7 +1,7 @@
 # Road to KSA: Rukhsa (formerly Saudi Drive) — handover
 
 > ## ROAD TO v1.0 (owner approved 4 Dec 2026, **standing approval** for all steps: push to main, Android builds, doc updates, OSM file + Drive sounds when needed)
-> New chat: say **"Continue Rukhsa"** → read this box, then carry on with the next open item without questions.
+> New chat: say **"Continue Rukhsa"** → read this box and AI_HANDOVER.md, then **do NOT start working**: give the owner a short status + the plan for the next step and **wait** — the owner discusses first and then says when to start (owner rule, 4 Dec 2026).
 > **Owner rule (4 Dec 2026): do NOT split steps into parts.** Each "Continue Rukhsa" = do the WHOLE next step in one go (the owner
 > watches his own usage windows and decides when to start). Push + log here when the step is done. Owner checks on the phone only at ✋.
 > | Step | Content | Status |
