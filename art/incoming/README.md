@@ -34,3 +34,4 @@ Source: supplied Rukhsah_Art_Handover.pdf and owner approvals/corrections in art
 - `loading-3-tahlia-night.png` — Tahlia night loading art (1920 × 1080).
 
 Claude review: all 10 accepted. On import: drop the duplicated last pixel row/column (edges are identical, not wrapping), build a night emission mask from the lit windows, tone down sand saturation in the material, city asphalt shows faint blotch repetition — break it up with a detail/noise layer.
+- `silhouette-suv-1024.png` — locked garage slot (Big SUV, coming after v1.0); transparent background and windows, cropped + centred to 1024 × 512 by Claude (4 Dec 2026).
