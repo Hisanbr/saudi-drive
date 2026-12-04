@@ -10,3 +10,4 @@ godot/skies/
 godot/textures/
 godot/.godot/
 godot/build/
+__pycache__/
