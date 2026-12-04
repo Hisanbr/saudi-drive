@@ -20,3 +20,17 @@ Owner-approved visual designs, 4 December 2026. Claude leads integration. Godot 
 - For Android, use shared materials, mipmaps for world textures, appropriate GPU compression after visual testing; keep concept art out of runtime exports. Do not change protected HUD/touch zones or world.gd, main.gd, signs.gd as part of this intake. No Godot import, APK or performance testing performed. Existing assets should not be overwritten without Claude's review.
 
 Source: supplied Rukhsah_Art_Handover.pdf and owner approvals/corrections in art chat. Repository not re-audited. No licence clearance for generated details beyond supplied project instructions; check before distribution.
+
+## v0.85–v0.95 pack (4 Dec 2026)
+- `asphalt-city-2048.png` — Worn urban road asphalt (2048 × 2048).
+- `asphalt-highway-2048.png` — Desert highway asphalt (2048 × 2048).
+- `sand-desert-2048.png` — Desert roadside ground (2048 × 2048).
+- `garage-floor-epoxy-2048.png` — Luxury garage epoxy floor (2048 × 2048).
+- `facade-jeddah-day-1024.png` — Daytime residential facade (1024 × 1024).
+- `facade-jeddah-night-1024.png` — Night residential facade with four of nine lit windows (1024 × 1024).
+- `palm-sprites-2048.png` — Four isolated distant date palm billboards (2048 × 1024).
+- `loading-1-corniche.png` — Corniche golden-hour loading art (1920 × 1080).
+- `loading-2-highway.png` — Desert highway sunrise loading art (1920 × 1080).
+- `loading-3-tahlia-night.png` — Tahlia night loading art (1920 × 1080).
+
+Claude review: all 10 accepted. On import: drop the duplicated last pixel row/column (edges are identical, not wrapping), build a night emission mask from the lit windows, tone down sand saturation in the material, city asphalt shows faint blotch repetition — break it up with a detail/noise layer.
