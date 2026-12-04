@@ -13,6 +13,8 @@ func ok(cond: bool, what: String) -> void:
 func _initialize() -> void:
 	G.load_all()
 	G.testing = true
+	G.SET = G.DEF_SET.duplicate(true)
+	G.SET.map = "district"   # the older tests were written for the practice district; t_real builds its own network
 	var names := OS.get_cmdline_user_args()
 	if names.is_empty():
 		names = ["data", "net"]
@@ -684,6 +686,14 @@ func _real() -> Drive:
 func t_real() -> void:
 	var M: Dictionary = G.data["map-real"]
 	ok(M.has("credit") and str(M.credit).contains("OpenStreetMap"), "real map credits OpenStreetMap")
+	ok(G.DEF_SET.map == "real", "v0.80: Real Jeddah is the default map (old saves move to it once: mapv)")
+	var pal: Array = M.reserved.filter(func(r): return r.kind == "palace")
+	ok(pal.size() == 1 and int(pal[0].w) * int(pal[0].h) == 280 * 585, "palace plot reserved at the estate plan's full 280 x 585 m: %s" % [pal])
+	var no_ar: Array = M.roads.filter(func(r): return str(r.get("name", "")) != "" and str(r.get("ar", "")) == "")
+	var typo: Array = M.roads.filter(func(r): return str(r.get("ar", "")).contains("شارح"))
+	ok(no_ar.is_empty() and typo.is_empty(), "every named street has an Arabic name, no 'شارح' typo (missing: %s)" % [no_ar.map(func(r): return r.name)])
+	ok(M.places.all(func(p): return str(p.get("ar", "")) != "" and str(p.name).to_lower() != str(p.name).to_upper()), "every place has an English (Latin) name and an Arabic name")
+	ok(not M.places.any(func(p): return str(p.name).to_lower().contains("office") and p.kind == "mall"), "no office listed as a shopping centre")
 	var t0 := Time.get_ticks_msec()
 	var net := Net.new().build(M)
 	var t1 := Time.get_ticks_msec()
@@ -721,7 +731,8 @@ func t_real() -> void:
 	var sg := Signs.new(); sg.place_all(net)
 	ok(sg.list.size() > 300, "signs placed on the real map: %d" % sg.list.size())
 	# places: Al-Habib Press + palace first, real names from OSM
-	var r := Route.new(net)
+	_real()   # places must come from the same network the autopilot drives on (edges are compared by reference)
+	var r := Route.new(_RNET)
 	var pl := r.places()
 	ok(pl.size() >= 10 and pl[0].id in ["alhabib", "palace"] and pl[1].id in ["alhabib", "palace"], "%d places, press + palace first: %s" % [pl.size(), pl.map(func(p): return p.name)])
 	# autopilot from the spawn to every place: SAR 0
@@ -734,3 +745,4 @@ func t_real() -> void:
 		ok(res.ok and res.fines.is_empty(), "real map: autopilot spawn -> %s in %d s: SAR 0 · fines %s · mistakes %s %s" % [p.name, roundi(res.get("t", 0)), res.get("fines", []), res.get("mistakes", []), res.get("why", "")])
 		nmist += res.get("mistakes", []).size()
 	ok(nmist <= 3, "real map: mistakes over all %d routes: %d (at most 3)" % [pl.size(), nmist])
+

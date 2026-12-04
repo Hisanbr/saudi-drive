@@ -22,7 +22,7 @@ func find(start: Dictionary, tgt: Dictionary) -> Array:
 	var sd: int = start.dir
 	var te: Dictionary = tgt.e
 	var tdir: int = tgt.get("dir", 0)
-	if se == te and (tdir == 0 or tdir == sd) and (float(tgt.s) - float(start.s)) * sd > 5.0:
+	if is_same(se, te) and (tdir == 0 or tdir == sd) and (float(tgt.s) - float(start.s)) * sd > 5.0:
 		return [{"e": se, "dir": sd}]
 	var dist := {}
 	var prev := {}
@@ -49,17 +49,17 @@ func find(start: Dictionary, tgt: Dictionary) -> Array:
 		if n.kind != "junction" and n.kind != "ring":
 			continue
 		for o in n.edges:
-			if o == e and not (n.kind == "ring" and n.edges.size() == 1):
+			if is_same(o, e) and not (n.kind == "ring" and n.edges.size() == 1):
 				continue
 			var away: int = net.edge_end(o, n).away
 			if o.oneway != 0 and o.oneway != away:
 				continue
 			var banned := false
 			for b in n.get("bans", []):
-				if b.from == e and b.to == o:
+				if is_same(b.from, e) and is_same(b.to, o):
 					banned = true
 			for b in n.get("nogps", []):
-				if b[0] == e and b[1] == o:
+				if is_same(b[0], e) and is_same(b[1], o):
 					banned = true
 			if banned:
 				continue
@@ -67,7 +67,7 @@ func find(start: Dictionary, tgt: Dictionary) -> Array:
 			if n.kind == "junction" and absf(t) > 2.6:
 				continue   # v0.80: a hairpin back at a Y junction is a U-turn (real map): the GPS never plans one
 			var pen := 15.0 if n.kind == "ring" else (25.0 if t < -0.6 else (10.0 if t > 0.6 else 0.0))
-			if o == te and (tdir == 0 or tdir == away):
+			if is_same(o, te) and (tdir == 0 or tdir == away):
 				var cc: float = c + pen + (float(tgt.s) if away > 0 else float(o.len) - float(tgt.s))
 				if best.is_empty() or cc < float(best.c):
 					best = {"c": cc, "e": o, "d": away, "from": [e, dd, n]}
@@ -107,7 +107,7 @@ func clear() -> void:
 ## where in the route you are: index of the road item you are on (or -1)
 func index_of(e: Dictionary, dir: int) -> int:
 	for i in items.size():
-		if items[i].has("e") and items[i].e == e and items[i].dir == dir:
+		if items[i].has("e") and is_same(items[i].e, e) and items[i].dir == dir:
 			return i
 	return -1
 
@@ -190,6 +190,10 @@ func places() -> Array:
 			var e: Dictionary = net.edges[ri]
 			var dr := int(p.get("dir", 1))
 			var s := clampf(float(p.at) if dr > 0 else float(e.len) - float(p.at), 2.0, float(e.len) - 2.0)
+			# v0.80: never stop on a zebra crossing or a speed bump to arrive (15 m clear, on the game's own road length)
+			for z in e.crossings + e.bumps:
+				if absf(s - float(z)) < 15.0:
+					s = float(z) - 15.0 * dr if (float(z) - 15.0 * dr > 2.0 and float(z) - 15.0 * dr < float(e.len) - 2.0) else float(z) + 15.0 * dr
 			var q: Dictionary = p.duplicate()
 			q.t = {"e": e, "dir": dr, "s": s}
 			out.append(q)

@@ -185,7 +185,7 @@ def main():
                 ms = int(ms.split()[0])
             except (ValueError, IndexError):
                 ms = 0
-            lines.append({"pts": c, "name": name, "ar": t.get("name:ar") or (t.get("name") if t.get("name") != name else ""),
+            lines.append({"pts": c, "name": name, "ar": fix_ar(t.get("name:ar") or (t.get("name") if has_ar(t.get("name")) else "")),
                           "rank": RANK[h], "oneway": 1 if one else 0, "lanes": lanes, "maxspeed": ms,
                           "ring0": r0 if c[0] == pts[0] or one == -1 else None, "ring1": r1})
 
@@ -211,7 +211,7 @@ def main():
     tree = STRtree(segs)
     merged = []   # new line list
     for li, l in enumerate(lines):
-        if not l["oneway"] or l["rank"] < 1:
+        if not l["oneway"]:   # v0.80 fix: residential dual carriageways (e.g. Qasem Zaynal, Yanbu) are paired too
             merged.append(l)
             continue
         P = dens(l["pts"])
@@ -274,7 +274,9 @@ def main():
             elif kinds[k] == "one" and j - k >= 2:
                 c = P[k:j]
                 if math.dist(c[0], c[-1]) > 12:
-                    merged.append(dict(l, pts=c, ring0=l["ring0"] if k == 0 else None, ring1=l["ring1"] if j == len(kinds) else None))
+                    # v0.80 fix: a piece of a carriageway whose other parts were paired is a leftover (becomes two-way
+                    # later); a one-way street that was never paired is a REAL one-way street and stays one-way
+                    merged.append(dict(l, pts=c, leftover="keep" in kinds, ring0=l["ring0"] if k == 0 else None, ring1=l["ring1"] if j == len(kinds) else None))
             k = j
     lines = merged
 
@@ -620,10 +622,14 @@ class Graph:
                 if len(ks) == 1 and self.ring[n] is None and self.L[self.E[ks[0]]["line"]]["type"] == "city":
                     if edge.distance(Point(*self.nx[n])) < 70 or not Polygon(DISTRICT).contains(Point(*self.nx[n])):
                         drop.add(ks[0])
-            # a one-way street must never lead into a dead end (you could not get out legally)
+            # a one-way street must never lead into a dead end (you could not get out legally): a short one goes, a
+            # longer one becomes two-way (v0.80 fix: real one-way streets are kept wherever they connect)
             for n, ks in d.items():
                 if len(ks) == 1 and self.ring[n] is None and self.L[self.E[ks[0]]["line"]]["oneway"]:
-                    drop.add(ks[0])
+                    if self.length(self.E[ks[0]]) < 90:
+                        drop.add(ks[0])
+                    else:
+                        self.L[self.E[ks[0]]["line"]]["oneway"] = 0
             if not drop:
                 break
             self.E = [e for k, e in enumerate(self.E) if k not in drop]
@@ -671,7 +677,7 @@ def fix_oneways(G):
     is not part of the main strongly connected network (you could get in but not out, or the reverse) becomes two-way."""
     for e in G.E:
         l = G.L[e["line"]]
-        if l["oneway"] and (l["rank"] >= 2 or l.get("dual")):
+        if l["oneway"] and (l["rank"] >= 3 or l.get("dual") or l.get("leftover")):
             l["oneway"] = 0
             if l["type"] == "city" and l["rank"] >= 3:
                 l["type"] = "avenue"
@@ -795,6 +801,18 @@ def build_all(png=None):
     extras(nodes, roads, D)
     for r in roads:
         r.pop("_len", None)
+    # v0.80 (ChatGPT review #1): every named road gets an Arabic name — OSM name:ar, else the same street's other
+    # pieces, else tools/osm/ar-names.json; an Arabic-only name is its own Arabic name
+    same = {}
+    for r in roads:
+        if r.get("ar"):
+            r["ar"] = fix_ar(r["ar"])
+            same.setdefault(r["name"], r["ar"])
+    for r in roads:
+        if not r.get("ar") and r.get("name"):
+            a = same.get(r["name"]) or AR_TABLE["roads"].get(r["name"]) or (r["name"] if has_ar(r["name"]) else "")
+            if a:
+                r["ar"] = a
     idx = {id(r): i for i, r in enumerate(roads)}
     for n in nodes:
         c = {str(idx[id(rr)]): v for rr, v in n.pop("_ctl", []) if id(rr) in idx and n["id"] in (rr["from"], rr["to"])}
@@ -815,6 +833,30 @@ def build_all(png=None):
 
 
 SPAWN, RESERVED, PLACES_OUT = {}, [], []
+AR_TABLE = json.load(open(os.path.join(HERE, "osm", "ar-names.json"), encoding="utf-8"))
+KIND_AR = {"mosque": "مسجد", "school": "مدرسة", "hospital": "عيادة", "mall": "مركز تسوق", "food": "مطعم", "cafe": "مقهى",
+           "fuel": "محطة وقود", "park": "حديقة", "market": "سوبرماركت", "office": "بنك"}
+
+
+def has_ar(x):
+    return any("\u0600" <= ch <= "\u06ff" for ch in (x or ""))
+
+
+def has_lat(x):
+    return any("a" <= ch.lower() <= "z" for ch in (x or ""))
+
+
+def fix_ar(x):
+    """OSM typos in Arabic street names (v0.80, ChatGPT review #1): شارح -> شارع, الجاسد -> الجاسر (Hamad Al Jaser)"""
+    return (x or "").replace("شارح ", "شارع ").replace("الجاسد", "الجاسر")
+
+
+def split_mixed(x):
+    """'Dr.Maha Dahlan Clinics عيادات الدكتورة مها دحلان' -> (latin part, arabic part)"""
+    words = (x or "").split()
+    lat = " ".join(w for w in words if not has_ar(w))
+    ar = " ".join(w for w in words if has_ar(w))
+    return lat.strip(), ar.strip()
 KIND_EN = {"mosque": "Mosque", "school": "School", "hospital": "Clinic", "mall": "Shopping centre", "food": "Restaurant", "cafe": "Café",
            "fuel": "Fuel station", "park": "Park", "market": "Supermarket", "office": "Bank"}
 
@@ -933,7 +975,9 @@ def extras(nodes, roads, D):
     for ri, r in enumerate(roads):
         if "_len" not in r:
             continue
-        L = r["_len"]
+        # v0.80 fix: measure on the road as the game builds it (node to node through the via points); _len is the
+        # length before junctions were merged and could put a crossing near the far end or past it
+        L = sum(math.dist(a, b) for a, b in zip(P_of(r), P_of(r)[1:]))
         if r["type"] in ("avenue", "avenue3") and L > 360:
             r["zones"] = [{"z": "uopen", "at": round(L / 2 - 11), "len": 22}]
         if r["type"] in ("avenue", "avenue3") and L > 240 and ri % 3 == 0:
@@ -945,12 +989,17 @@ def extras(nodes, roads, D):
                 r["crossings"] = [round(L * 0.6)]
 
     # ---- Qasr Hisan al-Mamu: a palace plot on a quiet block with Palace Drive from the nearest street
-    cand = [(ri, r) for ri, r in enumerate(roads) if r.get("_len") and r["type"] == "city" and not r.get("oneway") and r["_len"] > 220 and deg[r["from"]] >= 3 and deg[r["to"]] >= 3]
-    # the one whose side has the most free ground (no road within 300 m on its right)
+    cand = [(ri, r) for ri, r in enumerate(roads) if r.get("_len") and r["type"] in ("city", "avenue", "avenue3") and not r.get("oneway") and r["_len"] > 220 and deg[r["from"]] >= 2 and deg[r["to"]] >= 2]
+    # v0.80: the estate plan is 280 m wide (along the street) x 585 m deep (ChatGPT's palace plan); the map reserves the
+    # full plot now (only the front ~200 m is built in v1.1). Plots are axis-aligned (world.gd Rect2): the depth runs
+    # along whichever axis is closest to the street's right-hand side. A plot inside Al-Rawdah wins; if no block is that
+    # big (usual), the plot goes at the city edge, outside the district, on its own Palace Drive.
     from shapely.geometry import LineString, box
     from shapely.strtree import STRtree
     lines = [LineString(P_of(r)) for r in roads]
     tree = STRtree(lines)
+    dpoly_ = Polygon(DISTRICT)
+    PW, PD, GAP = 280.0, 585.0, 25.0
     best = None
     for ri, r in cand:
         P = P_of(r)
@@ -959,14 +1008,26 @@ def extras(nodes, roads, D):
         q = ln.interpolate(ln.length / 2 + 1)
         t = ((q.x - m.x), (q.y - m.y))
         rt = (t[1], -t[0])
-        # plot 260 x 260 m starting 25 m to the right of the street
-        cx, cy = m.x + rt[0] * 160, m.y + rt[1] * 160
-        plot = box(cx - 130, cy - 130, cx + 130, cy + 130)
-        hits = [lines[j] for j in tree.query(plot) if lines[j].intersects(plot)]
-        score = -len(hits) * 1000 - abs(m.x) * 0.05 - abs(m.y) * 0.05
-        if Polygon(DISTRICT).contains(plot) and (best is None or score > best[0]):
-            best = (score, ri, (m.x, m.y), rt, (cx, cy))
-    _, ri, (mx, my), rt, (cx, cy) = best
+        if abs(rt[0]) >= abs(rt[1]):
+            sx = 1 if rt[0] > 0 else -1
+            x0 = m.x + sx * GAP; x1 = m.x + sx * (GAP + PD)
+            plot = box(min(x0, x1), m.y - PW / 2, max(x0, x1), m.y + PW / 2)
+        else:
+            sy = 1 if rt[1] > 0 else -1
+            y0 = m.y + sy * GAP; y1 = m.y + sy * (GAP + PD)
+            plot = box(m.x - PW / 2, min(y0, y1), m.x + PW / 2, max(y0, y1))
+        if abs(rt[0] * (1 if abs(rt[0]) >= abs(rt[1]) else 0) + rt[1] * (1 if abs(rt[1]) > abs(rt[0]) else 0)) < 0.85:
+            continue   # the street must run close to an axis, or the drive would not meet the plot square
+        if any(lines[j].intersects(plot) for j in tree.query(plot)) or any(plot.intersects(box(R["x"], R["y"], R["x"] + R["w"], R["y"] + R["h"])) for R in RESERVED):
+            continue
+        inside = dpoly_.contains(plot)
+        score = (1 if inside else 0, 1 if r["type"] == "city" else 0, -m.distance(Point(0, 0)))
+        if best is None or score > best[0]:
+            c = plot.centroid
+            best = (score, ri, (m.x, m.y), rt, (c.x, c.y), plot.bounds)
+    if best is None:
+        raise SystemExit("no room for the 280 x 585 m palace plot")
+    _, ri, (mx, my), rt, (cx, cy), PB = best
     r = roads[ri]
     # split that street at the gate: gate junction + Palace Drive to the palace porch
     P = P_of(r)
@@ -994,14 +1055,15 @@ def extras(nodes, roads, D):
     # the street was split at the gate: its old controls follow the right half
     for n in nodes:
         n["_ctl"] = [(r2 if (rr is r and n["id"] == r2["to"]) else rr, v) for rr, v in n.get("_ctl", [])]
-    RESERVED.append({"kind": "palace", "x": round(cx - 130, 1), "y": round(cy - 130, 1), "w": 260, "h": 260})
+    RESERVED.append({"kind": "palace", "x": round(PB[0], 1), "y": round(PB[1], 1), "w": round(PB[2] - PB[0], 1), "h": round(PB[3] - PB[1], 1)})
     SPAWN.update({"road": len(roads) - 2, "at": 40, "dir": 1})   # the street outside the palace gate
 
     # ---- places: real names from OSM where there are some, on the nearest street; Al-Habib Press + the palace first
     lines = [LineString(P_of(r)) for r in roads]
     tree = STRtree(lines)
     want = [("mosque", lambda t: t.get("amenity") == "place_of_worship"), ("school", lambda t: t.get("amenity") == "school"),
-            ("hospital", lambda t: t.get("amenity") in ("hospital", "clinic")), ("mall", lambda t: t.get("shop") in ("mall", "department_store")),
+            ("hospital", lambda t: t.get("amenity") in ("hospital", "clinic")),
+            ("mall", lambda t: t.get("shop") in ("mall", "department_store") and not any(w in (t.get("name:en", "") + " " + t.get("name", "")).lower() for w in ("office", "service", "ادارة", "إدارة"))),
             ("food", lambda t: t.get("amenity") in ("restaurant", "fast_food")), ("cafe", lambda t: t.get("amenity") == "cafe"),
             ("fuel", lambda t: t.get("amenity") == "fuel"), ("park", lambda t: t.get("leisure") == "park"), ("market", lambda t: t.get("shop") == "supermarket"),
             ("office", lambda t: t.get("amenity") == "bank")]
@@ -1027,8 +1089,14 @@ def extras(nodes, roads, D):
             if not f(t) or not dpoly.contains(Point(x, y)):
                 continue
             name = t.get("name:en") or t.get("name")
-            arab = t.get("name:ar") or (t.get("name") if t.get("name") != name else "")
-            if not any("a" <= ch.lower() <= "z" for ch in name):
+            arab = t.get("name:ar") or (t.get("name") if has_ar(t.get("name")) and t.get("name") != name else "")
+            if has_ar(name) and has_lat(name):
+                name, a2 = split_mixed(name)   # "Clinics عيادات ..." -> English + Arabic halves
+                arab = arab or a2
+            if has_ar(name) and name in AR_TABLE["brands_en"]:
+                name = AR_TABLE["brands_en"][name]
+                arab = AR_TABLE["places"].get(name, t.get("name"))
+            if not has_lat(name):
                 # Arabic-only name: English label = kind + street, the real name stays as the Arabic line
                 arab = name
                 st = roads[int(min(tree.query(Point(x, y).buffer(120)), key=lambda j: lines[j].distance(Point(x, y)), default=0))]["name"] or "Al-Rawdah"
@@ -1036,6 +1104,8 @@ def extras(nodes, roads, D):
             if any(o["name"] == name for o in out):
                 continue
             j = min(tree.query(Point(x, y).buffer(120)), key=lambda j: lines[j].distance(Point(x, y)), default=None)
+            if j is not None and lines[j].distance(Point(x, y)) > 60:
+                continue   # v0.80: a place must stand on the street it is listed on (not 100 m back in a block)
             if j is None or roads[j].get("private") or roads[j]["type"] in ("highway", "freeway", "rural"):
                 continue
             s = lines[j].project(Point(x, y))
@@ -1047,6 +1117,7 @@ def extras(nodes, roads, D):
             dr = 1 if side > 0 else -1
             if roads[j].get("oneway"):
                 dr = 1
+            arab = fix_ar(arab) or AR_TABLE["places"].get(name) or KIND_AR[kind]
             out.append({"id": "%s%d" % (kind, got + 1), "kind": kind, "name": name, "ar": arab,
                         "road": int(j), "at": round(s if dr > 0 else lines[j].length - s), "dir": dr})
             got += 1

@@ -8,7 +8,7 @@
 > |---|---|---|
 > | **v0.70 Roads + Cockpit** | **part 1** curved road engine (bends, junctions at any angle) · **part 2** cockpit + HUD redesign (spec below), fixes #1 sign cards (en/ar) + #6 one speeding fine per street, **fps switch** in the speed test (vsync on/off, 60 cap) | **PASSED = v0.70** (g3-a roads, g3-b cockpit/HUD + fixes; owner's phone check 4 Dec: layout + camera/belt icons good) |
 > | **v0.75 Your car + cards** (owner, 4 Dec, after the g3-b phone check: layout + camera/belt icons good) | (1) **fine/mistake/sign cards in ONE language** — setting Card language English (default) / Arabic (View tab), clean fixed layout: sign icon + title on one line, **no SAR amount on the card** (the fines block already shows the total); **sign cards (e.g. "Motorway begins") = a small pill** (small icon + one short line), not a big board with small text. (2) **flexible cockpit dash** — Dash style setting: Round (now) / Twin gauges / Digital bar / Hidden, + size and position in the layout editor ("no single setup will make me happy"). (6) **speed test finds the 34 fps wall**: owner's g3-b line = City 34 · vsync off 60 34 · adaptive 34 · lowest 34 · roads only 35 · highway 35 · CPU 12.2 ms · GPU not reported · 60 Hz · menu 2.6 s · city 10.6 s → vsync is NOT the cause and the scene size doesn't matter; ~17 ms per frame is spent outside the measured CPU work (likely GPU fixed cost). Add phases "3D off (HUD only)", "HUD off (3D only)", "3D at 50 % scale" and "no shadows/fog/sky" so one line pinpoints it for v0.90. (3) **each car its own bonnet** in cockpit view (from its own model: shape + paint), not the shared generic one. (4) **each car its own engine sound** (CLS V8 stays; Camry 4-cyl, Colorado diesel, Kenney cars by type; CC0 recordings — search GitHub first, ask the owner for one download only if needed). (5) **new pedal + steering-wheel art** (leather rim, stitching, spokes + hub; metal/rubber pedal pads with ridges) — touch zones and feel unchanged. One go, no parts. | next |
-> | **v0.80 Real Jeddah** (IN PROGRESS g3-d, see notes) | real district from OpenStreetMap (Tahlia / Al-Rawdah area) + Makkah Road + desert highway link; dual carriageways merged into avenues, Saudi defaults for missing limits/lights; places incl. Al-Habib Press + palace plot; autopilot every route SAR 0; fps on the bigger map. Owner may need to download one OSM export (ask with exact steps). 2–3 windows | — |
+> | **v0.80 Real Jeddah** | real district from OpenStreetMap (Al-Rawdah) + Makkah Road + desert highway link; dual carriageways merged into avenues, Saudi defaults; places incl. Al-Habib Press + palace plot 280 × 585 m; autopilot every route SAR 0; Real Jeddah = default map | **DONE g3-e** (4 Dec, 184/184 tests; phone check together with v0.85) |
 > | **v0.85 Traffic** | city + highway traffic on lane paths (old G3 list: lanes, lights, STOP, give way, roundabouts (N4 ≤ 1.5 laps), signals, honk, zebra, bumps, works, gridlock breakers; highway lane changes, overtaking, trucks right, polite/normal/stubborn 15/78/7 %), crashes P11, rules R3 give way + roundabout entry, R12 high beam, R13 highway, horns from Drive sounds (licences checked) | ✋ phone check |
 > | **v0.90 Engine** | 60 fps work (#2: vsync / frame pacing / fixed per-frame cost), loading < 5 s (#3: time each stage, cache the built world, bake signs once), auto-updater (content pack, Restart now / Later, Settings → Check for updates), settings complete + saved, offline, **fines persist (owner 4 Dec: restarting must not wipe the debt)** — open-world fines total saved with the career; it shrinks only by clean driving (−50 SAR per clean km, no mistakes, no fines) and later by the forgiveness box (v1.1) / paying (v1.4); red pulse stays until it drops under 1,500 | — |
 > | **v0.95 Look** | graphics pass (lighting, paint, traffic cars, city depth/haze, night), main menu (calm dark green, big clean buttons, slow drive-by behind), garage (lit reflective floor, car list + swatches, instant switch), pause menu in the HUD style, app name/icon, credits | — |
@@ -18,24 +18,34 @@
 **IDEAS parking list (not scheduled; Claude sorts them into versions after v1.0):** car wash + paint shop + persistent dirt (palace garage) · several licence-test sites/cities · rear estate: camels, horses, shooting range · ranch by the highway (if the city plot is too small) · nephews' lobby/multiplayer · hero cars · airport.
 After v1.0 (owner picks order): v1.1 Home (palace, Grand Mamu Gate, garage building, Diwan, forgiveness box; **owner 4 Dec: car wash + paint shop inside the palace garage** — car colour choice then moves there and the garage likely leaves the main menu; **persistent dirt/wear** on cars that the wash removes. NOT before v1.0) · v1.2 Jobs (food, taxi, hitchhikers) · v1.3 Missions (job board, open-world missions, practice ground) · v1.4 Progression (rating, money, buying cars, impound, Mamu's accounts) · v1.5 Licence test + points · v1.6 Family only (nephews-only + private repo) · v1.7 Together (multiplayer). Later: hero interiors, press/palace art, more hero cars, parking lot, desert 4x4, airport, intercity highways.
 >
-> **v0.80 IN PROGRESS (4 Dec 2026, build g3-d, stopped for the owner's daily usage limit).** DONE: `tools/osm-jeddah.py`
-> (shapely; extract cached in tools/osm/rawdah.json.gz, `--fetch` re-downloads from api.openstreetmap.org — reachable from the
-> session, no owner download needed) → js/map-real.js → data/map-real.json: Al-Rawdah between Prince Sultan Rd, Sari Rd, King Fahd
-> Rd and Tahlia; dual carriageways merged, roundabouts → ring nodes, noding + junction clustering/merging (net.gd set-back
-> formula), parallel leftovers dropped, one-ways fixed by SCC, dead ends next to junctions joined, Saudi defaults (lights at OSM
-> signals / 3+ big arms, STOP / give-way per approach in `node.ctl {road index}`), Makkah Road + Desert Highway from the east end
-> of Tahlia, practice loop, palace plot + Palace Drive (`map.reserved`), places from OSM names + Al-Habib Press (`map.places`,
-> road index). Godot: `G.map_data()` + setting Map (Drive tab; **default still the old district** until v0.80 is verified),
-> net.gd spatial grid (nearest_edge / node_at), set-back guard, node.ctl, Y-fork `nogps`, crossings ≥ 20 m from junctions;
-> route.gd no hairpins at junctions + arrive-from-the-other-side fallback; pilot: straight-through speed, longer look-ahead,
-> firmer braking, rules-matching amber test, turn paths clear of kerb corners; rules: in a junction the bigger limit counts;
-> map credit on the full map. Old map: all 153 tests still pass with these changes. Real map: debug run = all 15 places
-> reached with SAR 0 (2 amber mistakes); test `real` written (not yet in CI: its full run was cut off).
-> **Added to v0.80 (chat 4 Dec, 16:30):** (a) palace plot = ChatGPT's estate plan **280 × 585 m** (reserve the full size now; only the front ~200 m gets built in v1.1; if Al-Rawdah has no room, put it at the city edge on Palace Drive). (b) Fix ChatGPT's review (GitHub issue #1): generator keeps only 1/236 one-ways (fix_oneways relaxes too much — keep real one-ways, only merged carriageways become two-way), 118 roads without `ar` (fallback drops Arabic-only names #11, #200; #44 "شارح" typo → شارع), 5 POIs without ar, POI categories (IKEA office ≠ mall), POI distance filter. ChatGPT may deliver a CSV of Arabic street names (task 7) — use it if it arrives.
+> **v0.80 DONE (4 Dec 2026, build g3-e): Real Jeddah is the default map.** Generator `tools/osm-jeddah.py` (shapely; OSM extract
+> cached in tools/osm/rawdah.json.gz, `--fetch` re-downloads) → js/map-real.js → data/map-real.json: Al-Rawdah between Prince Sultan
+> Rd, Sari Rd, King Fahd Rd and Tahlia; dual carriageways merged (now also residential ones: Qasem Zaynal, Yanbu, Al-Mutairi, Al Maahad
+> as Senaei — they were left as loose one-way pieces), roundabouts → ring nodes, Saudi defaults, Makkah Road + Desert Highway,
+> practice loop. **One-ways (ChatGPT review #1):** OSM has almost no real one-way streets in Al-Rawdah — the "1 of 236" was a
+> carriageway leftover; leftovers (`leftover` flag) become two-way, never-paired one-ways stay, a long one-way dead end becomes
+> two-way instead of being dropped → the map now has 0 one-way streets (honest result; one-way practice comes with other districts).
+> **Arabic names:** OSM name:ar → same street's other pieces → `tools/osm/ar-names.json` (Claude's transliterations of
+> English-only names; ChatGPT's CSV (task 7) may replace them; key = English OSM name) → Arabic-only names are their own Arabic
+> name; typos fixed in `fix_ar` (شارح → شارع, الجاسد → الجاسر). Only the 19 unnamed lanes have no name. **Places:** mixed
+> English+Arabic names split, Arabic-only brands named (`brands_en`: Pizza Hut), offices never listed as a mall (IKEA office →
+> Al Basateen Mall), a place must be ≤ 60 m from its street, every place has `ar` (table or kind fallback), route.gd keeps a
+> place 15 m clear of zebras/bumps (game coordinates: generator `at` values are node-to-node metres, the game's road length
+> starts after the junction set-back — keep that in mind for any generator position). **Palace plot:** the full 280 × 585 m
+> estate (axis-aligned `map.reserved`, depth away from the street); it fits inside Al-Rawdah in the empty north-west block on
+> Al Kayyal Street (x −1527, y 1180); Palace Drive 175 m; the spawn is outside its gate. **Godot:** default `SET.map = "real"`,
+> old saves move once (`mapv`), Map option lists Real Jeddah first; route.gd compares edges by reference (`is_same` — a deep
+> `==` on two networks' edges recursed endlessly and printed GBs of errors); pilot fixes: a left turn followed by another left
+> turn kept the inner lane (it jumped to the right lane and ran onto the shoulder of Prince Sultan Rd), bends are taken at
+> √(3.5·r) (Hamad Al Jaser's 124° bend at 65 km/h crossed the median), a zebra just past the route end is seen. CI runs `real`.
+> **Measured (this PC, software GL):** city build district 6.5 s vs real 8.2 s (≈ 1.26× → expect ~13 s on the owner's phone
+> until the v0.90 world cache); real map 242 roads / 163 nodes / 75.8 km, 886 signs; all 15 places reached SAR 0, 1 amber
+> mistake (Prince Mohammed Al Faisal St, short street between two lights — allowed, a mistake has no fine).
 **ChatGPT art (branch `chatgpt/art-pack`, art/incoming/, NOT in the game):** app icon + menu bg (v0.95, good), palace + Al-Habib concept art (references), architecture/ JSON+PDF palace plan (v1.1, read its README for open issues), revised flat wall-sand + shopfronts 1024×512 (seamless, v0.95; soften wall streaks), gate monogram "M" gold + flat (v1.1, replaces national emblem). Old paving not seamless — Claude makes it seamless by script at v0.95. ChatGPT tasks 7–12 pending (Arabic street CSV, CC0 horn sounds links, loading tips, licence question bank, jobs text, credits). Owner relays ChatGPT zips; Claude commits them to the branch.
 **Pace:** repo is 2 days old (created 2 Dec); estimate v1.0 ≈ 2–3 working days, up to v1.7 ≈ 6–8 working days (limited by owner's usage).
-**NEXT (finish v0.80):** run `tools/godot-test.sh real` to the end; screenshots + speed on the real map (world build time,
-> buildings along 60 km of street); then default Map = real, add `real` to CI, label, push.
+**NEXT: v0.85 Traffic** (see the table; ✋ phone check at its end covers v0.75 + v0.80 + v0.85). The art pack for v0.85–v0.95
+> (asphalt ×2, sand, facades day/night, palm billboards, 3 loading screens, garage floor) is on branch `chatgpt/art-pack` with
+> review notes in art/incoming/README.md.
 >
 > **v0.75 DONE (4 Dec 2026, build g3-c): your car + cards.** (1) Cards in ONE language: setting **Card language** (View tab, `SET.cardLang`
 > en default / ar). Fines, mistakes, good moves all carry Arabic: js/rules.js MISTAKES got `ar` + `tipAr`; rules.gd custom fine texts

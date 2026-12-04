@@ -43,7 +43,7 @@ Coordinates are x = east and y = north, in metres. Heading 0 = north, turning cl
 ## 3. Current status (4 Dec 2026)
 - v0.50, v0.60 and v0.70 have passed the owner's phone checks.
 - **v0.75 (build g3-c)** is built and still waiting for the owner's phone check. It covers single-language cards, dash styles, each car's own bonnet and engine sound, the wheel and pedal art, and the speed-test diagnosis phases.
-- **v0.80 Real Jeddah is in progress (build g3-d).** The real map works and can be chosen in Pause → Drive → Map. The old district is still the default. Still to do: finish the `real` test run, screenshots and FPS on the bigger map, switch the default, add `real` to CI.
+- **v0.80 Real Jeddah is done (build g3-e).** Real Al-Rawdah is the default map; all 184 tests pass, including `real` in CI. Waiting for the owner's phone check together with v0.85.
 - Next: v0.85 traffic, v0.90 engine (60 fps, loading under 5 s, updater), v0.95 look, then v1.0.
 
 ## 4. Design decisions and restrictions (do not change without the owner)
@@ -61,13 +61,15 @@ Coordinates are x = east and y = north, in metres. Heading 0 = north, turning cl
 - **FPS:** the owner's phone runs at about 34–38 fps whatever the scene. It looks like a fixed per-frame cost, since vsync is not the cause. The new speed-test phases in v0.75 should pinpoint it; this is for v0.90.
 - **Loading:** the city takes about 10 s to build (target under 5 s). The real map is about 2× bigger, so building may take longer.
 - **Real map:**
-  - Two "went through on amber" mistakes on short streets between two lights.
+  - One "went through on amber" mistake on a short street between two lights (Prince Mohammed Al Faisal St).
   - Dead-end streets can only be reached in one direction (the GPS falls back to arriving from the other side).
   - Some northern blocks are empty because unnamed lanes were left out.
+  - Al-Rawdah has no real one-way streets in OSM, so the map has none (one-way practice comes with other districts).
+  - Generator positions (`at`) are node-to-node metres; the game's road length starts after the junction set-back.
+- **Loading on the real map:** about 1.26× the old district (expect ~13 s on the owner's phone until the v0.90 cache).
 - The chase camera shakes (on hold). There is no traffic yet (v0.85). Missions, jobs, the palace interior and progression come after v1.0.
 
 ## 6. Pending tasks (Claude keeps these)
-- Finish v0.80: tests, default map, CI, palace and places check.
 - v0.85 traffic.
 - Any change to `net.gd`, `route.gd`, `pilot.gd`, `rules.gd`, `world.gd` road geometry, `main.gd`, `tools/osm-jeddah.py`, the CI workflow, or a release.
 
@@ -75,7 +77,7 @@ Coordinates are x = east and y = north, in metres. Heading 0 = north, turning cl
 1. **Load-time profiling:** time each stage of `world.build_stage` and the sign atlas on both maps (headless). Report the numbers and propose caching (for example a baked world or atlas). Report first, code second.
 2. **Speed-test analysis:** when the owner sends v0.75 speed-test lines, read them and write up what costs the frame time (a report in `docs/`).
 3. **Test coverage:** add headless tests for untested UI parts: dash styles at several screen sizes, toast priority, the layout editor saving and loading, settings round-trip.
-4. **Real-map data review:** check `data/map-real.json` for odd places, missing Arabic street names and wrong one-ways. Report as an issue list, with no map edits.
+4. **Real-map data review:** check `data/map-real.json` and `tools/osm/ar-names.json` (Claude's Arabic transliterations of English-only street names) for odd places and wrong Arabic. Report as an issue list, with no map edits.
 5. **Engine-sound tuning:** improve the loops in `tools/engine-synth.py` (same file names, same 930 / 4,830 rpm points).
 6. **Code tidy-up** in files nobody is working on, with no behaviour change and all tests passing.
 7. **Bug investigation:** reproduce a reported bug in a headless test, find the cause and propose a fix.

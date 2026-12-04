@@ -83,7 +83,9 @@ func build(start_s: float) -> void:
 				if t2 < -0.6:
 					off = lerpf(_lane_off(e, 0), right_off, smoothstep(15.0, 35.0, dist))
 			if inner:
-				off = lerpf(right_off, _lane_off(e, 0), smoothstep(85.0, 60.0, left_to_end))   # into the inner lane 85–60 m before the junction
+				# into the inner lane 85–60 m before the junction (v0.80 fix: from wherever the line already is — after a left
+				# turn it starts in the inner lane; it used to jump straight to the right lane, off the road on wide avenues)
+				off = lerpf(off, _lane_off(e, 0), smoothstep(85.0, 60.0, left_to_end))
 			var vcap: float = lim_cap.call(s)
 			for bs in e.bumps:
 				if absf(float(bs) - s) < 5.0:
@@ -92,7 +94,7 @@ func build(start_s: float) -> void:
 		# events on this road: zebra crossings (own lights), STOP / lights at the end, signals
 		for cs in e.crossings:
 			var at: float = (cs - s0) * dir
-			if at > 4.0 and at < travel:
+			if at > 4.0 and at < travel + 12.0:   # v0.80: also a crossing just past where the route ends (a place by a zebra)
 				# stop 3 m short of the stop line: on a curved road the lane path is a little longer / shorter than the
 				# centre line the crossing is measured on (v0.80)
 				events.append({"s": float(pts[base].s) + at - 6.0, "kind": "cross", "e": e, "cs": cs})
@@ -169,6 +171,7 @@ func build(start_s: float) -> void:
 			_clear_corners(base_turn, nd2)
 			if turn == "R" or turn == "L":
 				events.append({"s": float(pts[pts.size() - 1].s) + 10.0, "kind": "ind", "ind": 0})
+	_curve_caps()
 	events.sort_custom(func(a, b): return a.s < b.s)
 
 ## v0.80: keep a turn path clear of the junction's kerb corners (centre of the car >= R + 2.3 m from a fillet centre;
@@ -191,6 +194,31 @@ func _clear_corners(from_i: int, nd: Dictionary) -> void:
 	if moved:
 		for i in range(maxi(from_i, 1), pts.size()):
 			pts[i].s = float(pts[i - 1].s) + pts[i].p.distance_to(pts[i - 1].p)
+
+## v0.80: bends in a road (real-map via arcs, some over 100°) are taken at a speed the car can hold: lateral grip about
+## 3.5 m/s² (v = sqrt(a · r), r from the heading change over ±6 m of the line). Junction turns already go slower.
+func _curve_caps() -> void:
+	var n := pts.size()
+	if n < 3:
+		return
+	var j0 := 0
+	var j1 := 0
+	for i in n:
+		while float(pts[i].s) - float(pts[j0].s) > 6.0:
+			j0 += 1
+		j1 = maxi(j1, i)
+		while j1 < n - 1 and float(pts[j1].s) - float(pts[i].s) < 6.0:
+			j1 += 1
+		if j0 >= i or j1 <= i:
+			continue
+		var h0: Vector2 = pts[i].p - pts[j0].p
+		var h1: Vector2 = pts[j1].p - pts[i].p
+		var dth := absf(h0.angle_to(h1))
+		var ds: float = float(pts[j1].s) - float(pts[j0].s)
+		if dth < 0.05 or ds < 2.0:
+			continue
+		var r := ds / dth
+		pts[i].v = minf(float(pts[i].v), maxf(sqrt(3.5 * r), 4.0))
 
 func _bez(a: Vector2, b: Vector2, c: Vector2, e: Vector2, vcap: float) -> void:
 	var L := a.distance_to(e) + 2.0

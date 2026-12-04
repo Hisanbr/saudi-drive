@@ -7,6 +7,8 @@ func _ready() -> void:
 	G.load_all()
 	G.SET.time = args[0] if args.size() > 0 else "day"
 	G.SET.quality = "high"; G.SET.fps = true
+	if args.has("district"):
+		G.SET.map = "district"
 	var main: Node = load("res://main.tscn").instantiate()
 	add_child(main)
 	if main.get_script() == null or not ("_ready_done" in main):
@@ -16,6 +18,7 @@ func _ready() -> void:
 		await get_tree().process_frame; guard0 += 1
 	await _shot("menu")
 	main._start()
+	print("map ", G.SET.map, " roads ", main.net.edges.size(), " city build ms ", main.city_ms)
 	var d: Drive = main.drive
 	d.sim.ready_to_drive(); main.belt = false
 	# an avenue leading into a light junction
@@ -31,8 +34,8 @@ func _ready() -> void:
 	await _shot("drive-fine")
 	# GPS to Tahlia Mall
 	for p in main.route.places():
-		if p.id == "mall":
-			main._on_map_go(p.t, p.name)
+		if p.id == "mall" or p.get("kind", "") == "mall":   # v0.80 real map: ids are mall1, ...
+			main._on_map_go(p.t, p.name); break
 	for i in 20:
 		await get_tree().process_frame
 	await _shot("drive-gps")

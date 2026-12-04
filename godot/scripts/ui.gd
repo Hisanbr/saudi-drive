@@ -817,7 +817,7 @@ const OPTS := {
 	"time": [["day", "Day"], ["sunset", "Sunset"], ["night", "Night"]],
 	"fps": [[false, "Hidden"], [true, "Shown"]],
 	"cardLang": [["en", "English"], ["ar", "العربية (Arabic)"]],
-	"map": [["district", "Practice district"], ["real", "Real Jeddah · Al-Rawdah (test)"]],
+	"map": [["real", "Real Jeddah · Al-Rawdah"], ["district", "Practice district"]],
 	"dash": [["round", "Round"], ["twin", "Twin gauges"], ["bar", "Digital bar"], ["hidden", "Hidden"]],
 	"pace": [["vsync", "Vsync (smooth)"], ["free60", "Vsync off · 60 cap"], ["adaptive", "Adaptive vsync"]],
 }
