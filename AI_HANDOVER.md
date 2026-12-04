@@ -1,0 +1,101 @@
+# AI_HANDOVER — Road to KSA: Rukhsa
+
+For the AI developers on this project. **Claude** is the lead developer: architecture, integration and releases.
+**ChatGPT** is the assistant developer: independent tasks, bug investigation, optimisation and testing, submitted as
+pull requests. The owner (Hisan) gives final approval. Long history and owner decisions: `docs/HANDOVER.md` (top box).
+Plan to v1.0: `docs/GODOT-PARITY.md`. Godot details: `godot/README.md`.
+
+## 1. What the game is
+It's a Saudi driving-practice game for training muscle memory on Saudi roads, signs and rules. It is not a racing or crime game.
+It has an open-world Jeddah drive, fines in SAR with English and Arabic cards, a GPS, places and an autopilot (in test mode).
+It's a private hobby project: it will never be sold, and only the owner and his nephews play it.
+
+## 2. Architecture and tech stack
+| Part | What | Status |
+|---|---|---|
+| `godot/` | **The game.** Godot 4.7.2 with the Compatibility (GLES3) renderer and GDScript. The Android APK is built by GitHub Actions. | active |
+| `js/*.js` (data files) | The **source of truth for game data**: cars, rules and fines, signs, maps, places, tuning. | edit here |
+| `data/*.json` | **Generated** by `node tools/build.js` (`tools/export-data.js`). Godot reads only these. | never edit by hand |
+| `js/src/`, `index.html`, `sw.js` | The old web version (three.js). | **FROZEN: no changes** |
+| `tools/osm-jeddah.py` | Builds `js/map-real.js` (the real Al-Rawdah map) from OpenStreetMap. Needs shapely. | Claude owns it |
+| `tools/engine-synth.py` | Makes the engine loops in `audio/eng-*-low/high.ogg`. Needs numpy and ffmpeg. | stable |
+| `.github/workflows/godot-android.yml` | Runs the tests, then builds and publishes `RukhsaGodot.apk` to the release `godot-test`. | Claude owns it |
+
+Godot scripts (`godot/scripts/`):
+- `net.gd`: the road network. Roads have curves (via points plus arc radius), junctions can be at any angle, and there's a spatial grid. Always use `Net.at/hd/at_dir/hd_dir`.
+- `world.gd`: builds the 3D city.
+- `rules.gd`: fines, mistakes and lights.
+- `route.gd`: GPS and places.
+- `pilot.gd`: the autopilot, used by the tests.
+- `car_sim.gd`: physics.
+- `drive.gd`: puts the car on the network.
+- `player.gd`: the car model and its own bonnet.
+- `engine_audio.gd`: car sounds.
+- `controls.gd`: touch, keyboard and the layout editor.
+- `ui.gd`: HUD, cards, dash and menus.
+- `mapview.gd`: the full map.
+- `signs.gd`: sign placement and the sign atlas.
+- `atmos.gd`: sky and light.
+- `main.gd`: the game loop, cameras and the speed test.
+
+Coordinates are x = east and y = north, in metres. Heading 0 = north, turning clockwise. In 3D, `Vector3(x, h, -y)`.
+
+## 3. Current status (4 Dec 2026)
+- v0.50, v0.60 and v0.70 have passed the owner's phone checks.
+- **v0.75 (build g3-c)** is built and still waiting for the owner's phone check. It covers single-language cards, dash styles, each car's own bonnet and engine sound, the wheel and pedal art, and the speed-test diagnosis phases.
+- **v0.80 Real Jeddah is in progress (build g3-d).** The real map works and can be chosen in Pause → Drive → Map. The old district is still the default. Still to do: finish the `real` test run, screenshots and FPS on the bigger map, switch the default, add `real` to CI.
+- Next: v0.85 traffic, v0.90 engine (60 fps, loading under 5 s, updater), v0.95 look, then v1.0.
+
+## 4. Design decisions and restrictions (do not change without the owner)
+- **Numbers live in data, never in GDScript.** Add tuning to `js/tuning.js` and run `node tools/build.js`.
+- Being responsive matters more than being realistic. Pop-ups never cover the road. The HUD style is fixed: dark glass panels, an 8 px grid and 12 px corners.
+- No artificial speed limiter: keeping to the limit is the player's job. No fines inside the palace grounds.
+- Fines show no SAR amount on the card. Card language is a setting, English by default.
+- The web version is frozen, and the shared js data files may change only for Godot.
+- Every feature gets a headless test in `godot/tests/run.gd`. Every autopilot route must end at SAR 0.
+- Asset licences: CC0 preferred. OSM data is ODbL, and its credit must stay visible on the map.
+- The owner's usage is limited. Each step is done whole, small bugs ride along with the next planned step, and there are no extra sessions for small fixes.
+- Build labels are `gN-x` until the owner passes a step, then it becomes a version number. Bump `BUILD` in `main.gd` and `version/code` + `version/name` in `godot/export_presets.cfg`.
+
+## 5. Known bugs and incomplete features
+- **FPS:** the owner's phone runs at about 34–38 fps whatever the scene. It looks like a fixed per-frame cost, since vsync is not the cause. The new speed-test phases in v0.75 should pinpoint it; this is for v0.90.
+- **Loading:** the city takes about 10 s to build (target under 5 s). The real map is about 2× bigger, so building may take longer.
+- **Real map:**
+  - Two "went through on amber" mistakes on short streets between two lights.
+  - Dead-end streets can only be reached in one direction (the GPS falls back to arriving from the other side).
+  - Some northern blocks are empty because unnamed lanes were left out.
+- The chase camera shakes (on hold). There is no traffic yet (v0.85). Missions, jobs, the palace interior and progression come after v1.0.
+
+## 6. Pending tasks (Claude keeps these)
+- Finish v0.80: tests, default map, CI, palace and places check.
+- v0.85 traffic.
+- Any change to `net.gd`, `route.gd`, `pilot.gd`, `rules.gd`, `world.gd` road geometry, `main.gd`, `tools/osm-jeddah.py`, the CI workflow, or a release.
+
+## 7. Tasks suitable for ChatGPT (one PR each)
+1. **Load-time profiling:** time each stage of `world.build_stage` and the sign atlas on both maps (headless). Report the numbers and propose caching (for example a baked world or atlas). Report first, code second.
+2. **Speed-test analysis:** when the owner sends v0.75 speed-test lines, read them and write up what costs the frame time (a report in `docs/`).
+3. **Test coverage:** add headless tests for untested UI parts: dash styles at several screen sizes, toast priority, the layout editor saving and loading, settings round-trip.
+4. **Real-map data review:** check `data/map-real.json` for odd places, missing Arabic street names and wrong one-ways. Report as an issue list, with no map edits.
+5. **Engine-sound tuning:** improve the loops in `tools/engine-synth.py` (same file names, same 930 / 4,830 rpm points).
+6. **Code tidy-up** in files nobody is working on, with no behaviour change and all tests passing.
+7. **Bug investigation:** reproduce a reported bug in a headless test, find the cause and propose a fix.
+
+## 8. Rules for working together
+- **Branches:** ChatGPT works only on `chatgpt/<short-task-name>` branches. **Never push to `main`.** Open a PR into `main` with: what changed and why, the test command and its full `RESULT:` line, and screenshots for anything visual.
+- **Merging:** only after Claude's review **and** the owner's approval.
+- **File ownership:** at any time, the files of an open task belong to whoever is working on it. Claude lists its active files in the top box of `docs/HANDOVER.md`. ChatGPT names the files it will touch at the top of its PR (or in a draft PR opened first). Never edit the other's active files.
+- **Never hand-edit** `data/*.json`, `js/map-real.js` or `js/game.js`. These are generated.
+- **Keep PRs small:** one topic, ideally under about 400 changed lines. Big refactors need the owner's approval first.
+- **Do not change** gameplay rules, fine amounts, the HUD look or controls feel unless a task says so.
+
+## 9. Testing and integration
+```
+npm i @gltf-transform/cli@4                       # once
+node tools/build.js                               # after any js/*.js data change
+GLTF=node_modules/.bin/gltf-transform sh tools/godot-sync.sh
+GODOT=/path/to/Godot_v4.7.2 sh tools/godot-test.sh data net physics ignition world drive touch car rules routes g2 curves v075 real
+GODOT=... sh tools/godot-play.sh day touch 1200x540 phone v075   # screenshots in /tmp/sdz-shots (needs xvfb)
+```
+- Every PR has all tests passing. A new feature or bug fix comes with a new test.
+- Headless runs check logic, not smoothness: FPS numbers come only from the owner's phone (Pause → Drive → Speed test).
+- CI (`godot-android.yml`) runs the tests again on `main` and publishes the APK, so a red CI blocks the release.
