@@ -48,6 +48,7 @@ var show_touch := true
 var sim: CarSim             # for the shifter / lamps look
 var lamps := {"ind": 0, "haz": false, "belt": false, "beam": 0, "blink": false}
 var font: Font
+var fade := 1.0            # cockpit view: controls faded (like the web) so the dashboard and road show through
 var rects := {}
 
 func _ready() -> void:
@@ -307,7 +308,7 @@ func _process(dt: float) -> void:
 
 func _draw() -> void:
 	_layout()
-	var alpha := float(G.SET.get("btnAlpha", 0.85))
+	var alpha := float(G.SET.get("btnAlpha", 0.85)) * fade
 	for id in rects:
 		var r: Rect2 = rects[id].r
 		var k: String = rects[id].k
@@ -352,12 +353,21 @@ func _draw_button(r: Rect2, id: String, on: bool, a: float) -> void:
 				fill = Color(0.9, 0.2, 0.15, 0.85 * a)
 			_panel(r, fill, edge)
 			var c2 := r.get_center(); var s2 := r.size.y * 0.3
-			draw_colored_polygon(PackedVector2Array([c2 + Vector2(0, -s2), c2 + Vector2(s2 * 1.05, s2 * 0.75), c2 + Vector2(-s2 * 1.05, s2 * 0.75)]), Color(0.95, 0.25, 0.2, a))
+			var tri := PackedVector2Array([c2 + Vector2(0, -s2), c2 + Vector2(s2 * 1.1, s2 * 0.8), c2 + Vector2(-s2 * 1.1, s2 * 0.8), c2 + Vector2(0, -s2)])
+			draw_polyline(tri, Color(0.95, 0.25, 0.2, a), maxf(2.0, s2 * 0.18), true)
+			var s3 := s2 * 0.45
+			draw_polyline(PackedVector2Array([c2 + Vector2(0, -s3 * 0.6), c2 + Vector2(s3 * 1.1, s3 * 1.3), c2 + Vector2(-s3 * 1.1, s3 * 1.3), c2 + Vector2(0, -s3 * 0.6)]), Color(0.95, 0.25, 0.2, a), maxf(1.5, s2 * 0.12), true)
 			return
-		"horn": txt = "HORN"
-		"flash": txt = "FLASH"
-		"lkL": txt = "◁ look"
-		"lkR": txt = "look ▷"
+		"horn", "flash", "lkL", "lkR":
+			if on:
+				fill = Color(1, 1, 1, 0.45 * a)
+			if id == "horn" or id == "flash":
+				draw_circle(r.get_center(), r.size.x / 2, fill)
+				draw_arc(r.get_center(), r.size.x / 2, 0, TAU, 32, edge, 2.0, true)
+			else:
+				_panel(r, fill, edge)
+			_icon(id, r, Color(1, 1, 1, a))
+			return
 		"left": txt = "◀"
 		"right": txt = "▶"
 		"pause": txt = "II"
@@ -421,3 +431,49 @@ func _draw_shifter(r: Rect2, a: float) -> void:
 				fc.a *= 0.6 + 0.4 * sin(Time.get_ticks_msec() / 160.0)
 			_panel(cr, fc, Color(0, 0, 0, 0), 9)
 		_label(cr, t, Color(0.1, 0.1, 0.1, a) if active and cells[i] != "K" else Color(1, 1, 1, 0.8 * a), int(clampf(h * 0.36, 9, 16)))
+
+## the free strip at the bottom between the left and right control groups (x from, x to) — the cockpit dashboard sits there
+func free_span() -> Vector2:
+	_layout()
+	var lx := 0.0
+	var rx := size.x
+	for id in rects:
+		var r: Rect2 = rects[id].r
+		if r.end.y < size.y * 0.55 or id in ["pause", "cam", "belt", "lights"]:
+			continue
+		if r.get_center().x < size.x / 2:
+			lx = maxf(lx, r.end.x)
+		else:
+			rx = minf(rx, r.position.x)
+	return Vector2(lx + 8, rx - 8)
+
+## vector icons (same meaning as the web's emoji buttons): horn = trumpet, flash = torch, quick look = eyes + arrow
+func _icon(id: String, r: Rect2, col: Color) -> void:
+	var c := r.get_center()
+	var s := minf(r.size.x, r.size.y) * 0.28
+	var lw := maxf(2.0, s * 0.16)
+	match id:
+		"horn":
+			# trumpet: mouthpiece tube widening into a bell, plus sound waves
+			var tube := PackedVector2Array([c + Vector2(-s * 1.1, -s * 0.15), c + Vector2(s * 0.2, -s * 0.35), c + Vector2(s * 0.75, -s * 0.85),
+				c + Vector2(s * 0.75, s * 0.85), c + Vector2(s * 0.2, s * 0.35), c + Vector2(-s * 1.1, s * 0.15)])
+			draw_colored_polygon(tube, Color(0.95, 0.72, 0.2, col.a))
+			draw_line(c + Vector2(-s * 1.25, -s * 0.3), c + Vector2(-s * 1.25, s * 0.3), Color(0.95, 0.72, 0.2, col.a), lw)
+			for k in 2:
+				draw_arc(c + Vector2(s * 0.75, 0), s * (0.55 + 0.4 * k), -0.7, 0.7, 10, col, lw * 0.8, true)
+		"flash":
+			# torch: handle, head, light rays
+			var h := PackedVector2Array([c + Vector2(-s * 1.1, -s * 0.22), c + Vector2(-s * 0.1, -s * 0.22), c + Vector2(-s * 0.1, s * 0.22), c + Vector2(-s * 1.1, s * 0.22)])
+			draw_colored_polygon(h, Color(0.35, 0.55, 0.95, col.a))
+			draw_colored_polygon(PackedVector2Array([c + Vector2(-s * 0.1, -s * 0.22), c + Vector2(s * 0.35, -s * 0.5), c + Vector2(s * 0.35, s * 0.5), c + Vector2(-s * 0.1, s * 0.22)]), Color(0.55, 0.75, 1.0, col.a))
+			for k in [-1, 0, 1]:
+				var d := Vector2(cos(k * 0.45), sin(k * 0.45))
+				draw_line(c + Vector2(s * 0.5, 0) + d * s * 0.2, c + Vector2(s * 0.5, 0) + d * s * 0.85, Color(1.0, 0.92, 0.5, col.a), lw * 0.8, true)
+		"lkL", "lkR":
+			var dir := -1.0 if id == "lkL" else 1.0
+			var ec := c + Vector2(-dir * s * 0.35, 0)
+			for ex in [-s * 0.42, s * 0.42]:
+				draw_circle(ec + Vector2(ex, 0), s * 0.36, col)
+				draw_circle(ec + Vector2(ex + dir * s * 0.14, 0), s * 0.17, Color(0.08, 0.08, 0.1, col.a))
+			var tip := c + Vector2(dir * s * 1.25, 0)
+			draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-dir * s * 0.45, -s * 0.38), tip + Vector2(-dir * s * 0.45, s * 0.38)]), col)

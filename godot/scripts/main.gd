@@ -3,13 +3,13 @@ extends Node3D
 ## The loop runs like the web game's v0.35: each frame n = ceil(frameDt / STEP) equal physics steps (each <= 1/90 s),
 ## so every frame shows the true state (no judder).
 
-const BUILD := "g1-a"
+const BUILD := "g1-b"
 const STEP := 1.0 / 90.0
-const QUALITY := [   # render scale, fog / view distance, sun shadows, shadow distance
-	{"name": "high", "scale": 1.0, "fog": 700.0, "shadow": true, "sd": 90.0},
-	{"name": "medium", "scale": 0.85, "fog": 560.0, "shadow": true, "sd": 60.0},
-	{"name": "low", "scale": 0.72, "fog": 440.0, "shadow": false, "sd": 0.0},
-	{"name": "lowest", "scale": 0.6, "fog": 340.0, "shadow": false, "sd": 0.0},
+const QUALITY := [   # 3D picture height in pixels (the screen's own size at most), fog / view distance, sun shadows (PC only)
+	{"name": "high", "h": 1080, "fog": 700.0, "shadow": true, "sd": 90.0},
+	{"name": "medium", "h": 900, "fog": 560.0, "shadow": true, "sd": 60.0},
+	{"name": "low", "h": 720, "fog": 460.0, "shadow": false, "sd": 0.0},
+	{"name": "lowest", "h": 540, "fog": 380.0, "shadow": false, "sd": 0.0},
 ]
 
 var net: Net
@@ -45,6 +45,8 @@ var aids_mesh := ImmediateMesh.new()
 var beep_t := 0.0
 var test_x4 := false
 var _ready_done := false
+var load_ms := 0
+var bench := {}            # one-tap speed test state
 
 func _ready() -> void:
 	G.load_all()
@@ -72,7 +74,7 @@ func _ready() -> void:
 	add_child(aids)
 	_make_car()
 	_setup_mirrors()
-	q_start = 1 if OS.has_feature("mobile") else 0
+	q_start = 2 if G.is_phone() else 0
 	_apply_quality(true)
 	_apply_time()
 	snd.on = G.SET.get("snd", true)
@@ -81,6 +83,7 @@ func _ready() -> void:
 	else:
 		_menu()
 	_ready_done = true
+	load_ms = Time.get_ticks_msec()
 
 func _make_car() -> void:
 	if car:
@@ -124,15 +127,24 @@ func _start() -> void:
 	ui.toast("Seat belt on, hold the brake and tap KEY to start.", 4.0, "hint")
 
 # ---------------------------------------------------------------- loop
+var prof := {"steps": 0.0, "visuals": 0.0, "n": 0}
+var prof_last_ms := 0.0
 func _process(delta: float) -> void:
 	_fps(delta)
-	if state == "play":
+	var t0 := Time.get_ticks_usec()
+	if state == "bench":
+		_bench_step(delta)
+	elif state == "play":
 		var d := delta * (4.0 if test_x4 else 1.0)
 		var n := maxi(1, ceili(d / STEP - 1e-6))
 		var dt := d / n
 		for i in n:
 			_step(dt)
+	var t1 := Time.get_ticks_usec()
 	_visuals(delta)
+	var t2 := Time.get_ticks_usec()
+	prof.steps += (t1 - t0) / 1000.0; prof.visuals += (t2 - t1) / 1000.0; prof.n += 1
+	prof_last_ms = (t2 - t0) / 1000.0
 
 func _step(dt: float) -> void:
 	ctl.step_keys(dt)
@@ -170,15 +182,18 @@ func _visuals(delta: float) -> void:
 	var cabin: bool = G.SET.get("cam", "chase") != "chase"
 	snd.update(sim, delta, cabin, ctl.hold("horn"), drive.sand, state == "play")
 	ctl.lamps = {"ind": ind, "haz": haz, "belt": belt, "beam": beam, "blink": blink}
-	if state == "play":
+	if state == "play" or state == "bench":
 		var road: String = drive.NP.name if not drive.NP.e.is_empty() and drive.NP.node.is_empty() else ""
 		ui.set_hud(absf(sim.v) * 3.6, sim.sel, sim.engine, int(drive.NP.lim) if not drive.NP.e.is_empty() else 0, road)
 		ui.chip.visible = drive.offroad
+		ctl.fade = 0.45 if G.SET.get("cam") == "cockpit" else 1.0
+		ui.dash_span = ctl.free_span()
 		ui.set_cockpit(G.SET.get("cam") == "cockpit", {"kmh": absf(sim.v) * 3.6, "rpm": sim.rpm, "red": float(G.car().sound.redline), "sel": sim.sel if sim.engine else "OFF",
-			"ind": ind, "blink": blink, "beam": eff_beam, "belt": belt, "haz": haz})
+			"ind": ind, "blink": blink, "beam": eff_beam, "belt": belt, "haz": haz, "park": sim.park and sim.engine})
 		_mirrors_update()
 		_aids(delta)
-		_quality_auto(delta)
+		if state == "play":
+			_quality_auto(delta)
 
 # ---------------------------------------------------------------- camera (web 14-camera)
 func _vfov(h: float) -> float:
@@ -199,14 +214,14 @@ func _camera(dt: float) -> void:
 		cam.position = G.v3(sim.x + sin(a) * R, sim.y + cos(a) * R, 1.6 + float(C.seat) * 0.35)
 		cam.look_at(G.v3(sim.x + cos(a) * off, sim.y - sin(a) * off, 0.7))
 		cam.fov = _vfov(70); cam.near = 0.3
-		car.body.visible = true
+		_cockpit_body(false)
 		_wheels_visible(true)
 		return
 	# quick look buttons hold the head turned; swipe look otherwise
 	var q := (1 if ctl.hold("lookR") else 0) - (1 if ctl.hold("lookL") else 0)
 	var target := ctl.look_target
 	if q != 0:
-		target = 1.4 * q; look_q = true
+		target = float(G.tune("view.quickLook", 1.0)) * q; look_q = true
 		look_last["L" if q < 0 else "R"] = drive.t
 	elif look_q:
 		look_q = false
@@ -214,7 +229,7 @@ func _camera(dt: float) -> void:
 	var hfov := 92.0 if mode == "driver" else (86.0 if mode == "cockpit" else 78.0)
 	var fov_w := _vfov(hfov) + clampf(absf(sim.v) * 0.26, 0.0, 11.0)
 	cam.fov += (fov_w - cam.fov) * (1.0 - exp(-3.0 * dt))
-	car.body.visible = mode != "cockpit"
+	_cockpit_body(mode == "cockpit")
 	_wheels_visible(mode != "cockpit")
 	if mode != "chase":
 		cam_a = null
@@ -259,6 +274,11 @@ func _camera(dt: float) -> void:
 	cam.rotate_object_local(Vector3.FORWARD, -clampf(sim.feel_lat * (0.004 if mode == "chase" else 0.0025), -0.04, 0.04))
 	var qd: Dictionary = QUALITY[q_level]
 	cam.far = qd.fog + 60.0
+
+## cockpit view: hide the body, show only the bonnet in front of you
+func _cockpit_body(on: bool) -> void:
+	for c in car.body.get_children():
+		c.visible = (c == car.bonnet) if on else (c != car.bonnet)
 
 func _wheels_visible(on: bool) -> void:
 	for w in car.wheels:
@@ -375,9 +395,14 @@ func _apply_quality(first := false) -> void:
 	elif first:
 		q_level = q_start
 	var q: Dictionary = QUALITY[q_level]
-	get_viewport().scaling_3d_scale = q.scale
+	get_viewport().scaling_3d_scale = render_scale()
 	atmos.set_fog(q.fog)
-	atmos.set_shadows(q.shadow, q.sd)
+	atmos.set_shadows(q.shadow and not G.is_phone(), q.sd)
+
+## share of the screen's pixels drawn in 3D (then stretched): the level's picture height / the screen's real height
+func render_scale() -> float:
+	var sh := float(DisplayServer.window_get_size().y)
+	return clampf(float(QUALITY[q_level].h) / maxf(sh, 1.0), 0.3, 1.0)
 
 func _quality_auto(dt: float) -> void:
 	if G.SET.get("quality", "auto") != "auto":
@@ -399,7 +424,8 @@ func _fps(delta: float) -> void:
 		fps_info.fps = roundi(fps_info.n / fps_info.t); fps_info.slowest = roundi(fps_info.slow * 1000.0)
 		fps_info.t = 0.0; fps_info.n = 0; fps_info.slow = 0.0
 		var draws := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
-		ui.set_fps(G.SET.get("fps", false) and state == "play", "%d fps · slowest %d ms · %s · %d draws" % [fps_info.fps, fps_info.slowest, QUALITY[q_level].name, draws])
+		var ws := DisplayServer.window_get_size()
+		ui.set_fps(G.SET.get("fps", false) and state == "play", "%d fps · slowest %d ms · %s %dp · %d draws" % [fps_info.fps, fps_info.slowest, QUALITY[q_level].name, roundi(ws.y * render_scale()), draws])
 
 # ---------------------------------------------------------------- time, tilt, vibration
 func _apply_time() -> void:
@@ -491,6 +517,7 @@ func _on_action(name: String, arg) -> void:
 		"resume": _toggle_pause()
 		"reset": _toggle_pause(); _on_tap("reset", null)
 		"restart": _start()
+		"speedtest": _bench_start()
 		"menu": _menu()
 		"edit":
 			state = "edit"; ui.pause.visible = false; ui.edit_bar.visible = true; ctl.visible = true; ctl.editing = true
@@ -514,3 +541,76 @@ func _on_action(name: String, arg) -> void:
 					G.SET["_autostart"] = true
 					get_tree().reload_current_scene()
 				"ctl": _tilt_zero()
+
+# ---------------------------------------------------------------- one-tap speed test (pause -> Drive -> Speed test)
+## The car drives itself along fixed stretches (no input needed) while each phase is timed. Result: one line to send.
+## Phases: city at your quality · city at "lowest" · city with only the roads (scenery hidden) · desert highway.
+const BENCH := [["City", -1, true, 9.0], ["City lowest", 3, true, 7.0], ["Roads only", 3, false, 6.0], ["Highway", -1, true, 8.0]]
+func _bench_start() -> void:
+	if state == "pause":
+		_toggle_pause()
+	state = "bench"
+	ctl.release_all(); ctl.visible = false
+	var city: Dictionary = {}
+	var fw: Dictionary = {}
+	for e in net.edges:
+		if e.type == "avenue3" and e.len > 500 and city.is_empty():
+			city = e
+		if e.type == "freeway":
+			fw = e
+	bench = {"i": -1, "t": 0.0, "res": [], "city": city, "fw": fw, "q0": q_level, "cam0": G.SET.get("cam", "chase"), "rid": get_viewport().get_viewport_rid()}
+	RenderingServer.viewport_set_measure_render_time(bench.rid, true)
+	G.SET.cam = "chase"
+	drive.sim.ready_to_drive()
+	_bench_next()
+
+func _bench_next() -> void:
+	if bench.i >= 0:
+		var b: Dictionary = bench.cur
+		bench.res.append("%s %d fps (slowest %d ms)" % [b.name, roundi(b.n / maxf(b.t, 0.01)), roundi(b.slow * 1000.0)])
+	bench.i += 1
+	if bench.i >= BENCH.size():
+		_bench_end(); return
+	var ph: Array = BENCH[bench.i]
+	q_level = bench.q0 if int(ph[1]) < 0 else int(ph[1])
+	_apply_quality()
+	for nm in ["Buildings", "Palms", "Lamps", "LampPools"]:
+		var nd := world.get_node_or_null(nm)
+		if nd:
+			nd.visible = bool(ph[2]) and (nm != "LampPools" or atmos.time == "night")
+	var e: Dictionary = bench.fw if ph[0] == "Highway" else bench.city
+	drive.place(e, 40.0, float(e.off), 1, 110.0 if ph[0] == "Highway" else 60.0)
+	cam_a = null; cam_pos = Vector3.ZERO
+	bench.cur = {"name": ph[0], "t": -0.8, "n": 0, "slow": 0.0, "dur": float(ph[3]), "cpu": 0.0, "gpu": 0.0}
+
+func _bench_step(delta: float) -> void:
+	var b: Dictionary = bench.cur
+	var sim := drive.sim
+	# drive straight along the road at a steady speed (kinematic: the test is about drawing, not driving)
+	var f := G.F(sim.a)
+	sim.x += f.x * sim.v * delta; sim.y += f.y * sim.v * delta
+	drive.locate()
+	b.t += delta
+	if b.t > 0.0:   # skip the first 0.8 s after each jump (loading of what came into view)
+		b.n += 1; b.slow = maxf(b.slow, delta)
+		bench.cpu = bench.get("cpu", 0.0) + RenderingServer.viewport_get_measured_render_time_cpu(bench.rid) + prof_last_ms
+		bench.gpu = bench.get("gpu", 0.0) + RenderingServer.viewport_get_measured_render_time_gpu(bench.rid)
+		bench.frames = bench.get("frames", 0) + 1
+	if b.t >= b.dur:
+		_bench_next()
+
+func _bench_end() -> void:
+	for nm in ["Buildings", "Palms", "Lamps", "LampPools"]:
+		var nd := world.get_node_or_null(nm)
+		if nd:
+			nd.visible = nm != "LampPools" or atmos.time == "night"
+	q_level = bench.q0; _apply_quality()
+	G.SET.cam = bench.cam0
+	var fr := maxf(float(bench.get("frames", 1)), 1.0)
+	var ws := DisplayServer.window_get_size()
+	var line := "%s · CPU %.1f ms · GPU %.1f ms · screen %dx%d · load %.1f s · %s" % [" · ".join(bench.res), bench.get("cpu", 0.0) / fr, bench.get("gpu", 0.0) / fr, ws.x, ws.y, load_ms / 1000.0, BUILD]
+	bench.line = line
+	print("SPEEDTEST ", line)
+	state = "play"; ctl.visible = true; ui.show_play()
+	drive.start_at_spawn()
+	ui.show_result("Speed test result — please send me this line:", line)

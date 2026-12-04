@@ -17,6 +17,9 @@ window.TUNING = {
     stubborn: 0.07,       // never move: stay patient, passing on the right is a fine
     normalDrift: [45, 90] // seconds before a 'normal' driver drifts right on their own
   },
+  view: {
+    quickLook: 1.0,       // quick-look buttons turn the head this far (radians, ~57°): enough to see both sides of a crossing (owner, Dec 2026; web uses 1.4)
+  },
   mamu: {
     // the Grand Mamu Gate: each press plays the next shout; after it, the gate opens with this chance (4th = always)
     chances: [0.2, 0.4, 0.4, 1],

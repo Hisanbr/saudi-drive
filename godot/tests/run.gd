@@ -12,6 +12,7 @@ func ok(cond: bool, what: String) -> void:
 
 func _initialize() -> void:
 	G.load_all()
+	G.testing = true
 	var names := OS.get_cmdline_user_args()
 	if names.is_empty():
 		names = ["data", "net"]
@@ -267,4 +268,32 @@ func t_touch() -> void:
 	ok(ng.get_center().distance_to(Vector2(420, 200)) < 2.0 and G.SET.layout.has("gas"), "editor moves the gas pedal and saves it")
 	c._down(8, ng.get_center()); ok(c.IN.gas > 0.0, "moved pedal still responds"); c._up(8)
 	G.SET.layout = {}
+	# cockpit dashboard strip never covers a control (owner: it covered D and HORN in g1-a)
+	c._layout()
+	var span := c.free_span()
+	var h := clampf(390 * 0.27, 96, 200)
+	var w := minf(span.y - span.x, h * 3.6)
+	var dash := Rect2(Vector2((span.x + span.y) / 2 - w / 2, 390 - h), Vector2(w, h))
+	var hitc := []
+	for id in c.rects:
+		if c.rects[id].r.intersects(dash):
+			hitc.append(id)
+	ok(hitc.is_empty() and w > 250, "cockpit dashboard (%d px wide) covers no control %s" % [w, hitc])
+	ok(absf(float(G.tune("view.quickLook", 0)) - 1.0) < 0.001, "quick look turns 1.0 rad (~57°), from tuning.json")
 	c.queue_free()
+
+func t_car() -> void:
+	for k in ["cls", "sedan", "pickup", "hatch", "suv"]:
+		var car := PlayerCar.new()
+		root.add_child(car)
+		car.setup(G.car(k), Color.RED, "light")
+		var C := G.car(k)
+		ok(absf(car.size.z - float(C.len)) < 0.05 and car.wheels.size() == 4, "%s: length %.2f m (garage %.2f), 4 wheels" % [k, car.size.z, C.len])
+		if car.hero:
+			ok(car.lamp_box.has("headL") and car.lamp_box.has("headR") and car.lamp_box.has("tailL") and car.lamp_box.has("tailR"), "%s: the model's own head + tail lamps found %s" % [k, car.lamp_box.keys()])
+			var outside := 0
+			for n in car.body.get_children():
+				if n is MeshInstance3D and n.mesh is SphereMesh and absf(n.position.x) > car.size.x / 2 + 0.02:
+					outside += 1
+			ok(outside == 0, "%s: no lamp sticks out of the body" % k)
+		car.free()

@@ -151,61 +151,145 @@ func set_fps(on: bool, txt: String) -> void:
 	fps_lbl.visible = on
 	fps_lbl.text = txt
 
-# ---------------------------------------------------------------- cockpit dashboard strip
-var dash_data := {"kmh": 0.0, "rpm": 0.0, "red": 6500.0, "sel": "P", "ind": 0, "blink": false, "beam": 0, "belt": true, "haz": false}
+# ---------------------------------------------------------------- cockpit dashboard (Dr.-Driving style, like the web v0.37+)
+var dash_data := {"kmh": 0.0, "rpm": 0.0, "red": 6500.0, "sel": "P", "ind": 0, "blink": false, "beam": 0, "belt": true, "haz": false, "park": false}
+var dash_span := Vector2.ZERO   # free strip between the control groups (set by main)
+
+func _gauge(c: Vector2, R: float, frac: float, max_v: int, step_v: int, label_div: int, red_from: float, unit: String) -> void:
+	var f := ThemeDB.fallback_font
+	var a0 := deg_to_rad(135.0)
+	var span := deg_to_rad(270.0)
+	dash.draw_arc(c, R, a0, a0 + span, 64, Color(1, 1, 1, 0.18), 2.0, true)
+	if red_from < 1.0:
+		dash.draw_arc(c, R - 3, a0 + span * red_from, a0 + span, 24, Color(0.92, 0.12, 0.1), 5.0, true)
+	var n := max_v / step_v
+	for i in n + 1:
+		var a := a0 + span * float(i) / n
+		var dv := Vector2(cos(a), sin(a))
+		var major := (i * step_v) % (step_v * 2) == 0 or n <= 10
+		dash.draw_line(c + dv * (R - (12.0 if major else 7.0)), c + dv * R, Color(1, 1, 1, 0.9 if major else 0.5), 2.0 if major else 1.0, true)
+		if major:
+			var t := str(i * step_v / label_div)
+			var fs := int(R * 0.16)
+			var w := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			dash.draw_string(f, c + dv * (R - 26.0 * R / 90.0) + Vector2(-w / 2, fs * 0.35), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, 0.92))
+	var na := a0 + span * clampf(frac, 0.0, 1.0)
+	dash.draw_line(c - Vector2(cos(na), sin(na)) * R * 0.12, c + Vector2(cos(na), sin(na)) * (R - 10), Color(1.0, 0.25, 0.1), 3.5, true)
+	dash.draw_circle(c, R * 0.09, Color(0.25, 0.25, 0.27))
+	var fs2 := int(R * 0.13)
+	var w2 := f.get_string_size(unit, HORIZONTAL_ALIGNMENT_LEFT, -1, fs2).x
+	dash.draw_string(f, c + Vector2(-w2 / 2, R * 0.55), unit, HORIZONTAL_ALIGNMENT_LEFT, -1, fs2, Color(1, 1, 1, 0.5))
+
 func _draw_dash() -> void:
 	var r := Rect2(Vector2.ZERO, dash.size)
-	var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.03, 0.03, 0.035, 0.96); sb.corner_radius_top_left = 40; sb.corner_radius_top_right = 40
+	var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.025, 0.027, 0.03, 0.97); sb.set_corner_radius_all(18)
 	dash.draw_style_box(sb, r)
 	var h := r.size.y
+	var w := r.size.x
 	var f := ThemeDB.fallback_font
-	var gauge := func(c: Vector2, R: float, frac: float, txt: String, sub: String, red_from: float) -> void:
-		dash.draw_arc(c, R, deg_to_rad(135), deg_to_rad(405), 48, Color(1, 1, 1, 0.25), 3.0, true)
-		if red_from < 1.0:
-			dash.draw_arc(c, R, deg_to_rad(135 + 270 * red_from), deg_to_rad(405), 16, Color(0.9, 0.15, 0.1), 4.0, true)
-		for i in 11:
-			var a := deg_to_rad(135 + 27 * i)
-			dash.draw_line(c + Vector2(cos(a), sin(a)) * (R - 8), c + Vector2(cos(a), sin(a)) * R, Color(1, 1, 1, 0.7), 2.0)
-		var na := deg_to_rad(135 + 270 * clampf(frac, 0.0, 1.0))
-		dash.draw_line(c, c + Vector2(cos(na), sin(na)) * (R - 6), Color(1.0, 0.4, 0.1), 3.0, true)
-		dash.draw_circle(c, 5, Color(0.8, 0.8, 0.8))
-		var w: float = f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, int(R * 0.42)).x
-		dash.draw_string(f, c + Vector2(-w / 2, R * 0.62), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, int(R * 0.42), Color.WHITE)
-		var w2: float = f.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, int(R * 0.2)).x
-		dash.draw_string(f, c + Vector2(-w2 / 2, R * 0.88), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, int(R * 0.2), Color(1, 1, 1, 0.6))
-	var R := h * 0.42
-	var cx := r.size.x / 2
-	gauge.call(Vector2(cx - R * 1.25, h * 0.56), R, dash_data.kmh / 260.0, str(roundi(dash_data.kmh)), "km/h", 1.0)
-	gauge.call(Vector2(cx + R * 1.25, h * 0.56), R, dash_data.rpm / 8000.0, dash_data.sel, "x1000 rpm", dash_data.red / 8000.0)
-	var lamp := func(x: float, col: Color, on_: bool, label: String) -> void:
-		dash.draw_circle(Vector2(x, h * 0.2), 7, col if on_ else Color(col.r, col.g, col.b, 0.15))
-		var w3: float = f.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
-		dash.draw_string(f, Vector2(x - w3 / 2, h * 0.2 + 20), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1, 1, 1, 0.5))
-	var bl: bool = dash_data.blink
-	lamp.call(cx - 40, Color(0.2, 1.0, 0.3), (dash_data.ind == -1 or dash_data.haz) and bl, "L")
-	lamp.call(cx + 40, Color(0.2, 1.0, 0.3), (dash_data.ind == 1 or dash_data.haz) and bl, "R")
-	lamp.call(cx - 14, Color(0.3, 0.5, 1.0), dash_data.beam == 2, "high")
-	lamp.call(cx + 14, Color(1.0, 0.2, 0.15), not dash_data.belt, "belt")
+	var d := dash_data
+	var R := minf(h * 0.44, w * 0.2)
+	_gauge(Vector2(w * 0.22, h * 0.55), R, d.kmh / 200.0, 200, 10, 1, 1.0, "km/h")
+	_gauge(Vector2(w * 0.78, h * 0.55), R, d.rpm / 8000.0, 8000, 500, 1000, d.red / 8000.0, "×1000 rpm")
+	# middle: digital speed + gear
+	var cx := w / 2
+	var t := str(roundi(d.kmh))
+	var fs := int(h * 0.27)
+	var tw := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	dash.draw_string(f, Vector2(cx - tw / 2, h * 0.56), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE)
+	var u := "km/h"; var uw := f.get_string_size(u, HORIZONTAL_ALIGNMENT_LEFT, -1, int(h * 0.08)).x
+	dash.draw_string(f, Vector2(cx - uw / 2, h * 0.67), u, HORIZONTAL_ALIGNMENT_LEFT, -1, int(h * 0.08), Color(1, 1, 1, 0.5))
+	var g: String = d.sel
+	var gw := f.get_string_size(g, HORIZONTAL_ALIGNMENT_LEFT, -1, int(h * 0.16)).x
+	dash.draw_string(f, Vector2(cx - gw / 2, h * 0.86), g, HORIZONTAL_ALIGNMENT_LEFT, -1, int(h * 0.16), Color(0.35, 0.9, 0.45))
+	# icon row: ◀ (left signal) · high beam · belt · hazard · P · ▶ (right signal)
+	var y := h * 0.17
+	var s := h * 0.07
+	var bl: bool = d.blink
+	var dim := 0.16
+	var green := Color(0.2, 1.0, 0.35)
+	var on_l: bool = (d.ind == -1 or d.haz) and bl
+	var on_r: bool = (d.ind == 1 or d.haz) and bl
+	var arrow := func(x: float, dir: float, on_: bool) -> void:
+		var col := green if on_ else Color(green.r, green.g, green.b, dim)
+		var tip := Vector2(x + dir * s * 1.2, y)
+		dash.draw_colored_polygon(PackedVector2Array([tip, Vector2(x, y - s), Vector2(x, y - s * 0.4), Vector2(x - dir * s, y - s * 0.4), Vector2(x - dir * s, y + s * 0.4), Vector2(x, y + s * 0.4), Vector2(x, y + s)]), col)
+	arrow.call(cx - w * 0.17, -1.0, on_l)
+	arrow.call(cx + w * 0.17, 1.0, on_r)
+	# high beam: a "D" lamp with horizontal rays, blue
+	var hb := Color(0.3, 0.55, 1.0, 1.0 if d.beam == 2 else dim)
+	var hx := cx - w * 0.08
+	dash.draw_arc(Vector2(hx + s * 0.2, y), s * 0.8, -PI / 2, PI / 2, 12, hb, 2.5, true)
+	dash.draw_line(Vector2(hx + s * 0.2, y - s * 0.8), Vector2(hx + s * 0.2, y + s * 0.8), hb, 2.5)
+	for k in 3:
+		var yy := y - s * 0.55 + k * s * 0.55
+		dash.draw_line(Vector2(hx - s * 0.9, yy), Vector2(hx - s * 0.15, yy), hb, 2.0)
+	# belt: a red seated figure when not buckled
+	var bc := Color(1.0, 0.2, 0.15, 1.0 if not d.belt else dim)
+	var bx := cx - w * 0.025
+	dash.draw_circle(Vector2(bx, y - s * 0.75), s * 0.28, bc)
+	dash.draw_line(Vector2(bx, y - s * 0.4), Vector2(bx - s * 0.15, y + s * 0.5), bc, 3.0)
+	dash.draw_line(Vector2(bx - s * 0.15, y + s * 0.5), Vector2(bx + s * 0.55, y + s * 0.55), bc, 3.0)
+	dash.draw_line(Vector2(bx - s * 0.5, y - s * 0.4), Vector2(bx + s * 0.4, y + s * 0.2), Color(bc.r, bc.g, bc.b, bc.a * 0.8), 2.0)
+	# hazard: red triangle outline
+	var hc := Color(1.0, 0.25, 0.2, 1.0 if d.haz and bl else dim)
+	var tx := cx + w * 0.035
+	dash.draw_polyline(PackedVector2Array([Vector2(tx, y - s), Vector2(tx + s, y + s * 0.75), Vector2(tx - s, y + s * 0.75), Vector2(tx, y - s)]), hc, 2.5, true)
+	# P (parking) in a circle, amber when in P
+	var pc := Color(1.0, 0.7, 0.15, 1.0 if d.park else dim)
+	var px := cx + w * 0.095
+	dash.draw_arc(Vector2(px, y), s * 0.85, 0, TAU, 20, pc, 2.0, true)
+	var pw := f.get_string_size("P", HORIZONTAL_ALIGNMENT_LEFT, -1, int(s * 1.3)).x
+	dash.draw_string(f, Vector2(px - pw / 2, y + s * 0.45), "P", HORIZONTAL_ALIGNMENT_LEFT, -1, int(s * 1.3), pc)
 
 func set_cockpit(on: bool, data: Dictionary) -> void:
 	dash.visible = on
 	if on:
-		var h := clampf(root.size.y * 0.27, 90, 190)
-		var w := minf(root.size.x * 0.46, h * 3.4)
-		dash.position = Vector2(root.size.x / 2 - w / 2, root.size.y - h)
+		var h := clampf(root.size.y * 0.27, 96, 200)
+		var x0 := dash_span.x if dash_span.y > dash_span.x + 200 else root.size.x * 0.27
+		var x1 := dash_span.y if dash_span.y > dash_span.x + 200 else root.size.x * 0.73
+		var w := minf(x1 - x0, h * 3.6)
+		dash.position = Vector2((x0 + x1) / 2 - w / 2, root.size.y - h)
 		dash.size = Vector2(w, h)
 		dash_data = data
 		dash.queue_redraw()
 
+var _mirror_shader: Shader
+func _mirror_mat() -> ShaderMaterial:
+	## rounded corners + a dark frame, like a real mirror (the picture is also flipped left-right)
+	if _mirror_shader == null:
+		_mirror_shader = Shader.new()
+		_mirror_shader.code = """shader_type canvas_item;
+uniform vec2 px_size = vec2(300.0, 80.0);
+uniform float radius = 14.0;
+void fragment() {
+	vec2 p = UV * px_size;
+	vec2 q = abs(p - px_size * 0.5) - (px_size * 0.5 - vec2(radius));
+	float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;
+	vec4 c = texture(TEXTURE, vec2(1.0 - UV.x, UV.y));
+	float frame = smoothstep(-5.0, -3.5, d);
+	c.rgb = mix(c.rgb, vec3(0.05), frame);
+	c.a = 1.0 - smoothstep(-1.0, 0.5, d);
+	COLOR = c;
+}"""
+	var m := ShaderMaterial.new(); m.shader = _mirror_shader
+	return m
+
 func place_mirrors(rear: bool, sides: bool) -> void:
 	var W := root.size.x
+	if mirror_rect.material == null:
+		for m in [mirror_rect, side_l, side_r]:
+			m.material = _mirror_mat(); m.flip_h = false
 	mirror_rect.visible = rear
-	var mw := clampf(W * 0.3, 180, 384); var mh := mw / 4.0
-	mirror_rect.position = Vector2(W / 2 - mw / 2, 8); mirror_rect.size = Vector2(mw, mh)
+	var mw := clampf(W * 0.24, 170, 330); var mh := mw / 3.6
+	mirror_rect.position = Vector2(W / 2 - mw / 2, 6); mirror_rect.size = Vector2(mw, mh)
 	side_l.visible = sides; side_r.visible = sides
-	var sw := mw * 0.42; var sh := mh * 0.9
-	side_l.position = Vector2(W / 2 - mw / 2 - sw - 10, 12); side_l.size = Vector2(sw, sh)
-	side_r.position = Vector2(W / 2 + mw / 2 + 10, 12); side_r.size = Vector2(sw, sh)
+	var sw := mw * 0.36; var sh := mh * 0.82
+	side_l.position = Vector2(W / 2 - mw / 2 - sw - 12, 12); side_l.size = Vector2(sw, sh)
+	side_r.position = Vector2(W / 2 + mw / 2 + 12, 12); side_r.size = Vector2(sw, sh)
+	for m in [mirror_rect, side_l, side_r]:
+		(m.material as ShaderMaterial).set_shader_parameter("px_size", m.size)
+		(m.material as ShaderMaterial).set_shader_parameter("radius", minf(m.size.y * 0.3, 16.0))
 
 # ---------------------------------------------------------------- main menu
 func show_menu(car: String, color_i: int, time: String) -> void:
@@ -331,7 +415,7 @@ func show_tab(t: String) -> void:
 	match t:
 		"drive":
 			_btn_row([["Back on the road", "reset"], ["Restart", "restart"]])
-			_btn_row([["Main menu", "menu"]])
+			_btn_row([["Speed test (60 s)", "speedtest"], ["Main menu", "menu"]])
 		"controls":
 			_opt_row("Steering control", "ctl"); _opt_row("Steering lock", "wlock"); _opt_row("Sensitivity", "steer")
 			_opt_row("Wheel return", "ret"); _opt_row("Wheel side", "side"); _opt_row("Tilt direction", "tiltInv")
@@ -343,3 +427,19 @@ func show_tab(t: String) -> void:
 		"graphics":
 			_opt_row("Quality", "quality"); _opt_row("Textures (restarts)", "tex"); _opt_row("Your car detail (restarts)", "carDetail")
 			_opt_row("Time of day", "time"); _opt_row("Show FPS", "fps")
+
+## a result box with selectable text (so the line can be copied) and an OK button
+func show_result(title: String, text: String) -> void:
+	var p := PanelContainer.new()
+	var st := _panel_style(0.94); st.set_content_margin_all(16); p.add_theme_stylebox_override("panel", st)
+	p.set_anchors_preset(Control.PRESET_CENTER); p.custom_minimum_size = Vector2(minf(root.size.x * 0.8, 820), 0)
+	var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", 10); p.add_child(vb)
+	var t := Label.new(); t.text = title; vb.add_child(t)
+	var te := TextEdit.new(); te.text = text; te.editable = false; te.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	te.custom_minimum_size = Vector2(0, 110); te.add_theme_font_size_override("font_size", 15)
+	te.add_theme_color_override("font_readonly_color", Color(1, 1, 1)); vb.add_child(te)
+	var row := HBoxContainer.new(); row.alignment = BoxContainer.ALIGNMENT_END; vb.add_child(row)
+	var cp := Button.new(); cp.text = "Copy"; cp.pressed.connect(func(): DisplayServer.clipboard_set(text); cp.text = "Copied ✓"); row.add_child(cp)
+	var okb := Button.new(); okb.text = "OK"; okb.pressed.connect(func(): p.queue_free()); row.add_child(okb)
+	root.add_child(p)
+	p.position = root.size / 2 - p.custom_minimum_size / 2 - Vector2(0, 80)

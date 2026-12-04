@@ -1,7 +1,8 @@
-// City buildings (G1): sandy walls with a window grid drawn from the world position (no textures to load),
-// shop band on the ground floor, lit windows at night (random per window).
+// City buildings (G1): sandy walls with windows drawn from the world position (no textures to load), a shop band with
+// coloured signboards on the ground floor, Hijazi wooden screens, lit windows at night. COLOR.a = facade style
+// (0 standard, 0.5 wide windows, 1 tall narrow windows with more screens). Lit per corner (cheap on phones).
 shader_type spatial;
-render_mode cull_disabled;
+render_mode cull_disabled, vertex_lighting;
 uniform float night = 0.0;
 varying vec3 wp;
 varying vec3 wn;
@@ -12,26 +13,45 @@ void vertex() {
 }
 void fragment() {
 	vec3 base = COLOR.rgb;
+	float style = COLOR.a;
 	ROUGHNESS = 0.85;
 	ALBEDO = base;
-	if (abs(wn.y) < 0.5) {
+	if (abs(wn.y) < 0.5 && base.r != base.b) {
 		float u = abs(wn.x) > 0.5 ? wp.z : wp.x;
+		float bay = style > 0.75 ? 2.4 : (style > 0.25 ? 4.2 : 3.2);
 		float fl = wp.y / 3.3;
-		vec2 cell = vec2(floor(u / 3.2), floor(fl));
-		float fu = fract(u / 3.2), fv = fract(fl);
+		vec2 cell = vec2(floor(u / bay), floor(fl));
+		float fu = fract(u / bay), fv = fract(fl);
 		bool shop = wp.y < 3.3;
-		bool win = !shop && fu > 0.24 && fu < 0.76 && fv > 0.32 && fv < 0.82;
-		bool top = fract(wp.y) > 0.0 && wp.y > 0.0;
+		float w0 = style > 0.75 ? 0.3 : (style > 0.25 ? 0.12 : 0.24);
+		float v0 = style > 0.75 ? 0.22 : 0.32;
+		bool win = !shop && fu > w0 && fu < 1.0 - w0 && fv > v0 && fv < 0.82;
+		bool frame = !shop && fu > w0 - 0.05 && fu < 1.05 - w0 && fv > v0 - 0.06 && fv < 0.88 && !win;
 		if (shop) {
-			bool glass = fu > 0.08 && fu < 0.92 && wp.y > 0.35 && wp.y < 2.6;
-			if (glass) { ALBEDO = vec3(0.16, 0.19, 0.22); ROUGHNESS = 0.2; METALLIC = 0.3; }
-			if (wp.y > 2.75 && wp.y < 3.2) { ALBEDO = mix(vec3(0.15, 0.35, 0.55), vec3(0.6, 0.15, 0.12), step(0.5, hash(cell + 7.0))); }
-			if (glass && night > 0.5 && hash(cell + 5.3) > 0.35) { EMISSION = vec3(1.0, 0.85, 0.6) * 0.22; }
+			float su = fract(u / 6.0);
+			vec2 scell = vec2(floor(u / 6.0), 0.0);
+			bool glass = su > 0.06 && su < 0.94 && wp.y > 0.35 && wp.y < 2.45;
+			if (glass) { ALBEDO = vec3(0.13, 0.15, 0.18); ROUGHNESS = 0.2; }
+			if (su < 0.06 || su > 0.94) { ALBEDO = base * 0.82; }
+			if (wp.y > 2.55 && wp.y < 3.22) {
+				float hc = hash(scell + 7.0);
+				vec3 sign = hc < 0.3 ? vec3(0.08, 0.45, 0.2) : (hc < 0.55 ? vec3(0.62, 0.1, 0.1) : (hc < 0.8 ? vec3(0.1, 0.3, 0.6) : vec3(0.85, 0.45, 0.1)));
+				// white 'lettering' marks in the middle of the board
+				float lu = fract(u * 1.6), lv = (wp.y - 2.55) / 0.67;
+				bool letter = su > 0.2 && su < 0.8 && lv > 0.35 && lv < 0.68 && lu > 0.25 && hash(vec2(floor(u * 1.6), scell.x)) > 0.3;
+				ALBEDO = letter ? vec3(0.95) : sign;
+				if (night > 0.5) { EMISSION = (letter ? vec3(1.0) : sign) * 0.5; }
+			}
+			if (glass && night > 0.5 && hash(scell + 5.3) > 0.35) { EMISSION = vec3(1.0, 0.85, 0.6) * 0.22; }
 		} else if (win) {
-			ALBEDO = vec3(0.2, 0.24, 0.28); ROUGHNESS = 0.25; METALLIC = 0.2;
-			// Hijazi wooden screen on some windows
-			if (hash(cell + 3.1) > 0.82) { ALBEDO = vec3(0.42, 0.28, 0.17) * (0.8 + 0.2 * step(0.5, fract(u * 3.0))); ROUGHNESS = 0.8; METALLIC = 0.0; }
+			ALBEDO = vec3(0.12, 0.15, 0.2); ROUGHNESS = 0.25;
+			float screens = style > 0.75 ? 0.55 : 0.82;
+			if (hash(cell + 3.1) > screens) { ALBEDO = vec3(0.4, 0.26, 0.15) * (0.8 + 0.2 * step(0.5, fract(u * 3.0))); ROUGHNESS = 0.8; }
 			if (night > 0.5 && hash(cell) > 0.45) { EMISSION = vec3(1.0, 0.82, 0.55) * (0.35 + 0.35 * hash(cell + 1.7)); }
+		} else if (frame) {
+			ALBEDO = base * 0.55 + vec3(0.06, 0.04, 0.02);
 		}
+		// a thin cornice line at each floor + darker band at the top
+		if (!shop && fv < 0.05) { ALBEDO = base * 0.86; }
 	}
 }

@@ -79,33 +79,38 @@ func _tex_mat(key: String, tint: Color, low_col: Color) -> StandardMaterial3D:
 		if ResourceLoader.exists(dir + "color.jpg"):
 			m.albedo_texture = load(dir + "color.jpg")
 			m.albedo_color = tint
-			if ResourceLoader.exists(dir + "normal.jpg"):
+			if ResourceLoader.exists(dir + "normal.jpg") and not G.lite():
 				m.normal_enabled = true; m.normal_texture = load(dir + "normal.jpg"); m.normal_scale = 0.6
-			if ResourceLoader.exists(dir + "roughness.jpg"):
+			if ResourceLoader.exists(dir + "roughness.jpg") and not G.lite():
 				m.roughness_texture = load(dir + "roughness.jpg"); m.roughness = 1.0
 			var tile := float(A.get("tile", 4))
 			m.uv1_scale = Vector3(1.0 / tile, 1.0 / tile, 1)
 			m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+			G.lite_mat(m)
 			return m
 	m.albedo_color = low_col
+	G.lite_mat(m)
 	return m
 
 func _make_mats() -> void:
-	mats.asphalt = _tex_mat("asphalt", Color8(180, 180, 180), Color8(74, 76, 80))
+	mats.asphalt = _tex_mat("asphalt", Color8(118, 118, 122), Color8(56, 58, 62))   # dark like the web
 	mats.walk = _tex_mat("pavement", Color8(242, 234, 216), Color8(205, 196, 178))
 	mats.sand = _tex_mat("sand", Color8(243, 217, 166), Color8(222, 196, 150))
 	var paint := StandardMaterial3D.new()
 	paint.vertex_color_use_as_albedo = true; paint.roughness = 0.75; paint.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mats.paint = paint
+	G.lite_mat(paint)
 	var bld := ShaderMaterial.new()
 	bld.shader = load("res://scripts/building.gdshader")
 	mats.bld = bld
 	var veg := StandardMaterial3D.new()
 	veg.vertex_color_use_as_albedo = true; veg.roughness = 0.85; veg.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mats.veg = veg
+	G.lite_mat(veg)
 	var lamp := StandardMaterial3D.new()
 	lamp.albedo_color = Color8(110, 112, 116); lamp.metallic = 0.4; lamp.roughness = 0.5
 	mats.lamp = lamp
+	G.lite_mat(lamp)
 	var head := StandardMaterial3D.new()
 	head.albedo_color = Color8(235, 235, 220); head.emission_enabled = true; head.emission = Color(1.0, 0.85, 0.55); head.emission_energy_multiplier = 0.0
 	mats.head = head
@@ -493,7 +498,16 @@ func _scenery() -> void:
 				if s + front < e.len - 6.0 and _free_spot(rect, placed):
 					placed.append(rect)
 					var floors := rng.randi_range(3, 8) if big else rng.randi_range(2, 4)
-					_box(bmb, rect, floors * 3.3 + 0.6, pal[rng.randi() % pal.size()])
+					var col: Color = pal[rng.randi() % pal.size()]
+					col.a = [0.0, 0.5, 1.0][rng.randi() % 3]   # facade style for the shader: 0 standard, 0.5 wide windows, 1 tall + screens
+					var hgt := floors * 3.3 + 0.6
+					_box(bmb, rect, hgt, col)
+					# roof: water tanks and AC boxes (Jeddah roofs)
+					for k in rng.randi_range(1, 3):
+						var sz := Vector2(rng.randf_range(1.2, 2.2), rng.randf_range(1.2, 2.2))
+						var at := rect.position + Vector2(rng.randf_range(1.5, rect.size.x - 3.5), rng.randf_range(1.5, rect.size.y - 3.5))
+						var tank := Color(0.92, 0.92, 0.92, 0.0) if k == 0 else Color(0.62, 0.62, 0.62, 0.0)   # neutral grey = no windows (shader)
+						_box_at(bmb, Rect2(at, sz), hgt, hgt + rng.randf_range(0.8, 1.6), tank)
 				s += front + rng.randf_range(1.5, 4.0)
 			# lamps + palms on the pavement
 			var t := 15.0
@@ -501,11 +515,10 @@ func _scenery() -> void:
 				var p: Vector2 = A + f * t + r * (sd * (e.hw + 0.9))
 				lamps.append({"p": p, "a": e.a + (-PI / 2 if sd > 0 else PI / 2)})   # arm over the road
 				t += 32.0
-			if big:
-				var t2 := 23.0
-				while t2 < e.len - 10.0:
-					palms.append(A + f * t2 + r * (sd * (e.hw + W - 1.2)))
-					t2 += 16.0
+			var t2 := 23.0
+			while t2 < e.len - 10.0:   # palms along every city pavement too (like the web)
+				palms.append(A + f * t2 + r * (sd * (e.hw + W - (1.2 if big else 1.0))))
+				t2 += 16.0 if big else 19.0
 		if Net.median(e.type) and e.type != "freeway":
 			var t3 := 10.0
 			while t3 < e.len - 10.0:
@@ -521,9 +534,15 @@ func _scenery() -> void:
 	_multi("Lamps", _lamp_mesh(), lamps, 320.0, false)
 	_multi("LampPools", _pool_mesh(), lamps, 260.0, false, true)
 
+func _box_at(mb: MB, rect: Rect2, h0: float, h1: float, col: Color) -> void:
+	var a := rect.position; var b := Vector2(rect.end.x, rect.position.y); var c := rect.end; var d := Vector2(rect.position.x, rect.end.y)
+	mb.quad(a, b, c, d, h1, col)
+	for pr in [[a, b], [b, c], [c, d], [d, a]]:
+		mb.vquad(pr[0], pr[1], h0, h1, col)
+
 func _box(mb: MB, rect: Rect2, h: float, col: Color) -> void:
 	var a := rect.position; var b := Vector2(rect.end.x, rect.position.y); var c := rect.end; var d := Vector2(rect.position.x, rect.end.y)
-	var roof := col.darkened(0.15)
+	var roof := col.darkened(0.15); roof.a = col.a
 	mb.quad(a, b, c, d, h, roof)
 	for pr in [[a, b], [b, c], [c, d], [d, a]]:
 		mb.vquad(pr[0], pr[1], 0.0, h, col)

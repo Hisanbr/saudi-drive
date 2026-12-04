@@ -63,7 +63,7 @@ func set_time(t: String) -> void:
 
 func set_fog(far: float) -> void:
 	fog_far = far
-	env.fog_depth_begin = far * 0.5
+	env.fog_depth_begin = far * 0.3   # distant buildings fade into the haze (like the web)
 	env.fog_depth_end = far
 
 func set_shadows(on: bool, size_far := 90.0) -> void:

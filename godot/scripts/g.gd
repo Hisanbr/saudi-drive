@@ -6,6 +6,7 @@ class_name G
 static var data := {}          # file name (no .json) -> parsed JSON
 static var SET := {}           # settings (saved in user://settings.json)
 static var loaded := false
+static var testing := false    # headless tests never write the real settings file
 
 const DEF_SET := {
 	"car": "cls", "color": 0, "ctl": "wheel", "wlock": 0, "steer": 1.0, "ret": 1.0, "side": "left", "tiltInv": false,
@@ -30,6 +31,8 @@ static func load_all() -> void:
 	loaded = true
 
 static func save_settings() -> void:
+	if testing:
+		return
 	var f := FileAccess.open("user://settings.json", FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(SET))
@@ -43,8 +46,28 @@ static func car(key := "") -> Dictionary:
 static func tuning() -> Dictionary:
 	return data.get("tuning", {})
 
+## phone build (or "-- phone" on the command line, to test the phone look on a PC)
 static func is_phone() -> bool:
-	return OS.has_feature("mobile") or DisplayServer.is_touchscreen_available() and OS.has_feature("android")
+	return OS.has_feature("mobile") or OS.get_cmdline_user_args().has("phone")
+
+## light per vertex instead of per pixel (phones): flat roads and walls look the same, the graphics chip does far less work
+static func lite() -> bool:
+	return is_phone()
+
+static func lite_mat(m: Material) -> void:
+	if lite() and m is BaseMaterial3D and (m as BaseMaterial3D).shading_mode == BaseMaterial3D.SHADING_MODE_PER_PIXEL:
+		var b := m as BaseMaterial3D
+		b.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
+		b.normal_enabled = false
+
+static func tune(path: String, def):
+	var d = tuning()
+	for k in path.split("."):
+		if d is Dictionary and d.has(k):
+			d = d[k]
+		else:
+			return def
+	return d
 
 # ---- maths (same as js/net.js)
 static func F(a: float) -> Vector2:
