@@ -185,6 +185,22 @@ look, hazard triangle) instead of words · palms on city streets too · shop sig
 window frames, more facade variety, distant buildings fading into the haze · keep: real interior in driver view.
 **Note:** layouts saved in the web app don't carry over to the Godot app (separate storage) — re-place controls once in the editor.
 
+## Owner notes 4 (4 Dec 2026, from playing web v0.42) — all go into the Godot steps (web is frozen)
+| # | Note | Where | Check |
+|---|---|---|---|
+| N4 | Some roundabout cars keep circling and never leave | G3 traffic | test: no AI car does more than 1.5 laps; every circulator exits |
+| N5 | Food / passenger comfort a bit more generous (not killing the fun): hard braking > 5 (was 4), accel > 3.5 (2.9), sideways > 5 (4.2) m/s² — numbers into tuning.json | G3 jobs | jobs test: normal city driving keeps 3 stars |
+| N6 | No fines anywhere inside the palace walls (incl. Palace Drive up to the gate) | G2 rules | test: every rule broken inside PAL = no fine |
+| N7 | Pedestrian crossings get their own lights (push-button style, like real life): sometimes walkers' turn (cars red), sometimes cars' turn; red = stop before the zebra | G2 rules + G3 pedestrians | test: car red -> stop line fine if crossed; walkers cross only on their green |
+| N8 | Quick look turns less: just enough to see both sides of a crossing (1.4 rad -> ~1.0 rad, in tuning.json) | g1-b | touch test angle |
+| N9 | **Forgiveness box** inside the palace grounds (not at the gate, not too deep): stand in it, press "Ask for forgiveness" (owner's audio) -> each press -500 SAR. In free drive, fines over **1,500 SAR** make the screen uncomfortable (red pulse at the edges) until you reduce them | G2 (pulse) + G4 (box) | test: 1,600 SAR -> pulse on; 2 presses in the box -> 600, pulse off |
+| N10 | Only the owner's nephews may play | v1.0 | see decision below |
+| N11 | **Progression** instead of sandbox: driver rating levels Learner · New Driver · Intermediate · Fine Driver · Expert (tough, not permanent, can drop), each level unlocks a car, then you buy it with money; only the first car is free; too many fines -> car impounded until the fine is paid; a bad rating locks cars until improved (missions, jobs, or N km with zero fines); more hero cars | v1.0 core (design first) | design doc + tests per rule |
+| N12 | Garage: pick cars freely, no reload (Godot already switches without reload) | G4 | test: 5 car switches, no reload |
+| N13 | Faster, lighter loading | g1-b measures load time; v1.0 target < 5 s to the menu | load time shown in the benchmark |
+| N14 | The Desert Highway is missing from the map | G2 map | test: every road incl. the highway drawn on the full map |
+Owner decision change: money now exists (cars cost money). Earlier rule "no money" is replaced by N11.
+
 ## Parity gate (before the APK switches to Godot)
 1. Every item above ticked, its Godot check passing.
 2. Training route + 7 Jeddah missions on autopilot: SAR 0, no mistakes. Every R-row violation fined exactly once.
