@@ -22,8 +22,8 @@ The web game stays live until then.
 | ID | Behaviour | Verify |
 |---|---|---|
 | F1 | Fixed physics step **1/90 s**; each frame runs `ceil(frameDt / step)` equal steps (no judder). | Godot: `physics_ticks_per_second = 90`; FPS box shows steady frame time. |
-| F2 | Data loaded from `data/*.json`: cars, rules, signs (104 SVGs), map-jeddah, places, training-route, assets, tuning. | Godot test prints counts: 5 cars, 17 fines, 17 mistakes, 104 signs, 7 missions, 14 places. |
-| F3 | Road network built from the map: nodes (junction / ring / end), edges with ~1 m centre-line points carrying `lim`, `lz`, `zone` bits, `oneway`, `rule`, `med`; node `ctl` per approach (stop / light / none), `bans`. Lane width 3.75 m; road types from `TY(lanes, med, edge)` (city kerb-to-kerb 12.3 m, avenue median 3 m, avenue3 4 m, freeway 4 lanes + 8 m median + 3.2 m shoulder). | tools/network.js (side roads both ways clean). Godot: same node/edge counts as `NET` on web (print both). |
+| F2 | Data loaded from `data/*.json`: cars, rules, signs (104 SVGs), map-jeddah, places, training-route, assets, tuning. | Godot test prints counts: 5 cars, 17 fines, 16 mistakes (rules.js lists `keepright` twice — fix in G2), 104 signs, 7 missions, 14 places. **G1: passes.** |
+| F3 | Road network built from the map: nodes (junction / ring / end), edges with ~1 m centre-line points carrying `lim`, `lz`, `zone` bits, `oneway`, `rule`, `med`; node `ctl` per approach (stop / light / none), `bans`. Lane width 3.75 m; road types from `TY(lanes, med, edge)` (city kerb-to-kerb 12.3 m, avenue median 3 m, avenue3 4 m, freeway 4 lanes + 8 m median + 3.2 m shoulder). | Godot `tests/run.gd net` against `data/net-check.json` (web mapToNet): every edge length, points, width, one-way, limit and zone, every junction size and approach control. **G1: passes.** |
 | F4 | Junction box `B = hw + cornerR(hw)` (9 m, 12 m on big roads) with **rounded kerb corners**; roundabouts with island and kerbs between arms; U-turn openings 22 m long; turnaround roundabouts at map ends. | Screenshot compare at 3 places: a light junction, a roundabout, a U-turn opening. |
 | F5 | Meshes chunked per ~250–300 m cell so off-screen / past-fog cells are not drawn. | Godot: draw calls and triangles shown in the FPS box; city < web numbers (web Lowest: 229k tris city, 75k highway, ~290 draw calls). |
 | F6 | **Android APK via GitHub Actions** (replaces the Capacitor wrapper only when Godot reaches parity); landscape, immersive, screen stays on, vibration permission; same debug keystore so it installs over. | Action builds the APK; owner installs it. **Check fps on the owner's phone in G1** (target 60, gate ≥ 55 on Medium). |
@@ -35,7 +35,7 @@ Per-car numbers are in `data/cars.json` (`accel`, `top`, `brake`, `steer`, `roll
 
 | ID | Behaviour | Verify |
 |---|---|---|
-| P1 | **Engine pull** `accel·g·max(0, 1 − (v / (1.12·top))^2.2)`; resistance `0.16 + 0.00034·v²` (+ sand `2.2 + 0.006·v²`); coasting drag `resist + 0.75`; braking `brake·b + resist`; reverse max 5 m/s. No speed limiter: top speed comes from the forces. | tools/jolt.js: 0–100 time and 100–0 stop per car (5 cars). Godot must be within ±5 % of the web numbers (record them once in G1). |
+| P1 | **Engine pull** `accel·g·max(0, 1 − (v / (1.12·top))^2.2)`; resistance `0.16 + 0.00034·v²` (+ sand `2.2 + 0.006·v²`); coasting drag `resist + 0.75`; braking `brake·b + resist`; reverse max 5 m/s. No speed limiter: top speed comes from the forces. | Godot `tests/run.gd physics`: 0–100, 100–0 and km/h after 10 s at 15/30/50/100 % per car = web Classic measured with an exact 1/90 s clock (cls 5.92 s / 2.59 s, sedan 10.07 / 2.86, hatch 11.93 / 2.94, suv 10.71 / 3.21, pickup 14.36 / 3.37). **G1: passes to 0.01 s.** (tools/jolt.js's own clock reads ~15 % low.) |
 | P2 | **Gas curve** power = pedal^0.9 (≤ 2 % = nothing). **Creep** in D/R with brake released → ~7 km/h (`creepKmh`). | tools/ignition.js (creep ≈ 6 km/h), tools/practice.js (gas curve). Sedan after 10 s: 15 %→15, 30 %→39, 50 %→60, 100 %→103 km/h. |
 | P3 | **Hold point** loss `0.6·min(1, v/28)^0.7·(1 − g)` m/s², only with the player's foot on the gas (not creep/autopilot). Sedan holds 30/50/80/100/120 km/h at ≈ 10/14/22/29/36 % (Jolt measured 8/14/23/26/39 %). | tools/palace.js (hold point line). |
 | P4 | **Brake beats gas** (brake > 8 % cancels gas; not for the autopilot). P locks the wheels. | tools/practice.js, tools/hero.js (`limiterWithBrake false`). |
@@ -170,6 +170,9 @@ Licence test + Saudi licence points (24 points = suspended; without a licence on
 multiplayer "Together" (room codes, Diwan meeting point) · desert off-road area + 4x4 · hero interiors · majestic palace, Al-Habib Press art ·
 city art (Kenney City Kits) · parking-lot mode · intercity highways (Makkah, Madinah, Al-Qassim, Riyadh, Tabuk) · Jeddah airport.
 Dropped: calm police, fuel-pump chores, racing/crime/money.
+
+## G1 status (4 Dec 2026, build g1-a)
+Done + tested headless: F1–F5, F7, P1–P10, P12–P14, K1–K7, H1–H2. Done, checked by screenshots: V1–V7, S1–S2. Waiting: F6 (APK on the owner's phone + FPS), K8 (vibration on the phone). P11 car crashes come with traffic in G3 (walls/kerbs/island already stop you).
 
 ## Parity gate (before the APK switches to Godot)
 1. Every item above ticked, its Godot check passing.

@@ -1,0 +1,323 @@
+class_name PlayerCar
+extends Node3D
+## Your car's 3D model — the web's heroMesh() / kenneyMesh() (js/src/02-models.js): sized to the garage length,
+## front turned to -Z, four wheels found by material + corner and put on pivots (spin + steer), paint recoloured,
+## glass see-through, head / brake / indicator lamps. Body lean (roll / pitch) comes from the physics feel.
+
+var C: Dictionary
+var body := Node3D.new()        # leans
+var wheels: Array = []          # {pivot: Node3D, spin: Node3D, front: bool, r: float}
+var paint_mats: Array = []
+var lamp_mats := {}             # head, tail, ind_l, ind_r, reverse
+var head_light: SpotLight3D
+var size := Vector3(1.8, 1.45, 4.8)
+var seat := Vector3(-0.37, 1.15, 0.2)   # driver's eye, car-local (left-hand drive)
+var hero := false
+var spin_a := 0.0
+
+func setup(car: Dictionary, color: Color, detail := "auto") -> void:
+	C = car
+	add_child(body)
+	var H: Dictionary = C.get("hero", {})
+	var ok := false
+	if not H.is_empty():
+		var file: String = H.get("file", "")
+		var phone := OS.has_feature("mobile")
+		if (detail == "light" or (detail == "auto" and phone)) and H.has("lo"):
+			file = H["lo"]
+		var path := "res://models/" + file
+		if ResourceLoader.exists(path):
+			ok = _hero(load(path).instantiate(), H, color)
+	if not ok:
+		var mp := "res://models/%s.glb" % C.get("model", "sedan")
+		if ResourceLoader.exists(mp):
+			_kenney(load(mp).instantiate(), color)
+	_lamps()
+	seat = Vector3(-size.x * 0.21, float(C.get("seat", 1.2)), -size.z * 0.02)
+
+# ---------------------------------------------------------------- hero (detailed glTF)
+func _collect(n: Node, out: Array) -> void:
+	if n is MeshInstance3D and n.mesh:
+		out.append(n)
+	for c in n.get_children():
+		_collect(c, out)
+
+func _hero(src: Node3D, H: Dictionary, color: Color) -> bool:
+	add_child(src)   # temporarily, for global transforms
+	var mis: Array = []
+	_collect(src, mis)
+	if mis.is_empty():
+		src.queue_free(); return false
+	var to_root := global_transform.affine_inverse()
+	# bounding box in our space
+	var bb := AABB()
+	var first := true
+	for mi in mis:
+		var tr: Transform3D = to_root * mi.global_transform
+		var ab: AABB = tr * mi.mesh.get_aabb()
+		bb = ab if first else bb.merge(ab)
+		first = false
+	var flip: bool = H.get("front", "-z") == "+z"
+	var s := float(C.len) / bb.size.z
+	var c0 := bb.get_center()
+	# our space: centred on x/z, wheels on the ground (y = 0 at the bottom), front = -Z
+	var fix := Transform3D(Basis(Vector3.UP, PI if flip else 0.0).scaled(Vector3.ONE * s), Vector3.ZERO)
+	fix = fix * Transform3D(Basis(), -Vector3(c0.x, bb.position.y, c0.z))
+	size = bb.size * s
+	var re_w := RegEx.create_from_string(H.get("wheels", "WHEEL"))
+	var re_t := RegEx.create_from_string(H.get("tyre", "TIRE"))
+	var re_p := RegEx.create_from_string(H.get("paint", "PAINT"))
+	var re_g := RegEx.create_from_string(H.get("glass", "GLASS"))
+	var re_l := RegEx.create_from_string(H.get("lights", "LIGHT"))
+	var body_parts := {}     # material -> SurfaceTool-like arrays
+	var wheel_parts := [{}, {}, {}, {}]   # per corner: material -> arrays
+	var tyre_box := [null, null, null, null]
+	for mi in mis:
+		var tr: Transform3D = fix * (to_root * mi.global_transform)
+		var nb := tr.basis.inverse().transposed()
+		var mesh: Mesh = mi.mesh
+		for si in mesh.get_surface_count():
+			var mat: Material = mi.get_active_material(si)
+			var mname := mat.resource_name if mat else ""
+			var arr := mesh.surface_get_arrays(si)
+			var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var norms = arr[Mesh.ARRAY_NORMAL]
+			var uvs = arr[Mesh.ARRAY_TEX_UV]
+			var idx = arr[Mesh.ARRAY_INDEX]
+			if idx == null or (idx as PackedInt32Array).is_empty():
+				idx = PackedInt32Array(range(verts.size()))
+			var V := PackedVector3Array(); V.resize(verts.size())
+			var N := PackedVector3Array(); N.resize(verts.size())
+			for i in verts.size():
+				V[i] = tr * verts[i]
+				N[i] = (nb * (norms[i] if norms != null and i < norms.size() else Vector3.UP)).normalized()
+			var is_wheel := re_w.search(mname) != null
+			if is_wheel:
+				var is_tyre := re_t.search(mname) != null
+				for t in range(0, idx.size(), 3):
+					var cen: Vector3 = (V[idx[t]] + V[idx[t + 1]] + V[idx[t + 2]]) / 3.0
+					var k := (1 if cen.x > 0 else 0) + (2 if cen.z > 0 else 0)   # 0 FL 1 FR 2 RL 3 RR (front = -z)
+					_add_tri(wheel_parts[k], mat, V, N, uvs, idx, t)
+					if is_tyre:
+						for j in 3:
+							var p: Vector3 = V[idx[t + j]]
+							tyre_box[k] = AABB(p, Vector3.ZERO) if tyre_box[k] == null else tyre_box[k].expand(p)
+			else:
+				for t in range(0, idx.size(), 3):
+					_add_tri(body_parts, mat, V, N, uvs, idx, t)
+	remove_child(src); src.queue_free()
+	# body
+	var am := ArrayMesh.new()
+	for mat in body_parts:
+		var m2: Material = _style(mat, re_p, re_g, re_l, color)
+		_commit(am, body_parts[mat], m2)
+	var bmi := MeshInstance3D.new(); bmi.mesh = am; body.add_child(bmi)
+	# wheels on pivots
+	for k in 4:
+		if tyre_box[k] == null:
+			continue
+		var tb: AABB = tyre_box[k]
+		var cen := tb.get_center()
+		var piv := Node3D.new(); piv.position = cen; add_child(piv)
+		var sp := Node3D.new(); piv.add_child(sp)
+		var wm := ArrayMesh.new()
+		for mat in wheel_parts[k]:
+			var P: Array = wheel_parts[k][mat]
+			var V2: PackedVector3Array = P[0]
+			for i in V2.size():
+				V2[i] -= cen
+			P[0] = V2
+			_commit(wm, P, _style(mat, re_p, re_g, re_l, color))
+		var wmi := MeshInstance3D.new(); wmi.mesh = wm; sp.add_child(wmi)
+		wheels.append({"pivot": piv, "spin": sp, "front": k < 2, "r": maxf(tb.size.y / 2.0, 0.2)})
+	hero = true
+	return true
+
+func _add_tri(parts: Dictionary, mat, V: PackedVector3Array, N: PackedVector3Array, uvs, idx, t: int) -> void:
+	if not parts.has(mat):
+		parts[mat] = [PackedVector3Array(), PackedVector3Array(), PackedVector2Array()]
+	var P: Array = parts[mat]
+	for j in 3:
+		var i: int = idx[t + j]
+		P[0].append(V[i]); P[1].append(N[i]); P[2].append(uvs[i] if uvs != null and i < uvs.size() else Vector2.ZERO)
+
+func _commit(am: ArrayMesh, P: Array, mat: Material) -> void:
+	if P[0].is_empty():
+		return
+	var arr := []; arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = P[0]; arr[Mesh.ARRAY_NORMAL] = P[1]; arr[Mesh.ARRAY_TEX_UV] = P[2]
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	am.surface_set_material(am.get_surface_count() - 1, mat)
+
+func _style(mat, re_p: RegEx, re_g: RegEx, re_l: RegEx, color: Color) -> Material:
+	if mat == null:
+		return StandardMaterial3D.new()
+	var nm: String = mat.resource_name
+	if re_p.search(nm) != null and mat is BaseMaterial3D:
+		var m: BaseMaterial3D = mat.duplicate()
+		m.albedo_color = color; m.albedo_texture = null
+		m.metallic = 0.55; m.roughness = 0.22
+		if m is StandardMaterial3D:
+			(m as StandardMaterial3D).clearcoat_enabled = false
+		paint_mats.append(m)
+		return m
+	if re_g.search(nm) != null and mat is BaseMaterial3D:
+		var g: BaseMaterial3D = mat.duplicate()
+		g.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		g.albedo_color = Color(0.12, 0.14, 0.16, 0.38); g.metallic = 0.2; g.roughness = 0.05
+		return g
+	if re_l.search(nm) != null and mat is BaseMaterial3D:
+		var l: BaseMaterial3D = mat.duplicate()
+		l.emission_enabled = true; l.emission = Color(1, 0.95, 0.8); l.emission_energy_multiplier = 0.0
+		lamp_mats["model"] = l
+		return l
+	if mat is BaseMaterial3D:
+		(mat as BaseMaterial3D).cull_mode = BaseMaterial3D.CULL_DISABLED
+	return mat
+
+# ---------------------------------------------------------------- Kenney model (fallback / traffic look)
+func _kenney(src: Node3D, color: Color) -> void:
+	add_child(src)
+	var mis: Array = []
+	_collect(src, mis)
+	var to_root := global_transform.affine_inverse()
+	var bb := AABB(); var first := true
+	for mi in mis:
+		var ab: AABB = (to_root * mi.global_transform) * mi.mesh.get_aabb()
+		bb = ab if first else bb.merge(ab); first = false
+	var s := float(C.len) / bb.size.z
+	remove_child(src)
+	var inner := Node3D.new(); body.add_child(inner)
+	inner.add_child(src)
+	src.scale = Vector3.ONE * s
+	src.rotation.y = PI   # Kenney cars face +z; ours face -z
+	var c0 := bb.get_center()
+	src.position = Vector3(c0.x * s, -bb.position.y * s, c0.z * s)
+	size = bb.size * s
+	_recolor_kenney(mis, color)
+	for mi in mis:
+		var nm: String = mi.get_parent().name if mi.get_parent() != src else mi.name
+		for nn in [mi.name, nm]:
+			if String(nn).begins_with("wheel-") and String(nn) != "wheel-back":
+				var piv: Node3D = mi if String(mi.name).begins_with("wheel") else mi.get_parent()
+				wheels.append({"pivot": piv, "spin": piv, "front": String(nn).contains("front"), "r": 0.3 * s, "kenney": true, "y0": piv.rotation.y})
+				break
+
+func _recolor_kenney(mis: Array, color: Color) -> void:
+	## the body paint = the most-used saturated colour cell of the colour-map texture, replaced by the chosen colour
+	for mi in mis:
+		var mat: Material = mi.get_active_material(0)
+		if not (mat is BaseMaterial3D) or (mat as BaseMaterial3D).albedo_texture == null:
+			continue
+		var tex: Texture2D = (mat as BaseMaterial3D).albedo_texture
+		var img := tex.get_image()
+		if img == null:
+			return
+		if img.is_compressed():
+			img.decompress()
+		var counts := {}
+		var arr: Array = mi.mesh.surface_get_arrays(0)
+		var uvs: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV]
+		for uv in uvs:
+			var px := img.get_pixel(clampi(int(uv.x * img.get_width()), 0, img.get_width() - 1), clampi(int(uv.y * img.get_height()), 0, img.get_height() - 1))
+			if px.s > 0.35 and px.v > 0.25:
+				counts[px.to_html(false)] = counts.get(px.to_html(false), 0) + 1
+		if counts.is_empty():
+			continue
+		var best: String = counts.keys()[0]
+		for k in counts:
+			if counts[k] > counts[best]:
+				best = k
+		var bc := Color.html(best)
+		var out := img.duplicate()
+		for i in out.get_width():
+			for j in out.get_height():
+				var p: Color = out.get_pixel(i, j)
+				if absf(p.r - bc.r) + absf(p.g - bc.g) + absf(p.b - bc.b) < 0.02:
+					out.set_pixel(i, j, color)
+		var m2: BaseMaterial3D = mat.duplicate()
+		m2.albedo_texture = ImageTexture.create_from_image(out)
+		for m in mis:
+			m.material_override = m2
+		paint_mats.append(m2)
+		return
+
+# ---------------------------------------------------------------- lamps
+func _lamp_mat(c: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c.darkened(0.5); m.emission_enabled = true; m.emission = c; m.emission_energy_multiplier = 0.0
+	return m
+
+func _lamps() -> void:
+	var H: Dictionary = C.get("hero", {})
+	var lf: Array = H.get("lamps", {}).get("front", [0.34, 0.5])
+	var lr: Array = H.get("lamps", {}).get("rear", [0.36, 0.6])
+	var W := size.x; var Ht := size.y; var L := size.z
+	lamp_mats.head = _lamp_mat(Color(1.0, 0.97, 0.85))
+	lamp_mats.tail = _lamp_mat(Color(1.0, 0.08, 0.05))
+	lamp_mats.ind_l = _lamp_mat(Color(1.0, 0.55, 0.05))
+	lamp_mats.ind_r = _lamp_mat(Color(1.0, 0.55, 0.05))
+	lamp_mats.rev = _lamp_mat(Color(1, 1, 1))
+	var mk := func(mat: Material, pos: Vector3, sz: Vector3) -> void:
+		var q := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = sz; q.mesh = bm; q.material_override = mat
+		q.position = pos; q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; body.add_child(q)
+	for sd in [-1.0, 1.0]:
+		mk.call(lamp_mats.head, Vector3(sd * float(lf[0]) * W, float(lf[1]) * Ht, -L / 2 + 0.06), Vector3(0.3, 0.09, 0.04))
+		mk.call(lamp_mats.tail, Vector3(sd * float(lr[0]) * W, float(lr[1]) * Ht, L / 2 - 0.06), Vector3(0.32, 0.1, 0.04))
+		mk.call(lamp_mats.ind_l if sd < 0 else lamp_mats.ind_r, Vector3(sd * (W / 2 - 0.08), float(lf[1]) * Ht - 0.06, -L / 2 + 0.2), Vector3(0.06, 0.06, 0.18))
+		mk.call(lamp_mats.ind_l if sd < 0 else lamp_mats.ind_r, Vector3(sd * (W / 2 - 0.08), float(lr[1]) * Ht, L / 2 - 0.22), Vector3(0.06, 0.06, 0.18))
+	mk.call(lamp_mats.rev, Vector3(0.15, float(lr[1]) * Ht - 0.08, L / 2 - 0.05), Vector3(0.12, 0.06, 0.03))
+	head_light = SpotLight3D.new()
+	head_light.position = Vector3(0, float(lf[1]) * Ht, -L / 2 - 0.1)
+	head_light.rotation_degrees.x = -7.0   # aimed down onto the road
+	head_light.spot_angle = 34.0; head_light.spot_range = 45.0; head_light.light_energy = 0.0; head_light.spot_attenuation = 0.6
+	head_light.light_color = Color(1.0, 0.95, 0.85); head_light.shadow_enabled = false
+	add_child(head_light)
+	# soft contact shadow under the car
+	var sh := MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2(W * 1.08, L * 1.04); sh.mesh = pm
+	var sm := StandardMaterial3D.new(); sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sm.albedo_color = Color(0, 0, 0, 0.45); sm.albedo_texture = _soft_tex()
+	sh.material_override = sm; sh.position.y = 0.05; sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(sh)
+
+func _soft_tex() -> ImageTexture:
+	var img := Image.create(32, 64, false, Image.FORMAT_RGBA8)
+	for i in 32:
+		for j in 64:
+			var dx := absf(i - 15.5) / 16.0; var dy := absf(j - 31.5) / 32.0
+			var k := clampf((1.0 - maxf(dx, dy)) * 3.0, 0.0, 1.0)
+			img.set_pixel(i, j, Color(1, 1, 1, k))
+	return ImageTexture.create_from_image(img)
+
+## per frame: lamps (beam 0/1/2, brake, reverse, indicators blinking), wheels (spin + steer), body lean
+func update_visual(sim: CarSim, dt: float, beam: int, ind_on_l: bool, ind_on_r: bool, night: bool) -> void:
+	lamp_mats.head.emission_energy_multiplier = (2.5 if beam > 0 else 0.0)
+	lamp_mats.tail.emission_energy_multiplier = (4.0 if sim.braking and sim.engine else (1.2 if beam > 0 else 0.0))
+	lamp_mats.ind_l.emission_energy_multiplier = 4.0 if ind_on_l else 0.0
+	lamp_mats.ind_r.emission_energy_multiplier = 4.0 if ind_on_r else 0.0
+	lamp_mats.rev.emission_energy_multiplier = 3.0 if sim.gear < 0 and sim.engine else 0.0
+	if lamp_mats.has("model"):
+		lamp_mats.model.emission_energy_multiplier = 1.5 if beam > 0 else 0.0
+	head_light.light_energy = (0.0 if beam == 0 or not night else (6.0 if beam == 1 else 8.0))
+	head_light.spot_range = 45.0 if beam <= 1 else 110.0
+	head_light.spot_angle = 34.0 if beam <= 1 else 26.0
+	head_light.rotation_degrees.x = -7.0 if beam <= 1 else -3.0
+	var r := 0.33
+	if not wheels.is_empty():
+		r = wheels[0].r
+	spin_a += sim.v / maxf(r, 0.2) * dt
+	var steer_ang: float = sim.steer * 0.62
+	for w in wheels:
+		if w.get("kenney", false):
+			w.pivot.rotation = Vector3(-spin_a if absf(w.y0) < 1.5 else spin_a, w.y0 + (-steer_ang if w.front else 0.0), 0)
+		else:
+			w.pivot.rotation.y = -steer_ang if w.front else 0.0
+			w.spin.rotation.x = -spin_a
+	var roll := clampf(sim.feel_lat * 0.011 * float(C.get("roll", 1.0)), -0.07, 0.07)
+	var pitch := clampf(sim.feel_lon * 0.006 * float(C.get("roll", 1.0)), -0.05, 0.05)
+	body.rotation = Vector3(-pitch, 0, -roll)
+
+func set_color(c: Color) -> void:
+	for m in paint_mats:
+		if m is BaseMaterial3D and (m as BaseMaterial3D).albedo_texture == null:
+			(m as BaseMaterial3D).albedo_color = c

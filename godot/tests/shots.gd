@@ -1,0 +1,59 @@
+extends Node3D
+## Visual check (run with a screen, e.g. xvfb): builds the world and saves screenshots to user:// (/tmp/sdz-shots if set).
+## godot --path godot res://tests/shots.tscn -- <time>
+var out := "/tmp/sdz-shots/"
+
+func _ready() -> void:
+	G.load_all()
+	DirAccess.make_dir_recursive_absolute(out)
+	var args := OS.get_cmdline_user_args()
+	var net := Net.new().build(G.data["map-jeddah"])
+	var t0 := Time.get_ticks_msec()
+	var w := World.new(); add_child(w); w.build(net, args[1] if args.size() > 1 else "medium")
+	print("world built in ", Time.get_ticks_msec() - t0, " ms: ", w.stats)
+	var at := Atmos.new(); add_child(at)
+	var tm: String = args[0] if args.size() > 0 else "day"
+	at.set_time(tm); w.set_night(tm == "night")
+	var cam := Camera3D.new(); add_child(cam); cam.current = true; cam.fov = 60; cam.far = 900
+	var spots := []
+	for n in net.nodes:
+		if n.kind == "junction" and n.light and spots.size() < 1:
+			spots.append(["junction", Vector2(n.x, n.y)])
+	for n in net.nodes:
+		if n.kind == "junction" and not n.light and n.type == "city":
+			spots.append(["city", Vector2(n.x, n.y)]); break
+	for n in net.nodes:
+		if n.kind == "ring":
+			spots.append(["ring", Vector2(n.x, n.y)]); break
+	for e in net.edges:
+		if e.type == "freeway":
+			spots.append(["freeway", Vector2(e.x0, e.y0).lerp(Vector2(e.x1, e.y1), 0.3)]); break
+	if tm == "night":
+		var e0: Dictionary = net.edges[3]
+		spots = [["lamp", Vector2(e0.x0, e0.y0).lerp(Vector2(e0.x1, e0.y1), 0.5)]]
+	for sp in spots:
+		var c: Vector2 = sp[1]
+		var nd := net.node_at(c.x, c.y)
+		var from := c + Vector2(-38, -30)
+		var look := c
+		if sp[0] == "lamp":
+			var e1: Dictionary = net.edges[3]
+			from = c - G.F(e1.a) * 30.0 + G.RT(e1.a) * 3.0; look = c
+		elif not nd.is_empty():
+			var e: Dictionary = nd.edges[0]
+			var E := net.edge_end(e, nd)
+			var f := G.F(E.hIn); var r := G.RT(E.hIn)
+			from = E.p - f * 40.0 + r * float(e.off)
+			look = E.p + f * 10.0
+		else:
+			for e in net.edges:
+				if e.type == "freeway":
+					from = Vector2(e.x0, e.y0).lerp(Vector2(e.x1, e.y1), 0.3) + G.RT(e.a) * float(e.off); look = from + G.F(e.a) * 60.0; break
+		cam.position = G.v3(from.x, from.y, 5.0)
+		cam.look_at(G.v3(look.x, look.y, 0.0))
+		at.follow(cam.position)
+		for i in 4:
+			await get_tree().process_frame
+		get_viewport().get_texture().get_image().save_png(out + "%s-%s.png" % [sp[0], tm])
+		print("shot ", sp[0], " draw calls: ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), " objects: ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME), " prims: ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
+	get_tree().quit()

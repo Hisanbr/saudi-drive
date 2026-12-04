@@ -1,0 +1,63 @@
+class_name G
+## Shared helpers + game data (read from res://data/*.json — made by tools/export-data.js from the web js files).
+## Coordinates are the web game's: x = east, y = north (metres), heading a: 0 = north, + clockwise.
+## In 3D: Vector3(x, height, -y). A node faces -Z, so its rotation.y = -a.
+
+static var data := {}          # file name (no .json) -> parsed JSON
+static var SET := {}           # settings (saved in user://settings.json)
+static var loaded := false
+
+const DEF_SET := {
+	"car": "cls", "color": 0, "ctl": "wheel", "wlock": 0, "steer": 1.0, "ret": 1.0, "side": "left", "tiltInv": false,
+	"cam": "chase", "look": false, "mirror": true, "sidemir": true, "aids": true, "cards": true, "trail": true,
+	"snd": true, "chime": true, "good": true, "vib": "light", "quality": "auto", "tex": "auto", "carDetail": "auto",
+	"time": "day", "fps": false, "btnSize": 1.0, "btnAlpha": 0.85, "layout": {}, "ptab": "drive",
+}
+
+static func load_all() -> void:
+	if loaded:
+		return
+	for f in ["cars", "rules", "signs", "map-jeddah", "places-jeddah", "training-route", "assets", "tuning", "net-check", "index"]:
+		var p := "res://data/%s.json" % f
+		if FileAccess.file_exists(p):
+			data[f] = JSON.parse_string(FileAccess.get_file_as_string(p))
+	SET = DEF_SET.duplicate(true)
+	if FileAccess.file_exists("user://settings.json"):
+		var s = JSON.parse_string(FileAccess.get_file_as_string("user://settings.json"))
+		if s is Dictionary:
+			for k in s:
+				SET[k] = s[k]
+	loaded = true
+
+static func save_settings() -> void:
+	var f := FileAccess.open("user://settings.json", FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(SET))
+
+static func car(key := "") -> Dictionary:
+	var cars: Dictionary = data["cars"]["cars"]
+	if key == "":
+		key = SET.get("car", "cls")
+	return cars.get(key, cars["cls"])
+
+static func tuning() -> Dictionary:
+	return data.get("tuning", {})
+
+static func is_phone() -> bool:
+	return OS.has_feature("mobile") or DisplayServer.is_touchscreen_available() and OS.has_feature("android")
+
+# ---- maths (same as js/net.js)
+static func F(a: float) -> Vector2:
+	return Vector2(sin(a), cos(a))
+static func RT(a: float) -> Vector2:
+	return Vector2(cos(a), -sin(a))
+static func wrapA(a: float) -> float:
+	while a > PI:
+		a -= TAU
+	while a < -PI:
+		a += TAU
+	return a
+static func v3(x: float, y: float, h := 0.0) -> Vector3:
+	return Vector3(x, h, -y)
+static func hexcol(s: String) -> Color:
+	return Color.html(s)

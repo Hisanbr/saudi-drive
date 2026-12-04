@@ -2,3 +2,11 @@ native/node_modules/
 native/www/
 native/android/
 SaudiDrive.apk
+# Godot (G1): copies made by tools/godot-sync.sh + Godot's own cache
+godot/data/
+godot/models/
+godot/audio/
+godot/skies/
+godot/textures/
+godot/.godot/
+godot/build/

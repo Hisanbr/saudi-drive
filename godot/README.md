@@ -1,0 +1,43 @@
+# Road to KSA: Rukhsa — Godot version
+
+Engine: **Godot 4.7.2**, Compatibility renderer (GLES3: fastest on phones, and testable here with software rendering).
+Status: **G1 in progress** (build labels g1-a, g1-b …; G1 becomes v0.50 when every G1 item in `docs/GODOT-PARITY.md` passes).
+The web game stays live until the Godot version passes the parity gate.
+
+## Rules
+- **Numbers come from `data/*.json`** (made by `tools/export-data.js` from the web js files). Never type a tuning number
+  into GDScript; if one is missing, add it to `js/tuning.js` first.
+- Coordinates are the web game's: x = east, y = north, heading 0 = north (+ clockwise); 3D = Vector3(x, height, −y).
+- Every feature gets a headless test in `tests/run.gd` (same checks as the web's `tools/*.js`).
+
+## Files
+| File | What |
+|---|---|
+| `scripts/g.gd` | data loader, settings (user://settings.json), maths helpers |
+| `scripts/net.gd` | road network = port of `js/net.js` mapToNet (checked against `data/net-check.json`) |
+| `scripts/world.gd` + `building.gdshader` | 3D map: roads, junction boxes with rounded corners, roundabouts, medians, kerbs, pavements, markings, lane arrows, buildings, palms, street lamps (merged per 250 m cell) |
+| `scripts/atmos.gd` | sky, sun + shadows, fog, day / sunset / night |
+| `scripts/car_sim.gd` | your car's physics (exact port of the web Classic model), gearbox, ignition + P R N D |
+| `scripts/drive.gd` | car on the network: kerbs / walls / island, sand, off-road chip, out of bounds |
+| `scripts/player.gd` | your car's 3D model: hero glTF (wheels on pivots, paint, glass, lamps) or Kenney model, body lean |
+| `scripts/controls.gd` | touch (web layout) + keyboard, layout editor |
+| `scripts/engine_audio.gd` | engine loops by rpm, filter, cuts, pops, turbo, wind, rumble, squeal, horn, tick, starter |
+| `scripts/ui.gd` | main menu, pause tabs, HUD, toasts, cockpit dashboard, mirrors |
+| `scripts/main.gd` | the game loop (n equal steps per frame, ≤ 1/90 s), cameras, mirrors, aids, quality, tilt |
+
+## Commands (from the repository root)
+```
+sh tools/godot-sync.sh                    # copy data/ + models/ + audio/ + textures/ into godot/ (not committed)
+GODOT=/path/to/godot sh tools/godot-test.sh data net physics ignition world drive touch
+GODOT=/path/to/godot sh tools/godot-play.sh day touch 844x390   # plays a few seconds, screenshots in /tmp/sdz-shots
+GODOT=/path/to/godot sh tools/godot-shots.sh night medium       # world-only screenshots
+```
+`godot-sync.sh` needs `gltf-transform` (npm i @gltf-transform/cli@4): Godot can't read meshopt-compressed glTF, so the
+hero models are decompressed on the way in.
+
+## Android
+`.github/workflows/godot-android.yml` runs on every push that touches the Godot side: tests first, then a release
+export (arm64) signed with `native/debug.keystore`, uploaded to the GitHub release **godot-test**:
+https://github.com/Hisanbr/saudi-drive/releases/download/godot-test/RukhsaGodot.apk
+Package `com.hisan.rukhsa.godot`, name "Rukhsa (Godot test)" — it installs **next to** the current app.
+The phone APK ships 1K textures only (2K and the HDR skies are excluded).

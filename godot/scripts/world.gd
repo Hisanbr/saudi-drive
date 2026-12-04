@@ -1,0 +1,640 @@
+class_name World
+extends Node3D
+## Builds the Jeddah map in 3D from the road network — a port of js/src/01-world.js (roads, junction boxes with
+## rounded kerb corners, roundabouts, medians, pavements, kerbs, markings) plus simple city scenery (buildings with
+## windows, palms, street lamps). Everything is merged per 250 m cell and per material, so cells off screen or
+## past the fog are not drawn.
+
+const CHUNK := 250.0
+var net: Net
+var corners: Array = []      # rounded junction corners {c: Vector2, R, W} (the kerb physics uses them)
+var solids: Array = []       # walls at dead ends {x, y, a, w, d}
+var reserved: Array = []     # Rect2 areas kept free of ordinary buildings (palace grounds, practice lot)
+var mats := {}
+var rng := RandomNumberGenerator.new()
+var lamp_heads: Array = []   # MeshInstance3D / MultiMeshInstance3D shown lit at night
+var light_pools: Array = []
+var tex_level := "medium"    # low (colours only) | medium (1k) | high (2k)
+var stats := {"cells": 0, "meshes": 0, "buildings": 0, "palms": 0, "lamps": 0}
+
+class MB:
+	## mesh builder: quads into per-cell arrays (x, y map coords -> Vector3(x, h, -y)); uv = world metres
+	var cells := {}
+	var colored := false
+	func _cell(x: float, y: float) -> Array:
+		var k := Vector2i(floori(x / 250.0), floori(y / 250.0))
+		if not cells.has(k):
+			cells[k] = [PackedVector3Array(), PackedVector2Array(), PackedColorArray(), PackedVector3Array()]
+		return cells[k]
+	func quad(a: Vector2, b: Vector2, c: Vector2, d: Vector2, h: float, col := Color.WHITE) -> void:
+		var m := _cell(a.x, a.y)
+		var Q := [a, b, c, a, c, d]
+		if (b - a).cross(c - a) + (c - a).cross(d - a) < 0.0:   # keep every flat face wound the same way (faces up)
+			Q = [a, d, c, a, c, b]
+		for q in Q:
+			m[0].append(Vector3(q.x, h, -q.y)); m[1].append(Vector2(q.x, -q.y)); m[2].append(col); m[3].append(Vector3.UP)
+	func vquad(a: Vector2, b: Vector2, h0: float, h1: float, col := Color.WHITE) -> void:
+		## vertical face from a to b, heights h0..h1
+		var m := _cell(a.x, a.y)
+		var n := Vector3(b.y - a.y, 0, b.x - a.x).normalized()
+		var P := [Vector3(a.x, h0, -a.y), Vector3(b.x, h0, -b.y), Vector3(b.x, h1, -b.y), Vector3(a.x, h1, -a.y)]
+		for i in [0, 1, 2, 0, 2, 3]:
+			m[0].append(P[i]); m[1].append(Vector2(P[i].x + P[i].z, P[i].y)); m[2].append(col); m[3].append(n)
+	func tri(a: Vector2, b: Vector2, c: Vector2, h: float, col := Color.WHITE) -> void:
+		var m := _cell(a.x, a.y)
+		var Q := [a, b, c] if (b - a).cross(c - a) >= 0.0 else [a, c, b]
+		for q in Q:
+			m[0].append(Vector3(q.x, h, -q.y)); m[1].append(Vector2(q.x, -q.y)); m[2].append(col); m[3].append(Vector3.UP)
+	func build(parent: Node3D, mat: Material, vis_end: float, stats: Dictionary) -> void:
+		for k in cells:
+			var m: Array = cells[k]
+			if m[0].is_empty():
+				continue
+			var arr := []
+			arr.resize(Mesh.ARRAY_MAX)
+			arr[Mesh.ARRAY_VERTEX] = m[0]; arr[Mesh.ARRAY_TEX_UV] = m[1]; arr[Mesh.ARRAY_NORMAL] = m[3]
+			if colored:
+				arr[Mesh.ARRAY_COLOR] = m[2]
+			var am := ArrayMesh.new()
+			am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+			am.surface_set_material(0, mat)
+			var mi := MeshInstance3D.new()
+			mi.mesh = am
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			if vis_end > 0.0:
+				mi.visibility_range_end = vis_end
+			parent.add_child(mi)
+			stats.meshes += 1
+
+# ---------------------------------------------------------------- materials
+func _tex_mat(key: String, tint: Color, low_col: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.roughness = 0.9
+	var A: Dictionary = G.data.get("assets", {}).get("textures", {}).get(key, {})
+	if tex_level != "low" and not A.is_empty():
+		var dir := "res://%s/%s/" % [A["dir"], "2k" if tex_level == "high" else "1k"]
+		if not ResourceLoader.exists(dir + "color.jpg"):
+			dir = "res://%s/1k/" % A["dir"]   # the phone app ships 1K only
+		if ResourceLoader.exists(dir + "color.jpg"):
+			m.albedo_texture = load(dir + "color.jpg")
+			m.albedo_color = tint
+			if ResourceLoader.exists(dir + "normal.jpg"):
+				m.normal_enabled = true; m.normal_texture = load(dir + "normal.jpg"); m.normal_scale = 0.6
+			if ResourceLoader.exists(dir + "roughness.jpg"):
+				m.roughness_texture = load(dir + "roughness.jpg"); m.roughness = 1.0
+			var tile := float(A.get("tile", 4))
+			m.uv1_scale = Vector3(1.0 / tile, 1.0 / tile, 1)
+			m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+			return m
+	m.albedo_color = low_col
+	return m
+
+func _make_mats() -> void:
+	mats.asphalt = _tex_mat("asphalt", Color8(180, 180, 180), Color8(74, 76, 80))
+	mats.walk = _tex_mat("pavement", Color8(242, 234, 216), Color8(205, 196, 178))
+	mats.sand = _tex_mat("sand", Color8(243, 217, 166), Color8(222, 196, 150))
+	var paint := StandardMaterial3D.new()
+	paint.vertex_color_use_as_albedo = true; paint.roughness = 0.75; paint.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mats.paint = paint
+	var bld := ShaderMaterial.new()
+	bld.shader = load("res://scripts/building.gdshader")
+	mats.bld = bld
+	var veg := StandardMaterial3D.new()
+	veg.vertex_color_use_as_albedo = true; veg.roughness = 0.85; veg.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mats.veg = veg
+	var lamp := StandardMaterial3D.new()
+	lamp.albedo_color = Color8(110, 112, 116); lamp.metallic = 0.4; lamp.roughness = 0.5
+	mats.lamp = lamp
+	var head := StandardMaterial3D.new()
+	head.albedo_color = Color8(235, 235, 220); head.emission_enabled = true; head.emission = Color(1.0, 0.85, 0.55); head.emission_energy_multiplier = 0.0
+	mats.head = head
+	var pool := StandardMaterial3D.new()
+	pool.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; pool.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pool.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; pool.albedo_texture = _pool_tex(); pool.albedo_color = Color(1.0, 0.78, 0.45, 0.55)
+	pool.no_depth_test = false; pool.render_priority = 1
+	mats.pool = pool
+
+func _pool_tex() -> ImageTexture:
+	var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+	for i in 64:
+		for j in 64:
+			var d := Vector2(i - 31.5, j - 31.5).length() / 32.0
+			var k := clampf(1.0 - d, 0.0, 1.0)
+			img.set_pixel(i, j, Color(1, 1, 1, k * k))
+	return ImageTexture.create_from_image(img)
+
+# ---------------------------------------------------------------- helpers (same as the web)
+static func off2(p: Vector2, a: float, d: float) -> Vector2:
+	var r := G.RT(a)
+	return p + r * d
+
+static func box2(cx: float, cy: float, a: float, du0: float, du1: float, dv0: float, dv1: float) -> Array:
+	var f := G.F(a); var r := G.RT(a); var c := Vector2(cx, cy)
+	return [c + r * du0 + f * dv0, c + r * du1 + f * dv0, c + r * du1 + f * dv1, c + r * du0 + f * dv1]
+
+## straight ribbon from p0 to p1 (heading a), between right-offsets l..r, at height h; dash = [period, on] metres
+func ribbon(mb: MB, p0: Vector2, p1: Vector2, a: float, l: float, r: float, h: float, col := Color.WHITE, dash := [], seg := 25.0) -> void:
+	var L := p0.distance_to(p1)
+	if L < 0.01:
+		return
+	var f := (p1 - p0) / L
+	if dash.is_empty():
+		var n := maxi(1, ceili(L / seg))
+		for i in n:
+			var A := p0 + f * (L * i / n)
+			var B := p0 + f * (L * (i + 1) / n)
+			mb.quad(off2(A, a, l), off2(A, a, r), off2(B, a, r), off2(B, a, l), h, col)
+	else:
+		var s := 0.0
+		while s < L:
+			var e := minf(s + float(dash[1]), L)
+			var A := p0 + f * s
+			var B := p0 + f * e
+			mb.quad(off2(A, a, l), off2(A, a, r), off2(B, a, r), off2(B, a, l), h, col)
+			s += float(dash[0])
+
+const WHITE := Color(0.93, 0.93, 0.9)
+const YELLOW := Color(0.95, 0.78, 0.2)
+const KERB_R := Color(0.72, 0.16, 0.14)
+const KERB_W := Color(0.92, 0.92, 0.9)
+const GREEN := Color(0.33, 0.5, 0.22)
+
+func kerb(mb: MB, p0: Vector2, p1: Vector2, a: float, l: float, r: float, h: float, face_l: bool) -> void:
+	## red-white kerb, 1 m blocks, with its vertical face towards the road
+	var L := p0.distance_to(p1)
+	var f := (p1 - p0) / maxf(L, 0.01)
+	var n := maxi(1, roundi(L))
+	for i in n:
+		var A := p0 + f * (L * i / n)
+		var B := p0 + f * (L * (i + 1) / n)
+		var col := KERB_R if i % 2 == 0 else KERB_W
+		mb.quad(off2(A, a, l), off2(A, a, r), off2(B, a, r), off2(B, a, l), h, col)
+		var o := l if face_l else r
+		mb.vquad(off2(A, a, o), off2(B, a, o), 0.0, h, col)
+
+# ---------------------------------------------------------------- build
+func build(n: Net, quality_tex := "medium") -> void:
+	net = n
+	tex_level = quality_tex
+	rng.seed = 20261203
+	_make_mats()
+	reserved = [Rect2(500, 195, 280, 585), Rect2(2000, -1360, 560, 360)]   # Qasr Hisan al-Mamu grounds, practice ground
+	var B := {"asphalt": MB.new(), "paint": MB.new(), "walk": MB.new()}
+	B.paint.colored = true
+	for e in net.edges:
+		draw_road(B, Vector2(e.x0, e.y0), Vector2(e.x1, e.y1), e.a, e)
+	for nd in net.nodes:
+		if nd.kind == "junction":
+			draw_junction(B, nd)
+		elif nd.kind == "ring":
+			draw_ring(B, nd)
+		elif nd.kind == "end" and nd.wall:
+			var e: Dictionary = nd.edges[0]
+			var E := net.edge_end(e, nd)
+			var f := G.F(E.hIn)
+			solids.append({"x": E.p.x + f.x * 4, "y": E.p.y + f.y * 4, "a": E.hIn, "w": 2 * e.hw + 10, "d": 6.0})
+	draw_lane_arrows(B)
+	var roads := Node3D.new(); roads.name = "Roads"; add_child(roads)
+	B.asphalt.build(roads, mats.asphalt, 0.0, stats)
+	B.paint.build(roads, mats.paint, 420.0, stats)
+	B.walk.build(roads, mats.walk, 0.0, stats)
+	stats.cells = B.asphalt.cells.size()
+	_ground()
+	_scenery()
+	_walls()
+
+func draw_road(B: Dictionary, p0: Vector2, p1: Vector2, a: float, e: Dictionary) -> void:
+	var typ: String = e.type
+	var hw: float = e.hw
+	var med: float = e.med
+	var city := Net.urban(typ)
+	var ave := Net.median(typ)
+	var hwy := typ == "highway" or ave
+	ribbon(B.asphalt, p0, p1, a, -hw, hw, 0.02)
+	if ave:
+		# raised planted median, open where a U-turn opening is (uo)
+		var runs := _runs(e)
+		for rr in runs:
+			var A := p0.lerp(p1, rr[0]); var Bp := p0.lerp(p1, rr[1])
+			kerb(B.paint, A, Bp, a, -med / 2, -med / 2 + 0.25, 0.17, true)
+			kerb(B.paint, A, Bp, a, med / 2 - 0.25, med / 2, 0.17, false)
+			ribbon(B.paint, A, Bp, a, -med / 2 + 0.25, med / 2 - 0.25, 0.19, GREEN if typ != "freeway" else Color(0.76, 0.66, 0.48))
+	elif e.center == "double":
+		ribbon(B.paint, p0, p1, a, -0.28, -0.12, 0.04, WHITE); ribbon(B.paint, p0, p1, a, 0.12, 0.28, 0.04, WHITE)
+	elif e.center == "solid":
+		ribbon(B.paint, p0, p1, a, -0.08, 0.08, 0.04, WHITE)
+	else:
+		ribbon(B.paint, p0, p1, a, -0.08, 0.08, 0.04, WHITE, [9, 4])
+	if hwy:
+		var lanes: int = maxi(2, e.lanes)
+		for k in range(1, lanes):
+			for sd in [-1.0, 1.0]:
+				var u: float = sd * (med / 2 + k * Net.LANE)
+				ribbon(B.paint, p0, p1, a, u - 0.07, u + 0.07, 0.04, WHITE, [9, 4])
+		if not ave:
+			ribbon(B.paint, p0, p1, a, -hw + 0.2, -hw + 0.35, 0.04, YELLOW); ribbon(B.paint, p0, p1, a, hw - 0.35, hw - 0.2, 0.04, YELLOW)
+		elif typ == "freeway":
+			var sh: float = Net.TYPES.freeway.edge
+			for sd in [-1.0, 1.0]:
+				var u2: float = sd * (hw - sh)
+				ribbon(B.paint, p0, p1, a, u2 - 0.1, u2 + 0.1, 0.04, WHITE)
+				ribbon(B.paint, p0, p1, a, sd * (med / 2 + 0.35) - 0.08, sd * (med / 2 + 0.35) + 0.08, 0.04, YELLOW)
+	elif not city:
+		ribbon(B.paint, p0, p1, a, -hw + 0.15, -hw + 0.3, 0.04, WHITE); ribbon(B.paint, p0, p1, a, hw - 0.3, hw - 0.15, 0.04, WHITE)
+	var W := Net.walk_w(typ)
+	if typ == "city":
+		var ed: float = Net.TYPES.city.edge
+		for sd in [-1.0, 1.0]:
+			var u3: float = sd * (hw - ed)
+			ribbon(B.paint, p0, p1, a, u3 - 0.06, u3 + 0.06, 0.04, WHITE, [6, 3])
+	if city:
+		ribbon(B.walk, p0, p1, a, hw + 0.25, hw + W, 0.15)
+		ribbon(B.walk, p0, p1, a, -hw - W, -hw - 0.25, 0.15)
+		kerb(B.paint, p0, p1, a, hw, hw + 0.25, 0.16, true)
+		kerb(B.paint, p0, p1, a, -hw - 0.25, -hw, 0.16, false)
+
+func _runs(e: Dictionary) -> Array:
+	## [t0, t1] parts of the edge (0..1) where the median is NOT open
+	var out := []
+	var start := -1
+	for i in e.n + 1:
+		var open: bool = e.uo[i] == 1
+		if not open and start < 0:
+			start = i
+		if (open or i == e.n) and start >= 0:
+			var stop: int = i if open else e.n
+			if stop - start > 3:
+				out.append([float(start) / e.n, float(stop) / e.n])
+			start = -1
+	return out
+
+func _approach(nd: Dictionary, e: Dictionary) -> Dictionary:
+	var E := net.edge_end(e, nd)
+	return {"E": E, "f": G.F(E.hIn), "r": G.RT(E.hIn), "x": E.p.x, "y": E.p.y, "hw": float(e.hw), "a": E.hIn, "e": e}
+
+func draw_junction(B: Dictionary, nd: Dictionary) -> void:
+	var P: Array = []
+	var arms: Array = []
+	for e in nd.edges:
+		arms.append(_approach(nd, e))
+	arms.sort_custom(func(p, q): return G.wrapA(p.a) < G.wrapA(q.a))
+	for A in arms:
+		P.append(Vector2(A.x, A.y) - A.r * A.hw); P.append(Vector2(A.x, A.y) + A.r * A.hw)
+	for i in arms.size():
+		var A: Dictionary = arms[i]
+		var Bn: Dictionary = arms[(i + 1) % arms.size()]
+		if Bn == A or absf(absf(G.wrapA(Bn.a - A.a)) - PI / 2) > 0.6:
+			continue
+		var kerbf := func(X: Dictionary, Y: Dictionary) -> Vector2:
+			var px: Vector2 = Vector2(X.x, X.y) + X.r * X.hw
+			var mx: Vector2 = Vector2(X.x, X.y) - X.r * X.hw
+			return px if px.distance_to(Vector2(Y.x, Y.y)) < mx.distance_to(Vector2(Y.x, Y.y)) else mx
+		var a0: Vector2 = kerbf.call(A, Bn)
+		var b0: Vector2 = kerbf.call(Bn, A)
+		var den: float = A.f.x * Bn.f.y - A.f.y * Bn.f.x
+		if absf(den) < 0.2:
+			continue
+		var t: float = ((b0.x - a0.x) * Bn.f.y - (b0.y - a0.y) * Bn.f.x) / den
+		var q: Vector2 = a0 + A.f * t
+		if q.distance_to(Vector2(nd.x, nd.y)) >= 2 * nd.B:
+			continue
+		var R := minf(Net.corner_r(nd.hw), t - 0.5)
+		var c: Vector2 = q - (A.f + Bn.f) * R
+		if R < 1.0:
+			P.append(q); continue
+		var path: Array = [{"p": a0, "a": atan2(A.f.x, A.f.y)}]
+		for k in 10:
+			var th := float(k) / 9.0 * PI / 2
+			var dir: Vector2 = Bn.f * cos(th) + A.f * sin(th)
+			var tg: Vector2 = A.f * cos(th) - Bn.f * sin(th)
+			var pp: Vector2 = c + dir * R
+			path.append({"p": pp, "a": atan2(tg.x, tg.y)}); P.append(pp)
+		path.append({"p": b0, "a": atan2(-Bn.f.x, -Bn.f.y)})
+		var W := Net.walk_w(nd.type)
+		corners.append({"c": c, "R": R, "W": W})
+		if Net.urban(nd.type):
+			var rt := G.RT(path[0].a)
+			var side := 1.0 if rt.dot(-Bn.f) > 0 else -1.0
+			for j in path.size() - 1:
+				var p0: Vector2 = path[j].p
+				var p1: Vector2 = path[j + 1].p
+				var am := atan2(p1.x - p0.x, p1.y - p0.y)
+				if p0.distance_to(p1) < 0.01:
+					continue
+				ribbon(B.walk, p0, p1, am, 0.25 if side > 0 else -W, W if side > 0 else -0.25, 0.15)
+				kerb(B.paint, p0, p1, am, 0.0 if side > 0 else -0.25, 0.25 if side > 0 else 0.0, 0.16, side > 0)
+	var C := Vector2(nd.x, nd.y)
+	P.sort_custom(func(p, q): return atan2(p.x - C.x, p.y - C.y) < atan2(q.x - C.x, q.y - C.y))
+	for i in P.size():
+		B.asphalt.tri(C, P[i], P[(i + 1) % P.size()], 0.02)
+	for e in nd.edges:
+		var ctl: String = nd.ctl.get(e.id, "")
+		var A := _approach(nd, e)
+		if ctl == "stop" or ctl == "light":
+			var q4 := box2(A.x, A.y, A.a, 0, A.hw, -0.55, -0.05)
+			_poly(B.paint, q4, 0.045, WHITE)
+		elif ctl == "none":
+			var u := 0.2
+			while u < A.hw:
+				_poly(B.paint, box2(A.x, A.y, A.a, u, u + 0.55, -0.45, -0.1), 0.045, WHITE)
+				u += 1.0
+
+func _poly(mb: MB, q: Array, h: float, col: Color) -> void:
+	mb.quad(q[0], q[1], q[2], q[3], h, col)
+
+func draw_ring(B: Dictionary, nd: Dictionary) -> void:
+	var Ro: float = Net.RING.Ro; var Ri: float = Net.RING.Ri; var ST: float = Net.RING.ST
+	var C := Vector2(nd.x, nd.y)
+	var N := 56
+	var loc := func(th: float, rad: float) -> Vector2: return C + Vector2(cos(th), sin(th)) * rad
+	for i in N:
+		var t0 := float(i) / N * TAU; var t1 := float(i + 1) / N * TAU
+		B.asphalt.quad(loc.call(t0, Ri), loc.call(t0, Ro), loc.call(t1, Ro), loc.call(t1, Ri), 0.02)
+		var col := KERB_R if i % 2 == 0 else KERB_W
+		B.paint.quad(loc.call(t0, Ri - 0.35), loc.call(t0, Ri), loc.call(t1, Ri), loc.call(t1, Ri - 0.35), 0.2, col)
+		B.paint.vquad(loc.call(t0, Ri), loc.call(t1, Ri), 0.0, 0.2, col)
+		B.paint.tri(C, loc.call(t0, Ri - 0.35), loc.call(t1, Ri - 0.35), 0.18, GREEN)
+	for e in nd.edges:
+		var da: float = net.edge_end(e, nd).hIn + PI
+		var f := G.F(da)
+		var p0 := C + f * (Ro - 0.5)
+		var p1 := C + f * (Ro + ST + 0.05)
+		ribbon(B.asphalt, p0, p1, da, -nd.hw, nd.hw, 0.021)
+		ribbon(B.paint, C + f * Ro, p1, da, -0.08, 0.08, 0.04, WHITE, [9, 4])
+		if Net.urban(nd.type):
+			var W := Net.walk_w(nd.type)
+			var q0 := C + f * (Ro + 1.5)
+			ribbon(B.walk, q0, p1, da, nd.hw + 0.25, nd.hw + W, 0.15)
+			ribbon(B.walk, q0, p1, da, -nd.hw - W, -nd.hw - 0.25, 0.15)
+			kerb(B.paint, q0, p1, da, nd.hw, nd.hw + 0.25, 0.16, true)
+			kerb(B.paint, q0, p1, da, -nd.hw - 0.25, -nd.hw, 0.16, false)
+		var u := 0.3
+		while u < nd.hw:
+			_poly(B.paint, box2(C.x + f.x * (Ro + 0.6), C.y + f.y * (Ro + 0.6), da, -u - 0.55, -u, -0.2, 0.25), 0.045, WHITE)
+			u += 1.0
+
+func draw_lane_arrows(B: Dictionary) -> void:
+	for nd in net.nodes:
+		if nd.kind != "junction":
+			continue
+		for e in nd.edges:
+			var E := net.edge_end(e, nd)
+			if not Net.median(e.type) or e.len < 45.0:
+				continue
+			if e.oneway != 0 and e.oneway == E.away:
+				continue
+			var lanes: int = e.lanes
+			var m2: float = e.med / 2
+			var f := G.F(E.hIn); var r := G.RT(E.hIn)
+			var turns := {}
+			for o in nd.edges:
+				if o == e:
+					continue
+				var Eo := net.edge_end(o, nd)
+				if o.oneway != 0 and o.oneway != Eo.away:
+					continue
+				var t := G.wrapA(Eo.hIn + PI - E.hIn)
+				turns["R" if t > 0.6 else ("L" if t < -0.6 else "S")] = true
+			for k in range(1, lanes):
+				var u := m2 + k * Net.LANE
+				_poly(B.paint, box2(E.p.x, E.p.y, E.hIn, u - 0.08, u + 0.08, -30, -0.6), 0.046, WHITE)
+			for k in lanes:
+				var kinds: Array = (["L", "S" if lanes == 2 else ""] if k == 0 else (["R", "S"] if k == lanes - 1 else ["S"]))
+				kinds = kinds.filter(func(t): return turns.has(t))
+				if kinds.is_empty():
+					kinds = turns.keys().filter(func(t): return t != "L" or k == 0).slice(0, 1)
+				var u2 := m2 + Net.LANE * (k + 0.5)
+				var c: Vector2 = E.p - f * 14 + r * u2
+				if not kinds.is_empty():
+					_arrow(B.paint, c, E.hIn, kinds)
+
+func _arrow(mb: MB, c: Vector2, h: float, kinds: Array) -> void:
+	var f := G.F(h); var r := G.RT(h)
+	var L := func(u: float, v: float) -> Vector2: return c + r * u + f * v
+	var q := func(p: Array) -> void: mb.quad(L.call(p[0], p[1]), L.call(p[2], p[3]), L.call(p[4], p[5]), L.call(p[6], p[7]), 0.045, WHITE)
+	q.call([-0.15, -2.6, 0.15, -2.6, 0.15, 0.4, -0.15, 0.4])
+	if "S" in kinds:
+		q.call([-0.15, 0.4, 0.15, 0.4, 0.15, 1.2, -0.15, 1.2]); q.call([-0.6, 1.2, 0.6, 1.2, 0, 2.4, 0, 2.4])
+	for ks in [["R", 1.0], ["L", -1.0]]:
+		if ks[0] in kinds:
+			var sd: float = ks[1]
+			q.call([0, 0.1, 0, 0.4, sd * 0.9, 0.4, sd * 0.9, 0.1]); q.call([sd * 0.9, -0.35, sd * 0.9, 0.85, sd * 1.9, 0.25, sd * 1.9, 0.25])
+
+# ---------------------------------------------------------------- ground, walls
+func _ground() -> void:
+	var b := net.bounds.grow(1200)
+	var mb := MB.new()
+	var step := 500.0
+	var x := b.position.x
+	while x < b.end.x:
+		var y := b.position.y
+		while y < b.end.y:
+			mb.quad(Vector2(x, y), Vector2(x + step, y), Vector2(x + step, y + step), Vector2(x, y + step), 0.0)
+			y += step
+		x += step
+	var g := Node3D.new(); g.name = "Ground"; add_child(g)
+	mb.build(g, mats.sand, 0.0, stats)
+
+func _walls() -> void:
+	for s in solids:
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new(); bm.size = Vector3(s.w, 3.0, s.d)
+		mi.mesh = bm
+		var m := StandardMaterial3D.new(); m.albedo_color = Color8(214, 198, 168)
+		mi.material_override = m
+		mi.position = G.v3(s.x, s.y, 1.5); mi.rotation.y = -s.a
+		add_child(mi)
+
+# ---------------------------------------------------------------- scenery: buildings, palms, lamps
+func _free_spot(rect: Rect2, placed: Array) -> bool:
+	for r in reserved:
+		if r.intersects(rect):
+			return false
+	for r in placed:
+		if r.intersects(rect):
+			return false
+	# keep clear of every road corridor (incl. its pavement) and of junctions / roundabouts
+	for e in net.edges:
+		var A := Vector2(e.x0, e.y0); var Bp := Vector2(e.x1, e.y1)
+		var pad: float = e.hw + (Net.walk_w(e.type) if Net.urban(e.type) else 6.0) + 0.5
+		var road := Rect2(A, Vector2.ZERO).expand(Bp).grow(pad)
+		if road.intersects(rect):
+			return false
+	for nd in net.nodes:
+		var rr: float = (nd.B + 5.0) if nd.kind == "junction" else (Net.RING.Ro + Net.RING.ST + 6.0)
+		if Rect2(Vector2(nd.x, nd.y) - Vector2(rr, rr), Vector2(rr, rr) * 2).intersects(rect):
+			return false
+	return true
+
+func _scenery() -> void:
+	var bmb := MB.new(); bmb.colored = true
+	var placed: Array = []
+	var palms: Array = []
+	var lamps: Array = []
+	var pal := [Color8(206, 190, 162), Color8(214, 202, 180), Color8(190, 170, 140), Color8(218, 212, 200), Color8(184, 162, 132), Color8(200, 180, 150), Color8(170, 160, 150)]
+	for e in net.edges:
+		if not Net.urban(e.type) or e.get("private", false):
+			continue
+		var A := Vector2(e.x0, e.y0); var Bp := Vector2(e.x1, e.y1)
+		var f := G.F(e.a); var r := G.RT(e.a)
+		var W := Net.walk_w(e.type)
+		var big: bool = e.type != "city"
+		for sd in [-1.0, 1.0]:
+			var s := 6.0
+			while s < e.len - 6.0:
+				var front := rng.randf_range(12.0, 24.0)
+				var depth := rng.randf_range(12.0, 20.0)
+				var setback: float = e.hw + W + 1.0
+				var c0: Vector2 = A + f * (s + front / 2) + r * (sd * (setback + depth / 2))
+				var hx := absf(f.x) * front + absf(r.x) * depth
+				var hy := absf(f.y) * front + absf(r.y) * depth
+				var rect := Rect2(c0 - Vector2(hx, hy) / 2, Vector2(hx, hy))
+				if s + front < e.len - 6.0 and _free_spot(rect, placed):
+					placed.append(rect)
+					var floors := rng.randi_range(3, 8) if big else rng.randi_range(2, 4)
+					_box(bmb, rect, floors * 3.3 + 0.6, pal[rng.randi() % pal.size()])
+				s += front + rng.randf_range(1.5, 4.0)
+			# lamps + palms on the pavement
+			var t := 15.0
+			while t < e.len - 10.0:
+				var p: Vector2 = A + f * t + r * (sd * (e.hw + 0.9))
+				lamps.append({"p": p, "a": e.a + (-PI / 2 if sd > 0 else PI / 2)})   # arm over the road
+				t += 32.0
+			if big:
+				var t2 := 23.0
+				while t2 < e.len - 10.0:
+					palms.append(A + f * t2 + r * (sd * (e.hw + W - 1.2)))
+					t2 += 16.0
+		if Net.median(e.type) and e.type != "freeway":
+			var t3 := 10.0
+			while t3 < e.len - 10.0:
+				if e.uo[net.idx_at(e, t3)] == 0:
+					palms.append(A + f * t3)
+				t3 += 14.0
+	stats.buildings = placed.size(); stats.palms = palms.size(); stats.lamps = lamps.size()
+	var bnode := Node3D.new(); bnode.name = "Buildings"; add_child(bnode)
+	bmb.build(bnode, mats.bld, 650.0, stats)
+	for mi in bnode.get_children():
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	_multi("Palms", _palm_mesh(), palms.map(func(p): return {"p": p, "a": rng.randf() * TAU, "s": rng.randf_range(0.85, 1.15)}), 380.0, true)
+	_multi("Lamps", _lamp_mesh(), lamps, 320.0, false)
+	_multi("LampPools", _pool_mesh(), lamps, 260.0, false, true)
+
+func _box(mb: MB, rect: Rect2, h: float, col: Color) -> void:
+	var a := rect.position; var b := Vector2(rect.end.x, rect.position.y); var c := rect.end; var d := Vector2(rect.position.x, rect.end.y)
+	var roof := col.darkened(0.15)
+	mb.quad(a, b, c, d, h, roof)
+	for pr in [[a, b], [b, c], [c, d], [d, a]]:
+		mb.vquad(pr[0], pr[1], 0.0, h, col)
+
+func _multi(nm: String, mesh: Mesh, items: Array, vis_end: float, shadows: bool, is_pool := false) -> void:
+	# one MultiMesh per 250 m cell
+	var cells := {}
+	for it in items:
+		var p: Vector2 = it.p
+		var k := Vector2i(floori(p.x / CHUNK), floori(p.y / CHUNK))
+		if not cells.has(k):
+			cells[k] = []
+		cells[k].append(it)
+	var root := Node3D.new(); root.name = nm; add_child(root)
+	for k in cells:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = mesh
+		mm.instance_count = cells[k].size()
+		for i in cells[k].size():
+			var it: Dictionary = cells[k][i]
+			var tr := Transform3D(Basis(Vector3.UP, -float(it.get("a", 0.0))).scaled(Vector3.ONE * float(it.get("s", 1.0))), G.v3(it.p.x, it.p.y))
+			if is_pool:
+				var fw := G.F(float(it.a))
+				tr.origin = G.v3(it.p.x + fw.x * 2.6, it.p.y + fw.y * 2.6, 0.165)
+			mm.set_instance_transform(i, tr)
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.visibility_range_end = vis_end
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mmi)
+		stats.meshes += 1
+		if is_pool:
+			light_pools.append(mmi)
+
+func _palm_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var trunk := Color8(128, 98, 66)
+	var leaf := Color8(64, 112, 44)
+	var H := 7.5
+	# trunk: 6-sided, slightly tapering, segmented colour
+	for i in 6:
+		var a0 := TAU * i / 6.0; var a1 := TAU * (i + 1) / 6.0
+		for sgi in 5:
+			var h0 := H * sgi / 5.0; var h1 := H * (sgi + 1) / 5.0
+			var r0 := 0.26 - 0.02 * sgi; var r1 := 0.24 - 0.02 * sgi
+			var col := trunk if sgi % 2 == 0 else trunk.darkened(0.12)
+			var P := [Vector3(cos(a0) * r0, h0, sin(a0) * r0), Vector3(cos(a1) * r0, h0, sin(a1) * r0), Vector3(cos(a1) * r1, h1, sin(a1) * r1), Vector3(cos(a0) * r1, h1, sin(a0) * r1)]
+			for j in [0, 2, 1, 0, 3, 2]:
+				st.set_color(col); st.set_normal(Vector3(cos((a0 + a1) / 2), 0, sin((a0 + a1) / 2))); st.add_vertex(P[j])
+	# crown: 9 drooping fronds (two-segment strips)
+	for i in 9:
+		var ang := TAU * i / 9.0
+		var dir := Vector3(cos(ang), 0, sin(ang))
+		var side := dir.cross(Vector3.UP).normalized() * 0.55
+		var p0 := Vector3(0, H, 0)
+		var p1 := p0 + dir * 1.9 + Vector3(0, 0.55, 0)
+		var p2 := p0 + dir * 3.4 + Vector3(0, -0.6, 0)
+		var col2 := leaf if i % 2 == 0 else leaf.lightened(0.12)
+		for tri in [[p0, p1 + side, p1 - side], [p1 - side, p1 + side, p2]]:
+			for v in tri:
+				st.set_color(col2); st.set_normal(Vector3.UP); st.add_vertex(v)
+	var m := st.commit()
+	m.surface_set_material(0, mats.veg)
+	return m
+
+func _lamp_mesh() -> ArrayMesh:
+	var pole := CylinderMesh.new(); pole.top_radius = 0.07; pole.bottom_radius = 0.1; pole.height = 8.0; pole.radial_segments = 6
+	var arm := BoxMesh.new(); arm.size = Vector3(0.08, 0.08, 2.2)
+	var head := BoxMesh.new(); head.size = Vector3(0.35, 0.14, 0.7)
+	var st := SurfaceTool.new()
+	var am := ArrayMesh.new()
+	st.append_from(pole, 0, Transform3D(Basis(), Vector3(0, 4, 0)))
+	st.append_from(arm, 0, Transform3D(Basis(), Vector3(0, 7.9, -1.1)))
+	st.commit(am)
+	am.surface_set_material(0, mats.lamp)
+	var st2 := SurfaceTool.new()
+	st2.append_from(head, 0, Transform3D(Basis(), Vector3(0, 7.8, -2.1)))
+	st2.commit(am)
+	am.surface_set_material(1, mats.head)
+	return am
+
+func _pool_mesh() -> ArrayMesh:
+	var q := PlaneMesh.new(); q.size = Vector2(9, 9)
+	var am := ArrayMesh.new()
+	var st := SurfaceTool.new(); st.append_from(q, 0, Transform3D()); st.commit(am)
+	am.surface_set_material(0, mats.pool)
+	return am
+
+## night: lamp heads glow, light pools on, lit windows
+func set_night(on: bool) -> void:
+	mats.head.emission_energy_multiplier = 3.0 if on else 0.0
+	for p in light_pools:
+		p.visible = on
+	mats.bld.set_shader_parameter("night", 1.0 if on else 0.0)
+
+## where the car's centre is up on a rounded corner pavement: depth (m) and pavement width there
+func corner_depth(x: float, y: float) -> Vector2:
+	var d := 0.0; var W := 3.5
+	for c in corners:
+		if absf(c.c.x - x) > 25.0 or absf(c.c.y - y) > 25.0:
+			continue
+		var k: float = c.R - Vector2(x, y).distance_to(c.c)
+		if k > d:
+			d = k; W = c.W
+	return Vector2(d, W)
+
+const OPEN := [Rect2(500, 195, 280, 585), Rect2(2030, -1330, 500, 300)]   # palace grounds (PAL), practice lot (PRACT_LOT)
+func in_open_ground(x: float, y: float) -> bool:
+	for r in OPEN:
+		if r.has_point(Vector2(x, y)):
+			return true
+	return false
