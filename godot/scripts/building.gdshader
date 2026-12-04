@@ -17,7 +17,7 @@ void fragment() {
 	ROUGHNESS = 0.85;
 	ALBEDO = base;
 	if (abs(wn.y) < 0.5 && base.r != base.b) {
-		float u = abs(wn.x) > 0.5 ? wp.z : wp.x;
+		float u = abs(wn.x) > 0.95 ? wp.z : (abs(wn.z) > 0.95 ? wp.x : dot(wp.xz, normalize(vec2(-wn.z, wn.x))));   // along the wall (turned walls too)
 		float bay = style > 0.75 ? 2.4 : (style > 0.25 ? 4.2 : 3.2);
 		float fl = wp.y / 3.3;
 		vec2 cell = vec2(floor(u / bay), floor(fl));

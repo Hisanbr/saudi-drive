@@ -126,8 +126,11 @@ func _draw() -> void:
 		var col := Color(1, 1, 1) if Net.urban(e.type) else Color(0.98, 0.9, 0.6)
 		if e.type == "freeway":
 			col = Color(1.0, 0.75, 0.35)
-		draw_line(to_screen(Vector2(e.x0, e.y0)), to_screen(Vector2(e.x1, e.y1)), Color(0.55, 0.52, 0.48), w + 2.0)
-		draw_line(to_screen(Vector2(e.x0, e.y0)), to_screen(Vector2(e.x1, e.y1)), col, w)
+		var pl := PackedVector2Array()
+		for k in e.knots:
+			pl.append(to_screen(Net.at(e, k)))
+		draw_polyline(pl, Color(0.55, 0.52, 0.48), w + 2.0)
+		draw_polyline(pl, col, w)
 	for n in net.nodes:
 		if n.kind == "ring":
 			draw_circle(to_screen(Vector2(n.x, n.y)), maxf(3.0, Net.RING.Ro * scale_k), Color(1, 1, 1))
@@ -141,7 +144,7 @@ func _draw() -> void:
 			if nm == "" or seen.has(nm) or float(e.len) * scale_k < 140.0:
 				continue
 			seen[nm] = true
-			var mid := to_screen((Vector2(e.x0, e.y0) + Vector2(e.x1, e.y1)) / 2.0)
+			var mid := to_screen(Net.at(e, float(e.len) / 2.0))
 			var w2 := font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 			draw_string_outline(font, mid + Vector2(-w2 / 2, -6), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 4, Color(1, 1, 1, 0.9))
 			draw_string(font, mid + Vector2(-w2 / 2, -6), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.2, 0.2, 0.25))

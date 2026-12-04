@@ -175,6 +175,47 @@ func ribbon(mb: MB, p0: Vector2, p1: Vector2, a: float, l: float, r: float, h: f
 			mb.quad(off2(A, a, l), off2(A, a, r), off2(B, a, r), off2(B, a, l), h, col)
 			s += float(dash[0])
 
+## ribbon along edge e from s0 to s1 (any shape): offsets l..r to the right of the edge direction. Straight edges use the
+## plain ribbon; curved ones join quads at the edge's drawing stations (knots) so there are no gaps on the outside of a bend.
+func ribbon_e(mb: MB, e: Dictionary, s0: float, s1: float, l: float, r: float, h: float, col := Color.WHITE, dash := []) -> void:
+	if s1 - s0 < 0.01:
+		return
+	if e.straight:
+		ribbon(mb, Net.at(e, s0), Net.at(e, s1), e.a, l, r, h, col, dash)
+		return
+	var V := func(s: float, o: float) -> Vector2: return Net.at(e, s, o)
+	if dash.is_empty():
+		var st: Array = [s0]
+		for k in e.knots:
+			if k > s0 + 0.05 and k < s1 - 0.05:
+				st.append(k)
+		st.append(s1)
+		for i in st.size() - 1:
+			var a: float = st[i]; var b: float = st[i + 1]
+			mb.quad(V.call(a, l), V.call(a, r), V.call(b, r), V.call(b, l), h, col)
+	else:
+		var s := s0
+		while s < s1:
+			var se := minf(s + float(dash[1]), s1)
+			var m := (s + se) / 2.0
+			mb.quad(V.call(s, l), V.call(s, r), V.call(m, r), V.call(m, l), h, col)
+			mb.quad(V.call(m, l), V.call(m, r), V.call(se, r), V.call(se, l), h, col)
+			s += float(dash[0])
+
+## red-white kerb along edge e (1 m blocks), vertical face towards the road
+func kerb_e(mb: MB, e: Dictionary, s0: float, s1: float, l: float, r: float, h: float, face_l: bool) -> void:
+	if e.straight:
+		kerb(mb, Net.at(e, s0), Net.at(e, s1), e.a, l, r, h, face_l)
+		return
+	var n := maxi(1, roundi(s1 - s0))
+	for i in n:
+		var a := s0 + (s1 - s0) * i / n
+		var b := s0 + (s1 - s0) * (i + 1) / n
+		var col := KERB_R if i % 2 == 0 else KERB_W
+		mb.quad(Net.at(e, a, l), Net.at(e, a, r), Net.at(e, b, r), Net.at(e, b, l), h, col)
+		var o := l if face_l else r
+		mb.vquad(Net.at(e, a, o), Net.at(e, b, o), 0.0, h, col)
+
 const WHITE := Color(0.93, 0.93, 0.9)
 const YELLOW := Color(0.95, 0.78, 0.2)
 const KERB_R := Color(0.72, 0.16, 0.14)
@@ -214,7 +255,7 @@ func build_stage(n: Net, quality_tex: String, st: int) -> void:
 			_B = {"asphalt": MB.new(), "paint": MB.new(), "walk": MB.new()}
 			_B.paint.colored = true
 			for e in net.edges:
-				draw_road(_B, Vector2(e.x0, e.y0), Vector2(e.x1, e.y1), e.a, e)
+				draw_road(_B, e)
 			for nd in net.nodes:
 				if nd.kind == "junction":
 					draw_junction(_B, nd)
@@ -265,55 +306,57 @@ func build_stage(n: Net, quality_tex: String, st: int) -> void:
 			_walkers_build()
 			_B = {}
 
-func draw_road(B: Dictionary, p0: Vector2, p1: Vector2, a: float, e: Dictionary) -> void:
+func draw_road(B: Dictionary, e: Dictionary) -> void:
 	var typ: String = e.type
 	var hw: float = e.hw
 	var med: float = e.med
+	var L: float = e.len
 	var city := Net.urban(typ)
 	var ave := Net.median(typ)
 	var hwy := typ == "highway" or ave
-	ribbon(B.asphalt, p0, p1, a, -hw, hw, 0.02)
+	var rib := func(mb: MB, l: float, r: float, h: float, col := Color.WHITE, dash := []) -> void: ribbon_e(mb, e, 0.0, L, l, r, h, col, dash)
+	rib.call(B.asphalt, -hw, hw, 0.02)
 	if ave:
 		# raised planted median, open where a U-turn opening is (uo)
 		var runs := _runs(e)
 		for rr in runs:
-			var A := p0.lerp(p1, rr[0]); var Bp := p0.lerp(p1, rr[1])
-			kerb(B.paint, A, Bp, a, -med / 2, -med / 2 + 0.25, 0.17, true)
-			kerb(B.paint, A, Bp, a, med / 2 - 0.25, med / 2, 0.17, false)
-			ribbon(B.paint, A, Bp, a, -med / 2 + 0.25, med / 2 - 0.25, 0.19, GREEN if typ != "freeway" else Color(0.76, 0.66, 0.48))
+			var s0: float = rr[0] * L; var s1: float = rr[1] * L
+			kerb_e(B.paint, e, s0, s1, -med / 2, -med / 2 + 0.25, 0.17, true)
+			kerb_e(B.paint, e, s0, s1, med / 2 - 0.25, med / 2, 0.17, false)
+			ribbon_e(B.paint, e, s0, s1, -med / 2 + 0.25, med / 2 - 0.25, 0.19, GREEN if typ != "freeway" else Color(0.76, 0.66, 0.48))
 	elif e.center == "double":
-		ribbon(B.paint, p0, p1, a, -0.28, -0.12, 0.04, WHITE); ribbon(B.paint, p0, p1, a, 0.12, 0.28, 0.04, WHITE)
+		rib.call(B.paint, -0.28, -0.12, 0.04, WHITE); rib.call(B.paint, 0.12, 0.28, 0.04, WHITE)
 	elif e.center == "solid":
-		ribbon(B.paint, p0, p1, a, -0.08, 0.08, 0.04, WHITE)
+		rib.call(B.paint, -0.08, 0.08, 0.04, WHITE)
 	else:
-		ribbon(B.paint, p0, p1, a, -0.08, 0.08, 0.04, WHITE, [9, 4])
+		rib.call(B.paint, -0.08, 0.08, 0.04, WHITE, [9, 4])
 	if hwy:
 		var lanes: int = maxi(2, e.lanes)
 		for k in range(1, lanes):
 			for sd in [-1.0, 1.0]:
 				var u: float = sd * (med / 2 + k * Net.LANE)
-				ribbon(B.paint, p0, p1, a, u - 0.07, u + 0.07, 0.04, WHITE, [9, 4])
+				rib.call(B.paint, u - 0.07, u + 0.07, 0.04, WHITE, [9, 4])
 		if not ave:
-			ribbon(B.paint, p0, p1, a, -hw + 0.2, -hw + 0.35, 0.04, YELLOW); ribbon(B.paint, p0, p1, a, hw - 0.35, hw - 0.2, 0.04, YELLOW)
+			rib.call(B.paint, -hw + 0.2, -hw + 0.35, 0.04, YELLOW); rib.call(B.paint, hw - 0.35, hw - 0.2, 0.04, YELLOW)
 		elif typ == "freeway":
 			var sh: float = Net.TYPES.freeway.edge
 			for sd in [-1.0, 1.0]:
 				var u2: float = sd * (hw - sh)
-				ribbon(B.paint, p0, p1, a, u2 - 0.1, u2 + 0.1, 0.04, WHITE)
-				ribbon(B.paint, p0, p1, a, sd * (med / 2 + 0.35) - 0.08, sd * (med / 2 + 0.35) + 0.08, 0.04, YELLOW)
+				rib.call(B.paint, u2 - 0.1, u2 + 0.1, 0.04, WHITE)
+				rib.call(B.paint, sd * (med / 2 + 0.35) - 0.08, sd * (med / 2 + 0.35) + 0.08, 0.04, YELLOW)
 	elif not city:
-		ribbon(B.paint, p0, p1, a, -hw + 0.15, -hw + 0.3, 0.04, WHITE); ribbon(B.paint, p0, p1, a, hw - 0.3, hw - 0.15, 0.04, WHITE)
+		rib.call(B.paint, -hw + 0.15, -hw + 0.3, 0.04, WHITE); rib.call(B.paint, hw - 0.3, hw - 0.15, 0.04, WHITE)
 	var W := Net.walk_w(typ)
 	if typ == "city":
 		var ed: float = Net.TYPES.city.edge
 		for sd in [-1.0, 1.0]:
 			var u3: float = sd * (hw - ed)
-			ribbon(B.paint, p0, p1, a, u3 - 0.06, u3 + 0.06, 0.04, WHITE, [6, 3])
+			rib.call(B.paint, u3 - 0.06, u3 + 0.06, 0.04, WHITE, [6, 3])
 	if city:
-		ribbon(B.walk, p0, p1, a, hw + 0.25, hw + W, 0.15)
-		ribbon(B.walk, p0, p1, a, -hw - W, -hw - 0.25, 0.15)
-		kerb(B.paint, p0, p1, a, hw, hw + 0.25, 0.16, true)
-		kerb(B.paint, p0, p1, a, -hw - 0.25, -hw, 0.16, false)
+		rib.call(B.walk, hw + 0.25, hw + W, 0.15)
+		rib.call(B.walk, -hw - W, -hw - 0.25, 0.15)
+		kerb_e(B.paint, e, 0.0, L, hw, hw + 0.25, 0.16, true)
+		kerb_e(B.paint, e, 0.0, L, -hw - 0.25, -hw, 0.16, false)
 
 func _runs(e: Dictionary) -> Array:
 	## [t0, t1] parts of the edge (0..1) where the median is NOT open
@@ -345,7 +388,10 @@ func draw_junction(B: Dictionary, nd: Dictionary) -> void:
 	for i in arms.size():
 		var A: Dictionary = arms[i]
 		var Bn: Dictionary = arms[(i + 1) % arms.size()]
-		if Bn == A or absf(absf(G.wrapA(Bn.a - A.a)) - PI / 2) > 0.6:
+		# the corner between two neighbouring arms: the gap between them (arms sorted by heading); a straight-through
+		# pair (gap near 180°) or a reflex side has no corner. A pure 90° junction keeps the web's exact corners.
+		var gap := fposmod(float(Bn.a) - float(A.a), TAU)
+		if Bn == A or gap < 0.3 or gap > 2.7:
 			continue
 		var kerbf := func(X: Dictionary, Y: Dictionary) -> Vector2:
 			var px: Vector2 = Vector2(X.x, X.y) + X.r * X.hw
@@ -360,17 +406,22 @@ func draw_junction(B: Dictionary, nd: Dictionary) -> void:
 		var q: Vector2 = a0 + A.f * t
 		if q.distance_to(Vector2(nd.x, nd.y)) >= 2 * nd.B:
 			continue
-		var R := minf(Net.corner_r(nd.hw), t - 0.5)
-		var c: Vector2 = q - (A.f + Bn.f) * R
+		# fillet of radius R tangent to both kerb lines (any angle): th = angle between the two arms
+		var th: float = acos(clampf(A.f.dot(Bn.f), -1.0, 1.0))
+		var ht := tan(th / 2.0)
+		var R := minf(Net.corner_r(nd.hw), (t - 0.5) * ht)
 		if R < 1.0:
 			P.append(q); continue
+		var dd := R / ht
+		var TA: Vector2 = q - A.f * dd
+		var TB: Vector2 = q - Bn.f * dd
+		var c: Vector2 = q - (A.f + Bn.f).normalized() * (R / sin(th / 2.0))
 		var path: Array = [{"p": a0, "a": atan2(A.f.x, A.f.y)}]
+		var ga := (TA - c).angle()
+		var sweep := angle_difference(ga, (TB - c).angle())
 		for k in 10:
-			var th := float(k) / 9.0 * PI / 2
-			var dir: Vector2 = Bn.f * cos(th) + A.f * sin(th)
-			var tg: Vector2 = A.f * cos(th) - Bn.f * sin(th)
-			var pp: Vector2 = c + dir * R
-			path.append({"p": pp, "a": atan2(tg.x, tg.y)}); P.append(pp)
+			var pp: Vector2 = c + Vector2.from_angle(ga + sweep * float(k) / 9.0) * R
+			path.append({"p": pp, "a": 0.0}); P.append(pp)
 		path.append({"p": b0, "a": atan2(-Bn.f.x, -Bn.f.y)})
 		var W := Net.walk_w(nd.type)
 		corners.append({"c": c, "R": R, "W": W})
@@ -516,7 +567,8 @@ func _grid_keys(rect: Rect2) -> Array:
 			out.append(Vector2i(i, j))
 	return out
 
-func _free_spot(rect: Rect2, placed: Array) -> bool:
+## is a building plot free? rect = its bounding box; poly = its real (turned) outline when it isn't north-aligned
+func _free_spot(rect: Rect2, placed: Array, poly := PackedVector2Array()) -> bool:
 	for r in reserved:
 		if r.intersects(rect):
 			return false
@@ -526,16 +578,41 @@ func _free_spot(rect: Rect2, placed: Array) -> bool:
 				return false
 	# keep clear of every road corridor (incl. its pavement) and of junctions / roundabouts
 	for e in net.edges:
-		var A := Vector2(e.x0, e.y0); var Bp := Vector2(e.x1, e.y1)
 		var pad: float = e.hw + (Net.walk_w(e.type) if Net.urban(e.type) else 6.0) + 0.5
-		var road := Rect2(A, Vector2.ZERO).expand(Bp).grow(pad)
-		if road.intersects(rect):
-			return false
+		if not (e.bb as Rect2).grow(pad).intersects(rect):
+			continue
+		var kn: PackedFloat32Array = e.knots
+		for i in kn.size() - 1:   # each straight-ish piece of the road
+			var p0 := Net.at(e, kn[i]); var p1 := Net.at(e, kn[i + 1])
+			if absf(p0.x - p1.x) < 0.01 or absf(p0.y - p1.y) < 0.01 or poly.is_empty():
+				if Rect2(p0, Vector2.ZERO).expand(p1).grow(pad).intersects(rect):
+					return false
+			elif _seg_poly_dist(p0, p1, poly) < pad:
+				return false
 	for nd in net.nodes:
 		var rr: float = (nd.B + 5.0) if nd.kind == "junction" else (Net.RING.Ro + Net.RING.ST + 6.0)
 		if Rect2(Vector2(nd.x, nd.y) - Vector2(rr, rr), Vector2(rr, rr) * 2).intersects(rect):
 			return false
 	return true
+
+static func _seg_poly_dist(p0: Vector2, p1: Vector2, poly: PackedVector2Array) -> float:
+	if Geometry2D.is_point_in_polygon(p0, poly) or Geometry2D.is_point_in_polygon(p1, poly):
+		return 0.0
+	var d := INF
+	for i in poly.size():
+		var a := poly[i]; var b := poly[(i + 1) % poly.size()]
+		if Geometry2D.segment_intersects_segment(p0, p1, a, b) != null:
+			return 0.0
+		d = minf(d, a.distance_to(Geometry2D.get_closest_point_to_segment(a, p0, p1)))
+		d = minf(d, p0.distance_to(Geometry2D.get_closest_point_to_segment(p0, a, b)))
+		d = minf(d, p1.distance_to(Geometry2D.get_closest_point_to_segment(p1, a, b)))
+	return d
+
+## building with a turned footprint q (4 corners, any order around): walls h0..h1, roof
+func _obox(mb: MB, q: Array, h0: float, h1: float, col: Color, roof: Color) -> void:
+	mb.quad(q[0], q[1], q[2], q[3], h1, roof)
+	for i in 4:
+		mb.vquad(q[i], q[(i + 1) % 4], h0, h1, col)
 
 func _scenery() -> void:
 	var bmb := MB.new(); bmb.colored = true
@@ -546,8 +623,6 @@ func _scenery() -> void:
 	for e in net.edges:
 		if not Net.urban(e.type) or e.get("private", false):
 			continue
-		var A := Vector2(e.x0, e.y0); var Bp := Vector2(e.x1, e.y1)
-		var f := G.F(e.a); var r := G.RT(e.a)
 		var W := Net.walk_w(e.type)
 		var big: bool = e.type != "city"
 		for sd in [-1.0, 1.0]:
@@ -556,11 +631,18 @@ func _scenery() -> void:
 				var front := rng.randf_range(12.0, 24.0)
 				var depth := rng.randf_range(12.0, 20.0)
 				var setback: float = e.hw + W + 1.0
-				var c0: Vector2 = A + f * (s + front / 2) + r * (sd * (setback + depth / 2))
+				var hh := Net.hd(e, s + front / 2)
+				var f := G.F(hh); var r := G.RT(hh)
+				var c0: Vector2 = Net.at(e, s + front / 2, sd * (setback + depth / 2))
 				var hx := absf(f.x) * front + absf(r.x) * depth
 				var hy := absf(f.y) * front + absf(r.y) * depth
 				var rect := Rect2(c0 - Vector2(hx, hy) / 2, Vector2(hx, hy))
-				if s + front < e.len - 6.0 and _free_spot(rect, placed):
+				var turned := absf(f.x) > 1e-3 and absf(f.y) > 1e-3   # not north/east aligned: a turned footprint
+				var poly := PackedVector2Array()
+				if turned:
+					for k in [[-1, -1], [1, -1], [1, 1], [-1, 1]]:
+						poly.append(c0 + f * (k[0] * front / 2) + r * (k[1] * depth / 2))
+				if s + front < e.len - 6.0 and _free_spot(rect, placed, poly):
 					placed.append(rect)
 					for k in _grid_keys(rect):
 						if not _grid.has(k):
@@ -570,29 +652,39 @@ func _scenery() -> void:
 					var col: Color = pal[rng.randi() % pal.size()]
 					col.a = [0.0, 0.5, 1.0][rng.randi() % 3]   # facade style for the shader: 0 standard, 0.5 wide windows, 1 tall + screens
 					var hgt := floors * 3.3 + 0.6
-					_box(bmb, rect, hgt, col)
+					if turned:
+						var roof := col.darkened(0.15); roof.a = col.a
+						_obox(bmb, Array(poly), 0.0, hgt, col, roof)
+					else:
+						_box(bmb, rect, hgt, col)
 					# roof: water tanks and AC boxes (Jeddah roofs)
 					for k in rng.randi_range(1, 3):
 						var sz := Vector2(rng.randf_range(1.2, 2.2), rng.randf_range(1.2, 2.2))
-						var at := rect.position + Vector2(rng.randf_range(1.5, rect.size.x - 3.5), rng.randf_range(1.5, rect.size.y - 3.5))
 						var tank := Color(0.92, 0.92, 0.92, 0.0) if k == 0 else Color(0.62, 0.62, 0.62, 0.0)   # neutral grey = no windows (shader)
-						_box_at(bmb, Rect2(at, sz), hgt, hgt + rng.randf_range(0.8, 1.6), tank)
+						var th := hgt + rng.randf_range(0.8, 1.6)
+						if turned:
+							var cu := c0 + f * rng.randf_range(-front / 2 + 1.5, front / 2 - 3.5) + r * rng.randf_range(-depth / 2 + 1.5, depth / 2 - 3.5)
+							var tq: Array = [cu, cu + f * sz.x, cu + f * sz.x + r * sz.y, cu + r * sz.y]
+							_obox(bmb, tq, hgt, th, tank, tank)
+						else:
+							var at := rect.position + Vector2(rng.randf_range(1.5, rect.size.x - 3.5), rng.randf_range(1.5, rect.size.y - 3.5))
+							_box_at(bmb, Rect2(at, sz), hgt, th, tank)
 				s += front + rng.randf_range(1.5, 4.0)
 			# lamps + palms on the pavement
 			var t := 15.0
 			while t < e.len - 10.0:
-				var p: Vector2 = A + f * t + r * (sd * (e.hw + 0.9))
-				lamps.append({"p": p, "a": e.a + (-PI / 2 if sd > 0 else PI / 2)})   # arm over the road
+				var p: Vector2 = Net.at(e, t, sd * (e.hw + 0.9))
+				lamps.append({"p": p, "a": Net.hd(e, t) + (-PI / 2 if sd > 0 else PI / 2)})   # arm over the road
 				t += 32.0
 			var t2 := 23.0
 			while t2 < e.len - 10.0:   # palms along every city pavement too (like the web)
-				palms.append(A + f * t2 + r * (sd * (e.hw + W - (1.2 if big else 1.0))))
+				palms.append(Net.at(e, t2, sd * (e.hw + W - (1.2 if big else 1.0))))
 				t2 += 16.0 if big else 19.0
 		if Net.median(e.type) and e.type != "freeway":
 			var t3 := 10.0
 			while t3 < e.len - 10.0:
 				if e.uo[net.idx_at(e, t3)] == 0:
-					palms.append(A + f * t3)
+					palms.append(Net.at(e, t3))
 				t3 += 14.0
 	stats.buildings = placed.size(); stats.palms = palms.size(); stats.lamps = lamps.size()
 	var bnode := Node3D.new(); bnode.name = "Buildings"; add_child(bnode)
@@ -732,38 +824,38 @@ func _street_features(B: Dictionary) -> void:
 	for e in net.edges:
 		var hw: float = e.hw
 		for cs in e.crossings:
-			var p := Vector2(e.x0, e.y0).lerp(Vector2(e.x1, e.y1), float(cs) / float(e.len))
-			crossings.append({"e": e, "cs": float(cs), "p": p, "a": float(e.a)})
+			var p := Net.at(e, float(cs))
+			var ca := Net.hd(e, float(cs))
+			crossings.append({"e": e, "cs": float(cs), "p": p, "a": ca})
 			var u := -hw + 0.3
 			while u < hw - 0.3:
-				_poly(B.paint, box2(p.x, p.y, e.a, u, u + 0.55, -1.5, 1.5), 0.045, WHITE)
+				_poly(B.paint, box2(p.x, p.y, ca, u, u + 0.55, -1.5, 1.5), 0.045, WHITE)
 				u += 1.1
 			# stop lines 3 m before the zebra, both ways
 			for dir in [1, -1]:
 				if e.oneway != 0 and e.oneway != dir:
 					continue
-				var h: float = float(e.a) + (0.0 if dir > 0 else PI)
+				var h: float = ca + (0.0 if dir > 0 else PI)
 				var lp := p - G.F(h) * 3.0
 				_poly(B.paint, box2(lp.x, lp.y, h, 0.0, hw, -0.25, 0.25), 0.046, WHITE)
 		for b in e.bumps:
-			var q := Vector2(e.x0, e.y0).lerp(Vector2(e.x1, e.y1), float(b) / float(e.len))
+			var q := Net.at(e, float(b))
+			var ba := Net.hd(e, float(b))
 			var k := -hw
 			var i := 0
 			while k < hw:
-				_poly(B.paint, box2(q.x, q.y, e.a, k, minf(k + 0.6, hw), -0.45, 0.45), 0.09, YELLOW if i % 2 == 0 else Color(0.08, 0.08, 0.08))
+				_poly(B.paint, box2(q.x, q.y, ba, k, minf(k + 0.6, hw), -0.45, 0.45), 0.09, YELLOW if i % 2 == 0 else Color(0.08, 0.08, 0.08))
 				k += 0.6; i += 1
 		for w in e.works:
 			# cones close the right lane of the works' direction (like the web)
 			var dir2: int = w.dir
-			var h2: float = float(e.a) + (0.0 if dir2 > 0 else PI)
 			var line: float = hw - Net.TYPES.get(e.type, {}).get("edge", 0.0) - Net.LANE
 			var s := float(w.s0)
 			var n := 0
 			while s <= float(w.s1):
-				var pp := Vector2(e.x0, e.y0).lerp(Vector2(e.x1, e.y1), clampf(s / float(e.len), 0.0, 1.0))
 				var taper := clampf(float(n) / 6.0, 0.0, 1.0)
 				var off: float = lerpf(hw - 0.5, line, taper)
-				var cp: Vector2 = pp + G.RT(h2) * off
+				var cp: Vector2 = Net.at_dir(e, s, dir2, off)
 				cones.append({"x": cp.x, "y": cp.y, "hit": false})
 				s += 5.0 * dir2 if dir2 > 0 else 5.0
 				n += 1
@@ -831,7 +923,7 @@ func _lights_build() -> void:
 		for dir in [1, -1]:
 			if e2.oneway != 0 and e2.oneway != dir:
 				continue
-			var h: float = float(e2.a) + (0.0 if dir > 0 else PI)
+			var h: float = float(c.a) + (0.0 if dir > 0 else PI)
 			var sp2: Vector2 = c.p - G.F(h) * 3.5 + G.RT(h) * (float(e2.hw) + 1.2)
 			var pr2 := _pole(sp2, h)
 			lights.append({"kind": "cross", "e": e2, "cs": c.cs, "root": pr2[0], "lamps": pr2[1], "on": -1, "p": sp2})

@@ -463,6 +463,62 @@ func t_routes() -> void:
 	var ad := Route.addr_of({"e": d.net.edges[3], "dir": 1, "s": 100.0})
 	ok(ad.begins_with("No. 15, "), "address: %s" % ad)
 
+# ---------------------------------------------------------------- v0.70: curved roads + junctions at any angle
+func t_curves() -> void:
+	var M: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/curve-map.json"))
+	var net := Net.new().build(M)
+	var bad := 0
+	var worst := 0.0
+	for e in net.edges:
+		for i in e.n:
+			var gap: float = e.pts[i].distance_to(e.pts[i + 1])
+			var dh := absf(G.wrapA(e.hds[i + 1] - e.hds[i]))
+			worst = maxf(worst, dh)
+			if gap > 1.25 or gap < 0.75 or dh > 0.05:
+				bad += 1
+	ok(bad == 0, "curved roads: points ~1 m apart, heading turns smoothly (worst %.3f rad per point)" % worst)
+	var bend: Dictionary = net.edges[0]
+	ok(not bend.straight and absf(G.wrapA(float(bend.a1) - float(bend.a))) > 0.3, "Bend Street really bends (%.0f°)" % rad_to_deg(G.wrapA(float(bend.a1) - float(bend.a))))
+	# nearest road on a bend: 5 m right of the centre line
+	var s_mid: float = float(bend.len) * 0.5
+	var q := Net.at(bend, s_mid, 5.0)
+	var ne := net.nearest_edge(q.x, q.y)
+	ok(not ne.is_empty() and ne.e == bend and absf(float(ne.s) - s_mid) < 0.6 and absf(float(ne.d) - 5.0) < 0.2, "nearest road on a bend: s %.1f (%.1f), d %.2f (5)" % [ne.get("s", -1), s_mid, ne.get("d", -1)])
+	# Y junction: arms set back for the rounded corners, box covers the centre only
+	var yn: Dictionary = net.by_id["y"]
+	var tv: Array = yn.trim.values()
+	ok(not yn.axis and tv.min() >= yn.hw + 3.0 and tv.max() > tv.min(), "Y junction: each arm set back by its angle %s (90° grid: %.1f)" % [tv.map(func(v): return snappedf(v, 0.1)), yn.hw + Net.corner_r(yn.hw)])
+	ok(not net.node_at(0, 0).is_empty() and net.node_at(yn.B + 15.0, 0.0).is_empty(), "Y junction box: centre inside, beside it outside")
+	var ends: Array = yn.edges.map(func(e): return net.edge_end(e, yn))
+	var overlap := false
+	for i in ends.size():
+		for j in range(i + 1, ends.size()):
+			if ends[i].p.distance_to(ends[j].p) < 10.0:
+				overlap = true
+	ok(not overlap, "Y junction: the arm mouths don't overlap")
+	# world: rounded kerbs at the odd angles, buildings beside curved streets
+	var w := World.new()
+	w.build(net, "low")
+	var yc := w.corners.filter(func(c): return c.c.distance_to(Vector2(0, 0)) < 60.0).size()
+	ok(yc == 3, "Y junction: 3 rounded kerb corners (%d)" % yc)
+	ok(w.stats.buildings > 20 and w.stats.lamps > 20, "scenery along curved streets: %d buildings, %d lamps" % [w.stats.buildings, w.stats.lamps])
+	w.free()
+	# drive it: autopilot through the bends, the Y junction lights and the angled roundabout, no fines, no mistakes
+	var wl := World.new(); wl.logic_only = true; wl.build(net, "low")
+	for case in [["a", "c"], ["a", "b"], ["c", "d"], ["d", "a"]]:
+		var d := Drive.new(net, wl, G.car("sedan"))
+		d.sim.ready_to_drive()
+		d.rules.C.belt = true
+		var from_e: Dictionary = net.by_id[case[0]].edges[0]
+		var fdir: int = net.edge_end(from_e, net.by_id[case[0]]).away
+		var fs: float = 15.0 if fdir > 0 else float(from_e.len) - 15.0
+		d.place(from_e, fs, float(from_e.off), fdir, 0.0)
+		var to_e: Dictionary = net.by_id[case[1]].edges[0]
+		var tdir: int = -net.edge_end(to_e, net.by_id[case[1]]).away
+		var res := pilot_to(d, {"e": to_e, "dir": tdir, "s": float(to_e.len) - 40.0 if tdir > 0 else 40.0}, 300.0)
+		ok(res.ok and res.fines.is_empty() and res.mistakes.is_empty(), "autopilot %s -> %s on curved roads in %d s: fines %s mistakes %s" % [case[0], case[1], roundi(res.get("t", 0)), res.get("fines", []), res.get("mistakes", [])])
+	wl.free()
+
 func t_g2() -> void:
 	var net := Net.new().build(G.data["map-jeddah"])
 	var sg := Signs.new(); sg.place_all(net)

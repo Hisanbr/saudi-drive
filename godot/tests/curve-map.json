@@ -1,0 +1,20 @@
+{
+  "note": "Hand-made test map for the curved road engine (v0.70): bends (via points), a Y-junction with lights, a roundabout with angled arms, an angled straight road and a curved avenue with a median.",
+  "nodes": [
+    {"id": "a", "x": 0, "y": -420, "kind": "end"},
+    {"id": "y", "x": 0, "y": 0, "kind": "junction", "light": true, "name": "Y junction"},
+    {"id": "b", "x": -420, "y": 420, "kind": "end"},
+    {"id": "r", "x": 330, "y": 280, "kind": "ring", "name": "Angled roundabout"},
+    {"id": "c", "x": 640, "y": 560, "kind": "end"},
+    {"id": "d", "x": 420, "y": -60, "kind": "end"}
+  ],
+  "roads": [
+    {"from": "a", "to": "y", "type": "city", "name": "Bend Street", "via": [[-90, -220]], "r": 90},
+    {"from": "y", "to": "b", "type": "avenue", "name": "Curve Avenue", "via": [[-170, 190]], "r": 120},
+    {"from": "y", "to": "r", "type": "city", "name": "Link Road", "via": [[170, 70]], "r": 70},
+    {"from": "r", "to": "c", "type": "city", "name": "Hill Road", "via": [[460, 470]], "r": 60},
+    {"from": "r", "to": "d", "type": "city", "name": "Angle Road"}
+  ],
+  "spawn": {"road": 0, "at": 20, "dir": 1},
+  "missions": []
+}

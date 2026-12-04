@@ -166,7 +166,7 @@ func net_track() -> Dictionary:
 		var L := net.nearest_edge(d.sim.x, d.sim.y)
 		if not L.is_empty():
 			var e: Dictionary = L.e
-			var c := cos(d.sim.a - float(e.a))
+			var c := cos(d.sim.a - Net.hd(e, float(L.s)))
 			var dir: int = NP.dir if NP.e == e else (1 if c >= 0.0 else -1)
 			if c > 0.3:
 				dir = 1
@@ -440,7 +440,7 @@ func _network(dt: float, kmh: float) -> void:
 	var m2: float = float(e2.med) / 2.0
 	if C.ind != 0:
 		NP.sigT[C.ind] = RUN.t
-	if lanes >= 2 and (absf(cos(sim.a - float(e2.a))) < 0.96 or RUN.t - float(NP.settleT) < 4.0):
+	if lanes >= 2 and (absf(cos(sim.a - Net.hd(e2, float(NP.s)))) < 0.96 or RUN.t - float(NP.settleT) < 4.0):
 		NP.li = -1
 	elif lanes >= 2 and dl > 0.0 and dl < hw and fwd and not uo:
 		var li := clampi(floori((dl - m2) / Net.LANE), 0, lanes - 1)

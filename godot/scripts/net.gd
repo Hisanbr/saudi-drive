@@ -1,8 +1,13 @@
 class_name Net
 extends RefCounted
-## Road network — a port of js/net.js mapToNet() (the web game's free-drive map builder).
-## Every Jeddah road is a straight line between two nodes, so an edge keeps its two end points and the per-metre
-## rule arrays (lim = km/h, zone = bits, lz = limit-zone key) exactly like the web (one entry per ~1 m point).
+## Road network — started as a port of js/net.js mapToNet() (the web game's free-drive map builder).
+## v0.70: roads may bend. A road is `from` → optional `via` points → `to`; every via corner becomes an arc of radius `r`
+## (default 60 m), so roads are straights + arcs. Each edge keeps its centre line as points ~1 m apart (`pts`) with a
+## heading per point (`hds`), plus the per-metre rule arrays (lim = km/h, zone = bits, lz = limit-zone key) like the web.
+## Straight roads give exactly the web's numbers (tests: net). Junctions may have arms at any angle: each arm is set back
+## (`n.trim[edge id]`) far enough for the rounded kerb corners between it and its neighbours; a pure 90° junction keeps
+## the web's square box of half-size B.
+## Use at(e, s, off) / hd(e, s) for positions and headings along a road — never assume a road is straight.
 
 const LANE := 3.75
 const TYPES := {
@@ -51,23 +56,40 @@ func build(M: Dictionary) -> Net:
 			n.hw = maxf(n.hw, t.hw)
 			n.off = maxf(n.off, t.off)
 			n.type = r.get("type", "city")
+	# control polygons + the direction each road leaves its end nodes (the arms)
+	var polys: Array = []
+	for r in M["roads"]:
+		var A: Dictionary = by_id[r["from"]]
+		var Bn: Dictionary = by_id[r["to"]]
+		var P: Array = [Vector2(A.x, A.y)]
+		for v in r.get("via", []):
+			P.append(Vector2(float(v[0]), float(v[1])))
+		P.append(Vector2(Bn.x, Bn.y))
+		polys.append(P)
+		A.get_or_add("arms", []).append({"ri": polys.size() - 1, "u": (P[1] - P[0]).normalized(), "hw": type_of(r.get("type", "city")).hw})
+		Bn.get_or_add("arms", []).append({"ri": polys.size() - 1, "u": (P[P.size() - 2] - P[P.size() - 1]).normalized(), "hw": type_of(r.get("type", "city")).hw, "end": true})
 	for n in nodes:
+		n.trim = {}
 		if n.kind == "junction":
 			n.B = n.hw + corner_r(n.hw)
+			_arm_trims(n)
 	for ri in M["roads"].size():
 		var r: Dictionary = M["roads"][ri]
 		var A: Dictionary = by_id[r["from"]]
 		var Bn: Dictionary = by_id[r["to"]]
 		var typ: String = r.get("type", "city")
 		var t := type_of(typ)
-		var a := atan2(Bn.x - A.x, Bn.y - A.y)
-		var f := G.F(a)
-		var L := Vector2(Bn.x - A.x, Bn.y - A.y).length() - _trim(A) - _trim(Bn)
-		var np := maxi(1, roundi(L))
-		var x0: float = A.x + f.x * _trim(A)
-		var y0: float = A.y + f.y * _trim(A)
+		var tA := _trim_of(A, ri, false)
+		var tB := _trim_of(Bn, ri, true)
+		var P: Array = polys[ri]
+		var geo := _geometry(P, tA, tB, float(r.get("r", 60.0)))
+		var L: float = geo.len
+		var np: int = geo.n
 		var center: String = r.get("center", "double" if typ in ["avenue", "avenue3", "highway", "freeway"] else "broken")
-		var e := {"id": edges.size(), "n0": A, "n1": Bn, "x0": x0, "y0": y0, "x1": x0 + f.x * L, "y1": y0 + f.y * L, "a": a, "len": L, "n": np,
+		var pts: PackedVector2Array = geo.pts
+		var hds: PackedFloat32Array = geo.hds
+		var e := {"id": edges.size(), "n0": A, "n1": Bn, "x0": pts[0].x, "y0": pts[0].y, "x1": pts[np].x, "y1": pts[np].y, "a": hds[0], "a1": hds[np],
+			"len": L, "n": np, "pts": pts, "hds": hds, "straight": P.size() == 2, "knots": geo.knots, "bb": geo.bb,
 			"hw": t.hw, "off": t.off, "med": t.med, "lanes": t.lanes, "type": typ, "center": center, "name": r.get("name", ""),
 			"oneway": int(r.get("oneway", 0)), "private": r.get("private", false), "def": r}
 		var lim0: int = int(r.get("limit", DEF_LIM.get(typ, 50)))
@@ -107,10 +129,19 @@ func build(M: Dictionary) -> Net:
 			var other: Dictionary = pair[1]
 			if n.kind != "junction":
 				continue
-			var ns := absf(other.x - n.x) < absf(other.y - n.y)
+			var u := _arm_u(n, ri, n == Bn and A != Bn)
+			var ns := absf(u.x) < absf(u.y)
 			var axis := "NS" if ns else "EW"
 			var d: Dictionary = n.def
 			n.ctl[e.id] = "light" if n.light else ("stop" if d.get("stop", "") == axis else ("none" if d.get("yield", "") == axis else "prio"))
+	for n in nodes:   # odd-angle junction: its box = the hull of the arm mouths
+		if n.kind == "junction" and not n.axis:
+			var q: Array = []
+			for e in n.edges:
+				var E := edge_end(e, n)
+				var rt := G.RT(E.hIn)
+				q.append(E.p - rt * float(e.hw)); q.append(E.p + rt * float(e.hw))
+			n.poly = Geometry2D.convex_hull(PackedVector2Array(q))
 	var sp: Dictionary = M.get("spawn", {"road": 0, "at": 20, "dir": 1})
 	spawn = {"e": edges[int(sp.get("road", 0))], "s": float(sp.get("at", 20)), "dir": int(sp.get("dir", 1))}
 	var xs := []; var ys := []
@@ -119,35 +150,184 @@ func build(M: Dictionary) -> Net:
 	bounds = Rect2(xs.min() - 220.0, ys.min() - 220.0, xs.max() - xs.min() + 440.0, ys.max() - ys.min() + 440.0)
 	return self
 
-func _trim(n: Dictionary) -> float:
+## the direction road ri leaves node n (end = the road's `to` end)
+func _arm_u(n: Dictionary, ri: int, end: bool) -> Vector2:
+	for arm in n.arms:
+		if arm.ri == ri and arm.get("end", false) == end:
+			return arm.u
+	return Vector2.UP
+
+## junction arm set-backs: a pure 90° grid junction keeps the web's square box (every arm = B); otherwise each arm is set
+## back so the rounded kerb (radius corner_r) between it and each neighbour fits: (hw + R) / tan(gap / 2)
+func _arm_trims(n: Dictionary) -> void:
+	var arms: Array = n.get("arms", [])
+	n.axis = arms.all(func(a): return absf(a.u.x) < 1e-3 or absf(a.u.y) < 1e-3)
+	for a in arms:
+		a.h = atan2(a.u.x, a.u.y)
+	if n.axis:
+		for a in arms:
+			n.trim["%d%s" % [a.ri, "b" if a.get("end", false) else "a"]] = n.B
+		return
+	var srt := arms.duplicate()
+	srt.sort_custom(func(p, q): return p.h < q.h)
+	var R := corner_r(n.hw)
+	var need := func(gap: float) -> float:
+		return 0.0 if gap > 2.7 else minf(70.0, (n.hw + R) / tan(maxf(gap, 0.25) / 2.0))
+	var big := 0.0
+	for i in srt.size():
+		var a: Dictionary = srt[i]
+		var nx: Dictionary = srt[(i + 1) % srt.size()]
+		var pv: Dictionary = srt[(i - 1 + srt.size()) % srt.size()]
+		var g1 := fposmod(nx.h - a.h, TAU) if srt.size() > 1 else TAU
+		var g0 := fposmod(a.h - pv.h, TAU) if srt.size() > 1 else TAU
+		var t: float = maxf(n.hw + 3.0, maxf(need.call(g1), need.call(g0)))
+		n.trim["%d%s" % [a.ri, "b" if a.get("end", false) else "a"]] = t
+		big = maxf(big, t)
+	n.B = big
+
+func _trim_of(n: Dictionary, ri: int, end: bool) -> float:
 	if n.kind == "junction":
-		return n.B
+		return float(n.trim.get("%d%s" % [ri, "b" if end else "a"], n.B))
 	if n.kind == "ring":
 		return RING.Ro + RING.ST
 	return 0.0
 
+## centre line of a road: control polygon P (node, via..., node), corners filleted with radius r, the first tA and last tB
+## metres cut off (junction set-backs), sampled every ~1 m. Straight roads reproduce the web's numbers exactly.
+static func _geometry(P: Array, tA: float, tB: float, r: float) -> Dictionary:
+	var pts := PackedVector2Array()
+	var hds := PackedFloat32Array()
+	if P.size() == 2:
+		var a := atan2(P[1].x - P[0].x, P[1].y - P[0].y)
+		var f := G.F(a)
+		var L: float = (P[1] - P[0]).length() - tA - tB
+		var np := maxi(1, roundi(L))
+		var x0: Vector2 = P[0] + f * tA
+		for i in np + 1:
+			pts.append(x0 + f * (L * i / np)); hds.append(a)
+		var knots := PackedFloat32Array()
+		var k := 0.0
+		while k < L:
+			knots.append(k); k += 25.0
+		knots.append(L)
+		return {"len": L, "n": np, "pts": pts, "hds": hds, "knots": knots, "bb": Rect2(pts[0], Vector2.ZERO).expand(pts[np])}
+	# fillet every via corner
+	var Q := PackedVector2Array([P[0]])
+	var last := P.size() - 1
+	for i in range(1, last):
+		var u: Vector2 = (P[i] - P[i - 1]).normalized()
+		var v: Vector2 = (P[i + 1] - P[i]).normalized()
+		var turn := u.angle_to(v)
+		if absf(turn) < 0.002:
+			Q.append(P[i]); continue
+		var l0: float = (P[i] - P[i - 1]).length() - (tA + 4.0 if i == 1 else 0.0)
+		var l1: float = (P[i + 1] - P[i]).length() - (tB + 4.0 if i + 1 == last else 0.0)
+		var maxT := maxf(0.0, minf(l0 * (1.0 if i == 1 else 0.5), l1 * (1.0 if i + 1 == last else 0.5)))
+		var ht := tan(absf(turn) / 2.0)
+		var rr := minf(r, maxT / maxf(ht, 1e-4))
+		var T := rr * ht
+		var t0: Vector2 = P[i] - u * T
+		var side := signf(turn)   # + = turning towards +angle (counter-clockwise in x/y)
+		var nrm := Vector2(-u.y, u.x) * side
+		var c: Vector2 = t0 + nrm * rr
+		var k := maxi(2, ceili(absf(turn) * rr / 1.0))
+		var a0 := (t0 - c).angle()
+		for j in k + 1:
+			Q.append(c + Vector2.from_angle(a0 + turn * float(j) / k) * rr)
+	Q.append(P[last])
+	# arc length, cut the set-backs, resample ~1 m
+	var cum := PackedFloat32Array([0.0])
+	for i in range(1, Q.size()):
+		cum.append(cum[i - 1] + Q[i].distance_to(Q[i - 1]))
+	var tot: float = cum[cum.size() - 1]
+	var L2: float = maxf(1.0, tot - tA - tB)
+	var n2 := maxi(1, roundi(L2))
+	var j2 := 0
+	for i in n2 + 1:
+		var s: float = tA + L2 * i / n2
+		while j2 < Q.size() - 2 and cum[j2 + 1] < s:
+			j2 += 1
+		var seg: float = maxf(cum[j2 + 1] - cum[j2], 1e-6)
+		pts.append(Q[j2].lerp(Q[j2 + 1], clampf((s - cum[j2]) / seg, 0.0, 1.0)))
+	for i in n2 + 1:
+		var a2: Vector2 = pts[mini(i + 1, n2)] - pts[maxi(i - 1, 0)]
+		hds.append(atan2(a2.x, a2.y))
+	# drawing stations: a new one every 2° of turn or 25 m
+	var kn := PackedFloat32Array([0.0])
+	var lh: float = hds[0]
+	var ls := 0.0
+	for i in range(1, n2):
+		var s2: float = L2 * i / n2
+		if absf(G.wrapA(hds[i] - lh)) > 0.035 or s2 - ls >= 25.0:
+			kn.append(s2); lh = hds[i]; ls = s2
+	kn.append(L2)
+	var bb := Rect2(pts[0], Vector2.ZERO)
+	for p in pts:
+		bb = bb.expand(p)
+	return {"len": L2, "n": n2, "pts": pts, "hds": hds, "knots": kn, "bb": bb}
+
 ## point index i on edge e -> world (x, y)
 func pt(e: Dictionary, i: int) -> Vector2:
-	var t: float = float(i) / e.n
-	return Vector2(lerpf(e.x0, e.x1, t), lerpf(e.y0, e.y1, t))
+	return e.pts[clampi(i, 0, e.n)]
 
 func idx_at(e: Dictionary, s: float) -> int:
 	return clampi(roundi(s / e.len * e.n), 0, e.n)
+
+## heading of edge e (its own direction, from -> to) at distance s
+static func hd(e: Dictionary, s: float) -> float:
+	if e.straight:
+		return e.a
+	var f: float = clampf(s / e.len, 0.0, 1.0) * e.n
+	var i := mini(floori(f), e.n - 1)
+	return lerp_angle(e.hds[i], e.hds[i + 1], f - i)
+
+## point on edge e at distance s, `off` metres to the right of the edge's own direction
+static func at(e: Dictionary, s: float, off := 0.0) -> Vector2:
+	var f: float = clampf(s / e.len, 0.0, 1.0) * e.n
+	var i := mini(floori(f), e.n - 1)
+	var p: Vector2 = e.pts[i].lerp(e.pts[i + 1], f - i)
+	if off == 0.0:
+		return p
+	return p + G.RT(hd(e, s)) * off
+
+## point at s seen by a driver going dir (+1 = from -> to), `off` metres to the driver's right; and the driver's heading
+static func at_dir(e: Dictionary, s: float, dir: int, off := 0.0) -> Vector2:
+	return at(e, s, off * dir)
+static func hd_dir(e: Dictionary, s: float, dir: int) -> float:
+	return hd(e, s) + (0.0 if dir > 0 else PI)
 
 ## nearest road: {e, s (along the edge), d (+ = right of the edge direction), dist, i (point index)} or {} if none within 60 m
 func nearest_edge(x: float, y: float, maxd := 60.0) -> Dictionary:
 	var best := {}
 	var bd := maxd
+	var X := Vector2(x, y)
 	for e in edges:
-		var A := Vector2(e.x0, e.y0)
-		var D := Vector2(e.x1, e.y1) - A
-		var t := clampf((Vector2(x, y) - A).dot(D) / maxf(D.length_squared(), 1e-6), 0.0, 1.0)
-		var q := A + D * t
-		var dist := Vector2(x, y).distance_to(q)
-		if dist < bd:
-			bd = dist
-			var r := G.RT(e.a)
-			best = {"e": e, "s": t * e.len, "d": (x - q.x) * r.x + (y - q.y) * r.y, "dist": dist, "i": roundi(t * e.n)}
+		if e.straight:
+			var A := Vector2(e.x0, e.y0)
+			var D := Vector2(e.x1, e.y1) - A
+			var t := clampf((X - A).dot(D) / maxf(D.length_squared(), 1e-6), 0.0, 1.0)
+			var q := A + D * t
+			var dist := X.distance_to(q)
+			if dist < bd:
+				bd = dist
+				var r := G.RT(e.a)
+				best = {"e": e, "s": t * e.len, "d": (x - q.x) * r.x + (y - q.y) * r.y, "dist": dist, "i": roundi(t * e.n)}
+			continue
+		var bb: Rect2 = e.bb
+		if not bb.grow(bd).has_point(X):
+			continue
+		var pts: PackedVector2Array = e.pts
+		var step: float = e.len / e.n
+		for i in e.n:
+			var A2: Vector2 = pts[i]
+			var D2: Vector2 = pts[i + 1] - A2
+			var t2 := clampf((X - A2).dot(D2) / maxf(D2.length_squared(), 1e-6), 0.0, 1.0)
+			var q2 := A2 + D2 * t2
+			var dist2 := X.distance_to(q2)
+			if dist2 < bd:
+				bd = dist2
+				var r2 := G.RT(atan2(D2.x, D2.y))
+				best = {"e": e, "s": (i + t2) * step, "d": (X - q2).dot(r2), "dist": dist2, "i": roundi(i + t2)}
 	return best
 
 ## node the point is inside (junction box or roundabout disc incl. entry stubs), or {}
@@ -155,7 +335,8 @@ func node_at(x: float, y: float) -> Dictionary:
 	for n in nodes:
 		if n.kind == "junction":
 			if absf(x - n.x) <= n.B and absf(y - n.y) <= n.B:
-				return n
+				if n.axis or Geometry2D.is_point_in_polygon(Vector2(x, y), n.poly):
+					return n
 		elif n.kind == "ring":
 			if Vector2(x - n.x, y - n.y).length() < RING.Ro + RING.ST:
 				return n
@@ -164,5 +345,5 @@ func node_at(x: float, y: float) -> Dictionary:
 ## the end of edge e that touches node n: point (x, y), heading INTO the node, direction (+1/-1) that leaves the node
 func edge_end(e: Dictionary, n: Dictionary) -> Dictionary:
 	if e.n1 == n:
-		return {"p": Vector2(e.x1, e.y1), "hIn": e.a, "away": -1}
+		return {"p": Vector2(e.x1, e.y1), "hIn": e.a1, "away": -1}
 	return {"p": Vector2(e.x0, e.y0), "hIn": e.a + PI, "away": 1}

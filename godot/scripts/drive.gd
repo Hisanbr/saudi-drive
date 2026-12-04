@@ -40,10 +40,9 @@ func start_at_spawn() -> void:
 
 ## put the car on road e, s metres along it, dl metres right of the centre (in the driving direction), dir +1/-1, speed km/h
 func place(e: Dictionary, s: float, dl: float, dir: int, kmh: float) -> void:
-	var a: float = e.a + (0.0 if dir > 0 else PI)
-	var p := Vector2(e.x0, e.y0).lerp(Vector2(e.x1, e.y1), clampf(s / e.len, 0.0, 1.0))
-	var r := G.RT(a)
-	sim.place(p.x + r.x * dl, p.y + r.y * dl, a, kmh / 3.6)
+	var a: float = Net.hd_dir(e, s, dir)
+	var p := Net.at_dir(e, s, dir, dl)
+	sim.place(p.x, p.y, a, kmh / 3.6)
 	_safe_q.clear(); safe = {}
 	crumb = {"e": e, "s": s, "dir": dir}
 	locate()
@@ -58,9 +57,10 @@ func locate() -> void:
 		NP.e = {}; NP.dist = 1e9
 		return
 	var e: Dictionary = ne.e
-	var dir := 1 if cos(sim.a - e.a) >= 0.0 else -1
+	var ea := Net.hd(e, ne.s)
+	var dir := 1 if cos(sim.a - ea) >= 0.0 else -1
 	if e.oneway != 0:
-		dir = int(e.oneway) if cos(sim.a - e.a) * e.oneway >= 0.0 else -int(e.oneway)
+		dir = int(e.oneway) if cos(sim.a - ea) * e.oneway >= 0.0 else -int(e.oneway)
 	NP.e = e; NP.s = ne.s; NP.d = ne.d; NP.dist = ne.dist; NP.dir = dir
 	NP.dl = ne.d * dir
 	NP.p_hw = e.hw; NP.type = e.type; NP.name = e.name

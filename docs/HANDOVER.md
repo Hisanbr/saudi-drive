@@ -1,5 +1,39 @@
 # Road to KSA: Rukhsa (formerly Saudi Drive) — handover
 
+> ## ROAD TO v1.0 (owner approved 4 Dec 2026, **standing approval** for all steps: push to main, Android builds, doc updates, OSM file + Drive sounds when needed)
+> New chat: say **"Continue Rukhsa"** → read this box, then carry on with the next open item without questions. Work fits the owner's
+> 5-hour daily window: each step is split into parts that end tested + pushed + logged here. Owner checks on the phone only at ✋.
+> | Step | Content | Status |
+> |---|---|---|
+> | **v0.70 Roads + Cockpit** | **part 1** curved road engine (bends, junctions at any angle) · **part 2** cockpit + HUD redesign (spec below), fixes #1 sign cards (en/ar) + #6 one speeding fine per street, **fps switch** in the speed test (vsync on/off, 60 cap) | part 1 DONE (g3-a) · part 2 next · ✋ phone check after part 2 |
+> | **v0.80 Real Jeddah** | real district from OpenStreetMap (Tahlia / Al-Rawdah area) + Makkah Road + desert highway link; dual carriageways merged into avenues, Saudi defaults for missing limits/lights; places incl. Al-Habib Press + palace plot; autopilot every route SAR 0; fps on the bigger map. Owner may need to download one OSM export (ask with exact steps). 2–3 windows | — |
+> | **v0.85 Traffic** | city + highway traffic on lane paths (old G3 list: lanes, lights, STOP, give way, roundabouts (N4 ≤ 1.5 laps), signals, honk, zebra, bumps, works, gridlock breakers; highway lane changes, overtaking, trucks right, polite/normal/stubborn 15/78/7 %), crashes P11, rules R3 give way + roundabout entry, R12 high beam, R13 highway, horns from Drive sounds (licences checked) | ✋ phone check |
+> | **v0.90 Engine** | 60 fps work (#2: vsync / frame pacing / fixed per-frame cost), loading < 5 s (#3: time each stage, cache the built world, bake signs once), auto-updater (content pack, Restart now / Later, Settings → Check for updates), settings complete + saved, offline | — |
+> | **v0.95 Look** | graphics pass (lighting, paint, traffic cars, city depth/haze, night), main menu (calm dark green, big clean buttons, slow drive-by behind), garage (lit reflective floor, car list + swatches, instant switch), pause menu in the HUD style, app name/icon, credits | — |
+> | **v1.0 Rukhsa** | full test run, owner plays + says go, Godot app replaces the old app | — |
+> After v1.0 (owner picks order): v1.1 Home (palace, Grand Mamu Gate, garage building, Diwan, forgiveness box) · v1.2 Jobs (food, taxi, hitchhikers) · v1.3 Missions (job board, open-world missions, practice ground) · v1.4 Progression (rating, money, buying cars, impound, Mamu's accounts) · v1.5 Licence test + points · v1.6 Family only (nephews-only + private repo) · v1.7 Together (multiplayer). Later: hero interiors, press/palace art, more hero cars, parking lot, desert 4x4, airport, intercity highways.
+>
+> **Cockpit + HUD spec (v0.70 part 2, owner: "crowded, noob dev style"; the web cockpit was better but is not the target — beat Dr. Driving's cleanliness):**
+> your own bonnet fills the lower view; the dash = a slim curved strip at the bottom centre (~18 % of the screen height); cluster = one round
+> speedo with the digital speed inside, gear letter, thin rev arc; warning lamps (signals, beam, belt, hazard) only when on. Top row:
+> left = limit sign + fines total in one small block, centre = smaller rear mirror with the side mirrors attached, right = GPS turn arrow +
+> distance with the mini-map under it. Toasts: one column at the left edge, max 2, never over the road, slide away. Controls ~35 % opacity
+> when not touched, full when touched, one icon style, round corners. FPS box hidden unless Show FPS / test mode. Red pulse = thin edge
+> band, never over the dash. One style everywhere (font, sizes, radius, dark glass panels, spacing grid); chase view gets the same top row
+> + toasts. Check: screenshots 2400×1080 + a narrow screen, cockpit + chase, nothing overlapping; owner: clearly better than web v0.42.
+>
+> **v0.70 part 1 DONE (4 Dec 2026, build g3-a): curved road engine.** Map format: a road may have `via: [[x, y], ...]` + `r` (bend radius,
+> default 60 m): every via corner becomes an arc (roads = straights + arcs). net.gd keeps each edge's centre line (`pts`, ~1 m) + headings
+> (`hds`) + drawing stations (`knots`, every 2° of turn or 25 m) + `bb`; **use `Net.at(e, s, off)`, `Net.hd(e, s)`, `Net.at_dir/hd_dir`
+> — never `e.a` / lerp(x0, x1)** (e.a = heading at the start, e.a1 at the end). Junctions at any angle: per-arm set-back
+> `n.trim` = max((hw + R) / tan(gap / 2)) over its neighbours (min hw + 3); pure 90° junctions keep the web's square box B (`n.axis`),
+> others get `n.poly` (hull of the arm mouths) for node_at. Kerb fillets at any angle (world.gd draw_junction), ribbons/kerbs along curves
+> (`ribbon_e`, `kerb_e`), buildings on diagonal/curved streets are turned to face the road (`_obox`, facade shader uses the along-wall
+> coordinate), map + mini-map draw polylines. Test map `godot/tests/curve-map.json` (bends, Y junction with lights, angled roundabout,
+> curved avenue, angled straight road); test `curves` (12 checks incl. 4 autopilot routes with 0 fines); screenshots
+> `sh tools/godot-shots.sh curves`. Jeddah grid unchanged (all 112 old tests pass, same buildings/corners). 124 tests.
+> Note for v0.80: OSM maps have many edges → add a spatial grid to `nearest_edge` (it loops all edges; curved ones check their bb first).
+
 > **NEXT (owner approved, 3 Dec 2026 night): start the Godot move.** Live web version = sdz-42 (v0.42), ~30 fps on the owner's phone (was 10–15 in v0.40) — web tuning stops here.
 > Step 1 = **Godot parity spec** — DONE: `docs/GODOT-PARITY.md` (every web feature with its numbers, the web test that proves it, the Godot check, and which step G1–G4 delivers it; parity gate at the end). Godot must read data/*.json, never copy numbers into code.
 > **G1 STARTED (4 Dec 2026, owner: "yes to all")** — Godot 4.7.2 project in `godot/` (read `godot/README.md`). Build g1-a: network (= web, tested), world, car physics (= web Classic to 0.01 s, tested), ignition, hero cars, touch/keyboard controls + editor, chase/cockpit/driver cameras, mirrors, aids, sound, day/sunset/night, quality, pause tabs; 69 headless tests. APK via `.github/workflows/godot-android.yml` → release **godot-test** (package com.hisan.rukhsa.godot, installs next to the current app). Waiting on: owner's FPS numbers from the phone (city + highway) — that decides G1 → v0.50.

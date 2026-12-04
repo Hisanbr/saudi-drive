@@ -231,9 +231,19 @@ func _draw_mini() -> void:
 		return c + Vector2(rx, -ry) * sc
 	for e in net.edges:
 		var A: Vector2 = tr.call(e.x0, e.y0); var B: Vector2 = tr.call(e.x1, e.y1)
-		if (A - c).length() > R * 3 and (B - c).length() > R * 3:
+		if e.straight:
+			if (A - c).length() > R * 3 and (B - c).length() > R * 3:
+				continue
+			mini.draw_line(A, B, Color(0.62, 0.64, 0.68), maxf(2.0, float(e.hw) * sc * 1.6))
 			continue
-		mini.draw_line(A, B, Color(0.62, 0.64, 0.68), maxf(2.0, float(e.hw) * sc * 1.6))
+		var bb: Rect2 = e.bb
+		if not bb.grow(R * 3 / sc).has_point(Vector2(px, py)):
+			continue
+		var pl := PackedVector2Array()
+		for k in e.knots:
+			var q: Vector2 = Net.at(e, k)
+			pl.append(tr.call(q.x, q.y))
+		mini.draw_polyline(pl, Color(0.62, 0.64, 0.68), maxf(2.0, float(e.hw) * sc * 1.6))
 	var rp: Array = md.get("route", [])
 	for i in range(1, rp.size()):
 		mini.draw_line(tr.call(rp[i - 1].x, rp[i - 1].y), tr.call(rp[i].x, rp[i].y), Color(0.2, 0.9, 0.45), 4.0)

@@ -1,7 +1,7 @@
 # Road to KSA: Rukhsa — Godot version
 
 Engine: **Godot 4.7.2**, Compatibility renderer (GLES3: fastest on phones, and testable here with software rendering).
-Status: **G1 passed = v0.50** (owner's phone: 38–40 fps). **G2 build g2-a** (rules, signs, lights, GPS, map, End drive) — becomes v0.60 after the owner's check.
+Status: **v0.50** (G1) and **v0.60** (G2: rules, signs, lights, GPS, map, End drive) on the owner's phone. **v0.70 Roads + Cockpit**: part 1 (curved road engine) = build g3-a. Plan to v1.0: box at the top of docs/HANDOVER.md.
 The web game stays live until the Godot version passes the parity gate.
 
 ## Rules
@@ -14,7 +14,7 @@ The web game stays live until the Godot version passes the parity gate.
 | File | What |
 |---|---|
 | `scripts/g.gd` | data loader, settings (user://settings.json), maths helpers |
-| `scripts/net.gd` | road network = port of `js/net.js` mapToNet (checked against `data/net-check.json`) |
+| `scripts/net.gd` | road network = port of `js/net.js` mapToNet (checked against `data/net-check.json`); v0.70: curved roads (`via` + `r`), junctions at any angle — use `Net.at / hd / at_dir / hd_dir`, never `e.a` |
 | `scripts/world.gd` + `building.gdshader` | 3D map: roads, junction boxes with rounded corners, roundabouts, medians, kerbs, pavements, markings, lane arrows, buildings, palms, street lamps (merged per 250 m cell) |
 | `scripts/atmos.gd` | sky, sun + shadows, fog, day / sunset / night |
 | `scripts/car_sim.gd` | your car's physics (exact port of the web Classic model), gearbox, ignition + P R N D |
@@ -34,7 +34,7 @@ The web game stays live until the Godot version passes the parity gate.
 ## Commands (from the repository root)
 ```
 sh tools/godot-sync.sh                    # copy data/ + models/ + audio/ + textures/ into godot/ (not committed)
-GODOT=/path/to/godot sh tools/godot-test.sh data net physics ignition world drive touch car rules routes g2
+GODOT=/path/to/godot sh tools/godot-test.sh data net physics ignition world drive touch car rules routes g2 curves
 GODOT=/path/to/godot sh tools/godot-play.sh day touch 844x390   # plays a few seconds, screenshots in /tmp/sdz-shots
 GODOT=/path/to/godot sh tools/godot-shots.sh night medium       # world-only screenshots
 ```

@@ -190,6 +190,4 @@ static func addr_of(t: Dictionary) -> String:
 ## world position of a route spot: on its own side of the road, in the right lane
 func spot_pos(t: Dictionary) -> Vector2:
 	var e: Dictionary = t.e
-	var p := Vector2(e.x0, e.y0).lerp(Vector2(e.x1, e.y1), clampf(float(t.s) / float(e.len), 0.0, 1.0))
-	var h: float = float(e.a) + (0.0 if int(t.dir) > 0 else PI)
-	return p + G.RT(h) * float(e.off)
+	return Net.at_dir(e, float(t.s), int(t.dir), float(e.off))

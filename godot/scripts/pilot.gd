@@ -20,12 +20,11 @@ var target_s := 0.0
 func _init(drive: Drive, route: Route) -> void:
 	d = drive; net = drive.net; R = route
 
-static func hd(e: Dictionary, dir: int) -> float:
-	return float(e.a) + (0.0 if dir > 0 else PI)
+static func hd(e: Dictionary, dir: int, s := -1.0) -> float:
+	return Net.hd_dir(e, s if s >= 0.0 else (0.0 if dir > 0 else float(e.len)), dir)
 
 func _edge_pt(e: Dictionary, dir: int, s: float, off: float) -> Vector2:
-	var p := Vector2(e.x0, e.y0).lerp(Vector2(e.x1, e.y1), clampf(s / float(e.len), 0.0, 1.0))
-	return p + G.RT(hd(e, dir)) * off
+	return Net.at_dir(e, s, dir, off)
 
 func _add(p: Vector2, vcap: float) -> void:
 	if not pts.is_empty():
@@ -118,12 +117,12 @@ func build(start_s: float) -> void:
 		var to: Dictionary = nxt.to
 		var to_dir: int = net.edge_end(to, nd2).away
 		var A: Vector2 = pts[pts.size() - 1].p
-		var h_in := hd(e, dir)
+		var h_in := hd(e, dir, float(e.len) if dir > 0 else 0.0)
 		var out_lanes: int = to.lanes
 		var out_off := _lane_off(to, 0) if (turn == "L" and out_lanes >= 2) else _lane_off(to, out_lanes - 1)
 		var s_out: float = 0.0 if to_dir > 0 else float(to.len)
 		var Bp := _edge_pt(to, to_dir, s_out, out_off)
-		var h_out := hd(to, to_dir)
+		var h_out := hd(to, to_dir, s_out)
 		if nd2.kind == "ring":
 			var Cn := Vector2(nd2.x, nd2.y)
 			var Rl: float = Net.RING.Rl

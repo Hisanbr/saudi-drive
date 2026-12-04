@@ -94,8 +94,8 @@ func _put(key: String, p: Vector2, face: float) -> void:
 
 func _put_e(net: Net, e: Dictionary, key: String, s: float, dir: int) -> void:
 	s = clampf(s, 1.0, float(e.len) - 1.0)
-	var p := Vector2(e.x0, e.y0).lerp(Vector2(e.x1, e.y1), s / float(e.len))
-	var h: float = float(e.a) + (0.0 if dir > 0 else PI)
+	var p := Net.at(e, s)
+	var h: float = Net.hd_dir(e, s, dir)
 	var o: float = float(e.hw) + (1.6 if Net.urban(e.type) else 2.4)
 	_put(key, p + G.RT(h) * o, h)
 

@@ -213,6 +213,11 @@ Owner decision change: money now exists (cars cost money). Earlier rule "no mone
 - Fines vs impound: the forgiveness box reduces traffic fines; an impounded car always needs the impound fee paid. No money: borrow from "Mamu's palace accounts" or earn with a basic car (details later).
 - Limits for now: uncomfortable screen pulse from **1,500 SAR**; car impounded at **5,000 SAR** of fines (in tuning.json, easy to change).
 
+## ROAD TO v1.0 — UPDATED (owner, 4 Dec 2026, later): see the box at the top of docs/HANDOVER.md
+v0.70 Roads + Cockpit (curved roads, HUD redesign) → v0.80 Real Jeddah (OpenStreetMap) → v0.85 Traffic → v0.90 Engine (60 fps, loading,
+updater) → v0.95 Look (graphics, menu, garage) → v1.0. Curved roads / real Jeddah moved BEFORE v1.0; traffic is built once, on the real map.
+The section below is the earlier version of the plan (kept for its traffic details).
+
 ## SHORTER ROAD TO v1.0 (owner, 4 Dec 2026): "drop what can come with easier updates later, push for the final version first"
 **v1.0 = the Jeddah free-drive trainer**: rules + fines (G2), traffic, highway, GPS + map, your cars, controls, settings, auto-updater.
 It replaces the current app. The parity gate now covers only these parts; the web app keeps a few extras until the small updates below.
@@ -232,5 +237,5 @@ progression (driver rating, money, impound — N11) · licence test + points · 
 1. Every item above ticked, its Godot check passing.
 2. Training route + 7 Jeddah missions on autopilot: SAR 0, no mistakes. Every R-row violation fined exactly once.
 3. jolt-style table: 0–100 and 100–0 per car within ±5 % of the web numbers.
-4. Owner's phone: ≥ 55 fps on Medium in the city and on the highway, steady frame time.
+4. Owner's phone (gate changed by the owner, 4 Dec 2026): a **steady 30+ fps** on Medium in the city and on the highway, slowest frame < 50 ms; aim 60 (v0.90).
 5. Owner plays it and says "go".

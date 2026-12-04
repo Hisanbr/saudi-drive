@@ -7,7 +7,10 @@ func _ready() -> void:
 	G.load_all()
 	DirAccess.make_dir_recursive_absolute(out)
 	var args := OS.get_cmdline_user_args()
-	var net := Net.new().build(G.data["map-jeddah"])
+	var curves := args.size() > 0 and args[0] == "curves"   # v0.70: the curved test map from above + along a bend
+	if curves:
+		args = ["day", "medium"]
+	var net := Net.new().build(JSON.parse_string(FileAccess.get_file_as_string("res://tests/curve-map.json")) if curves else G.data["map-jeddah"])
 	var t0 := Time.get_ticks_msec()
 	var w := World.new(); add_child(w); w.build(net, args[1] if args.size() > 1 else "medium")
 	print("world built in ", Time.get_ticks_msec() - t0, " ms: ", w.stats)
@@ -16,6 +19,21 @@ func _ready() -> void:
 	at.set_time(tm); w.set_night(tm == "night")
 	var cam := Camera3D.new(); add_child(cam); cam.current = true; cam.fov = 60; cam.far = 900
 	var spots := []
+	if curves:
+		for v in [["curves-y", Vector2(0, 0), Vector3(0, 95, 0)], ["curves-ring", Vector2(330, 280), Vector3(0, 95, 0)], ["curves-bend", Vector2(-60, -150), Vector3(1, 4, 0)]]:
+			var c: Vector2 = v[1]
+			if v[2].x > 0:   # driver's height along Bend Street, looking ahead into the bend
+				var e: Dictionary = net.edges[0]
+				var p := Net.at(e, 120.0, float(e.off))
+				cam.position = G.v3(p.x, p.y, 4.0); var lk := Net.at(e, 175.0, float(e.off)); cam.look_at(G.v3(lk.x, lk.y, 0.0))
+			else:
+				cam.position = G.v3(c.x, c.y - 30.0, v[2].y); cam.look_at(G.v3(c.x, c.y, 0.0))
+			at.follow(cam.position)
+			for i in 4:
+				await get_tree().process_frame
+			get_viewport().get_texture().get_image().save_png(out + "%s.png" % v[0])
+		get_tree().quit()
+		return
 	for n in net.nodes:
 		if n.kind == "junction" and n.light and spots.size() < 1:
 			spots.append(["junction", Vector2(n.x, n.y)])
