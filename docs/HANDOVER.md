@@ -31,7 +31,10 @@ After v1.0 (owner picks order): v1.1 Home (palace, Grand Mamu Gate, garage build
 > firmer braking, rules-matching amber test, turn paths clear of kerb corners; rules: in a junction the bigger limit counts;
 > map credit on the full map. Old map: all 153 tests still pass with these changes. Real map: debug run = all 15 places
 > reached with SAR 0 (2 amber mistakes); test `real` written (not yet in CI: its full run was cut off).
-> **NEXT (finish v0.80):** run `tools/godot-test.sh real` to the end; screenshots + speed on the real map (world build time,
+> **Added to v0.80 (chat 4 Dec, 16:30):** (a) palace plot = ChatGPT's estate plan **280 × 585 m** (reserve the full size now; only the front ~200 m gets built in v1.1; if Al-Rawdah has no room, put it at the city edge on Palace Drive). (b) Fix ChatGPT's review (GitHub issue #1): generator keeps only 1/236 one-ways (fix_oneways relaxes too much — keep real one-ways, only merged carriageways become two-way), 118 roads without `ar` (fallback drops Arabic-only names #11, #200; #44 "شارح" typo → شارع), 5 POIs without ar, POI categories (IKEA office ≠ mall), POI distance filter. ChatGPT may deliver a CSV of Arabic street names (task 7) — use it if it arrives.
+**ChatGPT art (branch `chatgpt/art-pack`, art/incoming/, NOT in the game):** app icon + menu bg (v0.95, good), palace + Al-Habib concept art (references), architecture/ JSON+PDF palace plan (v1.1, read its README for open issues), revised flat wall-sand + shopfronts 1024×512 (seamless, v0.95; soften wall streaks), gate monogram "M" gold + flat (v1.1, replaces national emblem). Old paving not seamless — Claude makes it seamless by script at v0.95. ChatGPT tasks 7–12 pending (Arabic street CSV, CC0 horn sounds links, loading tips, licence question bank, jobs text, credits). Owner relays ChatGPT zips; Claude commits them to the branch.
+**Pace:** repo is 2 days old (created 2 Dec); estimate v1.0 ≈ 2–3 working days, up to v1.7 ≈ 6–8 working days (limited by owner's usage).
+**NEXT (finish v0.80):** run `tools/godot-test.sh real` to the end; screenshots + speed on the real map (world build time,
 > buildings along 60 km of street); then default Map = real, add `real` to CI, label, push.
 >
 > **v0.75 DONE (4 Dec 2026, build g3-c): your car + cards.** (1) Cards in ONE language: setting **Card language** (View tab, `SET.cardLang`
