@@ -17,6 +17,16 @@ window.TUNING = {
     stubborn: 0.07,       // never move: stay patient, passing on the right is a fine
     normalDrift: [45, 90] // seconds before a 'normal' driver drifts right on their own
   },
+  fines: {
+    pulseSar: 1500,       // free drive: total fines (lowest amounts) above this make the screen edges pulse red (owner, Dec 2026)
+    impoundSar: 5000,     // later (progression): the car is impounded above this
+    // licence points per fine, by the fine's top amount (SAR): small <= 500, medium <= 2000, big above. Licence suspended at suspendAt.
+    points: { small: 2, medium: 4, big: 8, suspendAt: 24 },
+  },
+  crossings: {
+    // pedestrian crossings have their own lights (owner, Dec 2026): cars green, amber, then red while people walk across
+    green: 26, amber: 3, walkSpeed: 1.3,   // seconds, seconds, metres per second (red lasts as long as crossing the road takes + 3 s)
+  },
   view: {
     quickLook: 1.0,       // quick-look buttons turn the head this far (radians, ~57°): enough to see both sides of a crossing (owner, Dec 2026; web uses 1.4)
   },

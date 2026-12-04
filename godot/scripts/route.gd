@@ -1,0 +1,195 @@
+class_name Route
+extends RefCounted
+## GPS: shortest legal route on the road network (port of js/net.js findRoute: no U-turns at junctions — only round a
+## turnaround roundabout —, one-way + banned turns respected, small turn penalties), places from places-jeddah.json,
+## street addresses ("No. N, Street": N from the distance along the street, odd/even by side), next manoeuvre + distance.
+
+var net: Net
+var items: Array = []       # [{e, dir}, {n, from, to}, {e, dir}, ...]
+var target := {}            # {e, dir, s}
+var label := ""
+var on := false
+
+func _init(n: Net) -> void:
+	net = n
+
+static func edge_key(e: Dictionary, d: int) -> int:
+	return int(e.id) * 2 + (1 if d > 0 else 0)
+
+## start / tgt: {e, dir, s} (tgt.dir may be 0 = either side)
+func find(start: Dictionary, tgt: Dictionary) -> Array:
+	var se: Dictionary = start.e
+	var sd: int = start.dir
+	var te: Dictionary = tgt.e
+	var tdir: int = tgt.get("dir", 0)
+	if se == te and (tdir == 0 or tdir == sd) and (float(tgt.s) - float(start.s)) * sd > 5.0:
+		return [{"e": se, "dir": sd}]
+	var dist := {}
+	var prev := {}
+	var Q: Array = []
+	var to_end := func(e: Dictionary, dd: int, s: float) -> float: return (float(e.len) - s) if dd > 0 else s
+	var push := func(e: Dictionary, dd: int, c: float, from) -> void:
+		var k := Route.edge_key(e, dd)
+		if dist.has(k) and dist[k] <= c:
+			return
+		dist[k] = c; prev[k] = from; Q.append([c, e, dd])
+	push.call(se, sd, to_end.call(se, sd, float(start.s)), null)
+	var best := {}
+	while not Q.is_empty():
+		Q.sort_custom(func(p, q): return p[0] < q[0])
+		var it: Array = Q.pop_front()
+		var c: float = it[0]
+		var e: Dictionary = it[1]
+		var dd: int = it[2]
+		if c > float(dist[Route.edge_key(e, dd)]):
+			continue
+		if not best.is_empty() and c > float(best.c):
+			break
+		var n: Dictionary = e.n1 if dd > 0 else e.n0
+		if n.kind != "junction" and n.kind != "ring":
+			continue
+		for o in n.edges:
+			if o == e and not (n.kind == "ring" and n.edges.size() == 1):
+				continue
+			var away: int = net.edge_end(o, n).away
+			if o.oneway != 0 and o.oneway != away:
+				continue
+			var banned := false
+			for b in n.get("bans", []):
+				if b.from == e and b.to == o:
+					banned = true
+			if banned:
+				continue
+			var t := G.wrapA(net.edge_end(o, n).hIn + PI - net.edge_end(e, n).hIn)
+			var pen := 15.0 if n.kind == "ring" else (25.0 if t < -0.6 else (10.0 if t > 0.6 else 0.0))
+			if o == te and (tdir == 0 or tdir == away):
+				var cc: float = c + pen + (float(tgt.s) if away > 0 else float(o.len) - float(tgt.s))
+				if best.is_empty() or cc < float(best.c):
+					best = {"c": cc, "e": o, "d": away, "from": [e, dd, n]}
+			push.call(o, away, c + pen + float(o.len), [e, dd, n])
+	if best.is_empty():
+		return []
+	var out: Array = [{"e": best.e, "dir": best.d}]
+	var cur = best.from
+	while cur != null:
+		out.push_front({"n": cur[2]})
+		out.push_front({"e": cur[0], "dir": cur[1]})
+		cur = prev.get(Route.edge_key(cur[0], cur[1]))
+	for i in out.size():
+		if out[i].has("n"):
+			out[i].from = out[i - 1].e; out[i].to = out[i + 1].e
+	return out
+
+## plan a route from where you are to tgt; turns round if the road ahead is a dead end
+func go(from: Dictionary, tgt: Dictionary, lbl: String) -> bool:
+	target = tgt; label = lbl
+	var r := find(from, tgt)
+	if r.is_empty():
+		r = find({"e": from.e, "dir": -int(from.dir), "s": from.s}, tgt)
+	on = not r.is_empty()
+	items = r
+	return on
+
+func clear() -> void:
+	on = false; items = []; target = {}; label = ""
+
+## where in the route you are: index of the road item you are on (or -1)
+func index_of(e: Dictionary, dir: int) -> int:
+	for i in items.size():
+		if items[i].has("e") and items[i].e == e and items[i].dir == dir:
+			return i
+	return -1
+
+## next manoeuvre from road item i: {kind: "L"|"R"|"S"|"U"|"ring"|"arrive", exit, dist, name}
+func next_step(i: int, s: float) -> Dictionary:
+	if i < 0 or i >= items.size():
+		return {}
+	var e: Dictionary = items[i].e
+	var dir: int = items[i].dir
+	var left: float = (float(e.len) - s) if dir > 0 else s
+	if i == items.size() - 1:
+		return {"kind": "arrive", "dist": absf(float(target.s) - s), "name": label}
+	var nd: Dictionary = items[i + 1].n
+	var to: Dictionary = items[i + 1].to
+	var name: String = str(to.get("name", ""))
+	if nd.kind == "ring":
+		return {"kind": "ring", "exit": ring_exit(nd, e, to), "dist": left, "name": name}
+	var t := G.wrapA(net.edge_end(to, nd).hIn + PI - net.edge_end(e, nd).hIn)
+	var k := "U" if absf(t) > 2.6 else ("R" if t > 0.6 else ("L" if t < -0.6 else "S"))
+	return {"kind": k, "dist": left, "name": name}
+
+## roundabout exit number (counted the way you drive round: anticlockwise)
+func ring_exit(nd: Dictionary, from: Dictionary, to: Dictionary) -> int:
+	var ang := func(e: Dictionary) -> float:
+		var f := G.F(net.edge_end(e, nd).hIn + PI)
+		return atan2(f.y, f.x)
+	var a0: float = ang.call(from)
+	var list: Array = []
+	for o in nd.edges:
+		if o == from:
+			continue
+		var away: int = net.edge_end(o, nd).away
+		if o.oneway != 0 and o.oneway != away:
+			continue
+		var da := fposmod(float(ang.call(o)) - a0, TAU)
+		list.append([da, o])
+	list.sort_custom(func(p, q): return p[0] < q[0])
+	for k in list.size():
+		if list[k][1] == to:
+			return k + 1
+	return 1
+
+## total metres left on the route
+func remaining(i: int, s: float) -> float:
+	if i < 0:
+		return 0.0
+	var tot := 0.0
+	for k in range(i, items.size()):
+		if not items[k].has("e"):
+			continue
+		var e: Dictionary = items[k].e
+		var dir: int = items[k].dir
+		if k == i and k == items.size() - 1:
+			tot += absf(float(target.s) - s)
+		elif k == i:
+			tot += (float(e.len) - s) if dir > 0 else s
+		elif k == items.size() - 1:
+			tot += float(target.s) if dir > 0 else float(e.len) - float(target.s)
+		else:
+			tot += float(e.len)
+	return tot
+
+# ---------------------------------------------------------------- places + addresses
+func spot(road: Dictionary) -> Dictionary:
+	for e in net.edges:
+		if e.n0.id == road.from and e.n1.id == road.to:
+			return {"e": e, "dir": 1, "s": clampf(float(road.at), 2.0, float(e.len) - 2.0)}
+		if e.n1.id == road.from and e.n0.id == road.to:
+			return {"e": e, "dir": -1, "s": clampf(float(e.len) - float(road.at), 2.0, float(e.len) - 2.0)}
+	return {}
+
+func places() -> Array:
+	var out: Array = []
+	for p in G.data["places-jeddah"]["places"]:
+		var sp := spot(p.road)
+		if not sp.is_empty():
+			var q: Dictionary = p.duplicate()
+			q.t = sp
+			out.append(q)
+	out.sort_custom(func(a, b): return a.get("star", false) and not b.get("star", false))
+	return out
+
+static func addr_num(t: Dictionary) -> int:
+	var k := floori(float(t.s) / 14.0)
+	return 2 * k + 1 if int(t.dir) > 0 else 2 * k + 2
+
+static func addr_of(t: Dictionary) -> String:
+	var nm: String = str(t.e.get("name", ""))
+	return "No. %d, %s" % [addr_num(t), nm if nm != "" else "Street"]
+
+## world position of a route spot: on its own side of the road, in the right lane
+func spot_pos(t: Dictionary) -> Vector2:
+	var e: Dictionary = t.e
+	var p := Vector2(e.x0, e.y0).lerp(Vector2(e.x1, e.y1), clampf(float(t.s) / float(e.len), 0.0, 1.0))
+	var h: float = float(e.a) + (0.0 if int(t.dir) > 0 else PI)
+	return p + G.RT(h) * float(e.off)

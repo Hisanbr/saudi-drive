@@ -9,32 +9,41 @@ func _ready() -> void:
 	G.SET.quality = "high"; G.SET.fps = true
 	var main: Node = load("res://main.tscn").instantiate()
 	add_child(main)
-	await get_tree().process_frame
+	if main.get_script() == null or not ("_ready_done" in main):
+		print("SCRIPT FAILED"); get_tree().quit(1); return
+	var guard0 := 0
+	while not main._ready_done and guard0 < 3000:
+		await get_tree().process_frame; guard0 += 1
 	await _shot("menu")
 	main._start()
 	var d: Drive = main.drive
-	d.sim.ready_to_drive(); main.belt = true
+	d.sim.ready_to_drive(); main.belt = false
 	# an avenue leading into a light junction
 	var pick: Dictionary = {}
 	for e in main.net.edges:
 		if e.type == "avenue" and e.n1.kind == "junction" and e.n1.light and e.len > 150:
 			pick = e; break
-	d.place(pick, pick.len - 110.0, float(pick.off), 1, 40.0)
-	for i in 60:
-		main.ctl.kb.gas = i < 40
+	d.place(pick, pick.len - 75.0, float(pick.off), 1, 30.0)
+	for i in 50:
+		main.ctl.kb.gas = i < 20
 		await get_tree().process_frame
 	main.ctl.kb.gas = false
-	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
-	main.prof.steps = 0.0; main.prof.visuals = 0.0; main.prof.n = 0
-	var acc := 0.0; var accr := 0.0; var accg := 0.0
-	for i in 40:
+	await _shot("drive-fine")
+	# GPS to Tahlia Mall
+	for p in main.route.places():
+		if p.id == "mall":
+			main._on_map_go(p.t, p.name)
+	for i in 20:
 		await get_tree().process_frame
-		acc += Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
-		accr += RenderingServer.viewport_get_measured_render_time_cpu(get_viewport().get_viewport_rid())
-		accg += RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid())
-	print("steps ms/frame ", main.prof.steps / main.prof.n, " visuals ms/frame ", main.prof.visuals / main.prof.n)
-	print("avg process ms ", acc / 40.0, " render cpu ms ", accr / 40.0, " gpu ms ", accg / 40.0, " objects ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME))
-	for cm in ["chase", "cockpit", "driver"]:
+	await _shot("drive-gps")
+	print("state before map ", main.state)
+	main._on_action("map-open", null)
+	print("map vis ", main.ui.mapper.visible, " size ", main.ui.mapper.size, " root ", main.ui.root.size, " state ", main.state)
+	for i in 5:
+		await get_tree().process_frame
+	await _shot("map")
+	main.ui.mapper._btn("close")
+	for cm in ["cockpit", "driver"]:
 		G.SET.cam = cm
 		for i in 25:
 			await get_tree().process_frame

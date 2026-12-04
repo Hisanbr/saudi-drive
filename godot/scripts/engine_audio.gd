@@ -58,6 +58,10 @@ func setup(car: Dictionary) -> void:
 	sfx.pop = _noise(0.05, 0.6, false)
 	sfx.blow = _noise(0.35, 0.2, false)
 	sfx.thump = _tone([70.0, 40.0], 0.22, 0.9, false)
+	sfx.good = _notes([[784.0, 0.0, 0.16], [1046.5, 0.12, 0.3]], 0.35)      # soft 2-note chime (web good-job chime)
+	sfx.fine = _notes([[330.0, 0.0, 0.18], [247.0, 0.16, 0.36]], 0.55)      # low two-tone
+	sfx.mistake = _notes([[440.0, 0.0, 0.2]], 0.35)
+	sfx.over = _notes([[1318.0, 0.0, 0.08]], 0.25)                          # over-limit beep
 	for i in 6:
 		var p := AudioStreamPlayer.new(); add_child(p); oneshots.append(p)
 	for p in [low, high, wind, rumble, squeal, whistle]:
@@ -162,6 +166,22 @@ func _tone(freqs: Array, secs: float, vol: float, loop: bool, square := false) -
 			v /= freqs.size()
 		s[i] = v * vol
 	return _wav(s, loop)
+
+func _notes(notes: Array, vol: float) -> AudioStreamWAV:
+	## [[freq, start, end], ...] soft sine notes with a gentle fade
+	var end := 0.0
+	for n in notes:
+		end = maxf(end, float(n[2]))
+	var N := int(22050 * (end + 0.05))
+	var s := PackedFloat32Array(); s.resize(N)
+	for n in notes:
+		var f: float = n[0]; var a: int = int(22050 * float(n[1])); var b: int = int(22050 * float(n[2]))
+		for i in range(a, mini(b, N)):
+			var t := float(i - a) / 22050.0
+			var len := float(b - a) / 22050.0
+			var env := minf(1.0, t * 60.0) * pow(1.0 - t / len, 1.5)
+			s[i] += sin(TAU * f * t) * env * vol
+	return _wav(s, false)
 
 func _click(f: float, secs: float) -> AudioStreamWAV:
 	var n := int(22050 * secs)

@@ -27,10 +27,12 @@ var _crumb_t := 0.0
 var _last_acc := -99.0
 var shake := 0.0
 var god := false            # practice ground / test: no accidents recorded (walls still stop you)
+var rules: Rules
 
 func _init(n: Net, w: World, car: Dictionary) -> void:
 	net = n; world = w
 	sim = CarSim.new(car)
+	rules = Rules.new(self)
 
 func start_at_spawn() -> void:
 	var sp: Dictionary = net.spawn
@@ -45,6 +47,8 @@ func place(e: Dictionary, s: float, dl: float, dir: int, kmh: float) -> void:
 	_safe_q.clear(); safe = {}
 	crumb = {"e": e, "s": s, "dir": dir}
 	locate()
+	if rules:
+		rules.reset(); rules.net_track()
 
 func locate() -> void:
 	var nd := net.node_at(sim.x, sim.y)
@@ -71,6 +75,7 @@ func step(dt: float, gas: float, brake: float, steer: float) -> void:
 	if _check_bounds(dt):
 		return
 	_kerbs()
+	rules.step(dt, 0.0, {})
 
 func _track_safe(dt: float) -> void:
 	_safe_t += dt

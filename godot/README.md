@@ -1,7 +1,7 @@
 # Road to KSA: Rukhsa — Godot version
 
 Engine: **Godot 4.7.2**, Compatibility renderer (GLES3: fastest on phones, and testable here with software rendering).
-Status: **G1 in progress** (build labels g1-a, g1-b …; G1 becomes v0.50 when every G1 item in `docs/GODOT-PARITY.md` passes).
+Status: **G1 passed = v0.50** (owner's phone: 38–40 fps). **G2 build g2-a** (rules, signs, lights, GPS, map, End drive) — becomes v0.60 after the owner's check.
 The web game stays live until the Godot version passes the parity gate.
 
 ## Rules
@@ -23,12 +23,18 @@ The web game stays live until the Godot version passes the parity gate.
 | `scripts/controls.gd` | touch (web layout) + keyboard, layout editor |
 | `scripts/engine_audio.gd` | engine loops by rpm, filter, cuts, pops, turbo, wind, rumble, squeal, horn, tick, starter |
 | `scripts/ui.gd` | main menu, pause tabs, HUD, toasts, cockpit dashboard, mirrors |
+| `scripts/rules.gd` | (G2) road rules = port of the web's 07-rules (no traffic parts): fines, mistakes, good moves, light cycles, pedestrian-crossing lights + walkers, bumps, zones, speed tiers, palace no-fine zone, licence points |
+| `scripts/route.gd` | (G2) GPS route finding (port of findRoute), next manoeuvre, roundabout exit numbers, places, addresses |
+| `scripts/pilot.gd` | (G2) autopilot: drives a route legally (lanes, signals, STOP, lights, crossings, bumps, roundabouts); test mode F5 + the route tests |
+| `scripts/signs.gd` | (G2) automatic sign placement + one atlas texture baked from the SVGs with the text drawn in real fonts |
+| `scripts/mapview.gd` | (G2) full-screen map: drag, zoom, places, tap a street, "Go here" |
+| `fonts/` | Noto Sans Arabic (OFL) |
 | `scripts/main.gd` | the game loop (n equal steps per frame, ≤ 1/90 s), cameras, mirrors, aids, quality, tilt |
 
 ## Commands (from the repository root)
 ```
 sh tools/godot-sync.sh                    # copy data/ + models/ + audio/ + textures/ into godot/ (not committed)
-GODOT=/path/to/godot sh tools/godot-test.sh data net physics ignition world drive touch
+GODOT=/path/to/godot sh tools/godot-test.sh data net physics ignition world drive touch car rules routes g2
 GODOT=/path/to/godot sh tools/godot-play.sh day touch 844x390   # plays a few seconds, screenshots in /tmp/sdz-shots
 GODOT=/path/to/godot sh tools/godot-shots.sh night medium       # world-only screenshots
 ```

@@ -173,8 +173,8 @@
  },
  "mistakes": {
   "keepright": {
-   "en": "Keep right",
-   "tip": "Drive in the right lane; the left is for oncoming traffic."
+   "en": "Stayed in the left lanes",
+   "tip": "On the highway keep right unless you are overtaking."
   },
   "tailgate": {
    "en": "Too close to the car ahead",
@@ -207,6 +207,10 @@
   "overlimit": {
    "en": "Over the speed limit",
    "tip": "Keep under the number in the red circle."
+  },
+  "keepright2": {
+   "en": "Keep right",
+   "tip": "Drive in the right lane; the left is for oncoming traffic."
   },
   "minspeed": {
    "en": "Too slow for the minimum speed",

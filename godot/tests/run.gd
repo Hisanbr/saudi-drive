@@ -25,7 +25,7 @@ func _initialize() -> void:
 func t_data() -> void:
 	ok(G.data["cars"]["cars"].size() == 5, "5 cars")
 	ok(G.data["rules"]["fines"].size() == 17, "17 fines")
-	ok(G.data["rules"]["mistakes"].size() == 16, "16 mistakes (rules.js lists keepright twice)")
+	ok(G.data["rules"]["mistakes"].size() == 17, "17 mistakes (keepright = highway, keepright2 = city)")
 	ok(G.data["signs"]["svg"].size() == 104, "104 signs (%d)" % G.data["signs"]["svg"].size())
 	ok(G.data["map-jeddah"]["missions"].size() == 7, "7 missions")
 	ok(G.data["places-jeddah"]["places"].size() == 14, "14 places")
@@ -165,9 +165,14 @@ func t_world() -> void:
 	ok(w.stats.buildings > 300, "buildings placed (%d)" % w.stats.buildings)
 	w.free()
 
+static var _NET: Net
+static var _W: World
 func _drive() -> Drive:
-	var net := Net.new().build(G.data["map-jeddah"])
-	var w := World.new(); w.build(net, "low")
+	if _NET == null:
+		_NET = Net.new().build(G.data["map-jeddah"])
+		_W = World.new(); _W.logic_only = true; _W.build(_NET, "low")
+	var net := _NET
+	var w := _W
 	var d := Drive.new(net, w, G.car("sedan"))
 	d.sim.ready_to_drive()
 	return d
@@ -297,3 +302,195 @@ func t_car() -> void:
 					outside += 1
 			ok(outside == 0, "%s: no lamp sticks out of the body" % k)
 		car.free()
+
+# ---------------------------------------------------------------- G2: rules (same situations as the web's tools/free.js + network.js)
+func _rd() -> Drive:
+	var d := _drive()
+	d.rules.C.belt = true
+	return d
+
+func _edge(d: Drive, f: Callable) -> Dictionary:
+	for e in d.net.edges:
+		if f.call(e):
+			return e
+	return {}
+
+## drive a fixed time: gas, brake, steer, indicator
+func run_r(d: Drive, secs: float, gas: float, brake: float, steer := 0.0, ind := 0) -> void:
+	d.rules.C.ind = ind
+	for i in roundi(secs / STEP):
+		d.step(STEP, gas, brake, steer)
+
+## drive the GPS route to tgt with the autopilot; returns the rules record
+func pilot_to(d: Drive, tgt: Dictionary, max_secs := 400.0) -> Dictionary:
+	var r := Route.new(d.net)
+	var from := {"e": d.rules.NP.e, "dir": d.rules.NP.dir, "s": d.rules.NP.s}
+	if not r.go(from, tgt, "test"):
+		return {"ok": false, "why": "no route"}
+	var p := Pilot.new(d, r)
+	p.build(float(from.s))
+	d.sim.auto = true
+	var t := 0.0
+	while not p.done and t < max_secs:
+		var c := p.step(STEP)
+		d.rules.C.ind = c.ind
+		d.step(STEP, c.gas, c.brake, c.steer)
+		t += STEP
+	return {"ok": p.done, "t": t, "fines": d.rules.RUN.fines.map(func(f): return f.en + " @" + f.where), "mistakes": d.rules.RUN.mistakes.map(func(m): return m.en + " @" + m.where)}
+
+func fines_of(d: Drive) -> Array:
+	return d.rules.RUN.fines.map(func(f): return f.key)
+
+func t_rules() -> void:
+	var d := _rd()
+	var ave := _edge(d, func(e): return e.type == "avenue" and e.len > 300 and e.oneway == 0)
+	# seat belt
+	d.rules.C.belt = false; d.place(ave, 60.0, _lane(ave, 1), 1, 20.0); run_r(d, 1.0, 0.2, 0.0)
+	ok("seatbelt" in fines_of(d), "no belt -> fine")
+	# speeding on a 70 road at ~95: tier 300-500
+	d = _rd(); d.place(ave, 30.0, _lane(ave, 1), 1, 95.0); run_r(d, 3.0, 0.6, 0.0)
+	var sp: Array = d.rules.RUN.fines.filter(func(f): return f.key == "speed")
+	ok(sp.size() == 1 and int(sp[0].min) >= 300, "speeding 95 in a %d zone -> %s" % [ave.lim[10], sp.map(func(f): return "%d-%d" % [f.min, f.max])])
+	# lane change without / with signal
+	d = _rd(); d.place(ave, 40.0, _lane(ave, 1), 1, 45.0); run_r(d, 1.0, 0.3, 0.0); run_r(d, 1.4, 0.3, 0.0, -0.06); run_r(d, 2.0, 0.3, 0.0, 0.03)
+	ok("signal" in fines_of(d), "lane change, no signal -> fine %s" % [fines_of(d)])
+	d = _rd(); d.place(ave, 40.0, _lane(ave, 1), 1, 45.0); run_r(d, 1.0, 0.3, 0.0, 0.0, -1); run_r(d, 1.4, 0.3, 0.0, -0.06, -1); run_r(d, 2.0, 0.3, 0.0, 0.03)
+	ok(fines_of(d).is_empty(), "lane change with signal -> nothing %s" % [fines_of(d)])
+	# crossing the median of an avenue (not at an opening)
+	d = _rd(); d.place(ave, 150.0, _lane(ave, 0), 1, 20.0)
+	var uo_free := true
+	for i in range(140, 200):
+		if ave.uo[i]:
+			uo_free = false
+	run_r(d, 3.0, 0.2, 0.0, -0.5)
+	ok(not uo_free or "uturn" in fines_of(d) or "wrongway" in fines_of(d), "crossing the median -> fine %s" % [fines_of(d)])
+	# one-way road against the flow
+	var ow := _edge(d, func(e): return e.oneway != 0 and e.len > 80)
+	d = _rd(); d.place(ow, ow.len / 2.0, 1.75, -int(ow.oneway), 25.0); run_r(d, 3.0, 0.2, 0.0)
+	ok("wrongway" in fines_of(d), "one-way against the flow -> wrong way %s" % [fines_of(d)])
+	# STOP sign: through without stopping = fine; full stop = good, no fine
+	var st := {}
+	for e in d.net.edges:
+		for n in [e.n0, e.n1]:
+			if n.kind == "junction" and n.ctl.get(e.id, "") == "stop" and e.len > 100 and st.is_empty() and e.type == "city":
+				st = {"e": e, "dir": 1 if n == e.n1 else -1}
+	var se: Dictionary = st.e
+	d = _rd(); d.place(se, (se.len - 40.0) if st.dir > 0 else 40.0, float(se.off), st.dir, 25.0); run_r(d, 8.0, 0.35, 0.0)
+	ok("stop" in fines_of(d), "STOP run at 25 -> fine %s" % [fines_of(d)])
+	d = _rd(); d.place(se, (se.len - 30.0) if st.dir > 0 else 30.0, float(se.off), st.dir, 25.0)
+	var goods := [0]
+	d.rules.gooded.connect(func(t): goods[0] += 1)
+	var tt := 0.0
+	while tt < 12.0:
+		var dn: float = (se.len - d.rules.NP.s) if st.dir > 0 else d.rules.NP.s
+		var stopped_long: bool = tt > 6.0
+		var br := 1.0 if (dn < 4.0 and not stopped_long) else (0.35 if dn < 14.0 and not stopped_long else 0.0)
+		run_r(d, 0.1, 0.0 if br > 0 else 0.25, br)
+		tt += 0.1
+	ok(not ("stop" in fines_of(d)) and goods[0] >= 1, "full stop at STOP -> good job, no fine %s" % [fines_of(d)])
+	# red light: arrive on red
+	var lj := {}
+	for e in d.net.edges:
+		for n in [e.n0, e.n1]:
+			if n.kind == "junction" and n.ctl.get(e.id, "") == "light" and e.len > 150 and lj.is_empty():
+				lj = {"e": e, "n": n, "dir": 1 if n == e.n1 else -1}
+	d = _rd()
+	var le: Dictionary = lj.e
+	d.place(le, (le.len - 30.0) if lj.dir > 0 else 30.0, _lane(le, le.lanes - 1), lj.dir, 40.0)
+	while d.rules.cycle_st(lj.n, le) != "red" or d.rules.cycle_phase(lj.n, le) > 20.0:
+		d.rules.RUN.t += 0.5
+	run_r(d, 3.5, 0.3, 0.0)
+	ok("redlight" in fines_of(d), "red light -> fine %s" % [fines_of(d)])
+	d = _rd(); d.place(le, (le.len - 30.0) if lj.dir > 0 else 30.0, _lane(le, le.lanes - 1), lj.dir, 40.0)
+	while d.rules.cycle_phase(lj.n, le) > 1.0:
+		d.rules.RUN.t += 0.25
+	run_r(d, 3.5, 0.3, 0.0)
+	ok(not ("redlight" in fines_of(d)), "green light -> nothing %s" % [fines_of(d)])
+	# pedestrian crossing lights (owner N7): red = fine, green = nothing
+	var ce := _edge(d, func(e): return not e.crossings.is_empty() and e.oneway == 0)
+	var cs: float = ce.crossings[0]
+	d = _rd(); d.place(ce, maxf(cs - 30.0, 2.0), float(ce.off), 1, 35.0)
+	while d.rules.crossing_cycle(ce, cs).st != "red" or d.rules.crossing_cycle(ce, cs).walk > 3.0:
+		d.rules.RUN.t += 0.5
+	run_r(d, 3.5, 0.25, 0.0)
+	ok("redlight" in fines_of(d), "pedestrian crossing on red -> fine %s" % [fines_of(d)])
+	d = _rd(); d.place(ce, maxf(cs - 30.0, 2.0), float(ce.off), 1, 35.0)
+	while d.rules.crossing_cycle(ce, cs).ph > 1.0:
+		d.rules.RUN.t += 0.25
+	run_r(d, 3.5, 0.25, 0.0)
+	ok(fines_of(d).is_empty(), "pedestrian crossing on green -> nothing %s" % [fines_of(d)])
+	# speed bump over 30
+	var be := _edge(d, func(e): return not e.bumps.is_empty())
+	var bs: float = be.bumps[0]
+	var mis := []
+	d = _rd(); d.rules.mistaken.connect(func(m): mis.append(m.key)); d.place(be, maxf(bs - 25.0, 2.0), float(be.off), 1, 45.0); run_r(d, 2.5, 0.35, 0.0)
+	ok("bump" in mis, "speed bump at 45 -> mistake %s" % [mis])
+	# night without lights
+	var mis2 := []
+	d = _rd(); d.rules.mistaken.connect(func(m): mis2.append(m.key)); d.rules.C.night = true; d.place(ave, 30.0, _lane(ave, 1), 1, 40.0); run_r(d, 5.0, 0.3, 0.0)
+	ok("lightsoff" in mis2, "night, no headlights -> mistake")
+	# owner N6: nothing is fined inside the palace grounds (Palace Drive included)
+	var pd := _edge(d, func(e): return e.get("private", false))
+	d = _rd(); d.rules.C.belt = false; d.place(pd, 40.0, float(pd.off), 1, 60.0); run_r(d, 2.0, 0.6, 0.0)
+	ok(fines_of(d).is_empty(), "palace: no belt + speeding on Palace Drive -> no fine %s" % [fines_of(d)])
+	# owner N9: the uncomfortable pulse starts above 1,500 SAR
+	ok(int(G.tune("fines.pulseSar", 0)) == 1500, "red pulse from 1,500 SAR (tuning.json)")
+	# licence points counted
+	d = _rd(); d.rules.C.belt = false; d.place(ave, 60.0, _lane(ave, 1), 1, 20.0); run_r(d, 1.0, 0.2, 0.0)
+	ok(d.rules.RUN.points == 2, "licence points: seat belt = 2")
+
+func _lane(e: Dictionary, k: int) -> float:
+	return float(e.med) / 2.0 + Net.LANE * (k + 0.5)
+
+func t_routes() -> void:
+	var d := _rd()
+	var r := Route.new(d.net)
+	var pl := r.places()
+	ok(pl.size() == 14 and pl[0].get("star", false), "14 places on roads, starred ones (press, palace) first")
+	var pi := 0
+	for want in ["alhabib", "mosque", "mall", "hospital", "school"]:
+		var p: Dictionary = {}
+		for q in pl:
+			if q.id == want:
+				p = q
+		if p.is_empty():
+			ok(false, "place %s missing" % want); continue
+		d = _rd()
+		d.start_at_spawn()
+		var res := pilot_to(d, p.t)
+		ok(res.ok and res.fines.is_empty() and res.mistakes.is_empty(), "autopilot spawn -> %s in %d s: fines %s mistakes %s" % [p.name, roundi(res.get("t", 0)), res.get("fines", []), res.get("mistakes", [])])
+	# address format
+	var ad := Route.addr_of({"e": d.net.edges[3], "dir": 1, "s": 100.0})
+	ok(ad.begins_with("No. 15, "), "address: %s" % ad)
+
+func t_g2() -> void:
+	var net := Net.new().build(G.data["map-jeddah"])
+	var sg := Signs.new(); sg.place_all(net)
+	var stops := 0
+	for n in net.nodes:
+		for k in n.ctl:
+			if n.ctl[k] == "stop":
+				stops += 1
+	var n_stop := sg.list.filter(func(s): return s.key == "p_stop").size()
+	ok(sg.list.size() > 200 and n_stop == stops, "signs placed automatically: %d (STOP %d = STOP approaches %d)" % [sg.list.size(), n_stop, stops])
+	ok(sg.list.any(func(s): return s.key.begins_with("speed:")) and sg.list.any(func(s): return s.key == "w_school"), "limit + school signs placed")
+	var sv := sg.svg_of("p_stop")
+	ok(sv.texts.size() == 2 and sv.texts.any(func(t): return t.arabic), "STOP sign text read for baking: %s" % [sv.texts.map(func(t): return t.text)])
+	ok(Signs.arabic_digits(120) == "١٢٠", "speed signs: Arabic digits ١٢٠")
+	# GPS: a route through a roundabout tells the exit number
+	var r := Route.new(net)
+	var found := false
+	for e in net.edges:
+		if found:
+			break
+		for o in net.edges:
+			if e == o or e.n1.kind != "ring" or not (o.n0 == e.n1 or o.n1 == e.n1) or e.n1.edges.size() < 3:
+				continue
+			var to_dir: int = net.edge_end(o, e.n1).away
+			if r.go({"e": e, "dir": 1, "s": 10.0}, {"e": o, "dir": to_dir, "s": float(o.len) / 2.0}, "x") and r.items.size() == 3:
+				var st := r.next_step(0, 10.0)
+				ok(st.kind == "ring" and st.exit >= 1 and st.exit <= 4, "GPS: roundabout -> take exit %d" % st.exit)
+				found = true
+				break
+	var fw := net.edges.filter(func(e): return e.type == "freeway")
+	ok(fw.size() == 1 and float(fw[0].len) > 10000.0, "owner N14: the 12 km Desert Highway is a road of the map (drawn on the map)")

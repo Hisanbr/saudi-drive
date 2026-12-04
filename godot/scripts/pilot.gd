@@ -1,0 +1,251 @@
+class_name Pilot
+extends RefCounted
+## Autopilot (test mode + headless tests): turns a GPS route into a driving line (lane centres, curves through junctions,
+## anticlockwise round roundabouts), then drives it legally: under the limit, signals before turns and lane changes, left
+## turns from the inner lane, full stop at STOP lines, stops for red / amber it can stop for (junctions + pedestrian
+## crossings), right signal before leaving a roundabout. Traffic cars come in G3.
+
+var d: Drive
+var net: Net
+var R: Route
+var pts: Array = []        # [{p: Vector2, s: float, v: float (m/s cap), off: float}]
+var events: Array = []     # [{s, kind: stop|light|cross|ind, ...}]
+var idx := 0
+var done := false
+var ind := 0
+var _stop_t := 0.0
+var _passed := {}
+var target_s := 0.0
+
+func _init(drive: Drive, route: Route) -> void:
+	d = drive; net = drive.net; R = route
+
+static func hd(e: Dictionary, dir: int) -> float:
+	return float(e.a) + (0.0 if dir > 0 else PI)
+
+func _edge_pt(e: Dictionary, dir: int, s: float, off: float) -> Vector2:
+	var p := Vector2(e.x0, e.y0).lerp(Vector2(e.x1, e.y1), clampf(s / float(e.len), 0.0, 1.0))
+	return p + G.RT(hd(e, dir)) * off
+
+func _add(p: Vector2, vcap: float) -> void:
+	if not pts.is_empty():
+		var last: Dictionary = pts[pts.size() - 1]
+		var L: float = last.p.distance_to(p)
+		if L < 0.3:
+			return
+		pts.append({"p": p, "s": float(last.s) + L, "v": vcap})
+	else:
+		pts.append({"p": p, "s": 0.0, "v": vcap})
+
+func _lane_off(e: Dictionary, k: int) -> float:
+	## lane k from the centre/median (0 = inner), in metres right of the road centre
+	return float(e.med) / 2.0 + Net.LANE * (k + 0.5)
+
+## build the driving line from the route (starting where the car is)
+func build(start_s: float) -> void:
+	pts.clear(); events.clear(); idx = 0; done = false; _passed.clear()
+	var items: Array = R.items
+	for i in items.size():
+		var it: Dictionary = items[i]
+		if it.has("n"):
+			continue
+		var e: Dictionary = it.e
+		var dir: int = it.dir
+		var L: float = e.len
+		var s0: float = start_s if i == 0 else (0.0 if dir > 0 else L)
+		var s1: float = float(R.target.s) if i == items.size() - 1 else (L if dir > 0 else 0.0)
+		var lanes: int = e.lanes
+		var right_off := _lane_off(e, lanes - 1)
+		var nxt: Dictionary = items[i + 1] if i + 1 < items.size() else {}
+		var turn := ""
+		if not nxt.is_empty():
+			var nd: Dictionary = nxt.n
+			if nd.kind == "junction":
+				var t := G.wrapA(net.edge_end(nxt.to, nd).hIn + PI - net.edge_end(e, nd).hIn)
+				turn = "U" if absf(t) > 2.6 else ("R" if t > 0.6 else ("L" if t < -0.6 else "S"))
+			else:
+				turn = "ring"
+		var lim_cap := func(s: float) -> float:
+			return maxf(float(e.lim[net.idx_at(e, s)]) - 4.0, 15.0) / 3.6
+		var travel := absf(s1 - s0)
+		var step := 2.0
+		var n := maxi(1, ceili(travel / step))
+		var inner := lanes >= 2 and turn == "L"
+		var base := pts.size()
+		for k in n + 1:
+			var dist := travel * k / n          # metres travelled along this road
+			var s := s0 + dist * dir
+			var left_to_end := travel - dist
+			var off := right_off
+			# after a turn from the inner lane: back to the right lane 15–35 m in
+			if i > 0 and lanes >= 2 and items[i - 1].has("n") and items[i - 1].n.kind == "junction" and dist < 35.0:
+				var pk: Dictionary = items[i - 1]
+				var t2 := G.wrapA(net.edge_end(e, pk.n).hIn + PI - net.edge_end(pk.from, pk.n).hIn)
+				if t2 < -0.6:
+					off = lerpf(_lane_off(e, 0), right_off, smoothstep(15.0, 35.0, dist))
+			if inner:
+				off = lerpf(right_off, _lane_off(e, 0), smoothstep(85.0, 60.0, left_to_end))   # into the inner lane 85–60 m before the junction
+			var vcap: float = lim_cap.call(s)
+			for bs in e.bumps:
+				if absf(float(bs) - s) < 5.0:
+					vcap = minf(vcap, 5.0)   # speed bump: about 18 km/h
+			_add(_edge_pt(e, dir, s, off), vcap)
+		# events on this road: zebra crossings (own lights), STOP / lights at the end, signals
+		for cs in e.crossings:
+			var at: float = (cs - s0) * dir
+			if at > 4.0 and at < travel:
+				events.append({"s": float(pts[base].s) + at - 3.0, "kind": "cross", "e": e, "cs": cs})
+		if inner:
+			events.append({"s": float(pts[base].s) + maxf(travel - 92.0, 0.0), "kind": "ind", "ind": -1})
+		if i > 0 and lanes >= 2 and items[i - 1].has("n") and items[i - 1].n.kind == "junction":
+			var pk2: Dictionary = items[i - 1]
+			if G.wrapA(net.edge_end(e, pk2.n).hIn + PI - net.edge_end(pk2.from, pk2.n).hIn) < -0.6:
+				events.append({"s": float(pts[base].s) + 6.0, "kind": "ind", "ind": 1})
+				events.append({"s": float(pts[base].s) + 40.0, "kind": "ind", "ind": 0})
+		if nxt.is_empty():
+			target_s = float(pts[pts.size() - 1].s)
+			continue
+		var nd2: Dictionary = nxt.n
+		var end_s := float(pts[pts.size() - 1].s)
+		if turn == "R" or turn == "L":
+			events.append({"s": end_s - 55.0, "kind": "ind", "ind": 1 if turn == "R" else -1})
+		var ctl: String = nd2.ctl.get(e.id, "")
+		if ctl == "stop":
+			events.append({"s": end_s - 1.6, "kind": "stop", "n": nd2})
+		elif ctl == "light":
+			events.append({"s": end_s - 1.6, "kind": "light", "n": nd2, "e": e})
+		# through the node
+		var to: Dictionary = nxt.to
+		var to_dir: int = net.edge_end(to, nd2).away
+		var A: Vector2 = pts[pts.size() - 1].p
+		var h_in := hd(e, dir)
+		var out_lanes: int = to.lanes
+		var out_off := _lane_off(to, 0) if (turn == "L" and out_lanes >= 2) else _lane_off(to, out_lanes - 1)
+		var s_out: float = 0.0 if to_dir > 0 else float(to.len)
+		var Bp := _edge_pt(to, to_dir, s_out, out_off)
+		var h_out := hd(to, to_dir)
+		if nd2.kind == "ring":
+			var Cn := Vector2(nd2.x, nd2.y)
+			var Rl: float = Net.RING.Rl
+			var th_in := atan2((A - Cn).y, (A - Cn).x)
+			var th_out := atan2((Bp - Cn).y, (Bp - Cn).x)
+			var dth := fposmod(th_out - th_in, TAU)
+			if dth < 0.6:
+				dth += TAU
+			var e1 := Cn + Vector2(cos(th_in + 0.35), sin(th_in + 0.35)) * Rl
+			_bez(A, A + G.F(h_in) * 5.0, e1 - Vector2(-sin(th_in + 0.35), cos(th_in + 0.35)) * 4.0, e1, 7.0)
+			var th := th_in + 0.35
+			var ring_start := float(pts[pts.size() - 1].s)
+			while th < th_in + dth - 0.35:
+				th += 0.08
+				_add(Cn + Vector2(cos(th), sin(th)) * Rl, 7.0)
+			var e2 := Cn + Vector2(cos(th_in + dth - 0.35), sin(th_in + dth - 0.35)) * Rl
+			var exit_s := float(pts[pts.size() - 1].s)
+			events.append({"s": maxf(ring_start, exit_s - 13.0), "kind": "ind", "ind": 1})
+			_bez(e2, e2 + Vector2(-sin(th_in + dth - 0.35), cos(th_in + dth - 0.35)) * 4.0, Bp - G.F(h_out) * 5.0, Bp, 7.0)
+			events.append({"s": float(pts[pts.size() - 1].s) + 8.0, "kind": "ind", "ind": 0})
+		else:
+			var k2: float = A.distance_to(Bp) * 0.45
+			var vt := 5.5 if turn == "R" else (7.0 if turn == "L" else 14.0)
+			_bez(A, A + G.F(h_in) * k2, Bp - G.F(h_out) * k2, Bp, vt)
+			if turn == "R" or turn == "L":
+				events.append({"s": float(pts[pts.size() - 1].s) + 10.0, "kind": "ind", "ind": 0})
+	events.sort_custom(func(a, b): return a.s < b.s)
+
+func _bez(a: Vector2, b: Vector2, c: Vector2, e: Vector2, vcap: float) -> void:
+	var L := a.distance_to(e) + 2.0
+	var n := maxi(4, ceili(L / 1.5))
+	for i in range(1, n + 1):
+		var t := float(i) / n
+		var u := 1.0 - t
+		_add(a * u * u * u + b * 3.0 * u * u * t + c * 3.0 * u * t * t + e * t * t * t, vcap)
+
+## one step: returns {gas, brake, steer, ind}
+func step(dt: float) -> Dictionary:
+	var sim := d.sim
+	if pts.is_empty() or done:
+		return {"gas": 0.0, "brake": 1.0, "steer": 0.0, "ind": 0}
+	var P := Vector2(sim.x, sim.y)
+	# nearest point (search forward)
+	var best := idx
+	var bd := 1e9
+	for k in range(idx, mini(idx + 40, pts.size())):
+		var dd: float = pts[k].p.distance_squared_to(P)
+		if dd < bd:
+			bd = dd; best = k
+	idx = best
+	var my_s: float = pts[idx].s
+	var v := absf(sim.v)
+	# pure pursuit
+	var look := 5.0 + v * 0.5
+	var ti := idx
+	while ti < pts.size() - 1 and float(pts[ti].s) - my_s < look:
+		ti += 1
+	var tp: Vector2 = pts[ti].p
+	var alpha := G.wrapA(atan2(tp.x - P.x, tp.y - P.y) - sim.a)
+	var Ld := maxf(P.distance_to(tp), 1.0)
+	var k := 2.0 * sin(alpha) / Ld
+	var av := maxf(v, 1.5)
+	var g := CarSim.steer_gain(av) * float(sim.C.steer)
+	var steer := clampf(k * av / maxf(g, 0.01), -1.0, 1.0)
+	# speed: the lowest cap ahead within braking distance, and stops
+	var vt := 99.0
+	var bdec := 2.6
+	for j in range(idx, pts.size()):
+		var ds: float = float(pts[j].s) - my_s
+		if ds > 90.0:
+			break
+		vt = minf(vt, sqrt(float(pts[j].v) * float(pts[j].v) + 2.0 * bdec * maxf(ds - 2.0, 0.0)))
+	# arrive
+	var to_end := target_s - my_s
+	vt = minf(vt, sqrt(2.0 * bdec * maxf(to_end - 0.5, 0.0)))
+	if to_end < 1.0:
+		done = to_end < 1.0 and v < 0.3
+	# events
+	for ev in events:
+		var ds2: float = float(ev.s) - my_s
+		var key := "%d_%d" % [ev.kind.hash(), roundi(float(ev.s) * 10.0)]
+		if _passed.has(key):
+			continue
+		if ev.kind == "ind":
+			if ds2 <= 0.0:
+				ind = ev.ind; _passed[key] = true
+			continue
+		if ds2 < -2.0:
+			_passed[key] = true; continue
+		if ds2 > 70.0:
+			break
+		var must_stop := false
+		match ev.kind:
+			"stop":
+				must_stop = true
+			"light":
+				var st := d.rules.cycle_st(ev.n, ev.e)
+				var can_stop := v * v / (2.0 * 4.0) < ds2 - 0.5
+				must_stop = st == "red" or (st == "amber" and can_stop)
+				if st == "green" and ds2 < 25.0:
+					var t_left := 12.0 - d.rules.cycle_phase(ev.n, ev.e)
+					if t_left * maxf(v, 3.0) < ds2 + 8.0 and can_stop:
+						must_stop = true    # would only reach it on amber
+			"cross":
+				var c := d.rules.crossing_cycle(ev.e, ev.cs)
+				var can_stop2 := v * v / (2.0 * 4.0) < ds2 - 0.5
+				must_stop = c.st == "red" or (c.st == "amber" and can_stop2) or d.rules.walker_on_road(ev.e, ev.cs)
+		if must_stop:
+			vt = minf(vt, sqrt(2.0 * 2.2 * maxf(ds2 - 0.6, 0.0)))
+			if ds2 < 1.2 and v < 0.2:
+				vt = 0.0
+				if ev.kind == "stop":
+					_stop_t += dt
+					if _stop_t > 1.0:
+						_passed[key] = true; _stop_t = 0.0
+			break
+	var gas := 0.0
+	var br := 0.0
+	if vt < 0.05 and v < 0.6:
+		br = 1.0
+	elif v < vt - 0.3:
+		gas = clampf((vt - v) * 0.35 + 0.12, 0.0, 1.0)
+	elif v > vt + 0.3:
+		br = clampf((v - vt) * 0.3, 0.06, 1.0)
+	return {"gas": gas, "brake": br, "steer": steer, "ind": ind}

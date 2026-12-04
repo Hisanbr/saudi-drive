@@ -171,6 +171,9 @@ multiplayer "Together" (room codes, Diwan meeting point) · desert off-road area
 city art (Kenney City Kits) · parking-lot mode · intercity highways (Makkah, Madinah, Al-Qassim, Riyadh, Tabuk) · Jeddah airport.
 Dropped: calm police, fuel-pump chores, racing/crime/money.
 
+## G2 build g2-a (4 Dec 2026)
+Done + tested headless: R1, R2, R4–R12, R15, R16 (R3 give way, R13 highway rules, R14 wrong turn need traffic / missions → G3), U1–U7 (U7 as the End drive screen), N6, N7, N9 (pulse), N14, licence points. Checked by screenshots: signs (atlas with Arabic text), lights, GPS bar, mini-map, full map, fine cards (Arabic right-to-left), cockpit with pulse.
+
 ## G1 PASSED = v0.50 (4 Dec 2026, g1-b on the owner's phone: 38–40 fps, slowest 28 ms, load 7.1 s)
 
 ## G1 status (4 Dec 2026, build g1-a)

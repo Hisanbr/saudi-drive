@@ -42,7 +42,7 @@ window.MISTAKES = {
   amber:     { en: "Went through on amber",             tip: "Amber means stop if you safely can." },
   bump:      { en: "Too fast over the speed bump",      tip: "Slow to about 20 km/h for bumps." },
   overlimit: { en: "Over the speed limit",              tip: "Keep under the number in the red circle." },
-  keepright: { en: "Keep right",                        tip: "Drive in the right lane; the left is for oncoming traffic." },
+  keepright2: { en: "Keep right",                       tip: "Drive in the right lane; the left is for oncoming traffic." },
   minspeed:  { en: "Too slow for the minimum speed",    tip: "Blue circle = minimum speed." },
   cone:      { en: "Hit a cone",                        tip: "Change lane early at road works." },
   offroad:   { en: "Left the road",                     tip: "Stay on the asphalt." },

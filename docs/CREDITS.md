@@ -10,3 +10,4 @@
 - Road, pavement and sand textures (CC0): ambientCG — Asphalt025C, PavingStones128, Ground093C (ambientcg.com).
 - HDR loader: three.js RGBELoader (MIT).
 - Everything else (code, models built from outlines, textures drawn in code): made for this game.
+- Godot version: **Noto Sans Arabic** (Regular + Bold, Arabic subset from the Fontsource npm package) — © The Noto Project Authors, SIL Open Font License 1.1 (`godot/fonts/OFL.txt`). Used for the Arabic text on fine cards and signs.

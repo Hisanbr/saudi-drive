@@ -1,9 +1,10 @@
 extends Node3D
-## Road to KSA: Rukhsa — Godot main scene (G1: map, your car, controls, cameras, sound, settings).
+## Road to KSA: Rukhsa — Godot main scene (G1: map, your car, controls, cameras, sound, settings; G2: rules, signs, lights,
+## GPS + map, fines HUD, End drive). Loading: the menu shows at once, the city is built behind it in stages.
 ## The loop runs like the web game's v0.35: each frame n = ceil(frameDt / STEP) equal physics steps (each <= 1/90 s),
 ## so every frame shows the true state (no judder).
 
-const BUILD := "g1-b"
+const BUILD := "g2-a"
 const STEP := 1.0 / 90.0
 const QUALITY := [   # 3D picture height in pixels (the screen's own size at most), fog / view distance, sun shadows (PC only)
 	{"name": "high", "h": 1080, "fog": 700.0, "shadow": true, "sd": 90.0},
@@ -48,16 +49,24 @@ var _ready_done := false
 var load_ms := 0
 var bench := {}            # one-tap speed test state
 
+var route: Route
+var pilot: Pilot
+var pilot_on := false
+var route_pts: Array = []
+var reroute_t := 0.0
+var nav_marker: MeshInstance3D
+var fonts := {}
+var city_ms := 0
+var _slow_t := 0.0
+var _shown_signs := {}
+var _over_t := 0.0
+var _mini_t := 0.0
+
 func _ready() -> void:
 	G.load_all()
 	if G.SET.get("cam") == "bonnet":
 		G.SET.cam = "cockpit"
-	net = Net.new().build(G.data["map-jeddah"])
-	var tex: String = G.SET.get("tex", "auto")
-	if tex == "auto":
-		tex = "medium" if OS.has_feature("mobile") else "high"
-	world = World.new(); world.name = "World"; add_child(world)
-	world.build(net, tex)
+	_fonts()
 	atmos = Atmos.new(); add_child(atmos)
 	cam.near = 0.3; cam.far = 760.0
 	add_child(cam); cam.current = true
@@ -72,18 +81,52 @@ func _ready() -> void:
 	am.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; am.no_depth_test = false
 	aids.material_override = am; aids.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(aids)
+	state = "menu"
+	ctl.visible = false
+	ui.show_menu(str(G.car().get("name", "")), int(G.SET.get("color", 0)), G.SET.get("time", "day"))
+	ui.set_loading(0.05)
+	load_ms = Time.get_ticks_msec()
+	_load()
+
+## the city, the car and the sign pictures, built behind the menu (one stage per frame so the screen stays alive)
+func _load() -> void:
+	await get_tree().process_frame
+	net = Net.new().build(G.data["map-jeddah"])
+	var tex: String = G.SET.get("tex", "auto")
+	if tex == "auto":
+		tex = "medium" if OS.has_feature("mobile") else "high"
+	world = World.new(); world.name = "World"; add_child(world)
+	for st in 4:
+		world.build_stage(net, tex, st)
+		ui.set_loading(0.15 + 0.17 * (st + 1))
+		await get_tree().process_frame
+	route = Route.new(net)
 	_make_car()
 	_setup_mirrors()
 	q_start = 2 if G.is_phone() else 0
 	_apply_quality(true)
 	_apply_time()
 	snd.on = G.SET.get("snd", true)
+	await world.signs.bake(self, fonts.bold, fonts.ar_bold)
+	_nav_marker()
+	ui.setup_map(net, route)
+	ui.mapper.go.connect(_on_map_go)
+	ui.mapper.closed.connect(func(): if state == "map": state = "play")
+	ui.mapper.clear_route.connect(func(): _route_clear())
+	city_ms = Time.get_ticks_msec()
+	_ready_done = true
+	ui.set_loading(1.0)
 	if G.SET.get("_autostart", false):
 		G.SET.erase("_autostart"); _start()
-	else:
-		_menu()
-	_ready_done = true
-	load_ms = Time.get_ticks_msec()
+
+func _fonts() -> void:
+	## Arabic (Noto Sans Arabic, OFL) as a fallback of the default font: fine cards, STOP / قف, Arabic digits
+	var ar: Font = load("res://fonts/NotoSansArabic-Regular.woff2")
+	var arb: Font = load("res://fonts/NotoSansArabic-Bold.woff2")
+	var base: Font = ThemeDB.fallback_font
+	base.fallbacks = [ar]
+	var bold := FontVariation.new(); bold.base_font = base; bold.variation_embolden = 0.9
+	fonts = {"base": base, "bold": bold, "ar": ar, "ar_bold": arb}
 
 func _make_car() -> void:
 	if car:
@@ -100,6 +143,10 @@ func _make_car() -> void:
 		ui.toast("Accident! " + w + ".", 2.6, "bad"); snd.play("impact", -3.0))
 	drive.vib.connect(_vibrate)
 	drive.sim.message.connect(func(t, s): ui.toast(t, s, "hint"))
+	drive.rules.fined.connect(_on_fine)
+	drive.rules.mistaken.connect(_on_mistake)
+	drive.rules.gooded.connect(_on_good)
+	drive.rules.bumped.connect(func(amp): drive.shake = maxf(drive.shake, 0.25 * amp); snd.play("thump", -2.0 + amp * 3.0))
 	snd.queue_free(); snd = EngineAudio.new(); add_child(snd); snd.setup(cdata); snd.on = G.SET.get("snd", true)
 	ctl.sim = drive.sim
 	ui.car_name = str(cdata.get("name", ""))
@@ -119,6 +166,10 @@ func _start() -> void:
 	ui.show_play()
 	ctl.visible = true
 	drive.start_at_spawn()
+	drive.rules.clear_run()
+	_route_clear()
+	pilot_on = false; drive.sim.auto = false
+	_shown_signs.clear()
 	drive.sim.engine = false; drive.sim.park = true; drive.sim.sel = "P"; drive.sim.gear = 0
 	belt = false; ind = 0; haz = false
 	beam = 1 if G.SET.get("time", "day") == "night" else 0
@@ -131,6 +182,8 @@ var prof := {"steps": 0.0, "visuals": 0.0, "n": 0}
 var prof_last_ms := 0.0
 func _process(delta: float) -> void:
 	_fps(delta)
+	if not _ready_done:
+		return
 	var t0 := Time.get_ticks_usec()
 	if state == "bench":
 		_bench_step(delta)
@@ -163,7 +216,19 @@ func _step(dt: float) -> void:
 	stb.d = int(signf(digital))
 	var d_gain := minf(1.0, 0.35 + stb.t * (3.2 if absf(sim.v) < 6.0 else 1.6)) if digital != 0.0 else 0.0
 	var steer := digital * d_gain if digital != 0.0 else ctl.wheel_v * float(G.SET.get("steer", 1.0))
-	drive.step(dt, ctl.gas(), ctl.brake(), steer)
+	var gas := ctl.gas()
+	var brk := ctl.brake()
+	if pilot_on and pilot and route.on:
+		var pc := pilot.step(dt)
+		gas = pc.gas; brk = pc.brake; steer = pc.steer; ind = pc.ind; belt = true
+	var R := drive.rules
+	R.C.ind = ind; R.C.haz = haz; R.C.belt = belt; R.C.horn = ctl.hold("horn"); R.C.flash = ctl.hold("flash")
+	R.C.beam = 2 if ctl.hold("flash") else beam; R.C.night = atmos.time == "night"
+	drive.step(dt, gas, brk, steer)
+	if R.ind_cancel:
+		R.ind_cancel = false
+		if not pilot_on:
+			ind = 0
 	if sim.hard_brake_vib and G.SET.get("vib", "light") == "strong":
 		_vibrate(35)
 
@@ -183,9 +248,20 @@ func _visuals(delta: float) -> void:
 	snd.update(sim, delta, cabin, ctl.hold("horn"), drive.sand, state == "play")
 	ctl.lamps = {"ind": ind, "haz": haz, "belt": belt, "beam": beam, "blink": blink}
 	if state == "play" or state == "bench":
-		var road: String = drive.NP.name if not drive.NP.e.is_empty() and drive.NP.node.is_empty() else ""
+		var road := ""
 		ui.set_hud(absf(sim.v) * 3.6, sim.sel, sim.engine, int(drive.NP.lim) if not drive.NP.e.is_empty() else 0, road)
 		ui.chip.visible = drive.offroad
+		ui.set_fines(drive.rules.total_min(), drive.rules.total_max(), drive.rules.RUN.mistakes.size())
+		ui.set_pulse(drive.rules.total_min() > int(G.tune("fines.pulseSar", 1500)), Time.get_ticks_msec() / 1000.0)
+		ui.layout_hud(ctl.right_column_x())
+		_gps(delta)
+		_slow_t -= delta
+		if _slow_t <= 0.0:
+			_slow_t = 0.25
+			world.update_lights(drive.rules, Vector2(sim.x, sim.y))
+			_sign_cards()
+			_over_chime(0.25)
+		world.update_walkers(drive.rules, Vector2(sim.x, sim.y))
 		ctl.fade = 0.45 if G.SET.get("cam") == "cockpit" else 1.0
 		ui.dash_span = ctl.free_span()
 		ui.set_cockpit(G.SET.get("cam") == "cockpit", {"kmh": absf(sim.v) * 3.6, "rpm": sim.rpm, "red": float(G.car().sound.redline), "sel": sim.sel if sim.engine else "OFF",
@@ -482,6 +558,10 @@ func _on_tap(what: String, arg) -> void:
 				var c: Dictionary = drive.crumb if not drive.crumb.is_empty() else {"e": net.spawn.e, "s": net.spawn.s, "dir": net.spawn.dir}
 				drive.place(c.e, c.s, float(c.e.off), c.dir, 0.0)
 		"pause": _toggle_pause()
+		"autopilot":
+			if route.on:
+				pilot_on = not pilot_on; drive.sim.auto = pilot_on
+				ui.toast("Autopilot " + ("on (test mode)" if pilot_on else "off"), 1.6)
 		"test":
 			G.SET.fps = not G.SET.get("fps", false); test_x4 = false
 			ui.toast("Test mode: FPS shown. Key F4 = x4 speed." if G.SET.fps else "Test mode off", 2.0)
@@ -495,6 +575,8 @@ func _toggle_pause() -> void:
 func _input(ev: InputEvent) -> void:
 	if ev is InputEventKey and ev.pressed and ev.keycode == KEY_F4 and G.SET.get("fps", false):
 		test_x4 = not test_x4
+	if ev is InputEventKey and ev.pressed and ev.keycode == KEY_F5 and G.SET.get("fps", false):
+		_on_tap("autopilot", null)
 
 func _on_action(name: String, arg) -> void:
 	match name:
@@ -518,6 +600,15 @@ func _on_action(name: String, arg) -> void:
 		"reset": _toggle_pause(); _on_tap("reset", null)
 		"restart": _start()
 		"speedtest": _bench_start()
+		"end-drive":
+			state = "summary"; ui.pause.visible = false
+			ui.show_summary(drive.rules.RUN, drive.rules.total_min(), drive.rules.total_max())
+		"summary-close":
+			state = "play"; ui.show_play(); ctl.visible = true
+		"map-open":
+			if state == "play":
+				state = "map"; ctl.release_all()
+				ui.mapper.open_at(Vector2(drive.sim.x, drive.sim.y), drive.sim.a, route_pts)
 		"menu": _menu()
 		"edit":
 			state = "edit"; ui.pause.visible = false; ui.edit_bar.visible = true; ctl.visible = true; ctl.editing = true
@@ -608,9 +699,168 @@ func _bench_end() -> void:
 	G.SET.cam = bench.cam0
 	var fr := maxf(float(bench.get("frames", 1)), 1.0)
 	var ws := DisplayServer.window_get_size()
-	var line := "%s · CPU %.1f ms · GPU %.1f ms · screen %dx%d · load %.1f s · %s" % [" · ".join(bench.res), bench.get("cpu", 0.0) / fr, bench.get("gpu", 0.0) / fr, ws.x, ws.y, load_ms / 1000.0, BUILD]
+	var line := "%s · CPU %.1f ms · GPU %.1f ms · screen %dx%d · menu %.1f s · city %.1f s · %s" % [" · ".join(bench.res), bench.get("cpu", 0.0) / fr, bench.get("gpu", 0.0) / fr, ws.x, ws.y, load_ms / 1000.0, city_ms / 1000.0, BUILD]
 	bench.line = line
 	print("SPEEDTEST ", line)
 	state = "play"; ctl.visible = true; ui.show_play()
 	drive.start_at_spawn()
 	ui.show_result("Speed test result — please send me this line:", line)
+
+# ---------------------------------------------------------------- G2: fines, mistakes, good moves
+func _on_fine(rec: Dictionary) -> void:
+	var key: String = rec.sign
+	var tex: Texture2D = world.signs.card_tex(key) if key != "" else null
+	ui.card("fine", rec.en, "", rec.ar, "SAR %d–%d" % [rec.min, rec.max], tex, 4.5)
+	snd.play("fine", -4.0)
+	_vibrate(160)
+
+func _on_mistake(rec: Dictionary) -> void:
+	ui.card("mistake", rec.en, rec.tip, "", "", null, 4.0)
+	snd.play("mistake", -6.0)
+	_vibrate(60)
+
+func _on_good(text: String) -> void:
+	if not G.SET.get("good", true):
+		return
+	ui.card("good", "✓ " + text, "", "", "", null, 2.4)
+	snd.play("good", -8.0)
+
+## sign cards: the sign you are passing, with its name (setting: Sign cards)
+func _sign_cards() -> void:
+	if not G.SET.get("cards", true):
+		return
+	var sim := drive.sim
+	var f := G.F(sim.a)
+	var names: Dictionary = G.data["signs"].get("names", {})
+	for i in world.signs.list.size():
+		var sg: Dictionary = world.signs.list[i]
+		var dv := Vector2(sg.x - sim.x, sg.y - sim.y)
+		if absf(dv.x) > 40.0 or absf(dv.y) > 40.0:
+			continue
+		var ahead := dv.dot(f)
+		if ahead < 4.0 or ahead > 32.0 or cos(float(sg.face) - sim.a) < 0.75 or _shown_signs.has(i) or absf(sim.v) < 2.0:
+			continue
+		_shown_signs[i] = drive.t
+		var key: String = sg.key
+		if key.begins_with("speed:"):
+			continue    # limit signs show in the speed box
+		var nm: String = str(names.get(key, ""))
+		if nm != "":
+			ui.card("sign", nm, "", "", "", world.signs.card_tex(key), 2.2)
+	for k in _shown_signs.keys():
+		if drive.t - float(_shown_signs[k]) > 40.0:
+			_shown_signs.erase(k)
+
+func _over_chime(dt: float) -> void:
+	if not G.SET.get("chime", true):
+		return
+	var lim: int = int(drive.rules.NP.get("lim", 999))
+	var kmh := absf(drive.sim.v) * 3.6
+	_over_t -= dt
+	if lim < 999 and kmh > lim + 2 and _over_t <= 0.0:
+		snd.play("over", -12.0); _over_t = 1.5
+
+# ---------------------------------------------------------------- G2: GPS
+func _route_from() -> Dictionary:
+	var NP: Dictionary = drive.rules.NP
+	if not NP.e.is_empty() and NP.node.is_empty():
+		return {"e": NP.e, "dir": NP.dir, "s": NP.s}
+	var c: Dictionary = drive.crumb if not drive.crumb.is_empty() else {"e": net.spawn.e, "s": net.spawn.s, "dir": net.spawn.dir}
+	return {"e": c.e, "dir": c.dir, "s": c.s}
+
+func _on_map_go(tgt: Dictionary, label: String) -> void:
+	var from := _route_from()
+	if route.go(from, tgt, label):
+		_route_built(from)
+		ui.toast("GPS: " + label, 2.2)
+	else:
+		ui.toast("No route found from here: drive onto a street and try again.", 3.0)
+	ui.mapper.visible = false
+	state = "play"
+
+func _route_built(from: Dictionary) -> void:
+	pilot = Pilot.new(drive, route)
+	var s0: float = from.s
+	if route.items.size() > 0 and route.items[0].dir != from.dir:
+		s0 = from.s
+	pilot.build(s0)
+	route_pts = []
+	for i in range(0, pilot.pts.size(), 4):
+		route_pts.append(pilot.pts[i].p)
+	var tp := route.spot_pos(route.target)
+	nav_marker.position = G.v3(tp.x, tp.y)
+	nav_marker.visible = true
+
+func _route_clear() -> void:
+	if route:
+		route.clear()
+	route_pts = []
+	pilot_on = false
+	if drive:
+		drive.sim.auto = false
+	if nav_marker:
+		nav_marker.visible = false
+
+func _nav_marker() -> void:
+	nav_marker = MeshInstance3D.new()
+	var cy := CylinderMesh.new(); cy.top_radius = 2.4; cy.bottom_radius = 2.4; cy.height = 2.2; cy.cap_top = false; cy.cap_bottom = false
+	var m := StandardMaterial3D.new(); m.albedo_color = Color(0.18, 0.82, 0.48, 0.35); m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	cy.material = m; nav_marker.mesh = cy; nav_marker.visible = false; nav_marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(nav_marker)
+	nav_marker.set_meta("y", 1.1)
+
+const TURN_WORDS := {"L": "turn left", "R": "turn right", "S": "go straight on", "U": "make a U-turn"}
+func _gps(delta: float) -> void:
+	var NP: Dictionary = drive.rules.NP
+	var sim := drive.sim
+	if nav_marker and nav_marker.visible:
+		nav_marker.position.y = 1.1
+	if route.on:
+		var i := -1
+		if not NP.e.is_empty() and NP.node.is_empty():
+			i = route.index_of(NP.e, NP.dir)
+			if i < 0:
+				reroute_t += delta
+				if reroute_t > 0.6:
+					reroute_t = 0.0
+					var from := _route_from()
+					if route.go(from, route.target, route.label):
+						_route_built(from); ui.toast("Rerouting…", 1.4)
+			else:
+				reroute_t = 0.0
+		if i < 0:
+			i = route.get_meta("last_i", -1) if route.has_meta("last_i") else -1
+		route.set_meta("last_i", i)
+		var stp := route.next_step(i, NP.s)
+		if stp.is_empty():
+			ui.set_gps("free", route.label, "Follow the green line")
+		elif stp.kind == "arrive":
+			ui.set_gps("arrive", "Arrive: " + route.label, "%d m" % roundi(stp.dist))
+			if stp.dist < 12.0 and absf(sim.v) < 0.6:
+				ui.card("good", "✓ You have arrived", route.label, "", "", null, 3.0)
+				snd.play("good", -6.0)
+				_route_clear()
+		elif stp.kind == "ring":
+			ui.set_gps("ring%d" % stp.exit, ("Now: " if stp.dist < 15.0 else "In %d m: " % _round_d(stp.dist)) + "roundabout, exit %d" % stp.exit, ("onto " + stp.name) if stp.name != "" else _km(route.remaining(i, NP.s)))
+		else:
+			var head: String = ("Now: " if stp.dist < 15.0 else "In %d m: " % _round_d(stp.dist)) + TURN_WORDS[stp.kind]
+			ui.set_gps(stp.kind, head, ("onto " + stp.name) if stp.name != "" else _km(route.remaining(i, NP.s)))
+	else:
+		var nm := ""
+		if not NP.node.is_empty():
+			nm = str(NP.node.get("name", ""))
+		elif not NP.e.is_empty():
+			nm = str(NP.e.get("name", ""))
+		ui.set_gps("free", nm if nm != "" else "Jeddah", "Free drive · tap Map for a destination")
+	_mini_t -= delta
+	if _mini_t <= 0.0:
+		_mini_t = 0.1
+		ui.mini_data = {"net": net, "x": sim.x, "y": sim.y, "a": sim.a, "route": route_pts, "target": route.spot_pos(route.target) if route.on else null}
+		ui.mini.queue_redraw()
+
+func _round_d(d: float) -> int:
+	return roundi(d / 10.0) * 10 if d > 100.0 else roundi(d)
+
+func _km(m: float) -> String:
+	return "%.1f km to go" % (m / 1000.0) if m >= 1000.0 else "%d m to go" % roundi(m)

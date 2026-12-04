@@ -15,7 +15,13 @@ var rng := RandomNumberGenerator.new()
 var lamp_heads: Array = []   # MeshInstance3D / MultiMeshInstance3D shown lit at night
 var light_pools: Array = []
 var tex_level := "medium"    # low (colours only) | medium (1k) | high (2k)
-var stats := {"cells": 0, "meshes": 0, "buildings": 0, "palms": 0, "lamps": 0}
+var stats := {"cells": 0, "meshes": 0, "buildings": 0, "palms": 0, "lamps": 0, "signs": 0}
+var signs := Signs.new()
+var lights: Array = []        # traffic lights {kind: "junction"|"cross", n, e (approach), cs, dir, lamps: [red, amber, green] MeshInstance3D}
+var cones: Array = []         # road-works cones {x, y, hit}
+var cone_mm: MultiMeshInstance3D
+var walkers: Array = []       # pedestrian figures (pool) {node}
+var crossings: Array = []     # {e, cs, p (centre), a}
 
 class MB:
 	## mesh builder: quads into per-cell arrays (x, y map coords -> Vector3(x, h, -y)); uv = world metres
@@ -40,6 +46,14 @@ class MB:
 		var P := [Vector3(a.x, h0, -a.y), Vector3(b.x, h0, -b.y), Vector3(b.x, h1, -b.y), Vector3(a.x, h1, -a.y)]
 		for i in [0, 1, 2, 0, 2, 3]:
 			m[0].append(P[i]); m[1].append(Vector2(P[i].x + P[i].z, P[i].y)); m[2].append(col); m[3].append(n)
+	func vquad_uv(a: Vector2, b: Vector2, h0: float, h1: float, uv: Rect2, n2: Vector2) -> void:
+		## vertical textured face a -> b (a = viewer's left), uv = atlas cell
+		var m := _cell(a.x, a.y)
+		var n := Vector3(n2.x, 0, -n2.y)
+		var P := [Vector3(a.x, h0, -a.y), Vector3(b.x, h0, -b.y), Vector3(b.x, h1, -b.y), Vector3(a.x, h1, -a.y)]
+		var U := [Vector2(uv.position.x, uv.end.y), Vector2(uv.end.x, uv.end.y), Vector2(uv.end.x, uv.position.y), uv.position]
+		for i in [0, 1, 2, 0, 2, 3]:
+			m[0].append(P[i]); m[1].append(U[i]); m[2].append(Color.WHITE); m[3].append(n)
 	func tri(a: Vector2, b: Vector2, c: Vector2, h: float, col := Color.WHITE) -> void:
 		var m := _cell(a.x, a.y)
 		var Q := [a, b, c] if (b - a).cross(c - a) >= 0.0 else [a, c, b]
@@ -93,6 +107,8 @@ func _tex_mat(key: String, tint: Color, low_col: Color) -> StandardMaterial3D:
 	return m
 
 func _make_mats() -> void:
+	if logic_only:
+		return
 	mats.asphalt = _tex_mat("asphalt", Color8(118, 118, 122), Color8(56, 58, 62))   # dark like the web
 	mats.walk = _tex_mat("pavement", Color8(242, 234, 216), Color8(205, 196, 178))
 	mats.sand = _tex_mat("sand", Color8(243, 217, 166), Color8(222, 196, 150))
@@ -179,35 +195,75 @@ func kerb(mb: MB, p0: Vector2, p1: Vector2, a: float, l: float, r: float, h: flo
 		mb.vquad(off2(A, a, o), off2(B, a, o), 0.0, h, col)
 
 # ---------------------------------------------------------------- build
+var logic_only := false   # headless tests: the road geometry the rules need (corners, walls), no meshes
+
 func build(n: Net, quality_tex := "medium") -> void:
-	net = n
-	tex_level = quality_tex
-	rng.seed = 20261203
-	_make_mats()
-	reserved = [Rect2(500, 195, 280, 585), Rect2(2000, -1360, 560, 360)]   # Qasr Hisan al-Mamu grounds, practice ground
-	var B := {"asphalt": MB.new(), "paint": MB.new(), "walk": MB.new()}
-	B.paint.colored = true
-	for e in net.edges:
-		draw_road(B, Vector2(e.x0, e.y0), Vector2(e.x1, e.y1), e.a, e)
-	for nd in net.nodes:
-		if nd.kind == "junction":
-			draw_junction(B, nd)
-		elif nd.kind == "ring":
-			draw_ring(B, nd)
-		elif nd.kind == "end" and nd.wall:
-			var e: Dictionary = nd.edges[0]
-			var E := net.edge_end(e, nd)
-			var f := G.F(E.hIn)
-			solids.append({"x": E.p.x + f.x * 4, "y": E.p.y + f.y * 4, "a": E.hIn, "w": 2 * e.hw + 10, "d": 6.0})
-	draw_lane_arrows(B)
-	var roads := Node3D.new(); roads.name = "Roads"; add_child(roads)
-	B.asphalt.build(roads, mats.asphalt, 0.0, stats)
-	B.paint.build(roads, mats.paint, 420.0, stats)
-	B.walk.build(roads, mats.walk, 0.0, stats)
-	stats.cells = B.asphalt.cells.size()
-	_ground()
-	_scenery()
-	_walls()
+	for st in 4:
+		build_stage(n, quality_tex, st)
+
+var _B := {}
+## the build in 4 stages (the game shows its menu first and builds the city behind it, one stage per frame)
+func build_stage(n: Net, quality_tex: String, st: int) -> void:
+	match st:
+		0:
+			net = n
+			tex_level = quality_tex
+			rng.seed = 20261203
+			_make_mats()
+			reserved = [Rect2(500, 195, 280, 585), Rect2(2000, -1360, 560, 360)]   # Qasr Hisan al-Mamu grounds, practice ground
+			_B = {"asphalt": MB.new(), "paint": MB.new(), "walk": MB.new()}
+			_B.paint.colored = true
+			for e in net.edges:
+				draw_road(_B, Vector2(e.x0, e.y0), Vector2(e.x1, e.y1), e.a, e)
+			for nd in net.nodes:
+				if nd.kind == "junction":
+					draw_junction(_B, nd)
+				elif nd.kind == "ring":
+					draw_ring(_B, nd)
+				elif nd.kind == "end" and nd.wall:
+					var e: Dictionary = nd.edges[0]
+					var E := net.edge_end(e, nd)
+					var f := G.F(E.hIn)
+					solids.append({"x": E.p.x + f.x * 4, "y": E.p.y + f.y * 4, "a": E.hIn, "w": 2 * e.hw + 10, "d": 6.0})
+			_street_features(_B)
+		1:
+			if logic_only:
+				return
+			draw_lane_arrows(_B)
+			signs.place_all(net)
+			for k in G.data["rules"]["fines"]:
+				var sg = G.data["rules"]["fines"][k].sign
+				if sg != null and sg != "" and sg != "speed":
+					signs.cell_of(str(sg))
+			for e in net.edges:
+				for i in range(0, e.n + 1, 10):
+					signs.cell_of("speed:%d" % int(e.lim[i]))
+			var plates := MB.new()
+			var poles := MB.new(); poles.colored = true
+			signs.build_meshes(plates, poles)
+			stats.signs = signs.list.size()
+			var roads := Node3D.new(); roads.name = "Roads"; add_child(roads)
+			_B.asphalt.build(roads, mats.asphalt, 0.0, stats)
+			_B.paint.build(roads, mats.paint, 420.0, stats)
+			_B.walk.build(roads, mats.walk, 0.0, stats)
+			stats.cells = _B.asphalt.cells.size()
+			var sn := Node3D.new(); sn.name = "Signs"; add_child(sn)
+			plates.build(sn, signs.make_material(), 330.0, stats)
+			signs.back_mb.build(sn, signs.back_mat, 330.0, stats)
+			poles.build(sn, mats.paint, 330.0, stats)
+			_ground()
+			_walls()
+		2:
+			if logic_only:
+				return
+			_scenery()
+		3:
+			if logic_only:
+				return
+			_lights_build()
+			_cones_build()
+			_walkers_build()
+			_B = {}
 
 func draw_road(B: Dictionary, p0: Vector2, p1: Vector2, a: float, e: Dictionary) -> void:
 	var typ: String = e.type
@@ -452,13 +508,22 @@ func _walls() -> void:
 		add_child(mi)
 
 # ---------------------------------------------------------------- scenery: buildings, palms, lamps
+var _grid := {}     # placed building rects by 50 m cell (fast overlap check)
+func _grid_keys(rect: Rect2) -> Array:
+	var out: Array = []
+	for i in range(floori(rect.position.x / 50.0), floori(rect.end.x / 50.0) + 1):
+		for j in range(floori(rect.position.y / 50.0), floori(rect.end.y / 50.0) + 1):
+			out.append(Vector2i(i, j))
+	return out
+
 func _free_spot(rect: Rect2, placed: Array) -> bool:
 	for r in reserved:
 		if r.intersects(rect):
 			return false
-	for r in placed:
-		if r.intersects(rect):
-			return false
+	for k in _grid_keys(rect):
+		for r in _grid.get(k, []):
+			if r.intersects(rect):
+				return false
 	# keep clear of every road corridor (incl. its pavement) and of junctions / roundabouts
 	for e in net.edges:
 		var A := Vector2(e.x0, e.y0); var Bp := Vector2(e.x1, e.y1)
@@ -497,6 +562,10 @@ func _scenery() -> void:
 				var rect := Rect2(c0 - Vector2(hx, hy) / 2, Vector2(hx, hy))
 				if s + front < e.len - 6.0 and _free_spot(rect, placed):
 					placed.append(rect)
+					for k in _grid_keys(rect):
+						if not _grid.has(k):
+							_grid[k] = []
+						_grid[k].append(rect)
 					var floors := rng.randi_range(3, 8) if big else rng.randi_range(2, 4)
 					var col: Color = pal[rng.randi() % pal.size()]
 					col.a = [0.0, 0.5, 1.0][rng.randi() % 3]   # facade style for the shader: 0 standard, 0.5 wide windows, 1 tall + screens
@@ -657,3 +726,160 @@ func in_open_ground(x: float, y: float) -> bool:
 		if r.has_point(Vector2(x, y)):
 			return true
 	return false
+
+# ---------------------------------------------------------------- street features: zebra crossings, bumps, works (cones)
+func _street_features(B: Dictionary) -> void:
+	for e in net.edges:
+		var hw: float = e.hw
+		for cs in e.crossings:
+			var p := Vector2(e.x0, e.y0).lerp(Vector2(e.x1, e.y1), float(cs) / float(e.len))
+			crossings.append({"e": e, "cs": float(cs), "p": p, "a": float(e.a)})
+			var u := -hw + 0.3
+			while u < hw - 0.3:
+				_poly(B.paint, box2(p.x, p.y, e.a, u, u + 0.55, -1.5, 1.5), 0.045, WHITE)
+				u += 1.1
+			# stop lines 3 m before the zebra, both ways
+			for dir in [1, -1]:
+				if e.oneway != 0 and e.oneway != dir:
+					continue
+				var h: float = float(e.a) + (0.0 if dir > 0 else PI)
+				var lp := p - G.F(h) * 3.0
+				_poly(B.paint, box2(lp.x, lp.y, h, 0.0, hw, -0.25, 0.25), 0.046, WHITE)
+		for b in e.bumps:
+			var q := Vector2(e.x0, e.y0).lerp(Vector2(e.x1, e.y1), float(b) / float(e.len))
+			var k := -hw
+			var i := 0
+			while k < hw:
+				_poly(B.paint, box2(q.x, q.y, e.a, k, minf(k + 0.6, hw), -0.45, 0.45), 0.09, YELLOW if i % 2 == 0 else Color(0.08, 0.08, 0.08))
+				k += 0.6; i += 1
+		for w in e.works:
+			# cones close the right lane of the works' direction (like the web)
+			var dir2: int = w.dir
+			var h2: float = float(e.a) + (0.0 if dir2 > 0 else PI)
+			var line: float = hw - Net.TYPES.get(e.type, {}).get("edge", 0.0) - Net.LANE
+			var s := float(w.s0)
+			var n := 0
+			while s <= float(w.s1):
+				var pp := Vector2(e.x0, e.y0).lerp(Vector2(e.x1, e.y1), clampf(s / float(e.len), 0.0, 1.0))
+				var taper := clampf(float(n) / 6.0, 0.0, 1.0)
+				var off: float = lerpf(hw - 0.5, line, taper)
+				var cp: Vector2 = pp + G.RT(h2) * off
+				cones.append({"x": cp.x, "y": cp.y, "hit": false})
+				s += 5.0 * dir2 if dir2 > 0 else 5.0
+				n += 1
+
+func _cones_build() -> void:
+	if cones.is_empty():
+		return
+	var cm := CylinderMesh.new(); cm.top_radius = 0.04; cm.bottom_radius = 0.2; cm.height = 0.7; cm.radial_segments = 8
+	var m := StandardMaterial3D.new(); m.albedo_color = Color(1.0, 0.45, 0.05); G.lite_mat(m); cm.material = m
+	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = cm; mm.instance_count = cones.size()
+	for i in cones.size():
+		mm.set_instance_transform(i, Transform3D(Basis(), G.v3(cones[i].x, cones[i].y, 0.35)))
+	cone_mm = MultiMeshInstance3D.new(); cone_mm.multimesh = mm; cone_mm.visibility_range_end = 300.0
+	add_child(cone_mm)
+
+func knock_cone(i: int) -> void:
+	cones[i].hit = true
+	if cone_mm:
+		cone_mm.multimesh.set_instance_transform(i, Transform3D(Basis(Vector3.RIGHT, PI / 2), G.v3(cones[i].x + 0.6, cones[i].y, 0.2)))
+
+# ---------------------------------------------------------------- traffic lights (junctions) + pedestrian-crossing lights
+var _lamp_mats := {}
+func _lamp(col: Color, on: bool) -> StandardMaterial3D:
+	var k := col.to_html() + str(on)
+	if not _lamp_mats.has(k):
+		var m := StandardMaterial3D.new(); m.albedo_color = col if on else col.darkened(0.82)
+		m.emission_enabled = on; m.emission = col; m.emission_energy_multiplier = 2.5 if on else 0.0
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED if on else BaseMaterial3D.SHADING_MODE_PER_VERTEX
+		_lamp_mats[k] = m
+	return _lamp_mats[k]
+
+const LAMP_COLS := [Color(1.0, 0.12, 0.08), Color(1.0, 0.65, 0.05), Color(0.15, 1.0, 0.35)]
+func _pole(p: Vector2, face: float) -> Array:
+	## a signal pole beside the road, its 3 lamps facing the drivers that come along `face`
+	var root := Node3D.new(); add_child(root)
+	root.position = G.v3(p.x, p.y); root.rotation.y = -face
+	var pm := MeshInstance3D.new(); var cy := CylinderMesh.new(); cy.top_radius = 0.07; cy.bottom_radius = 0.08; cy.height = 3.6; cy.radial_segments = 6
+	pm.mesh = cy; pm.position.y = 1.8; pm.material_override = mats.lamp; root.add_child(pm)
+	var hb := MeshInstance3D.new(); var bx := BoxMesh.new(); bx.size = Vector3(0.36, 1.0, 0.25); hb.mesh = bx
+	var hm := StandardMaterial3D.new(); hm.albedo_color = Color(0.08, 0.08, 0.09); G.lite_mat(hm); hb.material_override = hm
+	hb.position = Vector3(0, 3.6, 0); root.add_child(hb)
+	var lamps: Array = []
+	for i in 3:
+		var l := MeshInstance3D.new(); var sm := SphereMesh.new(); sm.radius = 0.11; sm.height = 0.12; sm.radial_segments = 10; sm.rings = 4
+		l.mesh = sm; l.position = Vector3(0, 3.92 - i * 0.31, 0.13); l.material_override = _lamp(LAMP_COLS[i], false)
+		l.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(l); lamps.append(l)
+	root.visible = true
+	return [root, lamps]
+
+func _lights_build() -> void:
+	for nd in net.nodes:
+		if nd.kind != "junction":
+			continue
+		for e in nd.edges:
+			if nd.ctl.get(e.id, "") != "light":
+				continue
+			var E := net.edge_end(e, nd)
+			var f := G.F(E.hIn); var r := G.RT(E.hIn)
+			var sp: Vector2 = E.p - f * 1.0 + r * (float(e.hw) + 1.3)
+			var pr := _pole(sp, E.hIn)
+			lights.append({"kind": "junction", "n": nd, "e": e, "root": pr[0], "lamps": pr[1], "on": -1, "p": sp})
+	for c in crossings:
+		var e2: Dictionary = c.e
+		for dir in [1, -1]:
+			if e2.oneway != 0 and e2.oneway != dir:
+				continue
+			var h: float = float(e2.a) + (0.0 if dir > 0 else PI)
+			var sp2: Vector2 = c.p - G.F(h) * 3.5 + G.RT(h) * (float(e2.hw) + 1.2)
+			var pr2 := _pole(sp2, h)
+			lights.append({"kind": "cross", "e": e2, "cs": c.cs, "root": pr2[0], "lamps": pr2[1], "on": -1, "p": sp2})
+
+## set the lamps from the rules' light states (only poles near the camera, ~4 times a second)
+func update_lights(rules: Rules, near: Vector2) -> void:
+	for L in lights:
+		var vis: bool = near.distance_to(L.p) < 260.0
+		L.root.visible = vis
+		if not vis:
+			continue
+		var st: String = rules.cycle_st(L.n, L.e) if L.kind == "junction" else rules.crossing_cycle(L.e, L.cs).st
+		var on: int = {"red": 0, "amber": 1, "green": 2}[st]
+		if on != L.on:
+			L.on = on
+			for i in 3:
+				L.lamps[i].material_override = _lamp(LAMP_COLS[i], i == on)
+
+# ---------------------------------------------------------------- pedestrians on the crossings (walk on their green)
+func _walkers_build() -> void:
+	var body := CapsuleMesh.new(); body.radius = 0.2; body.height = 1.25
+	var head := SphereMesh.new(); head.radius = 0.13; head.height = 0.26
+	var cols := [Color(0.95, 0.95, 0.93), Color(0.12, 0.12, 0.14), Color(0.25, 0.4, 0.7), Color(0.6, 0.25, 0.2)]
+	for i in 6:
+		var n := Node3D.new(); add_child(n)
+		var b := MeshInstance3D.new(); b.mesh = body; b.position.y = 0.72
+		var bm := StandardMaterial3D.new(); bm.albedo_color = cols[i % cols.size()]; G.lite_mat(bm); b.material_override = bm
+		var h := MeshInstance3D.new(); h.mesh = head; h.position.y = 1.5
+		var hm := StandardMaterial3D.new(); hm.albedo_color = Color(0.55, 0.38, 0.27); G.lite_mat(hm); h.material_override = hm
+		n.add_child(b); n.add_child(h); n.visible = false
+		walkers.append(n)
+
+func update_walkers(rules: Rules, near: Vector2) -> void:
+	var used := 0
+	for c in crossings:
+		if used >= walkers.size():
+			break
+		if near.distance_to(c.p) > 220.0:
+			continue
+		var x = rules.walker_at(c.e, c.cs)
+		if x == null:
+			continue
+		var r := G.RT(float(c.a))
+		var wp: Vector2 = c.p + r * float(x) + G.F(float(c.a)) * 0.4
+		var w: Node3D = walkers[used]
+		w.visible = true
+		w.position = G.v3(wp.x, wp.y, 0.0) + Vector3(0, absf(sin(float(x) * 4.0)) * 0.04, 0)
+		w.rotation.y = -(float(c.a) + PI / 2.0)
+		used += 1
+	for i in range(used, walkers.size()):
+		walkers[i].visible = false

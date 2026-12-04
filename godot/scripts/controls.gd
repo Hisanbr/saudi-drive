@@ -296,6 +296,7 @@ func hold(k: String) -> bool:
 
 # ---------------------------------------------------------------- drawing
 var _flash_t := {}
+var _sig: Array = []
 func _process(dt: float) -> void:
 	var vs := get_viewport_rect().size
 	if size != vs:
@@ -304,7 +305,23 @@ func _process(dt: float) -> void:
 		_flash_t[k] -= dt
 		if _flash_t[k] <= 0:
 			_flash_t.erase(k)
-	queue_redraw()
+	# redraw only when something you can see changed (v0.60: the full-screen redraw every frame cost ~25 ms on the owner's phone)
+	var pulse := 0
+	if sim and not sim.engine:
+		pulse = int(Time.get_ticks_msec() / 120)   # the KEY cell pulses while the engine is off
+	var sig := [IN.gas, IN.brake, IN.left, IN.right, IN.horn, IN.flash, IN.lookL, IN.lookR, snappedf(wheel_v, 0.002), lamps.hash(), _flash_t.size(),
+		sim.engine if sim else false, sim.sel if sim else "", fade, editing, size, G.SET.get("btnSize", 1.0), G.SET.get("btnAlpha", 0.85), G.SET.get("layout", {}).hash(),
+		G.SET.get("ctl", ""), G.SET.get("side", ""), G.SET.get("cam", ""), pulse, show_touch]
+	if sig != _sig:
+		_sig = sig
+		queue_redraw()
+
+## left edge of the top-right button column (the HUD keeps its mini-map left of it)
+func right_column_x() -> float:
+	_layout()
+	if rects.has("pause"):
+		return rects.pause.r.position.x
+	return size.x - 12.0
 
 func _draw() -> void:
 	_layout()
