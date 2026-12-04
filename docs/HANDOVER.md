@@ -1,11 +1,12 @@
 # Road to KSA: Rukhsa (formerly Saudi Drive) — handover
 
 > ## ROAD TO v1.0 (owner approved 4 Dec 2026, **standing approval** for all steps: push to main, Android builds, doc updates, OSM file + Drive sounds when needed)
-> New chat: say **"Continue Rukhsa"** → read this box, then carry on with the next open item without questions. Work fits the owner's
-> 5-hour daily window: each step is split into parts that end tested + pushed + logged here. Owner checks on the phone only at ✋.
+> New chat: say **"Continue Rukhsa"** → read this box, then carry on with the next open item without questions.
+> **Owner rule (4 Dec 2026): do NOT split steps into parts.** Each "Continue Rukhsa" = do the WHOLE next step in one go (the owner
+> watches his own usage windows and decides when to start). Push + log here when the step is done. Owner checks on the phone only at ✋.
 > | Step | Content | Status |
 > |---|---|---|
-> | **v0.70 Roads + Cockpit** | **part 1** curved road engine (bends, junctions at any angle) · **part 2** cockpit + HUD redesign (spec below), fixes #1 sign cards (en/ar) + #6 one speeding fine per street, **fps switch** in the speed test (vsync on/off, 60 cap) | part 1 DONE (g3-a) · part 2 next · ✋ phone check after part 2 |
+> | **v0.70 Roads + Cockpit** | **part 1** curved road engine (bends, junctions at any angle) · **part 2** cockpit + HUD redesign (spec below), fixes #1 sign cards (en/ar) + #6 one speeding fine per street, **fps switch** in the speed test (vsync on/off, 60 cap) | curved road engine DONE (g3-a); the rest of v0.70 = next "Continue Rukhsa" · ✋ phone check after it |
 > | **v0.80 Real Jeddah** | real district from OpenStreetMap (Tahlia / Al-Rawdah area) + Makkah Road + desert highway link; dual carriageways merged into avenues, Saudi defaults for missing limits/lights; places incl. Al-Habib Press + palace plot; autopilot every route SAR 0; fps on the bigger map. Owner may need to download one OSM export (ask with exact steps). 2–3 windows | — |
 > | **v0.85 Traffic** | city + highway traffic on lane paths (old G3 list: lanes, lights, STOP, give way, roundabouts (N4 ≤ 1.5 laps), signals, honk, zebra, bumps, works, gridlock breakers; highway lane changes, overtaking, trucks right, polite/normal/stubborn 15/78/7 %), crashes P11, rules R3 give way + roundabout entry, R12 high beam, R13 highway, horns from Drive sounds (licences checked) | ✋ phone check |
 > | **v0.90 Engine** | 60 fps work (#2: vsync / frame pacing / fixed per-frame cost), loading < 5 s (#3: time each stage, cache the built world, bake signs once), auto-updater (content pack, Restart now / Later, Settings → Check for updates), settings complete + saved, offline | — |
