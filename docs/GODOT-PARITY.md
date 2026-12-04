@@ -201,6 +201,13 @@ window frames, more facade variety, distant buildings fading into the haze · ke
 | N14 | The Desert Highway is missing from the map | G2 map | test: every road incl. the highway drawn on the full map |
 Owner decision change: money now exists (cars cost money). Earlier rule "no money" is replaced by N11.
 
+**Owner decisions (4 Dec 2026, answers):**
+- Order: finish the Godot build to the original parity target first; the new features (N9 forgiveness box + pulse, N11 progression) come before or after v1.0 release, owner's choice then. **Bugs: fix them whenever you see them** (no separate approval needed).
+- N10 security: later (the public GitHub repo will be made private / unpublished later anyway).
+- N11 economy: jobs and missions pay money; amounts keep changing until the economy is solid and fair: not sandbox, not extremely hard, never frustrating. Repeated bad driving lowers the driver rating.
+- Fines vs impound: the forgiveness box reduces traffic fines; an impounded car always needs the impound fee paid. No money: borrow from "Mamu's palace accounts" or earn with a basic car (details later).
+- Limits for now: uncomfortable screen pulse from **1,500 SAR**; car impounded at **5,000 SAR** of fines (in tuning.json, easy to change).
+
 ## Parity gate (before the APK switches to Godot)
 1. Every item above ticked, its Godot check passing.
 2. Training route + 7 Jeddah missions on autopilot: SAR 0, no mistakes. Every R-row violation fined exactly once.
