@@ -668,3 +668,69 @@ func t_v075() -> void:
 	for b in load("res://scripts/main.gd").BENCH:
 		names.append(b[0])
 	ok(names.has("3D off (HUD only)") and names.has("HUD off (3D only)") and names.has("3D at 50 % scale") and names.has("No shadows/fog/sky"), "speed test has the 4 diagnosis phases")
+
+# ---------------------------------------------------------------- v0.80: real Jeddah (OpenStreetMap)
+var _RNET: Net = null
+var _RW: World = null
+func _real() -> Drive:
+	if _RNET == null:
+		_RNET = Net.new().build(G.data["map-real"])
+		_RW = World.new(); _RW.logic_only = true; _RW.build(_RNET, "low")
+	var d := Drive.new(_RNET, _RW, G.car("sedan"))
+	d.sim.ready_to_drive()
+	d.rules.C.belt = true
+	return d
+
+func t_real() -> void:
+	var M: Dictionary = G.data["map-real"]
+	ok(M.has("credit") and str(M.credit).contains("OpenStreetMap"), "real map credits OpenStreetMap")
+	var t0 := Time.get_ticks_msec()
+	var net := Net.new().build(M)
+	var t1 := Time.get_ticks_msec()
+	ok(net.edges.size() > 200 and net.nodes.size() > 150, "real Al-Rawdah: %d roads, %d nodes (built in %d ms)" % [net.edges.size(), net.nodes.size(), t1 - t0])
+	var short := net.edges.filter(func(e): return float(e.len) < 8.0)
+	ok(short.is_empty(), "no road eaten by its junction set-backs %s" % [short.map(func(e): return "%s %.1f m" % [e.name, e.len])])
+	var kinds := {}
+	for e in net.edges:
+		kinds[e.type] = kinds.get(e.type, 0) + 1
+	ok(kinds.get("avenue3", 0) > 10 and kinds.get("avenue", 0) > 10 and kinds.get("city", 0) > 50 and kinds.get("freeway", 0) == 1, "road types (dual carriageways merged into avenues): %s" % kinds)
+	var lights := net.nodes.filter(func(n): return n.light).size()
+	var rings := net.nodes.filter(func(n): return n.kind == "ring").size()
+	var stops := 0
+	for n in net.nodes:
+		for k in n.ctl:
+			stops += int(n.ctl[k] == "stop")
+	ok(lights >= 10 and rings >= 5 and stops >= 20, "Saudi defaults: %d light junctions, %d roundabouts, %d STOP approaches" % [lights, rings, stops])
+	# one-way streets never lead into a dead end; every node reachable both ways (routes exist from the spawn to everywhere)
+	var trap := net.edges.filter(func(e): return e.oneway != 0 and (e.n1 if e.oneway > 0 else e.n0).kind == "end")
+	ok(trap.is_empty(), "no one-way street ends in a dead end")
+	# grid lookups = the full loop
+	var bad := 0
+	var rng := RandomNumberGenerator.new(); rng.seed = 7
+	for i in 300:
+		var x := rng.randf_range(net.bounds.position.x, net.bounds.end.x)
+		var y := rng.randf_range(net.bounds.position.y, net.bounds.end.y)
+		var a := net.nearest_edge(x, y)
+		var b := net.nearest_edge(x, y, 60.001)   # > 60: full loop
+		if a.is_empty() != b.is_empty() or (not a.is_empty() and absf(float(a.dist) - float(b.dist)) > 0.01):
+			bad += 1
+	ok(bad == 0, "spatial grid: nearest road = full search at 300 random points")
+	var w := World.new(); w.logic_only = true
+	var tw := Time.get_ticks_msec(); w.build(net, "low")
+	ok(w.in_open_ground(float(net.reserved[1].x) + 50, float(net.reserved[1].y) + 50), "palace plot comes from the map (%d ms world logic)" % (Time.get_ticks_msec() - tw))
+	var sg := Signs.new(); sg.place_all(net)
+	ok(sg.list.size() > 300, "signs placed on the real map: %d" % sg.list.size())
+	# places: Al-Habib Press + palace first, real names from OSM
+	var r := Route.new(net)
+	var pl := r.places()
+	ok(pl.size() >= 10 and pl[0].id in ["alhabib", "palace"] and pl[1].id in ["alhabib", "palace"], "%d places, press + palace first: %s" % [pl.size(), pl.map(func(p): return p.name)])
+	# autopilot from the spawn to every place: SAR 0
+	var nmist := 0
+	for p in pl:
+		var d := _real()
+		d.start_at_spawn()
+		var res := pilot_to(d, p.t, 700.0)
+		# plan v0.80: every route SAR 0 (no fines). Mistakes (no fine) are listed: a tight real junction can still give one
+		ok(res.ok and res.fines.is_empty(), "real map: autopilot spawn -> %s in %d s: SAR 0 · fines %s · mistakes %s %s" % [p.name, roundi(res.get("t", 0)), res.get("fines", []), res.get("mistakes", []), res.get("why", "")])
+		nmist += res.get("mistakes", []).size()
+	ok(nmist <= 3, "real map: mistakes over all %d routes: %d (at most 3)" % [pl.size(), nmist])

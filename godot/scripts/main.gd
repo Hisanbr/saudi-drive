@@ -4,7 +4,7 @@ extends Node3D
 ## The loop runs like the web game's v0.35: each frame n = ceil(frameDt / STEP) equal physics steps (each <= 1/90 s),
 ## so every frame shows the true state (no judder).
 
-const BUILD := "g3-c"
+const BUILD := "g3-d"
 const STEP := 1.0 / 90.0
 const QUALITY := [   # 3D picture height in pixels (the screen's own size at most), fog / view distance, sun shadows (PC only)
 	{"name": "high", "h": 1080, "fog": 700.0, "shadow": true, "sd": 90.0},
@@ -92,7 +92,7 @@ func _ready() -> void:
 ## the city, the car and the sign pictures, built behind the menu (one stage per frame so the screen stays alive)
 func _load() -> void:
 	await get_tree().process_frame
-	net = Net.new().build(G.data["map-jeddah"])
+	net = Net.new().build(G.map_data())
 	var tex: String = G.SET.get("tex", "auto")
 	if tex == "auto":
 		tex = "medium" if OS.has_feature("mobile") else "high"
@@ -642,7 +642,7 @@ func _on_action(name: String, arg) -> void:
 				"quality": _apply_quality(true)
 				"pace": apply_pace(arg[1])
 				"snd": snd.on = arg[1]
-				"tex", "carDetail":
+				"tex", "carDetail", "map":
 					G.SET["_autostart"] = true
 					get_tree().reload_current_scene()
 				"ctl": _tilt_zero()

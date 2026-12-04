@@ -817,6 +817,7 @@ const OPTS := {
 	"time": [["day", "Day"], ["sunset", "Sunset"], ["night", "Night"]],
 	"fps": [[false, "Hidden"], [true, "Shown"]],
 	"cardLang": [["en", "English"], ["ar", "العربية (Arabic)"]],
+	"map": [["district", "Practice district"], ["real", "Real Jeddah · Al-Rawdah (test)"]],
 	"dash": [["round", "Round"], ["twin", "Twin gauges"], ["bar", "Digital bar"], ["hidden", "Hidden"]],
 	"pace": [["vsync", "Vsync (smooth)"], ["free60", "Vsync off · 60 cap"], ["adaptive", "Adaptive vsync"]],
 }
@@ -859,6 +860,7 @@ func show_tab(t: String) -> void:
 			_btn_row([["Back on the road", "reset"], ["Restart", "restart"]])
 			_btn_row([["End drive · see my fines", "end-drive"], ["Speed test (70 s)", "speedtest"]])
 			_btn_row([["Main menu", "menu"]])
+			_opt_row("Map (restarts)", "map")
 		"controls":
 			_opt_row("Steering control", "ctl"); _opt_row("Steering lock", "wlock"); _opt_row("Sensitivity", "steer")
 			_opt_row("Wheel return", "ret"); _opt_row("Wheel side", "side"); _opt_row("Tilt direction", "tiltInv")

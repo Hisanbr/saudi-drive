@@ -252,6 +252,9 @@ func build_stage(n: Net, quality_tex: String, st: int) -> void:
 			rng.seed = 20261203
 			_make_mats()
 			reserved = [Rect2(500, 195, 280, 585), Rect2(2000, -1360, 560, 360)]   # Qasr Hisan al-Mamu grounds, practice ground
+			if not net.reserved.is_empty():   # v0.80 real map: the map says where its plots are
+				reserved = net.reserved.map(func(r): return Rect2(float(r.x), float(r.y), float(r.w), float(r.h)))
+			open_ground = reserved.duplicate()
 			_B = {"asphalt": MB.new(), "paint": MB.new(), "walk": MB.new()}
 			_B.paint.colored = true
 			for e in net.edges:
@@ -813,8 +816,9 @@ func corner_depth(x: float, y: float) -> Vector2:
 	return Vector2(d, W)
 
 const OPEN := [Rect2(500, 195, 280, 585), Rect2(2030, -1330, 500, 300)]   # palace grounds (PAL), practice lot (PRACT_LOT)
+var open_ground: Array = OPEN   # v0.80: from the map when it has plots
 func in_open_ground(x: float, y: float) -> bool:
-	for r in OPEN:
+	for r in open_ground:
 		if r.has_point(Vector2(x, y)):
 			return true
 	return false

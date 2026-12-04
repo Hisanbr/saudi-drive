@@ -58,9 +58,14 @@ func find(start: Dictionary, tgt: Dictionary) -> Array:
 			for b in n.get("bans", []):
 				if b.from == e and b.to == o:
 					banned = true
+			for b in n.get("nogps", []):
+				if b[0] == e and b[1] == o:
+					banned = true
 			if banned:
 				continue
 			var t := G.wrapA(net.edge_end(o, n).hIn + PI - net.edge_end(e, n).hIn)
+			if n.kind == "junction" and absf(t) > 2.6:
+				continue   # v0.80: a hairpin back at a Y junction is a U-turn (real map): the GPS never plans one
 			var pen := 15.0 if n.kind == "ring" else (25.0 if t < -0.6 else (10.0 if t > 0.6 else 0.0))
 			if o == te and (tdir == 0 or tdir == away):
 				var cc: float = c + pen + (float(tgt.s) if away > 0 else float(o.len) - float(tgt.s))
@@ -84,6 +89,12 @@ func find(start: Dictionary, tgt: Dictionary) -> Array:
 func go(from: Dictionary, tgt: Dictionary, lbl: String) -> bool:
 	target = tgt; label = lbl
 	var r := find(from, tgt)
+	if r.is_empty() and int(tgt.e.oneway) == 0:
+		# v0.80: the spot can't be reached driving that way (e.g. leaving a dead-end street): arrive on the other side
+		var t2 := {"e": tgt.e, "dir": -int(tgt.dir), "s": tgt.s}
+		r = find(from, t2)
+		if not r.is_empty():
+			target = t2
 	if r.is_empty():
 		r = find({"e": from.e, "dir": -int(from.dir), "s": from.s}, tgt)
 	on = not r.is_empty()
@@ -170,6 +181,20 @@ func spot(road: Dictionary) -> Dictionary:
 
 func places() -> Array:
 	var out: Array = []
+	if not net.places.is_empty():
+		# v0.80 real map: places come with the map (road index + metres from the side you drive in)
+		for p in net.places:
+			var ri := int(p.road)
+			if ri < 0 or ri >= net.edges.size():
+				continue
+			var e: Dictionary = net.edges[ri]
+			var dr := int(p.get("dir", 1))
+			var s := clampf(float(p.at) if dr > 0 else float(e.len) - float(p.at), 2.0, float(e.len) - 2.0)
+			var q: Dictionary = p.duplicate()
+			q.t = {"e": e, "dir": dr, "s": s}
+			out.append(q)
+		out.sort_custom(func(a, b): return a.get("star", false) and not b.get("star", false))
+		return out
 	for p in G.data["places-jeddah"]["places"]:
 		var sp := spot(p.road)
 		if not sp.is_empty():

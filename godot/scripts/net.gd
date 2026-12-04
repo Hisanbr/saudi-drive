@@ -24,6 +24,12 @@ var edges: Array = []   # {id, n0, n1, x0, y0, x1, y1, a, len, n, hw, off, med, 
 var by_id := {}
 var spawn := {}
 var bounds := Rect2()
+var places: Array = []      # v0.80: map.places (road index + at + dir), real map only
+var reserved: Array = []    # v0.80: map.reserved — plots kept free of buildings ({kind, x, y, w, h})
+var credit := ""
+const CELL := 100.0         # v0.80 spatial grid (the real map has ~250 roads: nearest_edge / node_at no longer loop them all)
+var grid_e := {}            # cell -> [edge]
+var grid_n := {}            # cell -> [node]
 
 static func type_of(t: String) -> Dictionary:
 	var T: Dictionary = TYPES.get(t, TYPES["city"])
@@ -82,6 +88,13 @@ func build(M: Dictionary) -> Net:
 		var tA := _trim_of(A, ri, false)
 		var tB := _trim_of(Bn, ri, true)
 		var P: Array = polys[ri]
+		# v0.80 guard: set-backs never eat the whole road (odd OSM junctions close together)
+		var plen := 0.0
+		for pi in range(1, P.size()):
+			plen += (P[pi] - P[pi - 1]).length()
+		if tA + tB > plen - 10.0:
+			var k := maxf(plen - 10.0, 2.0) / maxf(tA + tB, 0.01)
+			tA *= k; tB *= k
 		var geo := _geometry(P, tA, tB, float(r.get("r", 60.0)))
 		var L: float = geo.len
 		var np: int = geo.n
@@ -109,7 +122,9 @@ func build(M: Dictionary) -> Net:
 					if z.has("limit") and z["limit"]:
 						lim[i] = int(z["limit"]); lz[i] = "e%dz%d" % [e.id, zi]
 		var S := func(at: float) -> float: return clampf(at, 3.0, L - 3.0)
-		e.crossings = (r.get("crossings", []) as Array).map(func(at): return S.call(float(at)))
+		# v0.80: a zebra crossing is never inside a junction mouth (real-map set-backs are long): at least 20 m in
+		var SC := func(at: float) -> float: return clampf(at, minf(20.0, L / 2.0), L - minf(20.0, L / 2.0))
+		e.crossings = (r.get("crossings", []) as Array).map(func(at): return SC.call(float(at)))
 		e.bumps = (r.get("bumps", []) as Array).map(func(at): return S.call(float(at)))
 		e.works = (r.get("works", []) as Array).map(func(w): return {"s0": S.call(float(w["at"])), "s1": S.call(float(w["at"]) + float(w["len"])), "dir": int(w.get("dir", 1))})
 		for w in e.works:
@@ -134,6 +149,9 @@ func build(M: Dictionary) -> Net:
 			var axis := "NS" if ns else "EW"
 			var d: Dictionary = n.def
 			n.ctl[e.id] = "light" if n.light else ("stop" if d.get("stop", "") == axis else ("none" if d.get("yield", "") == axis else "prio"))
+			# v0.80 real map: per-approach control by road index (odd-angle junctions have no NS / EW axis)
+			if not n.light and d.has("ctl") and (d["ctl"] as Dictionary).has(str(ri)):
+				n.ctl[e.id] = str(d["ctl"][str(ri)])
 	for n in nodes:   # odd-angle junction: its box = the hull of the arm mouths
 		if n.kind == "junction" and not n.axis:
 			var q: Array = []
@@ -142,6 +160,24 @@ func build(M: Dictionary) -> Net:
 				var rt := G.RT(E.hIn)
 				q.append(E.p - rt * float(e.hw)); q.append(E.p + rt * float(e.hw))
 			n.poly = Geometry2D.convex_hull(PackedVector2Array(q))
+	# v0.80: Y-forks (two arms less than 35° apart): the GPS never plans the hairpin between them (its kerb corner is
+	# too tight to drive); a driver may still try it
+	for n in nodes:
+		n.nogps = []
+		if n.kind != "junction":
+			continue
+		for e1 in n.edges:
+			for e2 in n.edges:
+				if e1 == e2:
+					continue
+				var h1: float = edge_end(e1, n).hIn
+				var h2: float = edge_end(e2, n).hIn
+				if absf(G.wrapA(h1 - h2)) < deg_to_rad(35.0):
+					n.nogps.append([e1, e2])
+	places = M.get("places", [])
+	reserved = M.get("reserved", [])
+	credit = str(M.get("credit", ""))
+	_build_grid()
 	var sp: Dictionary = M.get("spawn", {"road": 0, "at": 20, "dir": 1})
 	spawn = {"e": edges[int(sp.get("road", 0))], "s": float(sp.get("at", 20)), "dir": int(sp.get("dir", 1))}
 	var xs := []; var ys := []
@@ -296,12 +332,34 @@ static func at_dir(e: Dictionary, s: float, dir: int, off := 0.0) -> Vector2:
 static func hd_dir(e: Dictionary, s: float, dir: int) -> float:
 	return hd(e, s) + (0.0 if dir > 0 else PI)
 
+static func _cell(x: float, y: float) -> Vector2i:
+	return Vector2i(floori(x / CELL), floori(y / CELL))
+
+## every edge goes in the cells its bounding box (+ half width + 60 m) covers; every node in the cells of its box
+func _build_grid() -> void:
+	grid_e.clear(); grid_n.clear()
+	for e in edges:
+		var bb: Rect2 = e.bb.grow(float(e.hw) + 61.0)
+		var c0 := _cell(bb.position.x, bb.position.y)
+		var c1 := _cell(bb.end.x, bb.end.y)
+		for cx in range(c0.x, c1.x + 1):
+			for cy in range(c0.y, c1.y + 1):
+				grid_e.get_or_add(Vector2i(cx, cy), []).append(e)
+	for n in nodes:
+		var r: float = (float(n.B) if n.kind == "junction" else RING.Ro + RING.ST) + 1.0
+		var c0 := _cell(n.x - r, n.y - r)
+		var c1 := _cell(n.x + r, n.y + r)
+		for cx in range(c0.x, c1.x + 1):
+			for cy in range(c0.y, c1.y + 1):
+				grid_n.get_or_add(Vector2i(cx, cy), []).append(n)
+
 ## nearest road: {e, s (along the edge), d (+ = right of the edge direction), dist, i (point index)} or {} if none within 60 m
 func nearest_edge(x: float, y: float, maxd := 60.0) -> Dictionary:
 	var best := {}
 	var bd := maxd
 	var X := Vector2(x, y)
-	for e in edges:
+	var cand: Array = grid_e.get(_cell(x, y), []) if maxd <= 60.0 and not grid_e.is_empty() else edges
+	for e in cand:
 		if e.straight:
 			var A := Vector2(e.x0, e.y0)
 			var D := Vector2(e.x1, e.y1) - A
@@ -332,7 +390,7 @@ func nearest_edge(x: float, y: float, maxd := 60.0) -> Dictionary:
 
 ## node the point is inside (junction box or roundabout disc incl. entry stubs), or {}
 func node_at(x: float, y: float) -> Dictionary:
-	for n in nodes:
+	for n in (grid_n.get(_cell(x, y), []) if not grid_n.is_empty() else nodes):
 		if n.kind == "junction":
 			if absf(x - n.x) <= n.B and absf(y - n.y) <= n.B:
 				if n.axis or Geometry2D.is_point_in_polygon(Vector2(x, y), n.poly):

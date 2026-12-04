@@ -276,6 +276,12 @@ func step(dt: float, prev_s: float, prev_e: Dictionary) -> void:
 
 func _speed(dt: float, kmh: float) -> void:
 	var lim: int = int(NP.lim)
+	# v0.80: inside a junction the limit of the road you are turning into counts too (real-map junctions at odd angles
+	# are long: speeding up for the avenue you enter is not "over the limit" of the side street you left)
+	var nd: Dictionary = NP.node
+	if not nd.is_empty() and nd.kind == "junction":
+		for e in nd.edges:
+			lim = maxi(lim, int(e.lim[0] if e.n0 == nd else e.lim[e.n]))
 	if lim >= 999:
 		T.over = 0.0; return
 	if lim < int(T.get("limPrev", lim)) and kmh > lim + 3:

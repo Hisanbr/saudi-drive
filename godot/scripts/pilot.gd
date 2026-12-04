@@ -93,7 +93,9 @@ func build(start_s: float) -> void:
 		for cs in e.crossings:
 			var at: float = (cs - s0) * dir
 			if at > 4.0 and at < travel:
-				events.append({"s": float(pts[base].s) + at - 3.0, "kind": "cross", "e": e, "cs": cs})
+				# stop 3 m short of the stop line: on a curved road the lane path is a little longer / shorter than the
+				# centre line the crossing is measured on (v0.80)
+				events.append({"s": float(pts[base].s) + at - 6.0, "kind": "cross", "e": e, "cs": cs})
 		if inner:
 			events.append({"s": float(pts[base].s) + maxf(travel - 92.0, 0.0), "kind": "ind", "ind": -1})
 		if i > 0 and lanes >= 2 and items[i - 1].has("n") and items[i - 1].n.kind == "junction":
@@ -145,11 +147,50 @@ func build(start_s: float) -> void:
 			events.append({"s": float(pts[pts.size() - 1].s) + 8.0, "kind": "ind", "ind": 0})
 		else:
 			var k2: float = A.distance_to(Bp) * 0.45
+			var ka := k2
+			var kb := k2
+			# v0.80: odd-angle turns follow the two lane lines towards where they meet (a short bezier cut the inside
+			# kerb at sharp real-map corners); 90° grid turns keep the old shape
+			var fi := G.F(h_in); var fo := G.F(h_out)
+			var den := fi.cross(fo)
+			var turn_a := absf(G.wrapA(h_out - h_in))
+			if (turn == "R" or turn == "L") and absf(den) > 0.2 and absf(turn_a - PI / 2.0) > 0.26:
+				var t1 := (Bp - A).cross(fo) / den
+				var t2 := (Bp - A).cross(fi) / den
+				if t1 > 0.0 and t2 > 0.0 and t1 < A.distance_to(Bp) * 1.6 and t2 < A.distance_to(Bp) * 1.6:
+					ka = t1 * 0.85; kb = t2 * 0.85
 			var vt := 5.5 if turn == "R" else (7.0 if turn == "L" else 14.0)
-			_bez(A, A + G.F(h_in) * k2, Bp - G.F(h_out) * k2, Bp, vt)
+			if turn == "S":   # v0.80: straight through at no more than the bigger limit of the two roads (minus the usual 4)
+				var l_in := float(e.lim[e.n if dir > 0 else 0])
+				var l_out := float(to.lim[0 if to_dir > 0 else to.n])
+				vt = minf(vt, maxf(maxf(l_in, l_out) - 4.0, 15.0) / 3.6)
+			var base_turn := pts.size()
+			_bez(A, A + fi * ka, Bp - fo * kb, Bp, vt)
+			_clear_corners(base_turn, nd2)
 			if turn == "R" or turn == "L":
 				events.append({"s": float(pts[pts.size() - 1].s) + 10.0, "kind": "ind", "ind": 0})
 	events.sort_custom(func(a, b): return a.s < b.s)
+
+## v0.80: keep a turn path clear of the junction's kerb corners (centre of the car >= R + 2.3 m from a fillet centre;
+## real-map corners at odd angles sat inside the bezier); arc lengths are recounted after the push
+func _clear_corners(from_i: int, nd: Dictionary) -> void:
+	if d.world == null:
+		return
+	var near: Array = d.world.corners.filter(func(c): return absf(c.c.x - nd.x) < float(nd.B) + 30.0 and absf(c.c.y - nd.y) < float(nd.B) + 30.0)
+	if near.is_empty():
+		return
+	var moved := false
+	for i in range(from_i, pts.size()):
+		var p: Vector2 = pts[i].p
+		for c in near:
+			var v: Vector2 = p - c.c
+			var need: float = float(c.R) + 2.3
+			if v.length() < need and v.length() > 0.01:
+				p = c.c + v.normalized() * need; moved = true
+		pts[i].p = p
+	if moved:
+		for i in range(maxi(from_i, 1), pts.size()):
+			pts[i].s = float(pts[i - 1].s) + pts[i].p.distance_to(pts[i - 1].p)
 
 func _bez(a: Vector2, b: Vector2, c: Vector2, e: Vector2, vcap: float) -> void:
 	var L := a.distance_to(e) + 2.0
@@ -212,7 +253,7 @@ func step(dt: float) -> Dictionary:
 			continue
 		if ds2 < -2.0:
 			_passed[key] = true; continue
-		if ds2 > 70.0:
+		if ds2 > maxf(70.0, v * v / 3.0 + 25.0):   # v0.80: look as far as a calm stop needs (fast avenues)
 			break
 		var must_stop := false
 		match ev.kind:
@@ -220,7 +261,8 @@ func step(dt: float) -> Dictionary:
 				must_stop = true
 			"light":
 				var st := d.rules.cycle_st(ev.n, ev.e)
-				var can_stop := v * v / (2.0 * 4.0) < ds2 - 0.5
+				# same test as the rules' amber "could you stop" (0.8 s + 5 m/s²), a little more careful
+				var can_stop := v * 0.8 + v * v / 10.0 < ds2 + 0.7
 				must_stop = st == "red" or (st == "amber" and can_stop)
 				if st == "green" and ds2 < 25.0:
 					var t_left := 12.0 - d.rules.cycle_phase(ev.n, ev.e)
@@ -228,10 +270,12 @@ func step(dt: float) -> Dictionary:
 						must_stop = true    # would only reach it on amber
 			"cross":
 				var c := d.rules.crossing_cycle(ev.e, ev.cs)
-				var can_stop2 := v * v / (2.0 * 4.0) < ds2 - 0.5
+				var can_stop2 := v * 0.8 + v * v / 10.0 < ds2 + 0.7
 				must_stop = c.st == "red" or (c.st == "amber" and can_stop2) or d.rules.walker_on_road(ev.e, ev.cs)
 		if must_stop:
-			vt = minf(vt, sqrt(2.0 * 2.2 * maxf(ds2 - 0.6, 0.0)))
+			# gentle 2.2 m/s² when there is room, firm 4.5 m/s² when the light changed late (v0.80)
+			var dec := 2.2 if v * v / (2.0 * 2.2) < ds2 - 1.0 else 4.5
+			vt = minf(vt, sqrt(2.0 * dec * maxf(ds2 - 0.6, 0.0)))
 			if ds2 < 1.2 and v < 0.2:
 				vt = 0.0
 				if ev.kind == "stop":
@@ -246,5 +290,5 @@ func step(dt: float) -> Dictionary:
 	elif v < vt - 0.3:
 		gas = clampf((vt - v) * 0.35 + 0.12, 0.0, 1.0)
 	elif v > vt + 0.3:
-		br = clampf((v - vt) * 0.3, 0.06, 1.0)
+		br = clampf((v - vt) * 0.6, 0.06, 1.0)   # v0.80: firmer (it lagged behind its stopping curve from avenue speeds)
 	return {"gas": gas, "brake": br, "steer": steer, "ind": ind}

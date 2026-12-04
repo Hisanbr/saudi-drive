@@ -5,7 +5,7 @@ const fs = require("fs"), path = require("path"), vm = require("vm");
 const root = path.join(__dirname, "..");
 const ctx = { window: {}, console };
 vm.createContext(ctx);
-for (const f of ["signs.js", "rules.js", "level.js", "map-jeddah.js", "cars.js", "assets.js", "places-jeddah.js", "tuning.js"])
+for (const f of ["signs.js", "rules.js", "level.js", "map-jeddah.js", "cars.js", "assets.js", "places-jeddah.js", "tuning.js", "map-real.js"])
   vm.runInContext(fs.readFileSync(path.join(root, "js", f), "utf8"), ctx, { filename: f });
 const W = ctx.window, out = path.join(root, "data");
 fs.mkdirSync(out, { recursive: true });
@@ -15,6 +15,7 @@ const files = {
   "rules.json": { fines: W.FINES, speed_table: W.SPEED_TABLE, mistakes: W.MISTAKES },
   "signs.json": { names: W.SIGN_NAMES, svg: W.SIGNS },
   "map-jeddah.json": W.JEDDAH,
+  "map-real.json": W.JEDDAH_REAL,   // v0.80: real Al-Rawdah streets from OpenStreetMap (tools/osm-jeddah.py), Godot only
   "places-jeddah.json": { places: W.PLACES },
   "training-route.json": W.LEVEL,
   "assets.json": W.ASSETS,

@@ -38,6 +38,9 @@ func setup(n: Net, r: Route) -> void:
 	for pr in [["✕ Close", "close"], ["+", "in"], ["−", "out"], ["Me", "me"]]:
 		var b := Button.new(); b.text = pr[0]; var k: String = pr[1]; b.custom_minimum_size = Vector2(44 if k != "close" else 90, 40)
 		b.pressed.connect(func(): _btn(k)); top.add_child(b)
+	if net.credit != "":   # ODbL: the map data credit, always visible on the map
+		var cr := Label.new(); cr.text = net.credit; cr.add_theme_font_size_override("font_size", 11); cr.modulate = Color(1, 1, 1, 0.6)
+		cr.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; cr.custom_minimum_size = Vector2(250, 0); sv.add_child(cr)
 	var cl := Button.new(); cl.text = "Clear the GPS route"; cl.pressed.connect(func(): clear_route.emit(); queue_redraw()); sv.add_child(cl)
 	var sc := ScrollContainer.new(); sc.size_flags_vertical = Control.SIZE_EXPAND_FILL; sv.add_child(sc)
 	list = VBoxContainer.new(); list.size_flags_horizontal = Control.SIZE_EXPAND_FILL; sc.add_child(list)

@@ -10,7 +10,7 @@ static var testing := false    # headless tests never write the real settings fi
 
 const DEF_SET := {
 	"car": "cls", "color": 0, "ctl": "wheel", "wlock": 0, "steer": 1.0, "ret": 1.0, "side": "left", "tiltInv": false,
-	"cam": "chase", "look": false, "mirror": true, "sidemir": true, "aids": true, "cards": true, "trail": true, "cardLang": "en", "dash": "round", "dashSize": 1.0,
+	"cam": "chase", "look": false, "mirror": true, "sidemir": true, "aids": true, "cards": true, "trail": true, "cardLang": "en", "dash": "round", "dashSize": 1.0, "map": "district",
 	"snd": true, "chime": true, "good": true, "vib": "light", "quality": "auto", "tex": "auto", "carDetail": "auto",
 	"time": "day", "fps": false, "btnSize": 1.0, "btnAlpha": 0.85, "layout": {}, "ptab": "drive", "pace": "vsync",
 }
@@ -18,7 +18,7 @@ const DEF_SET := {
 static func load_all() -> void:
 	if loaded:
 		return
-	for f in ["cars", "rules", "signs", "map-jeddah", "places-jeddah", "training-route", "assets", "tuning", "net-check", "index"]:
+	for f in ["cars", "rules", "signs", "map-jeddah", "map-real", "places-jeddah", "training-route", "assets", "tuning", "net-check", "index"]:
 		var p := "res://data/%s.json" % f
 		if FileAccess.file_exists(p):
 			data[f] = JSON.parse_string(FileAccess.get_file_as_string(p))
@@ -29,6 +29,13 @@ static func load_all() -> void:
 			for k in s:
 				SET[k] = s[k]
 	loaded = true
+
+## v0.80: which city map the game drives on — "real" = Al-Rawdah from OpenStreetMap (default), "district" = the old
+## made-up grid (kept for the tests and as a fallback; setting Map in the Drive tab)
+static func map_data() -> Dictionary:
+	if SET.get("map", "district") == "real" and data.has("map-real"):
+		return data["map-real"]
+	return data["map-jeddah"]
 
 static func save_settings() -> void:
 	if testing:
