@@ -402,6 +402,7 @@ func node_at(x: float, y: float) -> Dictionary:
 
 ## the end of edge e that touches node n: point (x, y), heading INTO the node, direction (+1/-1) that leaves the node
 func edge_end(e: Dictionary, n: Dictionary) -> Dictionary:
-	if e.n1 == n:
+	# v0.85: by reference (fast; traffic calls this a lot); a node from a copy falls back to comparing contents
+	if is_same(e.n1, n) or (not is_same(e.n0, n) and e.n1 == n):
 		return {"p": Vector2(e.x1, e.y1), "hIn": e.a1, "away": -1}
 	return {"p": Vector2(e.x0, e.y0), "hIn": e.a + PI, "away": 1}

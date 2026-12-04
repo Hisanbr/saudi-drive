@@ -75,6 +75,15 @@ func setup(car: Dictionary) -> void:
 	sfx.fine = _notes([[330.0, 0.0, 0.18], [247.0, 0.16, 0.36]], 0.55)      # low two-tone
 	sfx.mistake = _notes([[440.0, 0.0, 0.2]], 0.35)
 	sfx.over = _notes([[1318.0, 0.0, 0.08]], 0.25)                          # over-limit beep
+	# v0.85 traffic horns: recorded ones if they are in audio/ (owner's Drive, licence-checked), else synthesized
+	sfx.honk_car = _tone([420.0, 525.0], 0.45, 0.5, false, true)
+	sfx.honk_long = _tone([400.0, 500.0], 1.1, 0.5, false, true)
+	sfx.honk_truck = _tone([290.0, 365.0], 0.6, 0.5, false, true)
+	for pr in [["honk_car", "horn-car"], ["honk_long", "horn-car2"], ["honk_truck", "horn-truck"]]:
+		for ext in ["ogg", "mp3", "wav"]:
+			var hp := "res://audio/%s.%s" % [pr[1], ext]
+			if ResourceLoader.exists(hp):
+				sfx[pr[0]] = load(hp); break
 	for i in 6:
 		var p := AudioStreamPlayer.new(); add_child(p); oneshots.append(p)
 	for p in [low, high, wind, rumble, squeal, whistle]:

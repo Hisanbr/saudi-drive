@@ -118,7 +118,7 @@ A fine = toast + red flash + vibration (+ fine total); a mistake = toast, no SAR
 ## 7. Traffic (G3)
 | ID | Behaviour | Verify |
 |---|---|---|
-| T1 | Pool kept 120–480 m around the player (city ~20 PC / 14 phone); Kenney models incl. taxi/van/suv-luxury every 4th car. Each car: edge → node path → edge, random legal turns (one-way/bans), right turns from the right lane, left from the inner, IDM-style following (cone ahead, includes you). | traffic.js (3 min, nothing stuck). |
+| T1 | Pool kept 120–480 m around the player (v0.85: 24 PC / 16 phone, setting Traffic); the garage's hero cars (Camry, taxi, Colorado, CLS — Kenney removed). Each car: edge → node path → edge, random legal turns (one-way/bans), right turns from the right lane, left from the inner, IDM-style following (cone ahead, includes you). | traffic.js (3 min, nothing stuck). |
 | T2 | Obeys lights (stops for red/amber), full stop at STOP, gives way (path test), waits for oncoming before turning left, won't enter a busy box, lets you go when you have priority; turn signals ~40 m before a turn; honks once if you block a green. | traffic.js, violations.js. |
 | T3 | Stops for pedestrians, slows for bumps, uses the next lane at road works. | free.js. |
 | T4 | Gridlock breakers: stuck 20 s in a box → leaves (respawn); roundabout circulators held 6 s carry on. | traffic.js. |

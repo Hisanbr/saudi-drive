@@ -16,6 +16,7 @@ var ind := 0
 var _stop_t := 0.0
 var _passed := {}
 var target_s := 0.0
+var _tp := Vector2.ZERO
 
 func _init(drive: Drive, route: Route) -> void:
 	d = drive; net = drive.net; R = route
@@ -220,6 +221,53 @@ func _curve_caps() -> void:
 		var r := ds / dth
 		pts[i].v = minf(float(pts[i].v), maxf(sqrt(3.5 * r), 4.0))
 
+## v0.85: with traffic around, the autopilot keeps its distance to the car ahead, gives way where it must (give-way
+## lines, roundabouts, after its STOP), waits for oncoming cars before turning left and never drives into a busy box
+func _traffic_cap(v: float) -> float:
+	var tf: Traffic = d.traffic
+	if tf == null:
+		return 99.0
+	var sim := d.sim
+	var cars_v: Array = tf.cars.filter(func(c): return c.active)
+	var cap := 99.0
+	var G2 := tf.gap_ahead(null, cars_v, sim.x, sim.y, sim.a, 1.7)
+	if float(G2.g) < 60.0:
+		var g: float = float(G2.g) - 1.0
+		cap = minf(cap, float(G2.lv) + sqrt(2.0 * 3.0 * maxf(g - 2.5 - v * 1.2, 0.0)))   # ~1.2 s + 2.5 m behind
+	# moving across into the next lane (the driving line bends to one side): a car beside us on that side has the lane —
+	# let it go first
+	var side := signf(G.wrapA(atan2(_tp.x - sim.x, _tp.y - sim.y) - sim.a))
+	if absf(G.wrapA(atan2(_tp.x - sim.x, _tp.y - sim.y) - sim.a)) > 0.04:
+		var f := G.F(sim.a); var rt := G.RT(sim.a)
+		for c in cars_v:
+			var rel := Vector2(c.x - sim.x, c.y - sim.y)
+			var al := rel.dot(f); var lat := rel.dot(rt)
+			if al > -7.0 and al < 9.0 and lat * side > 0.8 and absf(lat) < 4.8 and cos(c.a - sim.a) > 0.5:
+				cap = minf(cap, maxf(float(c.v) - 2.0, 0.0))
+	var ap := d.rules.approach_of()
+	if ap.is_empty():
+		return cap
+	var n: Dictionary = ap.n
+	var e: Dictionary = ap.e
+	var dn: float = ap.dn
+	var ctl: String = "ring" if n.kind == "ring" else n.ctl.get(e.id, "prio")
+	var i := R.index_of(e, d.rules.NP.dir)
+	var turn := ""
+	if i >= 0 and i + 2 < R.items.size() and R.items[i + 1].has("n"):
+		turn = tf.turn_of(n, e, R.items[i + 2].e) if n.kind == "junction" else "ring"
+	var hold := false
+	if (ctl == "none" or ctl == "ring") and dn < 18.0 and tf.prio_conflict(n, e, null, cars_v) != null:
+		hold = true
+	elif ctl == "stop" and dn < 6.0 and v < 1.0 and tf.prio_conflict(n, e, null, cars_v) != null:
+		hold = true
+	if not hold and turn == "L" and dn < 8.0 and ctl != "stop" and tf.oncoming(n, e, null, cars_v) != null:
+		hold = true
+	if not hold and dn < 9.0 and tf.box_busy(n, e, null, cars_v) != null:
+		hold = true
+	if hold:
+		cap = minf(cap, sqrt(2.0 * 2.6 * maxf(dn - 1.8, 0.0)))
+	return cap
+
 func _bez(a: Vector2, b: Vector2, c: Vector2, e: Vector2, vcap: float) -> void:
 	var L := a.distance_to(e) + 2.0
 	var n := maxi(4, ceili(L / 1.5))
@@ -250,6 +298,7 @@ func step(dt: float) -> Dictionary:
 	while ti < pts.size() - 1 and float(pts[ti].s) - my_s < look:
 		ti += 1
 	var tp: Vector2 = pts[ti].p
+	_tp = tp
 	var alpha := G.wrapA(atan2(tp.x - P.x, tp.y - P.y) - sim.a)
 	var Ld := maxf(P.distance_to(tp), 1.0)
 	var k := 2.0 * sin(alpha) / Ld
@@ -270,8 +319,14 @@ func step(dt: float) -> Dictionary:
 	if to_end < 1.0:
 		done = to_end < 1.0 and v < 0.3
 	# events
+	var need_dec := 0.0   # v0.85: braking a stop line needs right now (feed-forward: the brake no longer lags behind)
+	var ap0 := d.rules.approach_of()
 	for ev in events:
 		var ds2: float = float(ev.s) - my_s
+		# v0.85: a light / STOP line we are driving up to is measured on the road itself (the line's own distance could
+		# jump ahead on a bendy approach and the light was dropped 35 m before it: a red light on Sari Road)
+		if (ev.kind == "light" or ev.kind == "stop") and not ap0.is_empty() and is_same(ap0.n, ev.n) and (not ev.has("e") or is_same(ap0.e, ev.e)) and absf(ds2 - (float(ap0.dn) - 1.6)) < 80.0:
+			ds2 = float(ap0.dn) - 1.6   # (only for this very approach: a route can pass the same junction twice)
 		var key := "%d_%d" % [ev.kind.hash(), roundi(float(ev.s) * 10.0)]
 		if _passed.has(key):
 			continue
@@ -280,6 +335,8 @@ func step(dt: float) -> Dictionary:
 				ind = ev.ind; _passed[key] = true
 			continue
 		if ds2 < -2.0:
+			if (ev.kind == "light" or ev.kind == "stop") and (Vector2(sim.x - float(ev.n.x), sim.y - float(ev.n.y)).length() > 60.0 or (not ap0.is_empty() and is_same(ap0.n, ev.n) and (not ev.has("e") or is_same(ap0.e, ev.e)))):
+				continue   # not at that junction yet (the line's own distance ran ahead): keep the event
 			_passed[key] = true; continue
 		if ds2 > maxf(70.0, v * v / 3.0 + 25.0):   # v0.80: look as far as a calm stop needs (fast avenues)
 			break
@@ -302,8 +359,10 @@ func step(dt: float) -> Dictionary:
 				must_stop = c.st == "red" or (c.st == "amber" and can_stop2) or d.rules.walker_on_road(ev.e, ev.cs)
 		if must_stop:
 			# gentle 2.2 m/s² when there is room, firm 4.5 m/s² when the light changed late (v0.80)
-			var dec := 2.2 if v * v / (2.0 * 2.2) < ds2 - 1.0 else 4.5
+			# v0.85 fix: the firm curve is 3.2 (it was 4.5: it waited too long, the brake lagged and it rolled over the line)
+			var dec := 2.2 if v * v / (2.0 * 2.2) < ds2 - 1.0 else 3.2
 			vt = minf(vt, sqrt(2.0 * dec * maxf(ds2 - 0.6, 0.0)))
+			need_dec = maxf(need_dec, v * v / (2.0 * maxf(ds2 - 0.8, 0.2)))
 			if ds2 < 1.2 and v < 0.2:
 				vt = 0.0
 				if ev.kind == "stop":
@@ -311,6 +370,7 @@ func step(dt: float) -> Dictionary:
 					if _stop_t > 1.0:
 						_passed[key] = true; _stop_t = 0.0
 			break
+	vt = minf(vt, _traffic_cap(v))
 	var gas := 0.0
 	var br := 0.0
 	if vt < 0.05 and v < 0.6:
@@ -319,4 +379,7 @@ func step(dt: float) -> Dictionary:
 		gas = clampf((vt - v) * 0.35 + 0.12, 0.0, 1.0)
 	elif v > vt + 0.3:
 		br = clampf((v - vt) * 0.6, 0.06, 1.0)   # v0.80: firmer (it lagged behind its stopping curve from avenue speeds)
+	if need_dec > 0.3 and v > 0.2:
+		gas = 0.0
+		br = maxf(br, clampf(need_dec * 1.15 / maxf(float(sim.C.brake), 1.0), 0.0, 1.0))
 	return {"gas": gas, "brake": br, "steer": steer, "ind": ind}

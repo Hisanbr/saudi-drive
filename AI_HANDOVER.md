@@ -44,7 +44,8 @@ Coordinates are x = east and y = north, in metres. Heading 0 = north, turning cl
 - v0.50, v0.60 and v0.70 have passed the owner's phone checks.
 - **v0.75 (build g3-c)** is built and still waiting for the owner's phone check. It covers single-language cards, dash styles, each car's own bonnet and engine sound, the wheel and pedal art, and the speed-test diagnosis phases.
 - **v0.80 Real Jeddah is done (build g3-e).** Real Al-Rawdah is the default map; all 184 tests pass, including `real` in CI. Waiting for the owner's phone check together with v0.85.
-- Next: v0.85 traffic, v0.90 engine (60 fps, loading under 5 s, updater), v0.95 look, then v1.0.
+- **v0.85 Traffic + car look is done (build g4-a).** Traffic on every road and the freeway, crashes, give way / roundabout / high beam / freeway rules, satin car paint, garage = 3 hero cars + 2 locked silhouettes. All 217 tests pass (incl. CI). Waiting for the owner's phone check (v0.75 + v0.80 + v0.85).
+- Next: v0.90 engine (60 fps, loading under 5 s incl. caching the traffic templates, updater), v0.95 look, then v1.0.
 
 ## 4. Design decisions and restrictions (do not change without the owner)
 - **Numbers live in data, never in GDScript.** Add tuning to `js/tuning.js` and run `node tools/build.js`.
@@ -67,10 +68,9 @@ Coordinates are x = east and y = north, in metres. Heading 0 = north, turning cl
   - Al-Rawdah has no real one-way streets in OSM, so the map has none (one-way practice comes with other districts).
   - Generator positions (`at`) are node-to-node metres; the game's road length starts after the junction set-back.
 - **Loading on the real map:** about 1.26× the old district (expect ~13 s on the owner's phone until the v0.90 cache).
-- The chase camera shakes (on hold). There is no traffic yet (v0.85). Missions, jobs, the palace interior and progression come after v1.0.
+- The chase camera shakes (on hold). Traffic horns are synthesized until the owner attaches the 4 recorded ones. Missions, jobs, the palace interior and progression come after v1.0.
 
 ## 6. Pending tasks (Claude keeps these)
-- v0.85 traffic.
 - Any change to `net.gd`, `route.gd`, `pilot.gd`, `rules.gd`, `world.gd` road geometry, `main.gd`, `tools/osm-jeddah.py`, the CI workflow, or a release.
 
 ## 7. Tasks suitable for ChatGPT (one PR each)

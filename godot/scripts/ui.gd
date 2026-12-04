@@ -729,6 +729,7 @@ func place_mirrors(rear: bool, sides: bool) -> void:
 		(m.material as ShaderMaterial).set_shader_parameter("radius", minf(m.size.y * 0.3, 12.0))
 
 # ---------------------------------------------------------------- main menu
+var menu_locked := ""   # v0.85: silhouette name when the menu shows a locked garage slot
 func show_menu(car: String, color_i: int, time: String) -> void:
 	map_btn.visible = false
 	for c in menu.get_children():
@@ -747,6 +748,18 @@ func show_menu(car: String, color_i: int, time: String) -> void:
 		b.pressed.connect(func(): action.emit(key, arg))
 		vb.add_child(b); return b
 	drive_btn = mk.call("Free drive · Jeddah", "drive")
+	if menu_locked != "":
+		# v0.85: a garage slot that is not ready yet: its silhouette, "coming soon", no driving it
+		drive_btn.disabled = true
+		var tr := TextureRect.new(); tr.custom_minimum_size = Vector2(360, 120)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		var tp := "res://textures/ui/%s.png" % menu_locked
+		if ResourceLoader.exists(tp):
+			tr.texture = load(tp)
+		elif FileAccess.file_exists(tp):
+			tr.texture = ImageTexture.create_from_image(Image.load_from_file(tp))
+		tr.modulate = Color(1, 1, 1, 0.85)
+		vb.add_child(tr)
 	var row := HBoxContainer.new(); row.alignment = BoxContainer.ALIGNMENT_CENTER; row.add_theme_constant_override("separation", 8); vb.add_child(row)
 	for pr in [["◀", -1], [car, 0], ["▶", 1]]:
 		var b2 := Button.new(); b2.text = pr[0]; var d: int = pr[1]
@@ -755,6 +768,9 @@ func show_menu(car: String, color_i: int, time: String) -> void:
 			b2.pressed.connect(func(): action.emit("car", d))
 		row.add_child(b2)
 	var crow := HBoxContainer.new(); crow.alignment = BoxContainer.ALIGNMENT_CENTER; crow.add_theme_constant_override("separation", 8); vb.add_child(crow)
+	if menu_locked != "":
+		var cs := Label.new(); cs.text = "Coming soon · after v1.0"; cs.modulate = Color(1, 1, 1, 0.6); cs.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		vb.add_child(cs); crow.visible = false
 	var cols: Array = G.data["cars"]["colors"]
 	for i in cols.size():
 		var b3 := Button.new(); b3.custom_minimum_size = Vector2(46, 34)
@@ -818,6 +834,7 @@ const OPTS := {
 	"fps": [[false, "Hidden"], [true, "Shown"]],
 	"cardLang": [["en", "English"], ["ar", "العربية (Arabic)"]],
 	"map": [["real", "Real Jeddah · Al-Rawdah"], ["district", "Practice district"]],
+	"traffic": [["normal", "Normal"], ["busy", "Busy"], ["light", "Light"], ["off", "Off"]],
 	"dash": [["round", "Round"], ["twin", "Twin gauges"], ["bar", "Digital bar"], ["hidden", "Hidden"]],
 	"pace": [["vsync", "Vsync (smooth)"], ["free60", "Vsync off · 60 cap"], ["adaptive", "Adaptive vsync"]],
 }
@@ -858,9 +875,10 @@ func show_tab(t: String) -> void:
 	match t:
 		"drive":
 			_btn_row([["Back on the road", "reset"], ["Restart", "restart"]])
-			_btn_row([["End drive · see my fines", "end-drive"], ["Speed test (70 s)", "speedtest"]])
+			_btn_row([["End drive · see my fines", "end-drive"], ["Speed test (80 s)", "speedtest"]])
 			_btn_row([["Main menu", "menu"]])
 			_opt_row("Map (restarts)", "map")
+			_opt_row("Traffic", "traffic")
 		"controls":
 			_opt_row("Steering control", "ctl"); _opt_row("Steering lock", "wlock"); _opt_row("Sensitivity", "steer")
 			_opt_row("Wheel return", "ret"); _opt_row("Wheel side", "side"); _opt_row("Tilt direction", "tiltInv")

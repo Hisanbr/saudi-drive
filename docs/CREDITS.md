@@ -5,7 +5,9 @@
 - Family sedan (detailed model): "2006 Toyota Camry 24 G Dignis Edition" by tonielpro520 (https://sketchfab.com/tonielpro520), CC BY 4.0 — https://sketchfab.com/3d-models/2006-toyota-camry-24-g-dignis-edition-c3181c2d916b4298a6eab78ecfdcb7a6 (changed: the four wheels split apart so they spin and steer; compressed for the game).
 - Pickup (detailed model): "Chevrolet Colorado ZR2" by Outlaw Games (https://sketchfab.com/Outlaw_Games), CC BY-NC 4.0 — https://sketchfab.com/3d-models/chevrolet-colorado-zr2-7dd2513bfce6408a80dda698a5b05f10 (non-commercial: this game is a free hobby project, never sold).
 - Engine recordings: muted.io "Free Sample Pack: Performance Cars" (CC0), two loops cut from recordings 029 and 039 (audio/eng-*.ogg).
-- Car 3D models: Kenney "Car Kit" (CC0), models/KENNEY-LICENSE.txt.
+- Car 3D models: Kenney "Car Kit" (CC0), models/KENNEY-LICENSE.txt — web version only; the Godot app (v0.85+) uses the hero cars below for your car and for traffic (traffic versions: interior removed, simplified, normals recomputed by tools/car-prep.mjs).
+- Garage silhouettes (locked slots): made with ChatGPT for this game (textures/ui/silhouette-*.png).
+- Traffic horns (when added to audio/): CC0 — "j1 car horn" by iamgiorgio (freesound 371853), "car horn 2x" by zerolagtime (freesound 66586), "Car Horn Skoda Fabia" by innov8_music (freesound 871628); CC BY 4.0 — "36 Chevy truck horn" by bone666138 (freesound 198837).
 - Sky lighting (HDRI, CC0): Poly Haven — Kloofendal 43d Clear, Venice Sunset, Cobblestone Street Night (polyhaven.com).
 - Road, pavement and sand textures (CC0): ambientCG — Asphalt025C, PavingStones128, Ground093C (ambientcg.com).
 - HDR loader: three.js RGBELoader (MIT).

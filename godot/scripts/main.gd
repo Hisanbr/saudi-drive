@@ -4,7 +4,7 @@ extends Node3D
 ## The loop runs like the web game's v0.35: each frame n = ceil(frameDt / STEP) equal physics steps (each <= 1/90 s),
 ## so every frame shows the true state (no judder).
 
-const BUILD := "g3-e"
+const BUILD := "g4-a"
 const STEP := 1.0 / 90.0
 const QUALITY := [   # 3D picture height in pixels (the screen's own size at most), fog / view distance, sun shadows (PC only)
 	{"name": "high", "h": 1080, "fog": 700.0, "shadow": true, "sd": 90.0},
@@ -50,6 +50,8 @@ var load_ms := 0
 var bench := {}            # one-tap speed test state
 
 var route: Route
+var traffic: Traffic           # v0.85
+var tview: TrafficView
 var pilot: Pilot
 var pilot_on := false
 var route_pts: Array = []
@@ -103,6 +105,7 @@ func _load() -> void:
 		await get_tree().process_frame
 	route = Route.new(net)
 	_make_car()
+	_make_traffic()
 	_setup_mirrors()
 	q_start = 2 if G.is_phone() else 0
 	_apply_quality(true)
@@ -150,17 +153,46 @@ func _make_car() -> void:
 	drive.rules.bumped.connect(func(amp): drive.shake = maxf(drive.shake, 0.25 * amp); snd.play("thump", -2.0 + amp * 3.0))
 	snd.queue_free(); snd = EngineAudio.new(); add_child(snd); snd.setup(cdata); snd.on = G.SET.get("snd", true)
 	ctl.sim = drive.sim
+	drive.crashed.connect(func(kmh):
+		snd.play("thump", clampf(-8.0 + kmh / 4.0, -8.0, 2.0)); snd.play("impact", clampf(-14.0 + kmh / 3.0, -14.0, -2.0))
+		_vibrate(120 if kmh > 8.0 else 40))
+	if traffic:
+		traffic.d = drive
+		drive.traffic = traffic if traffic.on else null
 	ui.car_name = str(cdata.get("name", ""))
 	if keep:
 		drive.sim.x = keep.sim.x; drive.sim.y = keep.sim.y; drive.sim.a = keep.sim.a
 	else:
 		drive.start_at_spawn()
 
-func _menu() -> void:
+## v0.85 traffic (setting Traffic: off / light / normal / busy) and its view
+func _make_traffic() -> void:
+	if tview:
+		tview.queue_free(); tview = null
+	traffic = Traffic.new(net, world, drive, str(G.SET.get("traffic", "normal")))
+	drive.traffic = traffic if traffic.on else null
+	traffic.honk.connect(_on_honk)
+	traffic.banner.connect(func(txt, secs): ui.toast(txt, secs, "hint"))
+	tview = TrafficView.new(); tview.name = "Traffic"; add_child(tview)
+	if traffic.on:
+		tview.setup(traffic)
+	tview.set_time(G.SET.get("time", "day"))
+
+func _on_honk(x: float, y: float, kind: String) -> void:
+	var dd := Vector2(x - drive.sim.x, y - drive.sim.y).length()
+	if dd > 160.0:
+		return
+	snd.play("honk_long" if kind == "crash" else ("honk_truck" if randf() < 0.25 else "honk_car"), -4.0 - dd * 0.12, randf_range(0.94, 1.06))
+
+var menu_pick := ""   # v0.85: a locked garage slot shown in the menu
+func _menu(locked_name := "", silhouette := "") -> void:
 	state = "menu"
 	ctl.visible = false
 	ctl.release_all()
-	ui.show_menu(str(G.car().get("name", "")), int(G.SET.get("color", 0)), G.SET.get("time", "day"))
+	ui.menu_locked = silhouette if locked_name != "" else ""
+	if locked_name == "":
+		menu_pick = ""
+	ui.show_menu(("Locked · " + locked_name) if locked_name != "" else str(G.car().get("name", "")), int(G.SET.get("color", 0)), G.SET.get("time", "day"))
 
 func _start() -> void:
 	state = "play"
@@ -168,6 +200,8 @@ func _start() -> void:
 	ctl.visible = true
 	drive.start_at_spawn()
 	drive.rules.clear_run()
+	if traffic and traffic.on:
+		traffic.reset_all()
 	_route_clear()
 	pilot_on = false; drive.sim.auto = false
 	_shown_signs.clear()
@@ -194,8 +228,12 @@ func _process(delta: float) -> void:
 		var dt := d / n
 		for i in n:
 			_step(dt)
+		if traffic and traffic.on:
+			traffic.update(d)
 	var t1 := Time.get_ticks_usec()
 	_visuals(delta)
+	if tview and traffic and traffic.on:
+		tview.update(delta)
 	var t2 := Time.get_ticks_usec()
 	prof.steps += (t1 - t0) / 1000.0; prof.visuals += (t2 - t1) / 1000.0; prof.n += 1
 	prof_last_ms = (t2 - t0) / 1000.0
@@ -519,6 +557,9 @@ func _apply_time() -> void:
 	var t: String = G.SET.get("time", "day")
 	atmos.set_time(t)
 	world.set_night(t == "night")
+	CarFX.set_time(t)
+	if tview:
+		tview.set_time(t)
 
 func _tilt_read() -> void:
 	var acc := Input.get_accelerometer()
@@ -593,10 +634,19 @@ func _on_action(name: String, arg) -> void:
 	match name:
 		"drive": _start()
 		"car":
+			# v0.85: locked slots (silhouettes) are shown in the cycle but can't be driven; your car stays the last real one
 			var keys: Array = G.data["cars"]["cars"].keys()
-			var i := keys.find(G.SET.get("car", "cls"))
-			G.SET.car = keys[(i + int(arg) + keys.size()) % keys.size()]
-			G.save_settings(); _make_car(); _menu()
+			var cur: String = menu_pick if menu_pick != "" else G.SET.get("car", "cls")
+			var i := keys.find(cur)
+			var k2: String = keys[(i + int(arg) + keys.size()) % keys.size()]
+			var cd: Dictionary = G.data["cars"]["cars"][k2]
+			if cd.get("locked", false):
+				menu_pick = k2
+				_menu(str(cd.get("name", "")), str(cd.get("silhouette", "")))
+			else:
+				menu_pick = ""
+				G.SET.car = k2
+				G.save_settings(); _make_car(); _menu()
 		"color":
 			G.SET.color = int(arg); G.save_settings()
 			var cols: Array = G.data["cars"]["colors"]
@@ -646,6 +696,10 @@ func _on_action(name: String, arg) -> void:
 					G.SET["_autostart"] = true
 					get_tree().reload_current_scene()
 				"ctl": _tilt_zero()
+				"traffic":
+					_make_traffic()
+					if traffic.on and state != "menu":
+						traffic.reset_all()
 
 # ---------------------------------------------------------------- one-tap speed test (pause -> Drive -> Speed test)
 ## The car drives itself along fixed stretches (no input needed) while each phase is timed. Result: one line to send.
@@ -656,7 +710,8 @@ func _on_action(name: String, arg) -> void:
 const BENCH := [["City", -1, true, 9.0, "", ""], ["City vsync off 60", -1, true, 7.0, "free60", ""], ["City adaptive", -1, true, 7.0, "adaptive", ""],
 	["City lowest", 3, true, 7.0, "", ""], ["Roads only", 3, false, 6.0, "", ""], ["Highway", -1, true, 8.0, "", ""],
 	["3D off (HUD only)", -1, true, 6.0, "", "hud"], ["HUD off (3D only)", -1, true, 6.0, "", "nohud"],
-	["3D at 50 % scale", -1, true, 6.0, "", "half"], ["No shadows/fog/sky", -1, true, 6.0, "", "bare"]]
+	["3D at 50 % scale", -1, true, 6.0, "", "half"], ["No shadows/fog/sky", -1, true, 6.0, "", "bare"],
+	["City + traffic", -1, true, 9.0, "", "traffic"]]   # v0.85: the same city with the traffic around you
 func _bench_start() -> void:
 	if state == "pause":
 		_toggle_pause()
@@ -678,7 +733,7 @@ func _bench_start() -> void:
 func _bench_next() -> void:
 	if bench.i >= 0:
 		var b: Dictionary = bench.cur
-		bench.res.append("%s %d fps (slowest %d ms)" % [b.name, roundi(b.n / maxf(b.t, 0.01)), roundi(b.slow * 1000.0)])
+		bench.res.append("%s %d fps (slowest %d ms)%s" % [b.name, roundi(b.n / maxf(b.t, 0.01)), roundi(b.slow * 1000.0), (" traffic %.1f ms" % (float(b.tf_ms) / maxf(b.n + 48.0, 1.0))) if b.has("tf_ms") else ""])
 	bench.i += 1
 	if bench.i >= BENCH.size():
 		_bench_end(); return
@@ -694,6 +749,10 @@ func _bench_next() -> void:
 			nd.visible = bool(ph[2]) and (nm != "LampPools" or atmos.time == "night")
 	var e: Dictionary = bench.fw if ph[0] == "Highway" else bench.city
 	drive.place(e, 40.0, float(e.off), 1, 110.0 if ph[0] == "Highway" else 60.0)
+	if tview:
+		tview.visible = str(ph[5]) == "traffic"
+		if tview.visible and traffic and traffic.on:
+			traffic.reset_all()
 	cam_a = null; cam_pos = Vector3.ZERO
 	bench.cur = {"name": ph[0], "t": -0.8, "n": 0, "slow": 0.0, "dur": float(ph[3]), "cpu": 0.0, "gpu": 0.0}
 
@@ -722,6 +781,10 @@ func _bench_step(delta: float) -> void:
 	sim.x += f.x * sim.v * delta; sim.y += f.y * sim.v * delta
 	drive.locate()
 	b.t += delta
+	if tview and tview.visible and traffic and traffic.on:
+		var t0 := Time.get_ticks_usec()
+		traffic.update(delta)
+		b.tf_ms = float(b.get("tf_ms", 0.0)) + (Time.get_ticks_usec() - t0) / 1000.0
 	if b.t > 0.0:   # skip the first 0.8 s after each jump (loading of what came into view)
 		b.n += 1; b.slow = maxf(b.slow, delta)
 		bench.cpu = bench.get("cpu", 0.0) + RenderingServer.viewport_get_measured_render_time_cpu(bench.rid) + prof_last_ms
@@ -736,6 +799,8 @@ func _hz_text() -> String:
 
 func _bench_end() -> void:
 	_bench_mode("")
+	if tview:
+		tview.visible = true
 	for nm in ["Buildings", "Palms", "Lamps", "LampPools"]:
 		var nd := world.get_node_or_null(nm)
 		if nd:
@@ -750,6 +815,8 @@ func _bench_end() -> void:
 	print("SPEEDTEST ", line)
 	state = "play"; ctl.visible = true; ui.show_play()
 	drive.start_at_spawn()
+	if traffic and traffic.on:
+		traffic.reset_all()
 	ui.show_result("Speed test result — please send me this line:", line)
 
 # ---------------------------------------------------------------- G2: fines, mistakes, good moves

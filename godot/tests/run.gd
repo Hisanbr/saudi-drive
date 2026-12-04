@@ -289,7 +289,10 @@ func t_touch() -> void:
 	c.queue_free()
 
 func t_car() -> void:
-	for k in ["cls", "sedan", "pickup", "hatch", "suv"]:
+	# v0.85: the Kenney hatchback + SUV are locked garage slots (silhouettes); the three hero cars are drivable
+	for k in ["hatch", "suv"]:
+		ok(G.car(k).get("locked", false) and ResourceLoader.exists("res://textures/ui/%s.png" % G.car(k).silhouette), "%s: locked slot with its silhouette" % k)
+	for k in ["cls", "sedan", "pickup"]:
 		var car := PlayerCar.new()
 		root.add_child(car)
 		car.setup(G.car(k), Color.RED, "light")
@@ -332,12 +335,17 @@ func pilot_to(d: Drive, tgt: Dictionary, max_secs := 400.0) -> Dictionary:
 	p.build(float(from.s))
 	d.sim.auto = true
 	var t := 0.0
+	var tk := 0
 	while not p.done and t < max_secs:
 		var c := p.step(STEP)
 		d.rules.C.ind = c.ind
 		d.step(STEP, c.gas, c.brake, c.steer)
 		t += STEP
-	return {"ok": p.done, "t": t, "fines": d.rules.RUN.fines.map(func(f): return f.en + " @" + f.where), "mistakes": d.rules.RUN.mistakes.map(func(m): return m.en + " @" + m.where)}
+		if d.traffic:
+			tk += 1
+			if tk % 3 == 0:
+				d.traffic.update(STEP * 3.0)
+	return {"ok": p.done, "t": t, "fines": d.rules.RUN.fines.map(func(f): return f.en + " @" + f.where), "mistakes": d.rules.RUN.mistakes.map(func(m): return m.en + " @" + m.where), "why": "" if p.done else "not there after %d s (stuck on %s, %.0f km/h, node %s, path %d/%d)" % [roundi(t), d.rules.NP.e.get("name", "-"), d.sim.v * 3.6, d.rules.NP.node.get("kind", "-"), p.idx, p.pts.size()]}
 
 func fines_of(d: Drive) -> Array:
 	return d.rules.RUN.fines.map(func(f): return f.key)
@@ -645,7 +653,7 @@ func t_v075() -> void:
 	G.SET.layout = {}; G.SET.dash = "round"
 	c.queue_free()
 	# (3) each car its own bonnet in the cockpit view
-	for k in ["cls", "sedan", "pickup", "hatch", "suv"]:
+	for k in ["cls", "sedan", "pickup"]:
 		var car := PlayerCar.new(); root.add_child(car)
 		car.setup(G.car(k), Color.RED, "light")
 		var bm: MeshInstance3D = car.bonnet
@@ -745,4 +753,256 @@ func t_real() -> void:
 		ok(res.ok and res.fines.is_empty(), "real map: autopilot spawn -> %s in %d s: SAR 0 · fines %s · mistakes %s %s" % [p.name, roundi(res.get("t", 0)), res.get("fines", []), res.get("mistakes", []), res.get("why", "")])
 		nmist += res.get("mistakes", []).size()
 	ok(nmist <= 3, "real map: mistakes over all %d routes: %d (at most 3)" % [pl.size(), nmist])
+
+
+# ---------------------------------------------------------------- v0.85: traffic
+func _traffic_setup(density := "normal") -> Array:
+	var d := _real()
+	d.start_at_spawn()
+	var tf := Traffic.new(_RNET, _RW, d, density)
+	d.traffic = tf
+	tf.reset_all()
+	return [d, tf]
+
+func t_traffic() -> void:
+	var dt0 := Time.get_ticks_msec()
+	var r := _traffic_setup()
+	var d: Drive = r[0]; var tf: Traffic = r[1]
+	ok(tf.max_n >= 14, "traffic pool: %d cars (normal density)" % tf.max_n)
+	var overlaps := 0
+	var still := {}
+	var still_max := 0.0
+	var n_active := 0.0
+	var steps := 0
+	var tmax := 180.0
+	var dt := 1.0 / 30.0
+	var tt := 0.0
+	while tt < tmax:
+		d.rules.RUN.t += dt
+		tf.update(dt)
+		tt += dt; steps += 1
+		n_active += tf.active_count()
+		var act: Array = tf.cars.filter(func(c): return c.active)
+		for i in act.size():
+			var c = act[i]
+			still[c.id] = (still.get(c.id, 0.0) + dt) if c.v < 0.1 else 0.0
+			still_max = maxf(still_max, still[c.id])
+			for j in range(i + 1, act.size()):
+				var o = act[j]
+				if Vector2(c.x - o.x, c.y - o.y).length() < 1.6:
+					overlaps += 1
+	var avg := n_active / steps
+	ok(avg >= tf.max_n * 0.7, "traffic stays around you: %.1f cars on average (pool %d)" % [avg, tf.max_n])
+	ok(tf.ran_red == 0, "no traffic car drives into a junction on red (%d)" % tf.ran_red)
+	ok(overlaps == 0, "traffic cars never drive into each other (%d overlaps)" % overlaps)
+	ok(tf.max_ring_laps <= 1.5, "N4: no car goes round a roundabout more than 1.5 times (max %.2f)" % tf.max_ring_laps)
+	ok(still_max < 75.0, "nothing stuck: longest standstill %.0f s (lights cycle 34 s)" % still_max)
+	print("   traffic: 3 min simulated in %d ms" % (Time.get_ticks_msec() - dt0))
+	# roundabouts: watch from beside one (you parked off the road next to a busy roundabout)
+	var ring: Dictionary = {}
+	for n in _RNET.nodes:
+		if n.kind == "ring" and n.edges.size() >= 3 and _RNET.bounds.grow(-300).has_point(Vector2(n.x, n.y)):
+			ring = n; break
+	var spot := Vector2(ring.x, ring.y)
+	for k in 64:
+		var q := Vector2(ring.x, ring.y) + Vector2.from_angle(k * 0.7) * (40.0 + k * 2.0)
+		var ne := _RNET.nearest_edge(q.x, q.y, 200.0)
+		if not ne.is_empty() and float(ne.dist) > 25.0 and _RNET.node_at(q.x, q.y).is_empty():
+			spot = q; break
+	d.sim.x = spot.x; d.sim.y = spot.y; d.sim.v = 0.0; d.locate()
+	tf.max_ring_laps = 0.0
+	tf.reset_all()
+	var ring_users := {}
+	tt = 0.0
+	while tt < 150.0:
+		d.rules.RUN.t += dt
+		tf.update(dt)
+		tt += dt
+		for c in tf.cars:
+			if c.active and c.mode == "node" and not c.nx.is_empty() and c.nx.turn == "ring":
+				ring_users[c.id] = true
+	ok(ring_users.size() >= 3 and tf.max_ring_laps > 0.1 and tf.max_ring_laps <= 1.5, "roundabouts: %d cars went round, the most %.2f laps (N4: at most 1.5)" % [ring_users.size(), tf.max_ring_laps])
+	ok(tf.ran_red == 0, "still nobody on red (%d)" % tf.ran_red)
+
+func t_trafficdrive() -> void:
+	# the autopilot drives to places through traffic: no fines, no crash (a careful driver in traffic)
+	var r := _traffic_setup()
+	var d: Drive = r[0]; var tf: Traffic = r[1]
+	var pl := Route.new(_RNET).places()
+	var nm := 0
+	d.crashed.connect(func(kmh):
+		var best = null; var bd := 99.0
+		for c in tf.cars:
+			if c.active and Vector2(c.x - d.sim.x, c.y - d.sim.y).length() < bd:
+				bd = Vector2(c.x - d.sim.x, c.y - d.sim.y).length(); best = c
+		if best:
+			print("   crash %.0f km/h: you %.0f km/h heading %.2f on %s (node %s, lane li %d) | car %d %s on %s dir %d lane kr %d kf %.2f %.0f km/h heading %.2f, next %s, at %.1f m, bearing %.2f, its gap %s" % [kmh, d.sim.v * 3.6, d.sim.a, d.rules.NP.e.get("name", "-"), d.rules.NP.node.get("kind", "-"), int(d.rules.NP.get("li", -1)), best.id, best.mode, best.e.name, best.dir, best.kr, best.kf, best.v * 3.6, best.a, best.nx.get("turn", "-"), bd, G.wrapA(atan2(best.x - d.sim.x, best.y - d.sim.y) - d.sim.a), tf.gap_ahead(best, tf.V, best.x, best.y, best.a, 1.9).g]))
+	for k in [0, 3, 7, 14]:
+		var p = pl[k]
+		d.rules.clear_run(); d.start_at_spawn(); d.sim.ready_to_drive(); d.rules.C.belt = true
+		tf.reset_all()
+		for i in 60:   # let the traffic settle around you
+			d.rules.RUN.t += 0.05; tf.update(0.05)
+		var res := pilot_to(d, p.t, 800.0)
+		var acc: Array = res.get("mistakes", []).filter(func(m): return m.begins_with("Accident") or m.begins_with("Bumped"))
+		ok(res.ok and res.fines.is_empty() and acc.is_empty(), "with traffic: autopilot spawn -> %s in %d s: fines %s · mistakes %s %s" % [p.name, roundi(res.get("t", 0)), res.get("fines", []), res.get("mistakes", []), res.get("why", "")])
+		nm += res.get("mistakes", []).size()
+	ok(tf.ran_red == 0, "traffic on red while you drove: %d" % tf.ran_red)
+
+func t_carlook() -> void:
+	# v0.85 car look: satin paint shader (numbers from data), per-pixel on phones too; traffic versions in 3 draws
+	for k in ["cls", "sedan", "pickup"]:
+		var car := PlayerCar.new(); root.add_child(car)
+		car.setup(G.car(k), Color.RED, "auto")
+		var pm = car.paint_mats[0] if not car.paint_mats.is_empty() else null
+		ok(pm is ShaderMaterial and absf(float(pm.get_shader_parameter("rough")) - float(G.tune("carLook.rough", 0))) < 0.001, "%s: satin paint shader, roughness %.2f from tuning.json" % [k, float(pm.get_shader_parameter("rough")) if pm else -1.0])
+		car.set_color(Color.BLUE)
+		ok(pm.get_shader_parameter("paint") == Color.BLUE, "%s: paint colour changes" % k)
+		car.free()
+		var tc := PlayerCar.new(); root.add_child(tc)
+		tc.setup(G.car(k), Color.WHITE, "auto", true)
+		var bm: MeshInstance3D = tc.get_node_or_null("Body/BodyMesh")
+		var tris := 0
+		if bm:
+			for si in bm.mesh.get_surface_count():
+				tris += bm.mesh.surface_get_array_len(si) / 3
+		ok(bm != null and bm.mesh.get_surface_count() <= 3 and tc.wheels.size() == 4 and tris < 26000, "%s traffic version: %d draws for the body (+4 wheels), %d triangles" % [k, bm.mesh.get_surface_count() if bm else 0, tris])
+		tc.free()
+	CarFX.set_time("night")
+	ok(absf(float(CarFX.body().get_shader_parameter("env")) - float(G.tune("carLook.env.night", 0))) < 0.001, "the sheen fades at night")
+	CarFX.set_time("day")
+
+## v0.85: a district drive with an (empty) traffic you fill by hand
+func _td() -> Array:
+	var d := _rd()
+	d.sim.ready_to_drive()
+	var tf := Traffic.new(d.net, d.world, d, "off")
+	tf.on = true
+	d.traffic = tf
+	return [d, tf]
+
+## you drive at a steady speed (kinematic speed, real steering = straight), the traffic moves too
+func _hold(d: Drive, tf: Traffic, secs: float, kmh: float, steer := 0.0, move_tf := true) -> void:
+	var n := roundi(secs / STEP)
+	for i in n:
+		d.sim.v = kmh / 3.6
+		d.step(STEP, 0.0, 0.0, steer)
+		if move_tf and i % 3 == 0:
+			tf.update(STEP * 3.0)
+
+func _mk(d: Drive) -> Array:
+	return d.rules.RUN.mistakes.map(func(m): return m.key)
+
+func t_trafficrules() -> void:
+	var r := _td(); var d: Drive = r[0]; var tf: Traffic = r[1]
+	var ave := _edge(d, func(e): return e.type == "avenue" and e.len > 300 and e.oneway == 0)
+	# P11 crashes: a small knock = "tap", a real hit = accident; you are pushed out, not teleported; the car stops with hazards
+	d.place(ave, 40.0, Traffic.lane_off(ave, 0), 1, 0.0)
+	var c := tf.put(ave, 52.0, 1, 0, 0.0)
+	c.v0 = 0.0
+	_hold(d, tf, 4.5, 8.0, 0.0, false)
+	ok("tap" in _mk(d) and not "accident" in _mk(d), "crash at ~8 km/h = mistake 'tap' %s" % [_mk(d)])
+	ok(Vector2(d.sim.x - c.x, d.sim.y - c.y).length() > 4.0 and c.crash_t > 0.0, "pushed out of the other car (%.1f m apart), it stops with hazards on" % Vector2(d.sim.x - c.x, d.sim.y - c.y).length())
+	d.rules.clear_run(); c.active = false
+	d.place(ave, 40.0, Traffic.lane_off(ave, 0), 1, 0.0)
+	c = tf.put(ave, 75.0, 1, 0, 0.0); c.v0 = 0.0
+	_hold(d, tf, 3.0, 45.0, 0.0, false)
+	ok("accident" in _mk(d), "crash at 45 km/h = accident %s" % [_mk(d)])
+	ok(absf(d.sim.v) < 45.0 / 3.6 * 0.7 and Vector2(d.sim.x - c.x, d.sim.y - c.y).length() > 3.5, "bounced back (%.0f km/h after the hit)" % (d.sim.v * 3.6))
+	c.active = false; d.rules.clear_run()
+	# R12 high beam at an oncoming car at night
+	d.place(ave, 40.0, Traffic.lane_off(ave, 0), 1, 0.0)
+	d.rules.C.night = true; d.rules.C.beam = 2; d.rules.C.flash = false
+	c = tf.put(ave, 140.0, -1, 0, 0.0); c.v0 = 0.0
+	_hold(d, tf, 3.5, 20.0, 0.0, false)
+	ok("highbeam" in _mk(d), "high beam at an oncoming car for 3 s = mistake %s" % [_mk(d)])
+	d.rules.C.night = false; d.rules.C.beam = 0; c.active = false; d.rules.clear_run()
+	# R13 freeway rules
+	var fw := _edge(d, func(e): return e.type == "freeway" and e.len > 2000)
+	var L: int = int(fw.lanes)
+	# tailgating: < 1 s behind the car ahead for 3 s
+	d.place(fw, 300.0, Traffic.lane_off(fw, 0), 1, 0.0)
+	c = tf.put(fw, 320.0, 1, 0, 100.0); c.v0 = 0.0
+	for i in roundi(4.0 / STEP):
+		d.sim.v = 100.0 / 3.6; c.v = 100.0 / 3.6; c.s += c.v * STEP
+		var cp := Net.at_dir(fw, c.s, 1, Traffic.lane_off(fw, c.kf)); c.x = cp.x; c.y = cp.y
+		d.step(STEP, 0.0, 0.0, 0.0)
+	ok("tailgate" in _mk(d), "15 m behind at 100 km/h for 3 s = mistake tailgate %s" % [_mk(d)])
+	c.active = false; d.rules.clear_run()
+	# overtaking on the right: a car in the lane to your LEFT goes from ahead of you to behind you
+	d.place(fw, 300.0, Traffic.lane_off(fw, 0), 1, 0.0)
+	c = tf.put(fw, 330.0, 1, 1, 70.0)
+	for i in roundi(4.0 / STEP):
+		d.sim.v = 110.0 / 3.6; c.v = 70.0 / 3.6; c.s += c.v * STEP
+		var cp2 := Net.at_dir(fw, c.s, 1, Traffic.lane_off(fw, c.kf)); c.x = cp2.x; c.y = cp2.y
+		d.step(STEP, 0.0, 0.0, 0.0)
+	ok(d.rules.RUN.fines.any(func(f): return f.key == "rightpass"), "overtaking on the right = fine rightpass %s" % [d.rules.RUN.fines.map(func(f): return f.key)])
+	c.active = false; d.rules.clear_run()
+	# dawdling in a left lane with the right lanes free for 20 s
+	d.place(fw, 300.0, Traffic.lane_off(fw, L - 1), 1, 0.0)
+	_hold(d, tf, 22.0, 100.0, 0.0, false)
+	ok("keepright" in _mk(d), "20 s in the left lane with the right free = mistake keepright %s" % [_mk(d)])
+	d.rules.clear_run()
+	# R3 give way: at a STOP line a car with priority is close and its path meets yours
+	var gw := {}
+	for n in d.net.nodes:
+		if n.kind != "junction" or n.edges.size() != 4:
+			continue
+		for e in n.edges:
+			if n.ctl.get(e.id, "") == "stop":
+				for o in n.edges:
+					if not is_same(o, e) and n.ctl.get(o.id, "prio") == "prio" and tf.turn_of(n, e, o) != "S" and tf.turn_of(n, o, e) != "S":
+						gw = {"n": n, "e": e, "o": o}; break
+			if not gw.is_empty():
+				break
+		if not gw.is_empty():
+			break
+	ok(not gw.is_empty(), "a 4-way junction with a STOP road and a priority road")
+	if not gw.is_empty():
+		var n: Dictionary = gw.n; var o: Dictionary = gw.o; var e: Dictionary = gw.e
+		var oaway: int = d.net.edge_end(o, n).away
+		var odir := -oaway
+		var s0: float = (float(o.len) - 14.0) if odir > 0 else 14.0
+		c = tf.put(o, s0, odir, 0, 40.0)
+		c.nx = {}
+		for tries in 30:
+			c.nx = tf.plan(c)
+			if not c.nx.is_empty() and c.nx.turn == "S":
+				break
+		d.rules.NP.from = e
+		d.rules.C.ind = 0
+		d.rules._giveway(n, e)
+		ok(d.rules.RUN.fines.any(func(f): return f.key == "giveway"), "entering from the STOP road with a car 14 m away on the priority road = fine giveway")
+		d.rules.clear_run()
+		var s1: float = (float(o.len) - 70.0) if odir > 0 else 70.0
+		c.s = s1
+		d.rules._giveway(n, e)
+		ok(not d.rules.RUN.fines.any(func(f): return f.key == "giveway"), "the same car 70 m away: no fine")
+		c.active = false
+	# R3 roundabout entry: a car already on the circle is coming to your entry = fine ringway
+	var ring := {}
+	for n2 in d.net.nodes:
+		if n2.kind == "ring" and n2.edges.size() >= 3:
+			ring = n2; break
+	var ein: Dictionary = {}
+	for e2 in ring.edges:
+		if float(e2.len) > 60.0 and int(e2.oneway) == 0:
+			ein = e2; break
+	var dir2 := -int(d.net.edge_end(ein, ring).away)
+	var s2: float = (float(ein.len) - 12.0) if dir2 > 0 else 12.0
+	d.rules.clear_run()
+	d.place(ein, s2, Traffic.lane_off(ein, 0), dir2, 0.0)
+	var fe := G.F(d.net.edge_end(ein, ring).hIn + PI)
+	var th := atan2(fe.y, fe.x) - 0.45
+	c = tf.put(ein, s2, dir2, 0, 18.0)
+	c.mode = "node"; c.nx = {"n": ring, "turn": "ring", "pts": PackedVector2Array([Vector2(ring.x, ring.y)]), "cum": PackedFloat32Array([0.0])}
+	c.x = ring.x + cos(th) * Net.RING.Rl; c.y = ring.y + sin(th) * Net.RING.Rl; c.v = 5.0
+	var rmin := 99.0
+	for i in roundi(6.0 / STEP):
+		d.sim.v = 5.0; d.step(STEP, 0.0, 0.0, 0.0)
+		rmin = minf(rmin, Vector2(d.sim.x - ring.x, d.sim.y - ring.y).length())
+		if rmin < Net.RING.Ro - 1.0:
+			break
+	ok(d.rules.RUN.fines.any(func(f): return f.key == "ringway"), "entering the roundabout in front of a car on it = fine ringway %s" % [d.rules.RUN.fines.map(func(f): return f.key)])
+	c.active = false
 

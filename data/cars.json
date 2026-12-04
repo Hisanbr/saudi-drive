@@ -23,6 +23,7 @@
       0.62
      ]
     },
+    "traffic": "traffic/cls63.glb",
     "credit": "Mersedes CLS 63 by Nic / vecarz (sketchfab.com/heynic), CC BY-SA 4.0"
    },
    "width": 1.88,
@@ -151,6 +152,7 @@
     "headLamps": "^(glass_lamp_front|light)$",
     "tailLamps": "^(rear_lamp|light_red|glass_lamp_rear|glass_lamp_red)$",
     "indLamps": "^(light_signal|light_signal_front)$",
+    "traffic": "traffic/camry06.glb",
     "credit": "2006 Toyota Camry 2.4G Dignis Edition by tonielpro520 (sketchfab.com/tonielpro520), CC BY 4.0"
    },
    "width": 1.82,
@@ -253,6 +255,8 @@
    }
   },
   "hatch": {
+   "locked": true,
+   "silhouette": "silhouette-hatch",
    "name": "Small hatchback",
    "note": "Yaris-style. Light, nimble, easy to park; runs out of breath on the highway.",
    "model": "hatchback-sports",
@@ -350,6 +354,8 @@
    }
   },
   "suv": {
+   "locked": true,
+   "silhouette": "silhouette-suv",
    "name": "Big SUV",
    "note": "Land Cruiser-style. Strong V8, sits high, leans in turns, long to stop and to park.",
    "model": "suv",
@@ -471,6 +477,7 @@
     "headLamps": "LightGlassNormal_Clear",
     "tailLamps": "LightGlassNormal_OuterRed",
     "indLamps": "LightGlassNormal_Orange",
+    "traffic": "traffic/colorado-zr2.glb",
     "credit": "Chevrolet Colorado ZR2 by Outlaw Games (sketchfab.com/Outlaw_Games), CC BY-NC 4.0"
    },
    "width": 1.9,

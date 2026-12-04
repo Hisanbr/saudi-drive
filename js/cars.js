@@ -12,6 +12,9 @@
    lo: lighter copy of the hero model for phones (v0.42, tools: gltf-transform simplify --ratio 0.25 --error 0.004 then meshopt)
    sound: base = engine pitch, rough = harshness 0..1, kpr = km/h per 1000 rpm in each gear (v0.39; tall top gears like real cars), idle + redline rpm, engine = Godot's own engine loops (audio/eng-<engine>-low/high.ogg, made by tools/engine-synth.py; none = the recorded V8),
           pops = crackles on lift-off 0..1, turbo = whistle + blow-off 0..1
+   locked: (v0.85) a garage slot shown as a silhouette ("coming soon"), not drivable; silhouette = textures/ui/<name>.png
+   hero.traffic: (v0.85) the light traffic version of the hero model (models/traffic/*.glb, made by tools/car-prep.mjs: no interior,
+          simplified, recomputed normals); traffic cars are the garage's hero cars (js/tuning.js traffic.mix)
    hero:  a detailed 3D model (models/hero/*.glb, compressed) used for YOUR car: front = which way the model faces,
           wheels / tyre / paint / glass / lights = material-name patterns, lamps = [x, y] of head/tail lamps as a share of width/height
           headLamps / tailLamps / indLamps = (Godot version) material patterns of the model's own lamp glass, lit by the game
@@ -20,7 +23,7 @@ window.CARS = {
   cls: {
     name: "Mercedes CLS 63", note: "Your car. Twin-turbo V8 sports sedan: quick, sharp, sounds great — and fines still cost the same.", model: "sedan",
     hero: { file: "hero/cls63.glb", lo: "hero/cls63-lo.glb", front: "-z", wheels: "WHEELS|TIRES", tyre: "TIRES", paint: "^PAINT$", glass: "^GLASS$", lights: "^LIGHTS$",
-      lamps: { front: [0.34, 0.52], rear: [0.37, 0.62] }, credit: "Mersedes CLS 63 by Nic / vecarz (sketchfab.com/heynic), CC BY-SA 4.0" },
+      lamps: { front: [0.34, 0.52], rear: [0.37, 0.62] }, traffic: "traffic/cls63.glb", credit: "Mersedes CLS 63 by Nic / vecarz (sketchfab.com/heynic), CC BY-SA 4.0" },
     width: 1.88, len: 4.95, seat: 1.15, wr: 0.332, wheels: [-1.57, 1.3],
     side: [[2.4, 0.3], [2.45, 0.6], [2.3, 0.8], [1.1, 0.92], [0.35, 1.38], [-0.7, 1.41], [-1.5, 1.0], [-2.3, 0.95], [-2.45, 0.62], [-2.4, 0.3]],
     glass: [[1.06, 0.95], [0.36, 1.37], [-0.68, 1.4], [-1.46, 1.0], [-1.46, 0.95], [1.06, 0.94]],
@@ -30,7 +33,7 @@ window.CARS = {
   sedan: {
     name: "Family sedan", note: "Toyota Camry. Smooth and balanced: the everyday Saudi car.", model: "sedan",
     hero: { file: "hero/camry06.glb", front: "+z", wheels: "^(tyre|rims)$", tyre: "^tyre$", paint: "^BODY_PAINT$", glass: "^glass_window$", lights: "^(light|glass_lamp_front)$",
-      lamps: { front: [0.34, 0.48], rear: [0.36, 0.64] }, headLamps: "^(glass_lamp_front|light)$", tailLamps: "^(rear_lamp|light_red|glass_lamp_rear|glass_lamp_red)$", indLamps: "^(light_signal|light_signal_front)$", credit: "2006 Toyota Camry 2.4G Dignis Edition by tonielpro520 (sketchfab.com/tonielpro520), CC BY 4.0" },
+      lamps: { front: [0.34, 0.48], rear: [0.36, 0.64] }, headLamps: "^(glass_lamp_front|light)$", tailLamps: "^(rear_lamp|light_red|glass_lamp_rear|glass_lamp_red)$", indLamps: "^(light_signal|light_signal_front)$", traffic: "traffic/camry06.glb", credit: "2006 Toyota Camry 2.4G Dignis Edition by tonielpro520 (sketchfab.com/tonielpro520), CC BY 4.0" },
     width: 1.82, len: 4.81, seat: 1.3, wr: 0.33, wheels: [-1.45, 1.32],
     side: [[2.25, 0.32], [2.3, 0.62], [2.18, 0.84], [1.12, 0.97], [0.38, 1.44], [-0.62, 1.47], [-1.38, 1.03], [-2.08, 0.99], [-2.24, 0.66], [-2.2, 0.32]],
     glass: [[1.08, 1.0], [0.36, 1.43], [-0.6, 1.46], [-1.34, 1.04], [-1.34, 0.99], [1.08, 0.99]],
@@ -38,6 +41,7 @@ window.CARS = {
     sound: { base: 1.0, rough: 0.3, kpr: [0, 8, 14.5, 21.5, 30, 40, 52], idle: 750, redline: 6200, engine: "i4" },
   },
   hatch: {
+    locked: true, silhouette: "silhouette-hatch",   // v0.85: Kenney model removed; a proper model comes after v1.0
     name: "Small hatchback", note: "Yaris-style. Light, nimble, easy to park; runs out of breath on the highway.", model: "hatchback-sports",
     width: 1.72, len: 4.0, seat: 1.25, wr: 0.32, wheels: [-1.28, 1.28],
     side: [[1.95, 0.32], [2.0, 0.6], [1.9, 0.82], [1.0, 0.95], [0.3, 1.45], [-1.3, 1.48], [-1.95, 1.2], [-2.0, 0.62], [-1.95, 0.32]],
@@ -46,6 +50,7 @@ window.CARS = {
     sound: { base: 1.3, rough: 0.45, kpr: [0, 7.5, 13, 19.5, 27, 35, 44], idle: 800, redline: 6800, pops: 0.2, turbo: 0, engine: "i4s" },
   },
   suv: {
+    locked: true, silhouette: "silhouette-suv",     // v0.85: Kenney model removed; a proper model comes after v1.0
     name: "Big SUV", note: "Land Cruiser-style. Strong V8, sits high, leans in turns, long to stop and to park.", model: "suv",
     width: 1.98, len: 4.95, seat: 1.68, wr: 0.42, wheels: [-1.5, 1.45],
     side: [[2.4, 0.45], [2.45, 0.82], [2.35, 1.08], [1.3, 1.18], [0.65, 1.82], [-1.95, 1.87], [-2.4, 1.76], [-2.47, 0.82], [-2.42, 0.45]],
@@ -56,7 +61,7 @@ window.CARS = {
   pickup: {
     name: "Chevrolet Colorado ZR2", note: "Off-road pickup with a turbo diesel: slow to pull away, long and wide, a heavy foot on the brake.", model: "truck",
     hero: { file: "hero/colorado-zr2.glb", lo: "hero/colorado-zr2-lo.glb", front: "+z", wheels: "Tire|Rim|RimBadge", tyre: "Tire", paint: "CarPaint_Max1$", glass: "Glass_Window(Front|Surround)",
-      lamps: { front: [0.36, 0.6], rear: [0.3, 0.74] }, headLamps: "LightGlassNormal_Clear", tailLamps: "LightGlassNormal_OuterRed", indLamps: "LightGlassNormal_Orange", credit: "Chevrolet Colorado ZR2 by Outlaw Games (sketchfab.com/Outlaw_Games), CC BY-NC 4.0" },
+      lamps: { front: [0.36, 0.6], rear: [0.3, 0.74] }, headLamps: "LightGlassNormal_Clear", tailLamps: "LightGlassNormal_OuterRed", indLamps: "LightGlassNormal_Orange", traffic: "traffic/colorado-zr2.glb", credit: "Chevrolet Colorado ZR2 by Outlaw Games (sketchfab.com/Outlaw_Games), CC BY-NC 4.0" },
     width: 1.9, len: 5.4, seat: 1.62, wr: 0.377, wheels: [-1.74, 1.51],
     side: [[2.62, 0.46], [2.67, 0.86], [2.52, 1.08], [1.42, 1.16], [0.86, 1.8], [-0.52, 1.84], [-0.62, 1.16], [-2.66, 1.16], [-2.72, 0.86], [-2.66, 0.46]],
     glass: [[1.36, 1.19], [0.88, 1.77], [-0.47, 1.8], [-0.56, 1.19]],

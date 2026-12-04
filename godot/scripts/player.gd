@@ -16,9 +16,13 @@ var hero := false
 var lamp_box := {}               # where the model's lamps are: "headL", "tailR", ... -> AABB
 var bonnet: MeshInstance3D
 var spin_a := 0.0
+var traffic := false            # v0.85: a traffic template (light model, merged into 3 draws, no bonnet / beam)
+var body_mi: MeshInstance3D
 
-func setup(car: Dictionary, color: Color, detail := "auto") -> void:
+func setup(car: Dictionary, color: Color, detail := "auto", for_traffic := false) -> void:
 	C = car
+	traffic = for_traffic
+	body.name = "Body"
 	add_child(body)
 	var H: Dictionary = C.get("hero", {})
 	var ok := false
@@ -27,6 +31,8 @@ func setup(car: Dictionary, color: Color, detail := "auto") -> void:
 		var phone := OS.has_feature("mobile")
 		if (detail == "light" or (detail == "auto" and phone)) and H.has("lo"):
 			file = H["lo"]
+		if traffic and H.has("traffic"):
+			file = H["traffic"]
 		var path := "res://models/" + file
 		if ResourceLoader.exists(path):
 			ok = _hero(load(path).instantiate(), H, color)
@@ -35,6 +41,8 @@ func setup(car: Dictionary, color: Color, detail := "auto") -> void:
 		if ResourceLoader.exists(mp):
 			_kenney(load(mp).instantiate(), color)
 	_lamps()
+	if traffic:
+		_merge_traffic(); return
 	if bonnet == null:
 		make_bonnet(color)   # no model: the generic crowned panel
 	seat = Vector3(-size.x * 0.21, float(C.get("seat", 1.2)), -size.z * 0.02)
@@ -166,12 +174,13 @@ func _hero(src: Node3D, H: Dictionary, color: Color) -> bool:
 		var m2: Material = mat if lamp_mats.values().has(mat) else _style(mat, re_p, re_g, re_l, color)
 		styled[mat] = m2
 		_commit(am, body_parts[mat], m2)
-	var bmi := MeshInstance3D.new(); bmi.mesh = am; body.add_child(bmi)
+	var bmi := MeshInstance3D.new(); bmi.mesh = am; bmi.name = "BodyMesh"; body.add_child(bmi)
+	body_mi = bmi
 	# own bonnet: every body triangle in front of the windscreen (paint, grille, lamps, wings) with the same materials
 	if ws_z == INF or ws_z > 0.0:
 		ws_z = -size.z * 0.18
 	var bon := {}
-	for mat in body_parts:
+	for mat in (body_parts if not traffic else {}):
 		var P: Array = body_parts[mat]
 		var V3: PackedVector3Array = P[0]
 		for t in range(0, V3.size(), 3):
@@ -184,8 +193,8 @@ func _hero(src: Node3D, H: Dictionary, color: Color) -> bool:
 			continue
 		var tb: AABB = tyre_box[k]
 		var cen := tb.get_center()
-		var piv := Node3D.new(); piv.position = cen; add_child(piv)
-		var sp := Node3D.new(); piv.add_child(sp)
+		var piv := Node3D.new(); piv.position = cen; piv.name = "W%d" % k; add_child(piv)
+		var sp := Node3D.new(); sp.name = "S"; piv.add_child(sp)
 		var wm := ArrayMesh.new()
 		for mat in wheel_parts[k]:
 			var P: Array = wheel_parts[k][mat]
@@ -194,7 +203,7 @@ func _hero(src: Node3D, H: Dictionary, color: Color) -> bool:
 				V2[i] -= cen
 			P[0] = V2
 			_commit(wm, P, _style(mat, re_p, re_g, re_l, color))
-		var wmi := MeshInstance3D.new(); wmi.mesh = wm; sp.add_child(wmi)
+		var wmi := MeshInstance3D.new(); wmi.mesh = wm; wmi.name = "M"; sp.add_child(wmi)
 		wheels.append({"pivot": piv, "spin": sp, "front": k < 2, "r": maxf(tb.size.y / 2.0, 0.2)})
 	hero = true
 	return true
@@ -220,13 +229,12 @@ func _style(mat, re_p: RegEx, re_g: RegEx, re_l: RegEx, color: Color) -> Materia
 		return StandardMaterial3D.new()
 	var nm: String = mat.resource_name
 	if re_p.search(nm) != null and mat is BaseMaterial3D:
-		var m: BaseMaterial3D = mat.duplicate()
-		m.albedo_color = color; m.albedo_texture = null
-		m.metallic = 0.55; m.roughness = 0.22
-		if m is StandardMaterial3D:
-			(m as StandardMaterial3D).clearcoat_enabled = false
+		# v0.85: satin car paint (shared shader, numbers in data), lit per pixel also on phones (per-vertex light smeared
+		# the shine over big triangles and the panels looked dented)
+		if paint_mats.size() > 0 and paint_mats[0] is ShaderMaterial:
+			return paint_mats[0]
+		var m := CarFX.paint(color)
 		paint_mats.append(m)
-		G.lite_mat(m)
 		return m
 	if re_g.search(nm) != null and mat is BaseMaterial3D:
 		var g: BaseMaterial3D = mat.duplicate()
@@ -239,8 +247,7 @@ func _style(mat, re_p: RegEx, re_g: RegEx, re_l: RegEx, color: Color) -> Materia
 		lamp_mats["model"] = l
 		return l
 	if mat is BaseMaterial3D:
-		(mat as BaseMaterial3D).cull_mode = BaseMaterial3D.CULL_DISABLED
-		G.lite_mat(mat)
+		(mat as BaseMaterial3D).cull_mode = BaseMaterial3D.CULL_DISABLED   # v0.85: car parts lit per pixel (no lite_mat)
 	return mat
 
 # ---------------------------------------------------------------- Kenney model (fallback / traffic look)
@@ -487,8 +494,7 @@ func make_bonnet(color: Color, dims := {}) -> void:
 				n = -n
 			for v in [a, b, c, a, c, d]:
 				st.set_normal(n); st.add_vertex(v)
-	var m := StandardMaterial3D.new(); m.albedo_color = color; m.metallic = 0.5; m.roughness = 0.25; m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	G.lite_mat(m)
+	var m := CarFX.paint(color)
 	paint_mats.append(m)
 	bonnet = MeshInstance3D.new(); bonnet.mesh = st.commit(); bonnet.material_override = m; bonnet.visible = false
 	bonnet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -547,5 +553,113 @@ func update_visual(sim: CarSim, dt: float, beam: int, ind_on_l: bool, ind_on_r: 
 
 func set_color(c: Color) -> void:
 	for m in paint_mats:
-		if m is BaseMaterial3D and (m as BaseMaterial3D).albedo_texture == null:
-			(m as BaseMaterial3D).albedo_color = c
+		if m is ShaderMaterial or ((m is BaseMaterial3D) and (m as BaseMaterial3D).albedo_texture == null):
+			CarFX.set_paint(m, c)
+
+# ---------------------------------------------------------------- v0.85 traffic template
+## a traffic car is drawn in a few draws: body (all opaque parts + paint, vertex colours), lamps (all lamp glass, which
+## lamp in the vertex alpha), glass (dark tint); each wheel one draw. Colours / lamps per car are instance uniforms.
+static var _avg_cache := {}
+static func _tex_avg(t: Texture2D) -> Color:
+	if _avg_cache.has(t):
+		return _avg_cache[t]
+	var c := Color(0.5, 0.5, 0.5)
+	var img := t.get_image() if t else null
+	if img:
+		if img.is_compressed():
+			img.decompress()
+		img.resize(4, 4, Image.INTERPOLATE_BILINEAR)
+		var acc := Color(0, 0, 0, 0)
+		for i in 4:
+			for j in 4:
+				acc += img.get_pixel(i, j)
+		c = acc / 16.0
+	_avg_cache[t] = c
+	return c
+
+static func _mat_col(m: Material) -> Color:
+	if m is BaseMaterial3D:
+		var b := m as BaseMaterial3D
+		var c := b.albedo_color
+		if b.albedo_texture:
+			c = c * _tex_avg(b.albedo_texture)
+		return Color(c.r, c.g, c.b, 0.0)
+	return Color(0.4, 0.4, 0.4, 0.0)
+
+func _merge_traffic() -> void:
+	var lamp_kind := {}
+	var LC := {"head": [Color(1.0, 0.97, 0.85), 0.0], "tail": [Color(1.0, 0.06, 0.04), 0.33], "ind_l": [Color(1.0, 0.55, 0.05), 0.66], "ind_r": [Color(1.0, 0.55, 0.05), 1.0], "model": [Color(1.0, 0.97, 0.85), 0.0]}
+	for k in lamp_mats:
+		if LC.has(k):
+			lamp_kind[lamp_mats[k]] = LC[k]
+	var O := [PackedVector3Array(), PackedVector3Array(), PackedColorArray()]
+	var Lm := [PackedVector3Array(), PackedVector3Array(), PackedColorArray()]
+	var Gl := [PackedVector3Array(), PackedVector3Array()]
+	var add := func(dst: Array, arr: Array, tr: Transform3D, col) -> void:
+		var V: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var N = arr[Mesh.ARRAY_NORMAL]
+		var I = arr[Mesh.ARRAY_INDEX]
+		var nb := tr.basis.inverse().transposed()
+		var cnt: int = (I as PackedInt32Array).size() if I != null and not (I as PackedInt32Array).is_empty() else V.size()
+		for q in cnt:
+			var i: int = I[q] if I != null and not (I as PackedInt32Array).is_empty() else q
+			dst[0].append(tr * V[i]); dst[1].append((nb * (N[i] if N != null else Vector3.UP)).normalized())
+			if col != null:
+				dst[2].append(col)
+	if body_mi:
+		var am: ArrayMesh = body_mi.mesh
+		for si in am.get_surface_count():
+			var m := am.surface_get_material(si)
+			var arr := am.surface_get_arrays(si)
+			if lamp_kind.has(m):
+				var lk: Array = lamp_kind[m]
+				var c: Color = lk[0]
+				add.call(Lm, arr, Transform3D.IDENTITY, Color(c.r, c.g, c.b, lk[1]))
+			elif paint_mats.has(m):
+				add.call(O, arr, Transform3D.IDENTITY, Color(1, 1, 1, 1))
+			elif m is BaseMaterial3D and (m as BaseMaterial3D).transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+				add.call(Gl, arr, Transform3D.IDENTITY, null)
+			else:
+				add.call(O, arr, Transform3D.IDENTITY, _mat_col(m))
+	# the indicator / reverse dots made for the model: lamps too (reverse lamp dropped)
+	for ch in body.get_children():
+		if ch is MeshInstance3D and ch != body_mi and ch != bonnet:
+			var mi := ch as MeshInstance3D
+			if lamp_kind.has(mi.material_override):
+				var lk2: Array = lamp_kind[mi.material_override]
+				var c2: Color = lk2[0]
+				for si in mi.mesh.get_surface_count():
+					add.call(Lm, mi.mesh.surface_get_arrays(si), mi.transform, Color(c2.r, c2.g, c2.b, lk2[1]))
+			mi.queue_free()
+	var nm := ArrayMesh.new()
+	for pr in [[O, CarFX.body()], [Lm, CarFX.lamp()], [Gl, CarFX.glass()]]:
+		var P: Array = pr[0]
+		if (P[0] as PackedVector3Array).is_empty():
+			continue
+		var a2 := []; a2.resize(Mesh.ARRAY_MAX)
+		a2[Mesh.ARRAY_VERTEX] = P[0]; a2[Mesh.ARRAY_NORMAL] = P[1]
+		if P.size() > 2:
+			a2[Mesh.ARRAY_COLOR] = P[2]
+		nm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a2)
+		nm.surface_set_material(nm.get_surface_count() - 1, pr[1])
+	if body_mi:
+		body_mi.mesh = nm
+	if bonnet:
+		bonnet.queue_free(); bonnet = null
+	# wheels: one draw each
+	for w in wheels:
+		var sp: Node3D = w.spin
+		var wmi: MeshInstance3D = sp.get_node_or_null("M")
+		if wmi == null:
+			continue
+		var W := [PackedVector3Array(), PackedVector3Array(), PackedColorArray()]
+		for si in wmi.mesh.get_surface_count():
+			add.call(W, wmi.mesh.surface_get_arrays(si), Transform3D.IDENTITY, _mat_col(wmi.mesh.surface_get_material(si)))
+		var wm := ArrayMesh.new()
+		var a3 := []; a3.resize(Mesh.ARRAY_MAX)
+		a3[Mesh.ARRAY_VERTEX] = W[0]; a3[Mesh.ARRAY_NORMAL] = W[1]; a3[Mesh.ARRAY_COLOR] = W[2]
+		wm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a3)
+		wm.surface_set_material(0, CarFX.body())
+		wmi.mesh = wm
+	if beam_mi:
+		beam_mi.queue_free(); beam_mi = null

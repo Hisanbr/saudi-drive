@@ -9,6 +9,7 @@ extends RefCounted
 signal toast(text: String, secs: float, kind: String)
 signal accident(what: String)
 signal vib(ms: int)
+signal crashed(kmh: float)     # v0.85: you hit a traffic car (sound / shake / vibration in the game)
 
 var net: Net
 var world: World
@@ -28,6 +29,7 @@ var _last_acc := -99.0
 var shake := 0.0
 var god := false            # practice ground / test: no accidents recorded (walls still stop you)
 var rules: Rules
+var traffic: Traffic = null   # v0.85: traffic around you (collisions + the rules that need other cars)
 
 func _init(n: Net, w: World, car: Dictionary) -> void:
 	net = n; world = w
@@ -75,6 +77,8 @@ func step(dt: float, gas: float, brake: float, steer: float) -> void:
 	if _check_bounds(dt):
 		return
 	_kerbs()
+	if traffic:
+		_traffic_hits()
 	rules.step(dt, 0.0, {})
 
 func _track_safe(dt: float) -> void:
@@ -166,3 +170,55 @@ func _hit(what: String) -> void:
 	if new_acc:
 		accident.emit(what)
 		vib.emit(200)
+
+# ---------------------------------------------------------------- v0.85 crashes with traffic (P11, web crash())
+## real collisions, no teleport: you are pushed out of the other car, bounce (restitution 0.25), slide sideways and
+## spin if the hit is off-centre; the other car stops with its hazards on and honks once. Under 10 km/h = mistake
+## "tap", harder = an accident (a mistake, not a fine).
+var _last_crash := -99.0
+func _traffic_hits() -> void:
+	var L := float(sim.C.get("len", 4.8)); var W := float(sim.C.get("width", 1.85))
+	var me := Traffic.circles(sim.x, sim.y, sim.a, L, W)
+	for c in traffic.cars:
+		if not c.active or absf(c.x - sim.x) > 12.0 or absf(c.y - sim.y) > 12.0:
+			continue
+		var cs := Traffic.circles(c.x, c.y, c.a, c.len, c.width)
+		var hit := {}
+		for A in me:
+			for B in cs:
+				var dv := Vector2(A.x - B.x, A.y - B.y)
+				var dist := dv.length()
+				var pen: float = A.z + B.z - dist
+				if pen > 0.0 and (hit.is_empty() or pen > float(hit.pen)):
+					hit = {"A": Vector2(A.x, A.y), "pen": pen, "n": dv / dist if dist > 1e-6 else Vector2(1, 0)}
+		if not hit.is_empty():
+			_crash(c, hit)
+			break
+
+func _crash(o, hit: Dictionary) -> void:
+	var f := G.F(sim.a); var r := G.RT(sim.a)
+	var nrm: Vector2 = hit.n
+	var vm := f * sim.v + sim.push
+	var vr := vm - G.F(o.a) * float(o.v)
+	var vn := vr.dot(nrm)
+	sim.x += nrm.x * (float(hit.pen) + 0.02); sim.y += nrm.y * (float(hit.pen) + 0.02)
+	if vn >= -0.05:
+		return   # already separating: just resting against it
+	var J := -(1.0 + 0.25) * vn * 0.65
+	var nv := vm + nrm * J
+	sim.v = nv.dot(f)
+	sim.push = r * nv.dot(r)
+	var cp: Vector2 = hit.A - Vector2(sim.x, sim.y)
+	var torque := cp.x * (J * nrm.y) - cp.y * (J * nrm.x)
+	sim.spin = clampf(sim.spin - torque * 0.35, -2.2, 2.2)
+	var kmh := absf(vn) * 3.6
+	o.v *= 0.3; o.crash_t = 6.0; o.honked = false
+	shake = clampf(kmh / 40.0, 0.15, 0.7)
+	if t - _last_crash < 2.0:
+		return
+	_last_crash = t
+	crashed.emit(kmh)
+	if kmh < 10.0:
+		rules.mistake("tap", {"once": "tap%d" % int(rules.RUN.t / 10.0)})
+	else:
+		rules.mistake("accident", {"once": "acc%d" % int(rules.RUN.t), "en": "Accident: you crashed into a car at %d km/h" % roundi(kmh)})

@@ -11,3 +11,4 @@ godot/textures/
 godot/.godot/
 godot/build/
 __pycache__/
+node_modules

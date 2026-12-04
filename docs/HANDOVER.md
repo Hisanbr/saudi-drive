@@ -9,7 +9,7 @@
 > | **v0.70 Roads + Cockpit** | **part 1** curved road engine (bends, junctions at any angle) · **part 2** cockpit + HUD redesign (spec below), fixes #1 sign cards (en/ar) + #6 one speeding fine per street, **fps switch** in the speed test (vsync on/off, 60 cap) | **PASSED = v0.70** (g3-a roads, g3-b cockpit/HUD + fixes; owner's phone check 4 Dec: layout + camera/belt icons good) |
 > | **v0.75 Your car + cards** (owner, 4 Dec, after the g3-b phone check: layout + camera/belt icons good) | (1) **fine/mistake/sign cards in ONE language** — setting Card language English (default) / Arabic (View tab), clean fixed layout: sign icon + title on one line, **no SAR amount on the card** (the fines block already shows the total); **sign cards (e.g. "Motorway begins") = a small pill** (small icon + one short line), not a big board with small text. (2) **flexible cockpit dash** — Dash style setting: Round (now) / Twin gauges / Digital bar / Hidden, + size and position in the layout editor ("no single setup will make me happy"). (6) **speed test finds the 34 fps wall**: owner's g3-b line = City 34 · vsync off 60 34 · adaptive 34 · lowest 34 · roads only 35 · highway 35 · CPU 12.2 ms · GPU not reported · 60 Hz · menu 2.6 s · city 10.6 s → vsync is NOT the cause and the scene size doesn't matter; ~17 ms per frame is spent outside the measured CPU work (likely GPU fixed cost). Add phases "3D off (HUD only)", "HUD off (3D only)", "3D at 50 % scale" and "no shadows/fog/sky" so one line pinpoints it for v0.90. (3) **each car its own bonnet** in cockpit view (from its own model: shape + paint), not the shared generic one. (4) **each car its own engine sound** (CLS V8 stays; Camry 4-cyl, Colorado diesel, Kenney cars by type; CC0 recordings — search GitHub first, ask the owner for one download only if needed). (5) **new pedal + steering-wheel art** (leather rim, stitching, spokes + hub; metal/rubber pedal pads with ridges) — touch zones and feel unchanged. One go, no parts. | next |
 > | **v0.80 Real Jeddah** | real district from OpenStreetMap (Al-Rawdah) + Makkah Road + desert highway link; dual carriageways merged into avenues, Saudi defaults; places incl. Al-Habib Press + palace plot 280 × 585 m; autopilot every route SAR 0; Real Jeddah = default map | **DONE g3-e** (4 Dec, 184/184 tests; phone check together with v0.85) |
-> | **v0.85 Traffic** | city + highway traffic on lane paths (old G3 list: lanes, lights, STOP, give way, roundabouts (N4 ≤ 1.5 laps), signals, honk, zebra, bumps, works, gridlock breakers; highway lane changes, overtaking, trucks right, polite/normal/stubborn 15/78/7 %), crashes P11, rules R3 give way + roundabout entry, R12 high beam, R13 highway, horns from Drive sounds (licences checked) | ✋ phone check |
+> | **v0.85 Traffic** | traffic on the real map (lanes, lights, STOP, give way, roundabouts, crossings, bumps, works, signals, honks, gridlock breakers, lane changes to pass a parked car / for turns), freeway behaviour (overtake left, keep right, polite/normal/stubborn), crashes P11, rules R3 giveway + ringway, R12 high beam, R13 rightpass/tailgate/keepright; car look fix (satin paint shader, per-pixel cars, normals rebuilt); garage 3 hero cars + 2 locked silhouettes; traffic = the hero cars | **DONE g4-a** (4 Dec) — ✋ phone check (v0.75 + v0.80 + v0.85) |
 > | **v0.90 Engine** | 60 fps work (#2: vsync / frame pacing / fixed per-frame cost), loading < 5 s (#3: time each stage, cache the built world, bake signs once), auto-updater (content pack, Restart now / Later, Settings → Check for updates), settings complete + saved, offline, **fines persist (owner 4 Dec: restarting must not wipe the debt)** — open-world fines total saved with the career; it shrinks only by clean driving (−50 SAR per clean km, no mistakes, no fines) and later by the forgiveness box (v1.1) / paying (v1.4); red pulse stays until it drops under 1,500 | — |
 > | **v0.95 Look** | graphics pass (lighting, paint, traffic cars, city depth/haze, night), main menu (calm dark green, big clean buttons, slow drive-by behind), garage (lit reflective floor, car list + swatches, instant switch), pause menu in the HUD style, app name/icon, credits | — |
 > | **v1.0 Rukhsa** | full test run, owner plays + says go, Godot app replaces the old app | — |
@@ -57,9 +57,44 @@ After v1.0 (owner picks order): v1.1 Home (palace, Grand Mamu Gate, garage build
 > highlight + subtle baked studio sheen, no clear coat, no mirror reflections), bright readable brake/indicator lights, shadow
 > under cars. All look numbers in data (js/tuning.js → shared paint shader), new effects only in Graphics "High", later graphics
 > upgrades ship as content packs via the v0.90 updater (no new APK needed).
-**NEXT: v0.85 Traffic** (see the table; ✋ phone check at its end covers v0.75 + v0.80 + v0.85). The art pack for v0.85–v0.95
-> (asphalt ×2, sand, facades day/night, palm billboards, 3 loading screens, garage floor) is on branch `chatgpt/art-pack` with
-> review notes in art/incoming/README.md.
+**v0.85 DONE (4 Dec 2026, build g4-a): traffic + car look.** ✋ **Owner's phone check now** (v0.75 + v0.80 + v0.85 together).
+> CAR LOOK: tools/car-prep.mjs (gltf-transform API + meshoptimizer; `node_modules` link to the gltf-transform install) rebuilt the
+> hero models' normals (they were 8-bit: the shine smeared into patches = "dented/crashed" look) — recomputed angle-weighted,
+> kept the authored normal where they differ > 30° (hard edges), re-compressed with 12-bit normals; same tool makes the traffic
+> versions in models/traffic/ (no interior, simplified ~17–20k triangles). Paint = godot/shaders/car_paint.gdshader (satin:
+> roughness/metal/sheen/env from js/tuning.js carLook, baked studio sheen in car_sheen.gdshaderinc, no mirror reflections), car
+> parts lit per pixel on phones too (no lite_mat). Traffic cars: PlayerCar(traffic=true) merges a template into 3 draws (body with
+> vertex colours + paint mask → car_body.gdshader, lamps → car_lamp.gdshader, glass) + 4 wheel draws; each car = a copy sharing
+> meshes; colour + lamps are instance uniforms (instance_index 0 = paint, 1 = lamps in BOTH shaders — without explicit indices
+> they collided). CarFX (godot/scripts/carfx.gd) holds the shared materials + time of day. GARAGE: hatch + suv `locked` with
+> `silhouette` (textures/ui/silhouette-*.png, from ChatGPT); the menu cycles them as "Locked · …" with the silhouette, Drive
+> disabled; old saves on them → CLS. Kenney glbs no longer synced into godot/ (web files untouched).
+> TRAFFIC: godot/scripts/traffic.gd (logic, headless-testable) + traffic_view.gd (drawing). Port of web 05-traffic: pool around you
+> (tuning.traffic: max pc 24 / phone 16, setting Traffic off/light/normal/busy ×0/0.5/1/1.4), spawn 120–380 m (never < 70 m before a
+> junction), gone > 480 m; mix sedan 58 % / taxi 8 % (white Camry + roof sign) / pickup 27 % / CLS 7 %; lanes counted from the
+> RIGHT (kr, web convention) — lane_off() converts; IDM following (you included, wider cone up close); holds for red/amber (commits
+> on amber when too close, go_amber), STOP full stop then priority, give-way/ring priority, left turn waits for oncoming, busy box —
+> late reasons only if it can stop calmly (≤ 4.5 m/s²); gets into the right lane for turns; passes a parked car after 4 s; crossing
+> lights + walkers; bumps; works lanes; ring cars carry on after 6 s held; box gridlock → leaves after 20 s; freeway _highway()
+> (overtake left, keep right by personality, flashes you, moves over when you flash/honk unless stubborn). Light groups now follow
+> each junction's own axes (rules.cycle_phase; grid junctions unchanged). Crashes: Drive._traffic_hits (3 circles per car, push +
+> bounce + spin, tap < 10 km/h / accident). Rules: _giveway (STOP/none entry, paths meet), ringway, high beam (18 m lateral), freeway
+> rightpass / tailgate / keepright. Autopilot respects traffic (Pilot._traffic_cap: ~1.2 s gap, gives way, waits for oncoming
+> before left turns, never into a busy box, lets a car beside it go first when its line moves across a lane). Autopilot fixes found
+> by the new tests: light / STOP events measured on the road itself (only for that very approach — a route can pass a junction
+> twice), kept until the car is at that junction, firm stop curve 3.2 m/s² (was 4.5: braked too late, rolled over the line) +
+> braking feed-forward. Traffic gets into the turn lane early (checks your real lateral position), waits for a gap if still in the
+> wrong lane < 10 m before the junction. Speed test: + "City + traffic" phase (also prints
+> traffic ms per frame). Horns: synthesized for now (EngineAudio honk_car / honk_long / honk_truck); recorded ones load
+> automatically if audio/horn-car.*, horn-car2.*, horn-truck.* exist — licence-checked in the owner's Drive sounds folder: CC0
+> 371853 iamgiorgio "j1 car horn", CC0 66586 zerolagtime "car horn 2x", CC0 871628 innov8_music "Skoda Fabia horn", CC BY 4.0
+> 198837 bone666138 "36 chevy truck horn" (credit needed). Drive download via the connector returns base64 into the chat (too
+> costly) → owner attaches them once.
+> Tests: carlook, traffic (3 min: pool, no red, no overlaps, nothing stuck, roundabouts ≤ 1.5 laps), trafficrules (tap/accident,
+> high beam, tailgate, rightpass, keepright, giveway, ringway), trafficdrive (autopilot through traffic to 4 places, SAR 0, no crash).
+> Measured (this PC, software GL): traffic logic 0.8 ms/frame (24 cars); city build 10.5 s incl. the 3 traffic templates (+~2 s:
+> GDScript mesh merging — cache it in v0.90).
+**NEXT: v0.90 Engine** (after the owner's phone check).
 >
 > **v0.75 DONE (4 Dec 2026, build g3-c): your car + cards.** (1) Cards in ONE language: setting **Card language** (View tab, `SET.cardLang`
 > en default / ar). Fines, mistakes, good moves all carry Arabic: js/rules.js MISTAKES got `ar` + `tipAr`; rules.gd custom fine texts

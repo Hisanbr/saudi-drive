@@ -30,6 +30,24 @@ window.TUNING = {
   view: {
     quickLook: 1.0,       // quick-look buttons turn the head this far (radians, ~57°): enough to see both sides of a crossing (owner, Dec 2026; web uses 1.4)
   },
+  carLook: {
+    // v0.85 car look standard (owner, Dec 2026): "clean and solid", satin paint — NOT Forza/NFS gloss. One shared paint
+    // shader (godot/shaders/car_*.gdshader): soft highlight + a subtle baked studio sheen, no mirror reflections.
+    rough: 0.42,          // paint roughness (0 = mirror, 1 = chalk)
+    metal: 0.12,          // paint metallic
+    sheen: 0.3,           // strength of the baked studio reflection (sky above, ground below, a soft horizon line)
+    env: { day: 1.0, sunset: 0.65, night: 0.12 },   // sheen by time of day
+    sky: [0.78, 0.86, 0.96], ground: [0.32, 0.29, 0.26],
+  },
+  traffic: {
+    // v0.85 traffic: the garage's hero cars drive around you (owner: "I'm not jealous")
+    max: { pc: 24, phone: 16 },   // cars around you at "Normal" density (setting Traffic: Light ×0.5, Busy ×1.4)
+    spawn: [120, 380], despawn: 480, spawnNear: 40,   // metres from you
+    mix: [["sedan", 0.58], ["taxi", 0.08], ["pickup", 0.27], ["cls", 0.07]],   // taxi = white Camry with a roof sign
+    colors: ["#f2f2f0", "#f2f2f0", "#c4c9ce", "#9aa1a8", "#2a2e33", "#7a1f1d", "#2b4a7c", "#cbb894", "#5b5f55", "#3b3f45"],
+    honkAfter: 3,         // seconds you block a car at a green before it honks
+    boxLeave: 20,         // gridlock breaker: a car stuck this long inside a junction quietly leaves
+  },
   mamu: {
     // the Grand Mamu Gate: each press plays the next shout; after it, the gate opens with this chance (4th = always)
     chances: [0.2, 0.4, 0.4, 1],

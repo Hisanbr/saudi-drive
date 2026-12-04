@@ -16,7 +16,7 @@ var FINES: Dictionary
 var MIST: Dictionary
 var SPEED: Dictionary
 var RUN := {"fines": [], "mistakes": [], "good": 0, "goodT": {}, "done": {}, "spd": {}, "t": 0.0, "points": 0}
-var T := {"over": 0.0, "shoulder": 0.0, "cross": 0.0, "left": 0.0, "wrong": 0.0, "opp": 0.0, "nostop": 0.0, "min": 0.0, "dark": 0.0, "hb": 0.0}
+var T := {"over": 0.0, "shoulder": 0.0, "cross": 0.0, "left": 0.0, "wrong": 0.0, "opp": 0.0, "nostop": 0.0, "min": 0.0, "dark": 0.0, "hb": 0.0, "tail": 0.0, "keep": 0.0}
 var free_drive := true
 var god := false                    # practice / tests: rules run, nothing is recorded
 # where you are (web NP)
@@ -120,7 +120,14 @@ func place_name() -> String:
 # ---------------------------------------------------------------- traffic lights (web 06-lights): 34 s cycle, green 12, amber 3,
 # then red; north-south and east-west roads take turns (offset 17 s), each junction shifted by 7 s × its number
 func cycle_phase(n: Dictionary, e: Dictionary) -> float:
-	var ns := absf(sin(net.edge_end(e, n).hIn)) < 0.7
+	# v0.85 (traffic on the real map): the two light groups are the junction's own two axes, not north-south / east-west
+	# (two roads crossing at 45° were both "north-south" and got green together). Grid junctions keep the old timing.
+	var a0 := 0.0
+	if not n.edges.is_empty():
+		var h0: float = net.edge_end(n.edges[0], n).hIn
+		if absf(sin(h0)) > 0.2 and absf(cos(h0)) > 0.2:
+			a0 = h0
+	var ns := absf(sin(net.edge_end(e, n).hIn - a0)) < 0.7
 	return fmod(RUN.t + int(n.nid) * 7.0 + (0.0 if ns else 17.0), 34.0)
 
 func cycle_st(n: Dictionary, e: Dictionary) -> String:
@@ -220,6 +227,44 @@ func on_enter_node(n: Dictionary) -> void:
 		NP.ap.line = true; line_check(n, NP.ap.e)
 	if n.kind == "ring":
 		NP.ringT = 0.0; NP.ringSig = -1e9
+	if d.traffic and n.kind == "junction" and not NP.from.is_empty() and n.ctl.get(NP.from.id, "prio") in ["stop", "none"]:
+		_giveway(n, NP.from)
+
+## v0.85 R3: at a STOP / give-way line, a car with priority whose path meets yours, less than ~2 s away (web onEnterNode)
+func _giveway(n: Dictionary, from: Dictionary) -> void:
+	var tf: Traffic = d.traffic
+	var turn := "R" if C.ind == 1 else ("L" if C.ind == -1 else "S")
+	var to: Dictionary = {}
+	for o in n.edges:
+		if not is_same(o, from) and turn_of(n, from, o) == turn and not (int(o.oneway) != 0 and int(o.oneway) != net.edge_end(o, n).away):
+			to = o; break
+	if to.is_empty():
+		return
+	var dir: int = -int(net.edge_end(from, n).away)
+	var kin := float(int(from.lanes) - 1) if turn == "L" else 0.0
+	var kout := float(int(to.lanes) - 1) if turn == "L" else 0.0
+	var mine := tf.node_path(n, from, dir, kin, to, kout, turn)
+	for c in tf.cars:
+		if not c.active or c.nx.is_empty() or not is_same(c.nx.n, n):
+			continue
+		if c.mode == "node":
+			if c.v < 1.0:
+				continue
+		else:
+			var ctl: String = n.ctl.get(c.e.id, "prio")
+			var dn := Traffic.dn_of(c)
+			if not (ctl == "prio" or (ctl == "light" and cycle_st(n, c.e) == "green")) or c.v < 2.0 or dn > 22.0 or dn / c.v > 2.0:
+				continue
+		var meet := false
+		for a in c.nx.pts:
+			for b in mine:
+				if absf(a.x - b.x) < 2.2 and absf(a.y - b.y) < 2.2:
+					meet = true; break
+			if meet:
+				break
+		if meet:
+			fine("giveway", {"once": "gw%d" % n.nid, "en": "Did not give way to a car with priority", "ar": "عدم إعطاء الأولوية لسيارة لها الأولوية"})
+			return
 
 func on_exit_node(n: Dictionary, E: Dictionary) -> void:
 	NP.pend = {}
@@ -263,6 +308,8 @@ func step(dt: float, prev_s: float, prev_e: Dictionary) -> void:
 	if T.dark > 4.0:
 		mistake("lightsoff", {"once": "lo%d" % int(RUN.t / 60.0)})
 	_network(dt, kmh)
+	if d.traffic:
+		_traffic_rules(dt, kmh)
 	_speed(dt, kmh)
 	if C.horn and (int(NP.zone) & Net.ZB.nohorn):
 		fine("horn", {"once": "hn%d" % (NP.e.id if not NP.e.is_empty() else 0)})
@@ -388,6 +435,19 @@ func _network(dt: float, kmh: float) -> void:
 		var dx: float = sim.x - Gn.x
 		var dy: float = sim.y - Gn.y
 		var r := Vector2(dx, dy).length()
+		# v0.85 R3: entering the circle while a car on it is coming to your entry (web: ringway)
+		if d.traffic and float(NP.get("r", 99.0)) > Net.RING.Ro + 0.8 and r <= Net.RING.Ro + 0.8 and not NP.from.is_empty():
+			var fe := G.F(net.edge_end(NP.from, Gn).hIn + PI)
+			var thE := atan2(fe.y, fe.x)
+			for c in d.traffic.cars:
+				if not c.active or c.mode != "node" or c.nx.is_empty() or not is_same(c.nx.n, Gn) or c.v < 1.0:
+					continue
+				var oc := Vector2(c.x - Gn.x, c.y - Gn.y)
+				if oc.length() > Net.RING.Ro:
+					continue
+				var dl := G.wrapA(thE - atan2(oc.y, oc.x))
+				if dl > -0.2 and dl < 0.9:
+					fine("ringway", {"once": "rg%d" % Gn.nid}); break
 		NP.r = r
 		if r < Net.RING.Ro + 0.5:
 			NP.ringT += absf(sim.v) * dt
@@ -503,3 +563,60 @@ func _cones() -> void:
 				d.world.knock_cone(i)
 				mistake("cone", {"once": "cone%d" % i})
 				break
+
+# ---------------------------------------------------------------- v0.85 rules that need other cars
+## R12 high beam at an oncoming car; R13 freeway: overtaking on the right (fine), < 1 s behind the car ahead for 3 s,
+## dawdling in a left lane with the right lanes free (web highwayRules)
+func _traffic_rules(dt: float, kmh: float) -> void:
+	var tf: Traffic = d.traffic
+	var sim := d.sim
+	if C.night and int(C.beam) == 2 and not C.flash:
+		var f := G.F(sim.a); var rr := G.RT(sim.a)
+		var dazzle := false
+		for c in tf.cars:
+			if not c.active:
+				continue
+			var dx: float = c.x - sim.x; var dy: float = c.y - sim.y
+			var al := dx * f.x + dy * f.y
+			if al > 5.0 and al < 150.0 and absf(dx * rr.x + dy * rr.y) < 18.0 and cos(c.a - sim.a) < -0.7:   # 18 m: across a wide avenue
+				dazzle = true; break
+		T.hb = (T.hb + dt) if dazzle else 0.0
+		if T.hb > 3.0:
+			mistake("highbeam", {"once": "hb%d" % int(RUN.t / 30.0)}); T.hb = 0.0
+	else:
+		T.hb = 0.0
+	var e: Dictionary = NP.get("e", {})
+	if e.is_empty() or not NP.node.is_empty() or e.type != "freeway" or int(NP.get("li", -1)) < 0:
+		T.keep = 0.0; T.tail = 0.0
+		return
+	var dir: int = NP.dir
+	var kp: int = int(NP.lanes) - 1 - int(NP.li)
+	var v := absf(sim.v)
+	var ahead_d := 1e9
+	var passing := false
+	var right_free := kp > 0
+	for c in tf.cars:
+		if not c.active or not is_same(c.e, e) or c.dir != dir or c.mode != "edge":
+			c.rel_p = 99.0
+			continue
+		var dd: float = (c.s - NP.s) * dir
+		if absf(c.kf - kp) < 0.6 and dd > 0.0 and dd < ahead_d:
+			ahead_d = dd
+		if c.kf < kp - 0.4 and dd > -15.0 and dd < 90.0:
+			right_free = false
+			if dd < 40.0 and c.v < v:
+				passing = true
+		var prev: float = c.rel_p
+		c.rel_p = dd
+		if c.kf > kp + 0.6 and prev > 1.0 and prev < 90.0 and dd <= 1.0 and v > c.v + 1.0 and v > 12.0:
+			fine("rightpass", {"once": "rp%d:%d" % [c.id, int(RUN.t / 30.0)]})
+	if ahead_d < 1e8 and v > 16.0:
+		var gap := ahead_d - float(sim.C.get("len", 4.8)) / 2.0 - 2.3
+		T.tail = (T.tail + dt) if gap / v < 1.0 else 0.0
+	else:
+		T.tail = 0.0
+	if T.tail > 3.0:
+		T.tail = -20.0; mistake("tailgate", {"once": "tg%d" % int(RUN.t / 20.0)})
+	T.keep = (T.keep + dt) if (right_free and not passing and v > 15.0) else 0.0
+	if T.keep > 20.0:
+		T.keep = -40.0; mistake("keepright", {"once": "kr%d" % int(RUN.t / 60.0)})

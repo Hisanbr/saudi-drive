@@ -33,6 +33,70 @@
  "view": {
   "quickLook": 1
  },
+ "carLook": {
+  "rough": 0.42,
+  "metal": 0.12,
+  "sheen": 0.3,
+  "env": {
+   "day": 1,
+   "sunset": 0.65,
+   "night": 0.12
+  },
+  "sky": [
+   0.78,
+   0.86,
+   0.96
+  ],
+  "ground": [
+   0.32,
+   0.29,
+   0.26
+  ]
+ },
+ "traffic": {
+  "max": {
+   "pc": 24,
+   "phone": 16
+  },
+  "spawn": [
+   120,
+   380
+  ],
+  "despawn": 480,
+  "spawnNear": 40,
+  "mix": [
+   [
+    "sedan",
+    0.58
+   ],
+   [
+    "taxi",
+    0.08
+   ],
+   [
+    "pickup",
+    0.27
+   ],
+   [
+    "cls",
+    0.07
+   ]
+  ],
+  "colors": [
+   "#f2f2f0",
+   "#f2f2f0",
+   "#c4c9ce",
+   "#9aa1a8",
+   "#2a2e33",
+   "#7a1f1d",
+   "#2b4a7c",
+   "#cbb894",
+   "#5b5f55",
+   "#3b3f45"
+  ],
+  "honkAfter": 3,
+  "boxLeave": 20
+ },
  "mamu": {
   "chances": [
    0.2,
