@@ -12,7 +12,7 @@ const DEF_SET := {
 	"car": "cls", "color": 0, "ctl": "wheel", "wlock": 0, "steer": 1.0, "ret": 1.0, "side": "left", "tiltInv": false,
 	"cam": "chase", "look": false, "mirror": true, "sidemir": true, "aids": true, "cards": true, "trail": true,
 	"snd": true, "chime": true, "good": true, "vib": "light", "quality": "auto", "tex": "auto", "carDetail": "auto",
-	"time": "day", "fps": false, "btnSize": 1.0, "btnAlpha": 0.85, "layout": {}, "ptab": "drive",
+	"time": "day", "fps": false, "btnSize": 1.0, "btnAlpha": 0.85, "layout": {}, "ptab": "drive", "pace": "vsync",
 }
 
 static func load_all() -> void:

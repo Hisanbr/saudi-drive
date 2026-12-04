@@ -6,7 +6,7 @@
 > watches his own usage windows and decides when to start). Push + log here when the step is done. Owner checks on the phone only at ✋.
 > | Step | Content | Status |
 > |---|---|---|
-> | **v0.70 Roads + Cockpit** | **part 1** curved road engine (bends, junctions at any angle) · **part 2** cockpit + HUD redesign (spec below), fixes #1 sign cards (en/ar) + #6 one speeding fine per street, **fps switch** in the speed test (vsync on/off, 60 cap) | curved road engine DONE (g3-a); the rest of v0.70 = next "Continue Rukhsa" · ✋ phone check after it |
+> | **v0.70 Roads + Cockpit** | **part 1** curved road engine (bends, junctions at any angle) · **part 2** cockpit + HUD redesign (spec below), fixes #1 sign cards (en/ar) + #6 one speeding fine per street, **fps switch** in the speed test (vsync on/off, 60 cap) | **ALL DONE** (g3-a roads, g3-b cockpit/HUD + fixes) · ✋ **waiting: owner's phone check of g3-b** (then label v0.70) → next = v0.80 |
 > | **v0.80 Real Jeddah** | real district from OpenStreetMap (Tahlia / Al-Rawdah area) + Makkah Road + desert highway link; dual carriageways merged into avenues, Saudi defaults for missing limits/lights; places incl. Al-Habib Press + palace plot; autopilot every route SAR 0; fps on the bigger map. Owner may need to download one OSM export (ask with exact steps). 2–3 windows | — |
 > | **v0.85 Traffic** | city + highway traffic on lane paths (old G3 list: lanes, lights, STOP, give way, roundabouts (N4 ≤ 1.5 laps), signals, honk, zebra, bumps, works, gridlock breakers; highway lane changes, overtaking, trucks right, polite/normal/stubborn 15/78/7 %), crashes P11, rules R3 give way + roundabout entry, R12 high beam, R13 highway, horns from Drive sounds (licences checked) | ✋ phone check |
 > | **v0.90 Engine** | 60 fps work (#2: vsync / frame pacing / fixed per-frame cost), loading < 5 s (#3: time each stage, cache the built world, bake signs once), auto-updater (content pack, Restart now / Later, Settings → Check for updates), settings complete + saved, offline | — |
@@ -22,6 +22,24 @@
 > when not touched, full when touched, one icon style, round corners. FPS box hidden unless Show FPS / test mode. Red pulse = thin edge
 > band, never over the dash. One style everywhere (font, sizes, radius, dark glass panels, spacing grid); chase view gets the same top row
 > + toasts. Check: screenshots 2400×1080 + a narrow screen, cockpit + chase, nothing overlapping; owner: clearly better than web v0.42.
+>
+> **v0.70 rest DONE (4 Dec 2026, build g3-b): cockpit + HUD redesign + fixes.** ui.gd HUD rewritten to the spec: one style (dark glass
+> `_glass()`, 12 px corners, 8 px grid `M`/`GAP`); top-left `status` block = [speed, chase only] [limit sign] [fines + mistakes];
+> cockpit top-centre = smaller rear mirror with the side mirrors attached (`place_mirrors` keeps clear of status + GPS); top-right =
+> compact GPS (`set_gps(kind, distance, what · street)`) + mini-map under it (the disc is the Map button, "MAP" tab; a canvas shader cuts
+> everything to the disc — roads/route used to run across the whole screen); toasts = one left column, slide in/out (`_push`/`_leave`),
+> max 2 when there is room above the wheel group (`ctl.left_top()`), priority `RANK` (a sign card never pushes out a fine). Dash =
+> slim curved strip `UI.dash_rect()` (18 % of the height, between the control groups): one round speedo (thin speed arc, digital speed,
+> gear letter, thin rev arc), lamps on the wings only while on. Red pulse = 16–20 px band top + sides (pixel shader, never over the dash).
+> Controls: rest at 35 % (`IDLE_A`, scaled by Fainter/Stronger), full while touched; lit signals / hazard / belt warning always clear;
+> one icon style (rounded squares, vector icons; top-right = 2×2 grid pause · camera (C/D/E) · belt · lights); `scale_k` = min(height,
+> width) so 4:3 / tablet screens no longer overlap. Cockpit camera unchanged (the bonnet now shows above the slimmer dash).
+> Fix #1: sign cards = `.en` title + `.ar` line. Fix #6: speeding key = street name + limit (`RUN.spd`), cleared when you drop to the
+> limit (test "speeding over 3 pieces … = 1 fine"). FPS switch: setting Graphics → Frame pacing (`SET.pace` vsync / free60 = vsync off
+> + 60 cap / adaptive, `apply_pace()`); the speed test now has "City vsync off 60" and "City adaptive" phases + screen Hz + pace in its line.
+> Screenshots checked at 2400×1080 and 1024×768, cockpit + chase + night. 125 tests.
+> **Phone check (✋) for the owner:** cockpit + chase look, toasts, mini-map tap, controls fade, and one speed test line (shows whether
+> vsync off / adaptive beats 38 fps — that decides #2 in v0.90).
 >
 > **v0.70 part 1 DONE (4 Dec 2026, build g3-a): curved road engine.** Map format: a road may have `via: [[x, y], ...]` + `r` (bend radius,
 > default 60 m): every via corner becomes an arc (roads = straights + arcs). net.gd keeps each edge's centre line (`pts`, ~1 m) + headings

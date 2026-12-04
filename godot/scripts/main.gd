@@ -4,7 +4,7 @@ extends Node3D
 ## The loop runs like the web game's v0.35: each frame n = ceil(frameDt / STEP) equal physics steps (each <= 1/90 s),
 ## so every frame shows the true state (no judder).
 
-const BUILD := "g3-a"
+const BUILD := "g3-b"
 const STEP := 1.0 / 90.0
 const QUALITY := [   # 3D picture height in pixels (the screen's own size at most), fog / view distance, sun shadows (PC only)
 	{"name": "high", "h": 1080, "fog": 700.0, "shadow": true, "sd": 90.0},
@@ -67,6 +67,7 @@ func _ready() -> void:
 	if G.SET.get("cam") == "bonnet":
 		G.SET.cam = "cockpit"
 	_fonts()
+	apply_pace(G.SET.get("pace", "vsync"))
 	atmos = Atmos.new(); add_child(atmos)
 	cam.near = 0.3; cam.far = 760.0
 	add_child(cam); cam.current = true
@@ -253,7 +254,7 @@ func _visuals(delta: float) -> void:
 		ui.chip.visible = drive.offroad
 		ui.set_fines(drive.rules.total_min(), drive.rules.total_max(), drive.rules.RUN.mistakes.size())
 		ui.set_pulse(drive.rules.total_min() > int(G.tune("fines.pulseSar", 1500)), Time.get_ticks_msec() / 1000.0)
-		ui.layout_hud(ctl.right_column_x())
+		ui.layout_hud(ctl.right_column_x(), ctl.left_top())
 		_gps(delta)
 		_slow_t -= delta
 		if _slow_t <= 0.0:
@@ -262,7 +263,6 @@ func _visuals(delta: float) -> void:
 			_sign_cards()
 			_over_chime(0.25)
 		world.update_walkers(drive.rules, Vector2(sim.x, sim.y))
-		ctl.fade = 0.45 if G.SET.get("cam") == "cockpit" else 1.0
 		ui.dash_span = ctl.free_span()
 		ui.set_cockpit(G.SET.get("cam") == "cockpit", {"kmh": absf(sim.v) * 3.6, "rpm": sim.rpm, "red": float(G.car().sound.redline), "sel": sim.sel if sim.engine else "OFF",
 			"ind": ind, "blink": blink, "beam": eff_beam, "belt": belt, "haz": haz, "park": sim.park and sim.engine})
@@ -475,6 +475,17 @@ func _apply_quality(first := false) -> void:
 	atmos.set_fog(q.fog)
 	atmos.set_shadows(q.shadow and not G.is_phone(), q.sd)
 
+## frame pacing (fix list #2): "vsync" = wait for the screen (default), "free60" = no vsync + 60 fps cap,
+## "adaptive" = vsync, but a late frame is shown at once. The speed test measures the city with each one.
+func apply_pace(p: String) -> void:
+	match p:
+		"free60":
+			DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED); Engine.max_fps = 60
+		"adaptive":
+			DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ADAPTIVE); Engine.max_fps = 0
+		_:
+			DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED); Engine.max_fps = 0
+
 ## share of the screen's pixels drawn in 3D (then stretched): the level's picture height / the screen's real height
 func render_scale() -> float:
 	var sh := float(DisplayServer.window_get_size().y)
@@ -627,6 +638,7 @@ func _on_action(name: String, arg) -> void:
 			match key:
 				"time": _apply_time()
 				"quality": _apply_quality(true)
+				"pace": apply_pace(arg[1])
 				"snd": snd.on = arg[1]
 				"tex", "carDetail":
 					G.SET["_autostart"] = true
@@ -636,7 +648,9 @@ func _on_action(name: String, arg) -> void:
 # ---------------------------------------------------------------- one-tap speed test (pause -> Drive -> Speed test)
 ## The car drives itself along fixed stretches (no input needed) while each phase is timed. Result: one line to send.
 ## Phases: city at your quality · city at "lowest" · city with only the roads (scenery hidden) · desert highway.
-const BENCH := [["City", -1, true, 9.0], ["City lowest", 3, true, 7.0], ["Roads only", 3, false, 6.0], ["Highway", -1, true, 8.0]]
+## 5th column: frame pacing for that phase ("" = your setting) — the fps switch: the same city with vsync off + 60 cap and adaptive
+const BENCH := [["City", -1, true, 9.0, ""], ["City vsync off 60", -1, true, 7.0, "free60"], ["City adaptive", -1, true, 7.0, "adaptive"],
+	["City lowest", 3, true, 7.0, ""], ["Roads only", 3, false, 6.0, ""], ["Highway", -1, true, 8.0, ""]]
 func _bench_start() -> void:
 	if state == "pause":
 		_toggle_pause()
@@ -665,6 +679,7 @@ func _bench_next() -> void:
 	var ph: Array = BENCH[bench.i]
 	q_level = bench.q0 if int(ph[1]) < 0 else int(ph[1])
 	_apply_quality()
+	apply_pace(str(ph[4]) if str(ph[4]) != "" else G.SET.get("pace", "vsync"))
 	for nm in ["Buildings", "Palms", "Lamps", "LampPools"]:
 		var nd := world.get_node_or_null(nm)
 		if nd:
@@ -690,16 +705,21 @@ func _bench_step(delta: float) -> void:
 	if b.t >= b.dur:
 		_bench_next()
 
+func _hz_text() -> String:
+	var hz := DisplayServer.screen_get_refresh_rate()
+	return ("%d Hz" % roundi(hz)) if hz > 1.0 and hz < 1000.0 else "? Hz"
+
 func _bench_end() -> void:
 	for nm in ["Buildings", "Palms", "Lamps", "LampPools"]:
 		var nd := world.get_node_or_null(nm)
 		if nd:
 			nd.visible = nm != "LampPools" or atmos.time == "night"
 	q_level = bench.q0; _apply_quality()
+	apply_pace(G.SET.get("pace", "vsync"))
 	G.SET.cam = bench.cam0
 	var fr := maxf(float(bench.get("frames", 1)), 1.0)
 	var ws := DisplayServer.window_get_size()
-	var line := "%s · CPU %.1f ms · GPU %.1f ms · screen %dx%d · menu %.1f s · city %.1f s · %s" % [" · ".join(bench.res), bench.get("cpu", 0.0) / fr, bench.get("gpu", 0.0) / fr, ws.x, ws.y, load_ms / 1000.0, city_ms / 1000.0, BUILD]
+	var line := "%s · CPU %.1f ms · GPU %.1f ms · screen %dx%d %s · pace %s · menu %.1f s · city %.1f s · %s" % [" · ".join(bench.res), bench.get("cpu", 0.0) / fr, bench.get("gpu", 0.0) / fr, ws.x, ws.y, _hz_text(), G.SET.get("pace", "vsync"), load_ms / 1000.0, city_ms / 1000.0, BUILD]
 	bench.line = line
 	print("SPEEDTEST ", line)
 	state = "play"; ctl.visible = true; ui.show_play()
@@ -744,9 +764,15 @@ func _sign_cards() -> void:
 		var key: String = sg.key
 		if key.begins_with("speed:"):
 			continue    # limit signs show in the speed box
-		var nm: String = str(names.get(key, ""))
+		var nv = names.get(key, "")
+		var nm := ""
+		var ar := ""
+		if nv is Dictionary:   # signs.json names: {"en", "ar", "tr"} (fix #1: the card showed the raw JSON)
+			nm = str(nv.get("en", "")); ar = str(nv.get("ar", ""))
+		else:
+			nm = str(nv)
 		if nm != "":
-			ui.card("sign", nm, "", "", "", world.signs.card_tex(key), 2.2)
+			ui.card("sign", nm, "", ar, "", world.signs.card_tex(key), 2.6)
 	for k in _shown_signs.keys():
 		if drive.t - float(_shown_signs[k]) > 40.0:
 			_shown_signs.erase(k)
@@ -833,26 +859,29 @@ func _gps(delta: float) -> void:
 			i = route.get_meta("last_i", -1) if route.has_meta("last_i") else -1
 		route.set_meta("last_i", i)
 		var stp := route.next_step(i, NP.s)
+		# v0.70 compact GPS: big line = distance, small line = what to do + street
+		var dist_t := func(dd: float) -> String: return "Now" if dd < 15.0 else ("%d m" % _round_d(dd) if dd < 1000.0 else "%.1f km" % (dd / 1000.0))
 		if stp.is_empty():
 			ui.set_gps("free", route.label, "Follow the green line")
 		elif stp.kind == "arrive":
-			ui.set_gps("arrive", "Arrive: " + route.label, "%d m" % roundi(stp.dist))
+			ui.set_gps("arrive", dist_t.call(stp.dist), "Arrive: " + route.label)
 			if stp.dist < 12.0 and absf(sim.v) < 0.6:
 				ui.card("good", "✓ You have arrived", route.label, "", "", null, 3.0)
 				snd.play("good", -6.0)
 				_route_clear()
 		elif stp.kind == "ring":
-			ui.set_gps("ring%d" % stp.exit, ("Now: " if stp.dist < 15.0 else "In %d m: " % _round_d(stp.dist)) + "roundabout, exit %d" % stp.exit, ("onto " + stp.name) if stp.name != "" else _km(route.remaining(i, NP.s)))
+			ui.set_gps("ring%d" % stp.exit, dist_t.call(stp.dist), "Roundabout, exit %d" % stp.exit + ((" · " + stp.name) if stp.name != "" else ""))
 		else:
-			var head: String = ("Now: " if stp.dist < 15.0 else "In %d m: " % _round_d(stp.dist)) + TURN_WORDS[stp.kind]
-			ui.set_gps(stp.kind, head, ("onto " + stp.name) if stp.name != "" else _km(route.remaining(i, NP.s)))
+			var what: String = TURN_WORDS[stp.kind]
+			what = what.substr(0, 1).to_upper() + what.substr(1)
+			ui.set_gps(stp.kind, dist_t.call(stp.dist), what + ((" · " + stp.name) if stp.name != "" else ""))
 	else:
 		var nm := ""
 		if not NP.node.is_empty():
 			nm = str(NP.node.get("name", ""))
 		elif not NP.e.is_empty():
 			nm = str(NP.e.get("name", ""))
-		ui.set_gps("free", nm if nm != "" else "Jeddah", "Free drive · tap Map for a destination")
+		ui.set_gps("free", nm if nm != "" else "Jeddah", "Tap the map for a destination")
 	_mini_t -= delta
 	if _mini_t <= 0.0:
 		_mini_t = 0.1

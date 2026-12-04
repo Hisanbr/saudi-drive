@@ -24,10 +24,11 @@ const DEF := [
 	["gas", "gas", "rb", 16, 14, 92, 210],
 	["left", "left", "lb", 16, 74, 80, 80],
 	["right", "right", "lb", 108, 74, 80, 80],
-	["pause", "tap:pause", "rt", 12, 10, 74, 30],
-	["cam", "tap:cam", "rt", 12, 44, 74, 30],
-	["belt", "tap:belt", "rt", 12, 78, 74, 30],
-	["lights", "tap:lights", "rt", 12, 112, 74, 30],
+	# v0.70: one icon style — a 2 x 2 grid of round-cornered icon buttons in the top-right corner
+	["pause", "tap:pause", "rt", 10, 8, 36, 36],
+	["cam", "tap:cam", "rt", 52, 8, 36, 36],
+	["belt", "tap:belt", "rt", 10, 50, 36, 36],
+	["lights", "tap:lights", "rt", 52, 50, 36, 36],
 ]
 
 var IN := {"gas": 0.0, "brake": 0.0, "left": 0.0, "right": 0.0, "horn": 0.0, "flash": 0.0, "lookL": 0.0, "lookR": 0.0}
@@ -48,7 +49,8 @@ var show_touch := true
 var sim: CarSim             # for the shifter / lamps look
 var lamps := {"ind": 0, "haz": false, "belt": false, "beam": 0, "blink": false}
 var font: Font
-var fade := 1.0            # cockpit view: controls faded (like the web) so the dashboard and road show through
+var fade := 1.0            # (kept for callers) extra fade factor
+const IDLE_A := 0.35       # v0.70: controls rest at ~35 % opacity and come up to full while a finger is on them
 var rects := {}
 
 func _ready() -> void:
@@ -64,7 +66,8 @@ func lock_rad() -> float:
 	return deg_to_rad(d)
 
 func scale_k() -> float:
-	return size.y / DESIGN_H * float(G.SET.get("btnSize", 1.0))
+	# by the smaller of height and width (tablets / 4:3 screens: by height alone the groups ran into each other)
+	return minf(size.y / DESIGN_H, size.x / 844.0) * float(G.SET.get("btnSize", 1.0))
 
 func visible_ctl(id: String) -> bool:
 	if not show_touch:
@@ -309,27 +312,43 @@ func _process(dt: float) -> void:
 	var pulse := 0
 	if sim and not sim.engine:
 		pulse = int(Time.get_ticks_msec() / 120)   # the KEY cell pulses while the engine is off
-	var sig := [IN.gas, IN.brake, IN.left, IN.right, IN.horn, IN.flash, IN.lookL, IN.lookR, snappedf(wheel_v, 0.002), lamps.hash(), _flash_t.size(),
+	var sig := [IN.gas, IN.brake, IN.left, IN.right, IN.horn, IN.flash, IN.lookL, IN.lookR, snappedf(wheel_v, 0.002), lamps.hash(), _flash_t.size(), wheel_id >= 0,
 		sim.engine if sim else false, sim.sel if sim else "", fade, editing, size, G.SET.get("btnSize", 1.0), G.SET.get("btnAlpha", 0.85), G.SET.get("layout", {}).hash(),
 		G.SET.get("ctl", ""), G.SET.get("side", ""), G.SET.get("cam", ""), pulse, show_touch]
 	if sig != _sig:
 		_sig = sig
 		queue_redraw()
 
+## top of the lower-left control group (the toast column must end above it)
+func left_top() -> float:
+	_layout()
+	var t := size.y
+	for id in rects:
+		var r: Rect2 = rects[id].r
+		if r.get_center().x < size.x / 2 and r.get_center().y > size.y * 0.3:
+			t = minf(t, r.position.y)
+	return t
+
 ## left edge of the top-right button column (the HUD keeps its mini-map left of it)
 func right_column_x() -> float:
 	_layout()
-	if rects.has("pause"):
-		return rects.pause.r.position.x
-	return size.x - 12.0
+	var x := size.x - 12.0
+	for id in ["pause", "cam", "belt", "lights"]:
+		if rects.has(id):
+			x = minf(x, rects[id].r.position.x)
+	return x
 
 func _draw() -> void:
 	_layout()
-	var alpha := float(G.SET.get("btnAlpha", 0.85)) * fade
+	# resting controls are faint (35 % at the default strength; Fainter / Stronger in the editor scale it), full while touched
+	var full := minf(1.0, float(G.SET.get("btnAlpha", 0.85)) / 0.85)
+	var idle := clampf(IDLE_A * float(G.SET.get("btnAlpha", 0.85)) / 0.85, 0.15, 1.0) * fade
 	for id in rects:
 		var r: Rect2 = rects[id].r
 		var k: String = rects[id].k
 		var on: bool = (IN.get(k, 0.0) > 0.0) or _flash_t.has(id) or (editing and not _drag.is_empty() and _drag.id == id)
+		var touched: bool = on or (id == "wheel" and wheel_id >= 0) or (id == "shifter" and _flash_t.has(id))
+		var alpha := full if (touched or editing) else idle
 		match id:
 			"wheel": _draw_wheel(r, alpha)
 			"shifter": _draw_shifter(r, alpha)
@@ -349,73 +368,66 @@ func _label(r: Rect2, t: String, col := Color.WHITE, fs := 0) -> void:
 	var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, s).x
 	draw_string(font, r.get_center() + Vector2(-w / 2, s * 0.36), t, HORIZONTAL_ALIGNMENT_LEFT, -1, s, col)
 
+## one style for every button: dark glass, rounded corners (30 % of the short side), white vector icon
+func _btn_base(r: Rect2, fill: Color, a: float) -> void:
+	_panel(r, fill, Color(1, 1, 1, 0.32 * a), minf(r.size.x, r.size.y) * 0.3)
+
 func _draw_button(r: Rect2, id: String, on: bool, a: float) -> void:
-	var fill := Color(0.08, 0.09, 0.1, 0.55 * a)
-	var edge := Color(1, 1, 1, 0.35 * a)
-	var txt := ""
+	var fill := Color(0.05, 0.06, 0.07, 0.6 * a)
+	if on:
+		fill = Color(1, 1, 1, 0.38 * a)
+	var col := Color(1, 1, 1, a)
 	match id:
 		"bL", "bR":
 			var mine: bool = (lamps.ind == -1 and id == "bL") or (lamps.ind == 1 and id == "bR") or lamps.haz
 			if mine and lamps.blink:
-				fill = Color(0.95, 0.6, 0.1, 0.85 * a)
-			_panel(r, fill, edge)
-			var c := r.get_center(); var s := r.size.y * 0.22
-			var dx := -1.0 if id == "bL" else 1.0
-			var tip := c + Vector2(dx * r.size.x * 0.3, 0)
-			draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-dx * s * 1.4, -s), tip + Vector2(-dx * s * 1.4, s)]), Color(1, 1, 1, a))
-			_label(Rect2(r.position + Vector2(-dx * r.size.x * 0.08, 0), r.size), "sig", Color(1, 1, 1, a), int(r.size.y * 0.32))
-			return
+				fill = Color(0.2, 0.85, 0.35, maxf(0.8, a))   # a lit signal is always clear, even when the button rests
+				col.a = 1.0
+			_btn_base(r, fill, a)
+			_arrow(r.get_center(), -1.0 if id == "bL" else 1.0, r.size.y * 0.26, col)
+		"left", "right":
+			_btn_base(r, fill, a)
+			_arrow(r.get_center(), -1.0 if id == "left" else 1.0, r.size.y * 0.22, col)
 		"haz":
 			if lamps.haz and lamps.blink:
-				fill = Color(0.9, 0.2, 0.15, 0.85 * a)
-			_panel(r, fill, edge)
-			var c2 := r.get_center(); var s2 := r.size.y * 0.3
-			var tri := PackedVector2Array([c2 + Vector2(0, -s2), c2 + Vector2(s2 * 1.1, s2 * 0.8), c2 + Vector2(-s2 * 1.1, s2 * 0.8), c2 + Vector2(0, -s2)])
-			draw_polyline(tri, Color(0.95, 0.25, 0.2, a), maxf(2.0, s2 * 0.18), true)
+				fill = Color(0.9, 0.2, 0.15, maxf(0.8, a))
+			_btn_base(r, fill, a)
+			var c2 := r.get_center(); var s2 := r.size.y * 0.28
+			var rc := Color(1, 1, 1, maxf(a, 0.9)) if lamps.haz and lamps.blink else Color(0.95, 0.3, 0.25, a)
+			draw_polyline(PackedVector2Array([c2 + Vector2(0, -s2), c2 + Vector2(s2 * 1.1, s2 * 0.8), c2 + Vector2(-s2 * 1.1, s2 * 0.8), c2 + Vector2(0, -s2)]), rc, maxf(2.0, s2 * 0.18), true)
 			var s3 := s2 * 0.45
-			draw_polyline(PackedVector2Array([c2 + Vector2(0, -s3 * 0.6), c2 + Vector2(s3 * 1.1, s3 * 1.3), c2 + Vector2(-s3 * 1.1, s3 * 1.3), c2 + Vector2(0, -s3 * 0.6)]), Color(0.95, 0.25, 0.2, a), maxf(1.5, s2 * 0.12), true)
-			return
-		"horn", "flash", "lkL", "lkR":
-			if on:
-				fill = Color(1, 1, 1, 0.45 * a)
-			if id == "horn" or id == "flash":
-				draw_circle(r.get_center(), r.size.x / 2, fill)
-				draw_arc(r.get_center(), r.size.x / 2, 0, TAU, 32, edge, 2.0, true)
-			else:
-				_panel(r, fill, edge)
-			_icon(id, r, Color(1, 1, 1, a))
-			return
-		"left": txt = "◀"
-		"right": txt = "▶"
-		"pause": txt = "II"
-		"cam": txt = "Chase" if G.SET.get("cam", "chase") == "chase" else ("Cockpit" if G.SET.cam == "cockpit" else "Driver")
+			draw_polyline(PackedVector2Array([c2 + Vector2(0, -s3 * 0.6), c2 + Vector2(s3 * 1.1, s3 * 1.3), c2 + Vector2(-s3 * 1.1, s3 * 1.3), c2 + Vector2(0, -s3 * 0.6)]), rc, maxf(1.5, s2 * 0.12), true)
 		"belt":
-			txt = "Belt ✓" if lamps.belt else "Belt"
 			if not lamps.belt:
-				fill = Color(0.85, 0.1, 0.12, 0.9 * a)
-		"lights": txt = ["Lights off", "Low beam", "High beam"][int(lamps.beam)]
-	if on:
-		fill = Color(1, 1, 1, 0.45 * a)
-	var round := absf(r.size.x - r.size.y) < r.size.x * 0.12
-	if round:
-		draw_circle(r.get_center(), r.size.x / 2, fill)
-		draw_arc(r.get_center(), r.size.x / 2, 0, TAU, 32, edge, 2.0, true)
-	else:
-		_panel(r, fill, edge)
-	_label(r, txt, Color(1, 1, 1, a), int(clampf(r.size.y * 0.34, 9, 15)) if round else 0)
+				fill = Color(0.85, 0.12, 0.12, maxf(0.85, a))   # warning: always clear
+				col.a = 1.0
+			_btn_base(r, fill, a)
+			_icon("belt", r, col)
+		"lights":
+			_btn_base(r, fill, a)
+			_icon("lights", r, col)
+		_:
+			_btn_base(r, fill, a)
+			_icon(id, r, col)
+
+## a signal-style arrow (stem + head)
+func _arrow(c: Vector2, dir: float, s: float, col: Color) -> void:
+	var tip := c + Vector2(dir * s * 1.3, 0)
+	draw_colored_polygon(PackedVector2Array([tip, c + Vector2(dir * s * 0.1, -s), c + Vector2(dir * s * 0.1, -s * 0.42), c + Vector2(-dir * s * 1.2, -s * 0.42),
+		c + Vector2(-dir * s * 1.2, s * 0.42), c + Vector2(dir * s * 0.1, s * 0.42), c + Vector2(dir * s * 0.1, s)]), col)
 
 func _draw_pedal(r: Rect2, id: String, a: float) -> void:
 	var gas := id == "gas"
 	var edge := Color(0.45, 0.9, 0.55, 0.9 * a) if gas else Color(0.95, 0.45, 0.45, 0.9 * a)
-	_panel(r, Color(0.08, 0.09, 0.1, 0.5 * a), edge, 14)
+	_panel(r, Color(0.05, 0.06, 0.07, 0.6 * a), edge, minf(r.size.x * 0.22, 22.0))
 	var amt: float = IN.get(id, 0.0)
 	if amt > 0.0:
 		var fr := Rect2(Vector2(r.position.x + 3, r.end.y - 3 - (r.size.y - 6) * amt), Vector2(r.size.x - 6, (r.size.y - 6) * amt))
-		_panel(fr, Color(edge.r, edge.g, edge.b, 0.4 * a), Color(0, 0, 0, 0), 12)
+		_panel(fr, Color(edge.r, edge.g, edge.b, 0.4 * a), Color(0, 0, 0, 0), minf(r.size.x * 0.2, 20.0))
 	for i in 6:
 		var yy := r.position.y + r.size.y * (0.12 + 0.1 * i)
 		draw_line(Vector2(r.position.x + r.size.x * 0.2, yy), Vector2(r.end.x - r.size.x * 0.2, yy), Color(1, 1, 1, 0.18 * a), 2.0)
-	_label(Rect2(Vector2(r.position.x, r.end.y - 34 * scale_k()), Vector2(r.size.x, 30 * scale_k())), "GAS" if gas else "BRAKE", Color(1, 1, 1, a), int(15 * scale_k()))
+	_label(Rect2(Vector2(r.position.x, r.end.y - 30 * scale_k()), Vector2(r.size.x, 26 * scale_k())), "GAS" if gas else "BRAKE", Color(1, 1, 1, a), int(11 * scale_k()))
 
 func _draw_wheel(r: Rect2, a: float) -> void:
 	var c := r.get_center()
@@ -431,7 +443,7 @@ func _draw_wheel(r: Rect2, a: float) -> void:
 	draw_circle(top, 8, Color(1.0, 0.8, 0.1, a))
 
 func _draw_shifter(r: Rect2, a: float) -> void:
-	_panel(r, Color(0.08, 0.09, 0.1, 0.6 * a), Color(1, 1, 1, 0.3 * a), 12)
+	_panel(r, Color(0.05, 0.06, 0.07, 0.6 * a), Color(1, 1, 1, 0.32 * a), minf(r.size.x * 0.3, 14.0))
 	var cells := ["K", "P", "R", "N", "D"]
 	var h := r.size.y / cells.size()
 	for i in cells.size():
@@ -486,6 +498,36 @@ func _icon(id: String, r: Rect2, col: Color) -> void:
 			for k in [-1, 0, 1]:
 				var d := Vector2(cos(k * 0.45), sin(k * 0.45))
 				draw_line(c + Vector2(s * 0.5, 0) + d * s * 0.2, c + Vector2(s * 0.5, 0) + d * s * 0.85, Color(1.0, 0.92, 0.5, col.a), lw * 0.8, true)
+		"pause":
+			for ex in [-s * 0.38, s * 0.38]:
+				draw_rect(Rect2(c + Vector2(ex - s * 0.17, -s * 0.62), Vector2(s * 0.34, s * 1.24)), col)
+		"cam":
+			# camera body + lens; a small letter says the view you are in (C = chase, D = cockpit dash, E = driver's eye)
+			var body := Rect2(c + Vector2(-s * 0.95, -s * 0.55), Vector2(s * 1.9, s * 1.2))
+			_panel(body, Color(0, 0, 0, 0), col, s * 0.25)
+			draw_rect(Rect2(c + Vector2(-s * 0.35, -s * 0.78), Vector2(s * 0.7, s * 0.24)), col)
+			draw_arc(c + Vector2(0, s * 0.05), s * 0.36, 0, TAU, 18, col, lw * 0.8, true)
+			var v: String = G.SET.get("cam", "chase")
+			var lt: String = "C" if v == "chase" else ("D" if v == "cockpit" else "E")
+			var fs := int(s * 0.62)
+			draw_string(font, c + Vector2(s * 0.62, s * 1.05), lt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+		"belt":
+			# seated figure with the belt across
+			draw_circle(c + Vector2(-s * 0.1, -s * 0.72), s * 0.24, col)
+			draw_line(c + Vector2(-s * 0.15, -s * 0.42), c + Vector2(-s * 0.3, s * 0.35), col, lw * 1.3, true)
+			draw_line(c + Vector2(-s * 0.3, s * 0.35), c + Vector2(s * 0.55, s * 0.42), col, lw * 1.3, true)
+			draw_line(c + Vector2(s * 0.55, s * 0.42), c + Vector2(s * 0.6, s * 0.95), col, lw * 1.3, true)
+			draw_line(c + Vector2(-s * 0.7, -s * 0.5), c + Vector2(s * 0.45, s * 0.2), Color(col.r, col.g, col.b, col.a * 0.85), lw, true)
+		"lights":
+			# headlamp: a "D" with rays — off = dim, low beam = green rays pointing down, high beam = blue straight rays
+			var bm := int(lamps.beam)
+			var lc := col if bm == 0 else (Color(0.35, 1.0, 0.45, maxf(col.a, 0.9)) if bm == 1 else Color(0.4, 0.65, 1.0, maxf(col.a, 0.9)))
+			var lx := c + Vector2(s * 0.35, 0)
+			draw_arc(lx, s * 0.6, -PI / 2, PI / 2, 14, lc, lw, true)
+			draw_line(lx + Vector2(0, -s * 0.6), lx + Vector2(0, s * 0.6), lc, lw)
+			for k in 3:
+				var yy := -s * 0.45 + k * s * 0.45
+				draw_line(c + Vector2(-s * 0.95, yy + (s * 0.22 if bm == 1 else 0.0)), c + Vector2(-s * 0.1, yy), lc, lw * 0.9, true)
 		"lkL", "lkR":
 			var dir := -1.0 if id == "lkL" else 1.0
 			var ec := c + Vector2(-dir * s * 0.35, 0)

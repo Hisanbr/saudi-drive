@@ -287,10 +287,15 @@ func _speed(dt: float, kmh: float) -> void:
 		elif RUN.t - float(T.drop) > 10.0:
 			T.drop = null
 	var over := kmh - lim
+	# fix #6: one speeding fine per street + limit until you drop under the limit (each road piece used to fine again)
+	var en: Dictionary = NP.e
+	var street: String = str(en.get("name", "")) if not en.is_empty() else ""
+	var zk: String = (street if street != "" else str(NP.lz)) + ":%d" % lim
+	if kmh <= lim:
+		RUN.spd.erase(zk)
 	T.over = (T.over + dt) if over > 2.0 else 0.0
 	if T.over > 1.2:
 		var tier := speed_tier(lim, over)
-		var zk: String = NP.lz
 		if not tier.is_empty():
 			var old = RUN.spd.get(zk)
 			if old == null:

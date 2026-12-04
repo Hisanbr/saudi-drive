@@ -276,14 +276,13 @@ func t_touch() -> void:
 	# cockpit dashboard strip never covers a control (owner: it covered D and HORN in g1-a)
 	c._layout()
 	var span := c.free_span()
-	var h := clampf(390 * 0.27, 96, 200)
-	var w := minf(span.y - span.x, h * 3.6)
-	var dash := Rect2(Vector2((span.x + span.y) / 2 - w / 2, 390 - h), Vector2(w, h))
+	var dash := UI.dash_rect(span, c.size.x, c.size.y)
+	var w := dash.size.x
 	var hitc := []
 	for id in c.rects:
 		if c.rects[id].r.intersects(dash):
 			hitc.append(id)
-	ok(hitc.is_empty() and w > 250, "cockpit dashboard (%d px wide) covers no control %s" % [w, hitc])
+	ok(hitc.is_empty() and w >= dash.size.y * 3.0, "cockpit dashboard (%d px wide) covers no control %s" % [w, hitc])
 	ok(absf(float(G.tune("view.quickLook", 0)) - 1.0) < 0.001, "quick look turns 1.0 rad (~57°), from tuning.json")
 	c.queue_free()
 
@@ -351,6 +350,27 @@ func t_rules() -> void:
 	d = _rd(); d.place(ave, 30.0, _lane(ave, 1), 1, 95.0); run_r(d, 3.0, 0.6, 0.0)
 	var sp: Array = d.rules.RUN.fines.filter(func(f): return f.key == "speed")
 	ok(sp.size() == 1 and int(sp[0].min) >= 300, "speeding 95 in a %d zone -> %s" % [ave.lim[10], sp.map(func(f): return "%d-%d" % [f.min, f.max])])
+	# fix #6: one speeding fine per street + limit across its road pieces (until you drop under the limit)
+	var pair := []
+	for e1 in d.net.edges:
+		if e1.name != "" and pair.is_empty():
+			for e2 in d.net.edges:
+				if e2.id != e1.id and e2.name == e1.name and int(e2.lim[5]) == int(e1.lim[5]):
+					pair = [e1, e2]; break
+	d = _rd()
+	var R6: Rules = d.rules
+	for k in 3:   # piece A, piece B, piece A again, all over the limit
+		var ek: Dictionary = pair[k % 2]
+		R6.NP.e = ek; R6.NP.lim = int(ek.lim[5]); R6.NP.lz = ek.lz[5]
+		for i in 200:
+			R6.RUN.t += 0.01; R6._speed(0.01, float(ek.lim[5]) + 40.0)
+	var n1: int = R6.RUN.fines.filter(func(f): return f.key == "speed").size()
+	R6._speed(0.01, float(pair[0].lim[5]) - 5.0)   # under the limit: the street's speeding episode ends
+	R6.RUN.t += 50.0
+	for i in 200:
+		R6.RUN.t += 0.01; R6._speed(0.01, float(pair[0].lim[5]) + 40.0)
+	var n2: int = R6.RUN.fines.filter(func(f): return f.key == "speed").size()
+	ok(n1 == 1 and n2 == (2 if R6.free_drive else 1), "speeding over 3 pieces of %s = %d fine, again after slowing down = %d" % [pair[0].name, n1, n2])
 	# lane change without / with signal
 	d = _rd(); d.place(ave, 40.0, _lane(ave, 1), 1, 45.0); run_r(d, 1.0, 0.3, 0.0); run_r(d, 1.4, 0.3, 0.0, -0.06); run_r(d, 2.0, 0.3, 0.0, 0.03)
 	ok("signal" in fines_of(d), "lane change, no signal -> fine %s" % [fines_of(d)])

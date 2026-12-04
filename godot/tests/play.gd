@@ -43,12 +43,20 @@ func _ready() -> void:
 		await get_tree().process_frame
 	await _shot("map")
 	main.ui.mapper._btn("close")
+	# a fine + a sign card in the toast column (layout check)
+	main._on_fine({"en": "Ran a red light", "ar": "قطع الإشارة الحمراء", "min": 3000, "max": 6000, "sign": "", "key": "redlight"})
+	main.ui.card("sign", "No entry", "", "ممنوع الدخول", "", null, 4.0)
 	for cm in ["cockpit", "driver"]:
 		G.SET.cam = cm
 		for i in 25:
 			await get_tree().process_frame
 		await _shot("drive-" + cm)
 	G.SET.cam = "chase"
+	for i in 10:
+		await get_tree().process_frame
+	await _shot("drive-chase2")
+	if args.has("nobench"):
+		get_tree().quit(); return
 	# speed test runs to the end and gives its line
 	main._bench_start()
 	var guard := 0

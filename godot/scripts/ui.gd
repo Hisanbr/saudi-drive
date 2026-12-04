@@ -80,61 +80,93 @@ func _panel_style(alpha := 0.72) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.05, 0.06, 0.07, alpha); sb.set_corner_radius_all(12); sb.set_content_margin_all(8)
 	return sb
 
-# ---------------------------------------------------------------- HUD
+# ---------------------------------------------------------------- HUD (v0.70 redesign)
+## One style everywhere: dark glass panels, 12 px corners, 8 px grid, one font. Layout (cockpit and chase share it):
+##   top-left  = one small block: [speed (chase only)] [limit sign] [fines total + mistakes]
+##   top-centre = cockpit only: a smaller rear mirror with the side mirrors attached
+##   top-right = GPS turn arrow + distance, mini-map under it (tap it = full map), then the 2 x 2 icon buttons
+##   left edge = one toast column under the block (max 2, never over the road, slides in and away)
+##   bottom centre = cockpit only: the slim curved dash strip (~18 % of the screen height) between the control groups
+const M := 12.0                    # screen margin
+const GAP := 8.0                   # spacing grid
+const TW := 290.0                  # toast width
+const GPS_W := 236.0
+const MINI := 112.0
+var status: PanelContainer
+var spd_box := VBoxContainer.new()
+var toast_room := 200.0            # height free for toasts (down to the wheel group)
+var cockpit_on := false
+var _last := {}                    # last texts set (labels only change when the text does)
+
+func _glass(alpha := 0.62) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.04, 0.05, 0.06, alpha); sb.set_corner_radius_all(12); sb.set_content_margin_all(GAP)
+	sb.content_margin_top = 5; sb.content_margin_bottom = 5
+	sb.border_color = Color(1, 1, 1, 0.1); sb.set_border_width_all(1)
+	return sb
+
+func _lbl(l: Label, fs: int, a := 1.0) -> void:
+	l.add_theme_font_size_override("font_size", fs); l.modulate = Color(1, 1, 1, a); l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
 func _build_hud() -> void:
-	var sp := PanelContainer.new(); sp.add_theme_stylebox_override("panel", _panel_style())
-	sp.position = Vector2(12, 10); sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", -6); sp.add_child(vb)
-	speed_lbl.add_theme_font_size_override("font_size", 34); speed_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	speed_lbl.custom_minimum_size = Vector2(110, 0)
-	gear_lbl.add_theme_font_size_override("font_size", 13); gear_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	gear_lbl.modulate = Color(1, 1, 1, 0.75)
-	vb.add_child(speed_lbl); vb.add_child(gear_lbl)
-	hud.add_child(sp)
-	limit_box = Control.new(); limit_box.position = Vector2(140, 14); limit_box.custom_minimum_size = Vector2(50, 50); limit_box.size = Vector2(50, 50)
+	# top-left block
+	status = PanelContainer.new(); status.add_theme_stylebox_override("panel", _glass()); status.position = Vector2(M, M - 4)
+	status.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 10); row.alignment = BoxContainer.ALIGNMENT_CENTER; status.add_child(row)
+	spd_box.add_theme_constant_override("separation", -6); row.add_child(spd_box)
+	_lbl(speed_lbl, 27); speed_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; speed_lbl.custom_minimum_size = Vector2(62, 0)
+	_lbl(gear_lbl, 11, 0.7); gear_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	spd_box.add_child(speed_lbl); spd_box.add_child(gear_lbl)
+	limit_box = Control.new(); limit_box.custom_minimum_size = Vector2(44, 44); limit_box.size = Vector2(44, 44)
 	limit_box.draw.connect(_draw_limit); limit_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hud.add_child(limit_box)
-	road_lbl.position = Vector2(200, 20); road_lbl.add_theme_font_size_override("font_size", 14); road_lbl.modulate = Color(1, 1, 1, 0.85)
-	road_lbl.add_theme_constant_override("outline_size", 4); road_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
-	hud.add_child(road_lbl)
-	# fines box (beside the speed box)
-	fines_box = PanelContainer.new(); var fst := _panel_style(0.72); fst.border_color = Color(0.85, 0.15, 0.15); fst.set_border_width_all(2)
-	fines_box.add_theme_stylebox_override("panel", fst); fines_box.position = Vector2(200, 10); fines_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var fv := VBoxContainer.new(); fv.add_theme_constant_override("separation", -4); fines_box.add_child(fv)
-	fines_lbl.add_theme_font_size_override("font_size", 20); fines_lbl.add_theme_color_override("font_color", Color(1.0, 0.45, 0.42))
-	mist_lbl.add_theme_font_size_override("font_size", 13); mist_lbl.modulate = Color(1, 1, 1, 0.8)
+	row.add_child(limit_box)
+	var fv := VBoxContainer.new(); fv.add_theme_constant_override("separation", -4); row.add_child(fv)
+	_lbl(fines_lbl, 17); _lbl(mist_lbl, 11, 0.72)
+	fines_lbl.custom_minimum_size = Vector2(96, 0)
 	fv.add_child(fines_lbl); fv.add_child(mist_lbl)
-	hud.add_child(fines_box)
-	limit_box.position = Vector2(140, 14)
-	# GPS bar (top centre)
-	gps = PanelContainer.new(); var gst := StyleBoxFlat.new(); gst.bg_color = Color(0.0, 0.42, 0.2, 0.95); gst.set_corner_radius_all(12)
-	gst.border_color = Color(1, 1, 1, 0.9); gst.set_border_width_all(2); gst.set_content_margin_all(6)
-	gps.add_theme_stylebox_override("panel", gst); gps.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var gh := HBoxContainer.new(); gh.add_theme_constant_override("separation", 10); gps.add_child(gh)
-	gps_icon = Control.new(); gps_icon.custom_minimum_size = Vector2(46, 46); gps_icon.draw.connect(_draw_gps_icon); gh.add_child(gps_icon)
-	var gv := VBoxContainer.new(); gv.add_theme_constant_override("separation", -4); gh.add_child(gv)
-	gps_main.add_theme_font_size_override("font_size", 19); gps_sub.add_theme_font_size_override("font_size", 14)
-	gps_main.custom_minimum_size = Vector2(230, 0)
+	fines_box = status
+	hud.add_child(status)
+	# GPS (top right, left of the buttons)
+	gps = PanelContainer.new(); var gst := _glass(0.7); gst.set_content_margin_all(6); gps.add_theme_stylebox_override("panel", gst)
+	gps.mouse_filter = Control.MOUSE_FILTER_IGNORE; gps.custom_minimum_size = Vector2(GPS_W, 0)
+	var gh := HBoxContainer.new(); gh.add_theme_constant_override("separation", GAP); gps.add_child(gh)
+	gps_icon = Control.new(); gps_icon.custom_minimum_size = Vector2(44, 44); gps_icon.draw.connect(_draw_gps_icon); gh.add_child(gps_icon)
+	var gv := VBoxContainer.new(); gv.add_theme_constant_override("separation", -4); gv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gv.alignment = BoxContainer.ALIGNMENT_CENTER; gh.add_child(gv)
+	_lbl(gps_main, 19); _lbl(gps_sub, 12, 0.78)
+	for l in [gps_main, gps_sub]:
+		l.clip_text = true; l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS; l.custom_minimum_size = Vector2(GPS_W - 70, 0)
 	gv.add_child(gps_main); gv.add_child(gps_sub)
 	hud.add_child(gps)
-	# mini-map + Map button
-	mini = Control.new(); mini.custom_minimum_size = Vector2(130, 130); mini.size = Vector2(130, 130); mini.draw.connect(_draw_mini)
+	# mini-map under the GPS; the whole disc is the Map button
+	mini = Control.new(); mini.custom_minimum_size = Vector2(MINI, MINI); mini.size = Vector2(MINI, MINI); mini.draw.connect(_draw_mini)
 	mini.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# everything drawn in the mini-map is cut to its disc (roads and the route used to run across the whole screen)
+	var msh := Shader.new()
+	msh.code = """shader_type canvas_item;
+uniform float r = 56.0;
+varying vec2 lp;
+void vertex() { lp = VERTEX; }
+void fragment() { if (length(lp - vec2(r)) > r) { discard; } }"""
+	var mm := ShaderMaterial.new(); mm.shader = msh; mm.set_shader_parameter("r", MINI / 2.0); mini.material = mm
 	hud.add_child(mini)
-	map_btn.text = "Map"; map_btn.pressed.connect(func(): action.emit("map-open", null))
+	map_btn.text = ""; map_btn.flat = true; map_btn.focus_mode = Control.FOCUS_NONE
+	for st in ["normal", "hover", "pressed", "focus"]:
+		map_btn.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	map_btn.pressed.connect(func(): action.emit("map-open", null))
 	root.add_child(map_btn)
+	# red pulse (owner N9): a thin band on the top and side edges only — never over the dash
 	pulse.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); pulse.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pulse.material = _pulse_mat(); hud.add_child(pulse); pulse.visible = false
-	toasts.position = Vector2(12, 104); toasts.custom_minimum_size = Vector2(300, 0); toasts.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	toasts.custom_minimum_size = Vector2(TW, 0); toasts.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	toasts.add_theme_constant_override("separation", 6)
 	hud.add_child(toasts)
-	fps_lbl.position = Vector2(14, 84); fps_lbl.add_theme_font_size_override("font_size", 12); fps_lbl.visible = false
+	_lbl(fps_lbl, 11, 0.85); fps_lbl.visible = false
 	fps_lbl.add_theme_constant_override("outline_size", 4); fps_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 	hud.add_child(fps_lbl)
-	chip.text = "  Return to the road  "; chip.visible = false; chip.add_theme_font_size_override("font_size", 15)
-	var cs := _panel_style(0.8); cs.bg_color = Color(0.75, 0.45, 0.1, 0.9); chip.add_theme_stylebox_override("normal", cs)
-	chip.set_anchors_preset(Control.PRESET_CENTER_TOP); chip.position = Vector2(-90, 64)
+	chip.text = "Return to the road"; chip.visible = false; chip.add_theme_font_size_override("font_size", 15)
+	var cs := _glass(0.9); cs.bg_color = Color(0.75, 0.45, 0.1, 0.92); chip.add_theme_stylebox_override("normal", cs)
 	hud.add_child(chip)
+	road_lbl.visible = false
 	for m in [mirror_rect, side_l, side_r]:
 		m.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; m.stretch_mode = TextureRect.STRETCH_SCALE; m.flip_h = true
 		m.visible = false; m.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -155,38 +187,46 @@ func _build_hud() -> void:
 func _draw_limit() -> void:
 	if limit_val <= 0:
 		return
-	var c := Vector2(25, 25)
-	limit_box.draw_circle(c, 24, Color(0.82, 0.1, 0.1))
-	limit_box.draw_circle(c, 18.5, Color.WHITE)
+	var c := limit_box.size / 2
+	var R := minf(c.x, c.y) - 1
+	limit_box.draw_circle(c, R, Color(0.82, 0.1, 0.1))
+	limit_box.draw_circle(c, R * 0.77, Color.WHITE)
 	var f := ThemeDB.fallback_font
 	var t := "—" if limit_val >= 999 else str(limit_val)
-	var fs := 17 if t.length() < 3 else 14
+	var fs := int(R * (0.78 if t.length() < 3 else 0.62))
 	var w := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	limit_box.draw_string(f, c + Vector2(-w / 2, fs * 0.36), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.BLACK)
 
+func _set_text(l: Label, key: String, t: String) -> void:
+	if _last.get(key, null) != t:
+		_last[key] = t; l.text = t
+
 func set_fines(tmin: int, tmax: int, mistakes: int) -> void:
-	fines_lbl.text = "SAR %d–%d" % [tmin, tmax] if tmax > 0 else "SAR 0"
-	mist_lbl.text = ("%d mistake%s" % [mistakes, "" if mistakes == 1 else "s"]) if mistakes > 0 else "No mistakes"
+	_set_text(fines_lbl, "f", "SAR %d–%d" % [tmin, tmax] if tmax > 0 else "SAR 0")
+	_set_text(mist_lbl, "m", ("%d mistake%s" % [mistakes, "" if mistakes == 1 else "s"]) if mistakes > 0 else "No mistakes")
+	var red := tmax > 0
+	if _last.get("fr", null) != red:
+		_last.fr = red
+		fines_lbl.add_theme_color_override("font_color", Color(1.0, 0.45, 0.42) if red else Color(0.6, 1.0, 0.7))
 
 func set_gps(kind: String, main_t: String, sub_t: String) -> void:
-	gps_main.text = main_t; gps_sub.text = sub_t
+	_set_text(gps_main, "gm", main_t); _set_text(gps_sub, "gs", sub_t)
 	if kind != gps_kind:
 		gps_kind = kind; gps_icon.queue_redraw()
 
 func _draw_gps_icon() -> void:
-	var c := Vector2(23, 23)
-	gps_icon.draw_circle(c, 22, Color(1, 1, 1))
-	var col := Color(0.0, 0.42, 0.2)
+	var c := gps_icon.size / 2
+	gps_icon.draw_circle(c, 21, Color(0.08, 0.55, 0.28))
+	var col := Color.WHITE
 	var k := gps_kind
 	if k == "free" or k == "":
-		# compass
-		gps_icon.draw_circle(c, 17, Color(0.98, 0.85, 0.3))
-		gps_icon.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -14), c + Vector2(5, 0), c + Vector2(-5, 0)]), Color(0.85, 0.15, 0.1))
-		gps_icon.draw_colored_polygon(PackedVector2Array([c + Vector2(0, 14), c + Vector2(5, 0), c + Vector2(-5, 0)]), Color(0.2, 0.3, 0.45))
+		# compass needle
+		gps_icon.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -14), c + Vector2(5, 0), c + Vector2(-5, 0)]), Color(1.0, 0.35, 0.3))
+		gps_icon.draw_colored_polygon(PackedVector2Array([c + Vector2(0, 14), c + Vector2(5, 0), c + Vector2(-5, 0)]), Color(0.92, 0.95, 0.95))
 		return
 	if k == "arrive":
 		gps_icon.draw_circle(c + Vector2(0, -4), 9, col); gps_icon.draw_colored_polygon(PackedVector2Array([c + Vector2(-8, 0), c + Vector2(8, 0), c + Vector2(0, 16)]), col)
-		gps_icon.draw_circle(c + Vector2(0, -4), 4, Color.WHITE); return
+		gps_icon.draw_circle(c + Vector2(0, -4), 4, Color(0.08, 0.55, 0.28)); return
 	if k.begins_with("ring"):
 		gps_icon.draw_arc(c, 10, 0, TAU, 24, col, 4.0, true)
 		gps_icon.draw_line(c + Vector2(0, 20), c + Vector2(0, 10), col, 4.0)
@@ -199,12 +239,9 @@ func _draw_gps_icon() -> void:
 		ang = PI / 2
 	elif k == "L":
 		ang = -PI / 2
-	elif k == "U":
-		ang = PI
-	# stem up then bend towards the turn
 	gps_icon.draw_line(c + Vector2(0, 16), c + Vector2(0, 0), col, 5.0)
 	var dirv := Vector2(sin(ang), -cos(ang)) if k != "U" else Vector2(0, 1)
-	var tip := c + dirv * 14.0 + (Vector2(0, -4) if k != "U" else Vector2(-8, 0))
+	var tip := c + dirv * 12.0 + (Vector2(0, -4) if k != "U" else Vector2(-8, 0))
 	if k == "U":
 		gps_icon.draw_arc(c + Vector2(-4, 0), 4, PI, TAU, 8, col, 5.0)
 		tip = c + Vector2(-8, 10)
@@ -213,239 +250,320 @@ func _draw_gps_icon() -> void:
 	var perp := Vector2(-dirv.y, dirv.x)
 	gps_icon.draw_colored_polygon(PackedVector2Array([tip + dirv * 7.0, tip + perp * 7.0, tip - perp * 7.0]), col)
 
-## mini-map: heading-up, roads around you, the GPS route in green
+## mini-map: heading-up, roads around you, the GPS route in green; "MAP" at the bottom (tap = full map)
 func _draw_mini() -> void:
 	var R := mini.size.x / 2.0
 	var c := Vector2(R, R)
-	mini.draw_circle(c, R, Color(0.12, 0.13, 0.14, 0.88))
+	mini.draw_circle(c, R, Color(0.06, 0.07, 0.08, 0.82))
 	var md := mini_data
-	if md.is_empty():
-		return
-	var net: Net = md.net
-	var px: float = md.x; var py: float = md.y; var a: float = md.a
-	var sc := R / 220.0      # 220 m to the edge
-	var tr := func(x: float, y: float) -> Vector2:
-		var dx := x - px; var dy := y - py
-		var rx := dx * cos(a) - dy * sin(a)
-		var ry := dx * sin(a) + dy * cos(a)
-		return c + Vector2(rx, -ry) * sc
-	for e in net.edges:
-		var A: Vector2 = tr.call(e.x0, e.y0); var B: Vector2 = tr.call(e.x1, e.y1)
-		if e.straight:
-			if (A - c).length() > R * 3 and (B - c).length() > R * 3:
+	if not md.is_empty():
+		var net: Net = md.net
+		var px: float = md.x; var py: float = md.y; var a: float = md.a
+		var sc := R / 220.0      # 220 m to the edge
+		var tr := func(x: float, y: float) -> Vector2:
+			var dx := x - px; var dy := y - py
+			var rx := dx * cos(a) - dy * sin(a)
+			var ry := dx * sin(a) + dy * cos(a)
+			return c + Vector2(rx, -ry) * sc
+		for e in net.edges:
+			if e.straight:
+				var A: Vector2 = tr.call(e.x0, e.y0); var B: Vector2 = tr.call(e.x1, e.y1)
+				if (A - c).length() > R * 3 and (B - c).length() > R * 3:
+					continue
+				mini.draw_line(A, B, Color(0.62, 0.64, 0.68), maxf(2.0, float(e.hw) * sc * 1.6))
 				continue
-			mini.draw_line(A, B, Color(0.62, 0.64, 0.68), maxf(2.0, float(e.hw) * sc * 1.6))
-			continue
-		var bb: Rect2 = e.bb
-		if not bb.grow(R * 3 / sc).has_point(Vector2(px, py)):
-			continue
-		var pl := PackedVector2Array()
-		for k in e.knots:
-			var q: Vector2 = Net.at(e, k)
-			pl.append(tr.call(q.x, q.y))
-		mini.draw_polyline(pl, Color(0.62, 0.64, 0.68), maxf(2.0, float(e.hw) * sc * 1.6))
-	var rp: Array = md.get("route", [])
-	for i in range(1, rp.size()):
-		mini.draw_line(tr.call(rp[i - 1].x, rp[i - 1].y), tr.call(rp[i].x, rp[i].y), Color(0.2, 0.9, 0.45), 4.0)
-	var tg = md.get("target")
-	if tg != null:
-		mini.draw_circle(tr.call(tg.x, tg.y), 6, Color(0.2, 0.9, 0.45))
-	mini.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -9), c + Vector2(6, 7), c + Vector2(-6, 7)]), Color.WHITE)
-	mini.draw_arc(c, R - 1, 0, TAU, 64, Color(1, 1, 1, 0.85), 2.5, true)
+			var bb: Rect2 = e.bb
+			if not bb.grow(R * 3 / sc).has_point(Vector2(px, py)):
+				continue
+			var pl := PackedVector2Array()
+			for k in e.knots:
+				var q: Vector2 = Net.at(e, k)
+				pl.append(tr.call(q.x, q.y))
+			mini.draw_polyline(pl, Color(0.62, 0.64, 0.68), maxf(2.0, float(e.hw) * sc * 1.6))
+		var rp: Array = md.get("route", [])
+		for i in range(1, rp.size()):
+			mini.draw_line(tr.call(rp[i - 1].x, rp[i - 1].y), tr.call(rp[i].x, rp[i].y), Color(0.2, 0.9, 0.45), 4.0)
+		var tg = md.get("target")
+		if tg != null:
+			mini.draw_circle(tr.call(tg.x, tg.y), 6, Color(0.2, 0.9, 0.45))
+		mini.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -9), c + Vector2(6, 7), c + Vector2(-6, 7)]), Color.WHITE)
+	mini.draw_arc(c, R - 1, 0, TAU, 64, Color(1, 1, 1, 0.35), 1.5, true)
+	# MAP tab at the bottom of the disc
+	var f := ThemeDB.fallback_font
+	var tr2 := Rect2(Vector2(R - 22, R * 2 - 22), Vector2(44, 17))
+	var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.04, 0.05, 0.06, 0.85); sb.set_corner_radius_all(8)
+	mini.draw_style_box(sb, tr2)
+	var w := f.get_string_size("MAP", HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+	mini.draw_string(f, tr2.get_center() + Vector2(-w / 2, 4), "MAP", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1, 1, 1, 0.9))
 
-func layout_hud(col_x := -1.0) -> void:
+## lays out the top row every frame (cheap: positions only). col_x = left edge of the icon buttons, left_top = top of the wheel group
+func layout_hud(col_x := -1.0, left_top := -1.0) -> void:
 	var W := root.size.x
-	var right := col_x if col_x > 0.0 else W - 120.0
-	gps.position = Vector2(W / 2 - gps.size.x / 2, 8)
-	mini.position = Vector2(right - 12 - mini.size.x, 8)
-	map_btn.position = Vector2(mini.position.x + mini.size.x / 2 - 40, mini.position.y + mini.size.y + 6); map_btn.size = Vector2(80, 32)
+	var H := root.size.y
+	cockpit_on = G.SET.get("cam", "chase") == "cockpit" or G.SET.get("cam", "chase") == "driver"
+	var right := col_x if col_x > 0.0 else W - 100.0
+	spd_box.visible = G.SET.get("cam", "chase") != "cockpit"   # the cockpit dash has the speed
+	limit_box.visible = limit_val > 0
+	status.position = Vector2(M, M - 4)
+	status.size = Vector2.ZERO   # shrink to content
+	gps.position = Vector2(right - GAP - GPS_W, M - 4)
+	mini.position = Vector2(gps.position.x + GPS_W - MINI, gps.position.y + gps.size.y + GAP)
+	map_btn.position = mini.position; map_btn.size = mini.size
 	map_btn.visible = hud.visible
-	fines_box.position = Vector2(200, 10)
-	limit_box.position = Vector2(fines_box.position.x + fines_box.size.x + 10, 14)
+	var y := status.position.y + status.size.y + GAP
+	fps_lbl.position = Vector2(M + 2, y - 2)
+	if fps_lbl.visible:
+		y += 16.0
+	toasts.position = Vector2(M, y)
+	var bottom := left_top if left_top > 0.0 else H * 0.38
+	toast_room = bottom - GAP - y
+	# chip under the mirrors (cockpit) or at the top (chase)
+	var chip_y := (mirror_rect.position.y + mirror_rect.size.y + GAP) if mirror_rect.visible else M
+	chip.position = Vector2(W / 2 - chip.size.x / 2, chip_y)
+
+func _max_toasts() -> int:
+	return 2 if toast_room >= 104.0 else 1
 
 func _pulse_mat() -> ShaderMaterial:
 	var sh := Shader.new()
 	sh.code = """shader_type canvas_item;
 uniform float k = 0.0;
+uniform vec2 sz = vec2(1333.0, 600.0);
 void fragment() {
-	vec2 d = abs(UV - 0.5) * 2.0;
-	float edge = smoothstep(0.55, 1.0, max(d.x, d.y));
-	COLOR = vec4(0.9, 0.0, 0.0, edge * k);
+	float dx = min(UV.x, 1.0 - UV.x) * sz.x;
+	float side = (1.0 - smoothstep(0.0, 20.0, dx)) * (1.0 - smoothstep(0.55, 0.8, UV.y));
+	float top = 1.0 - smoothstep(0.0, 16.0, UV.y * sz.y);
+	COLOR = vec4(0.95, 0.0, 0.0, max(side, top) * k);
 }"""
 	var m := ShaderMaterial.new(); m.shader = sh
 	return m
 
-## owner N9: fines above the limit make the screen edges pulse red (uncomfortable, not blinding)
+## owner N9: fines above the limit make a thin band at the screen edges pulse red (uncomfortable, never over the dash)
 func set_pulse(on: bool, t: float) -> void:
 	pulse.visible = on
 	if on:
-		(pulse.material as ShaderMaterial).set_shader_parameter("k", 0.25 + 0.3 * (0.5 + 0.5 * sin(t * 4.0)))
+		var pm := pulse.material as ShaderMaterial
+		pm.set_shader_parameter("sz", pulse.size)
+		pm.set_shader_parameter("k", 0.55 + 0.4 * (0.5 + 0.5 * sin(t * 4.0)))
 
 func set_hud(kmh: float, sel: String, engine: bool, limit: int, road: String) -> void:
-	speed_lbl.text = str(roundi(kmh))
-	gear_lbl.text = "km/h · " + (sel if engine else "OFF")
+	_set_text(speed_lbl, "s", str(roundi(kmh)))
+	_set_text(gear_lbl, "g", "km/h · " + (sel if engine else "OFF"))
 	if limit != limit_val:
 		limit_val = limit; limit_box.queue_redraw()
 	road_lbl.text = road
 
-## fine card: sign picture + English + Arabic + SAR range (red); mistake card: text + tip (orange)
-func card(kind: String, title: String, sub: String, ar: String, sar: String, tex: Texture2D, secs := 4.0) -> void:
-	var max_n := 1 if root.size.y < 430 else 2
-	# fines never pushed out by hints: drop the oldest hint first
-	while toasts.get_child_count() >= max_n:
-		var old := toasts.get_child(0)
-		for c in toasts.get_children():
-			if c.get_meta("kind", "") == "hint":
-				old = c; break
+# ---- toasts: one column at the left edge, max 2, slide in from the left and away again
+func _style_for(kind: String) -> StyleBoxFlat:
+	var st := _glass(0.88); st.content_margin_top = 4; st.content_margin_bottom = 4
+	match kind:
+		"fine": st.bg_color = Color(0.42, 0.05, 0.05, 0.9); st.border_color = Color(1, 0.4, 0.35, 0.5)
+		"mistake", "bad": st.bg_color = Color(0.45, 0.25, 0.02, 0.9)
+		"good": st.bg_color = Color(0.06, 0.33, 0.15, 0.9)
+	return st
+
+const RANK := {"hint": 0, "sign": 1, "good": 2, "mistake": 3, "bad": 3, "fine": 4}
+func _push(p: PanelContainer, kind: String, secs: float) -> void:
+	var max_n := _max_toasts()
+	var live: Array = toasts.get_children().filter(func(h): return not h.get_meta("leaving", false))
+	while live.size() >= max_n:
+		# fines are the last to go: drop the oldest hint, then sign card, good move, mistake, and only then a fine;
+		# a card less important than everything on screen is simply not shown (a sign card never pushes out a fine)
+		var old: Control = live[0]
+		var found := false
+		for kd in ["hint", "sign", "good", "mistake", "bad", "fine"]:
+			for h in live:
+				if h.get_meta("kind", "") == kd:
+					old = h; found = true; break
+			if found:
+				break
+		if RANK.get(kind, 0) < RANK.get(old.get_meta("kind", ""), 0):
+			p.queue_free(); return
+		live.erase(old)
 		toasts.remove_child(old); old.queue_free()
-	var p := PanelContainer.new(); p.set_meta("kind", kind)
-	var st := _panel_style(0.9)
-	st.bg_color = Color(0.4, 0.05, 0.05, 0.93) if kind == "fine" else (Color(0.45, 0.25, 0.02, 0.93) if kind == "mistake" else (Color(0.06, 0.33, 0.15, 0.93) if kind == "good" else Color(0.05, 0.06, 0.07, 0.85)))
-	p.add_theme_stylebox_override("panel", st); p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 8); p.add_child(h)
+	var holder := Control.new(); holder.set_meta("kind", kind); holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.custom_minimum_size.x = TW
+	holder.add_child(p)
+	toasts.add_child(holder)
+	var hgt := p.get_combined_minimum_size().y
+	holder.custom_minimum_size = Vector2(TW, hgt)
+	p.position = Vector2(-TW - 20.0, 0); p.size = Vector2(TW, hgt)
+	p.resized.connect(func():
+		if is_instance_valid(holder) and not holder.get_meta("leaving", false):
+			holder.custom_minimum_size.y = p.size.y)
+	var tw := p.create_tween(); tw.tween_property(p, "position:x", 0.0, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	var tm := Timer.new(); tm.wait_time = secs; tm.one_shot = true; tm.autostart = true
+	tm.timeout.connect(func(): _leave(holder, p))
+	holder.add_child(tm)
+
+func _leave(holder: Control, p: Control) -> void:
+	if not is_instance_valid(holder) or holder.get_meta("leaving", false):
+		return
+	holder.set_meta("leaving", true)
+	var tw := holder.create_tween()
+	tw.tween_property(p, "position:x", -TW - 20.0, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_property(holder, "custom_minimum_size:y", 0.0, 0.12)
+	tw.tween_callback(holder.queue_free)
+
+## fine card: sign picture + English + Arabic + SAR range (red); mistake card: text + tip (orange); sign card: sign + en + ar
+func card(kind: String, title: String, sub: String, ar: String, sar: String, tex: Texture2D, secs := 4.0) -> void:
+	var p := PanelContainer.new(); p.add_theme_stylebox_override("panel", _style_for(kind))
+	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", GAP); p.add_child(h)
 	if tex:
-		var tr := TextureRect.new(); tr.texture = tex; tr.custom_minimum_size = Vector2(46, 46); tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		var tr := TextureRect.new(); tr.texture = tex; tr.custom_minimum_size = Vector2(34, 34); tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; h.add_child(tr)
-	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", -2); h.add_child(v)
+	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", -2); v.size_flags_horizontal = Control.SIZE_EXPAND_FILL; h.add_child(v)
 	var top := HBoxContainer.new(); v.add_child(top)
-	var t := Label.new(); t.text = title; t.add_theme_font_size_override("font_size", 15); t.custom_minimum_size = Vector2(170, 0)
+	var t := Label.new(); t.text = title; _lbl(t, 14); t.custom_minimum_size = Vector2(120, 0)
 	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; t.size_flags_horizontal = Control.SIZE_EXPAND_FILL; top.add_child(t)
 	if sar != "":
-		var sl := Label.new(); sl.text = sar; sl.add_theme_font_size_override("font_size", 15); sl.add_theme_color_override("font_color", Color(1, 0.75, 0.7)); top.add_child(sl)
+		var sl := Label.new(); sl.text = sar; _lbl(sl, 13); sl.add_theme_color_override("font_color", Color(1, 0.78, 0.72)); top.add_child(sl)
 	if ar != "":
-		var al := Label.new(); al.text = ar; al.add_theme_font_size_override("font_size", 14); al.text_direction = Control.TEXT_DIRECTION_RTL
-		al.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; al.modulate = Color(1, 1, 1, 0.9); v.add_child(al)
+		var al := Label.new(); al.text = ar; _lbl(al, 13, 0.9); al.text_direction = Control.TEXT_DIRECTION_RTL
+		al.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; v.add_child(al)
 	if sub != "":
-		var sb := Label.new(); sb.text = sub; sb.add_theme_font_size_override("font_size", 12); sb.modulate = Color(1, 1, 1, 0.8)
-		sb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; sb.custom_minimum_size = Vector2(240, 0); v.add_child(sb)
-	toasts.add_child(p)
-	var tm := Timer.new(); tm.wait_time = secs; tm.one_shot = true; tm.autostart = true
-	tm.timeout.connect(p.queue_free); p.add_child(tm)
+		var sb := Label.new(); sb.text = sub; _lbl(sb, 11, 0.8)
+		sb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; sb.custom_minimum_size = Vector2(TW - 70, 0); v.add_child(sb)
+	_push(p, kind, secs)
 
 func toast(text: String, secs := 2.0, kind := "hint") -> void:
-	var max_n := 1 if root.size.y < 430 else 2
-	while toasts.get_child_count() >= max_n:
-		var old := toasts.get_child(0)
-		toasts.remove_child(old); old.queue_free()
-	var p := PanelContainer.new(); p.set_meta("kind", "hint" if kind == "hint" else kind)
-	var st := _panel_style(0.85)
-	if kind == "good":
-		st.bg_color = Color(0.08, 0.35, 0.16, 0.9)
-	elif kind == "bad":
-		st.bg_color = Color(0.45, 0.07, 0.07, 0.9)
-	p.add_theme_stylebox_override("panel", st)
-	var l := Label.new(); l.text = text; l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.custom_minimum_size = Vector2(290, 0)
-	l.add_theme_font_size_override("font_size", 15)
-	p.add_child(l); p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	toasts.add_child(p)
-	var tm := Timer.new(); tm.wait_time = secs; tm.one_shot = true; tm.autostart = true
-	tm.timeout.connect(p.queue_free); p.add_child(tm)
+	var p := PanelContainer.new(); p.add_theme_stylebox_override("panel", _style_for(kind))
+	var l := Label.new(); l.text = text; l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.custom_minimum_size = Vector2(TW - 20, 0)
+	_lbl(l, 14)
+	p.add_child(l)
+	_push(p, "hint" if kind == "hint" else kind, secs)
 
 func set_fps(on: bool, txt: String) -> void:
 	fps_lbl.visible = on
 	fps_lbl.text = txt
 
-# ---------------------------------------------------------------- cockpit dashboard (Dr.-Driving style, like the web v0.37+)
+# ---------------------------------------------------------------- cockpit dash strip (v0.70)
+## A slim curved strip at the bottom centre: one round speedo (thin speed arc, digital speed inside, gear letter, thin
+## rev arc), warning lamps on the wings only while they are on.
 var dash_data := {"kmh": 0.0, "rpm": 0.0, "red": 6500.0, "sel": "P", "ind": 0, "blink": false, "beam": 0, "belt": true, "haz": false, "park": false}
 var dash_span := Vector2.ZERO   # free strip between the control groups (set by main)
 var _dash_sig: Array = []
 
-func _gauge(c: Vector2, R: float, frac: float, max_v: int, step_v: int, label_div: int, red_from: float, unit: String) -> void:
-	var f := ThemeDB.fallback_font
-	var a0 := deg_to_rad(135.0)
-	var span := deg_to_rad(270.0)
-	dash.draw_arc(c, R, a0, a0 + span, 64, Color(1, 1, 1, 0.18), 2.0, true)
-	if red_from < 1.0:
-		dash.draw_arc(c, R - 3, a0 + span * red_from, a0 + span, 24, Color(0.92, 0.12, 0.1), 5.0, true)
-	var n := max_v / step_v
-	for i in n + 1:
-		var a := a0 + span * float(i) / n
-		var dv := Vector2(cos(a), sin(a))
-		var major := (i * step_v) % (step_v * 2) == 0 or n <= 10
-		dash.draw_line(c + dv * (R - (12.0 if major else 7.0)), c + dv * R, Color(1, 1, 1, 0.9 if major else 0.5), 2.0 if major else 1.0, true)
-		if major:
-			var t := str(i * step_v / label_div)
-			var fs := int(R * 0.16)
-			var w := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-			dash.draw_string(f, c + dv * (R - 26.0 * R / 90.0) + Vector2(-w / 2, fs * 0.35), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, 0.92))
-	var na := a0 + span * clampf(frac, 0.0, 1.0)
-	dash.draw_line(c - Vector2(cos(na), sin(na)) * R * 0.12, c + Vector2(cos(na), sin(na)) * (R - 10), Color(1.0, 0.25, 0.1), 3.5, true)
-	dash.draw_circle(c, R * 0.09, Color(0.25, 0.25, 0.27))
-	var fs2 := int(R * 0.13)
-	var w2 := f.get_string_size(unit, HORIZONTAL_ALIGNMENT_LEFT, -1, fs2).x
-	dash.draw_string(f, c + Vector2(-w2 / 2, R * 0.55), unit, HORIZONTAL_ALIGNMENT_LEFT, -1, fs2, Color(1, 1, 1, 0.5))
+## where the dash strip goes (also used by the test that it never covers a control)
+static func dash_rect(span: Vector2, W: float, H: float) -> Rect2:
+	var h := clampf(H * 0.18, 64.0, 150.0)
+	var x0 := span.x if span.y > span.x + 200.0 else W * 0.3
+	var x1 := span.y if span.y > span.x + 200.0 else W * 0.7
+	var w := minf(x1 - x0, h * 3.4)
+	return Rect2(Vector2((x0 + x1) / 2.0 - w / 2.0, H - h), Vector2(w, h))
 
 func _draw_dash() -> void:
-	var r := Rect2(Vector2.ZERO, dash.size)
-	var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.025, 0.027, 0.03, 0.97); sb.set_corner_radius_all(18)
-	dash.draw_style_box(sb, r)
-	var h := r.size.y
-	var w := r.size.x
+	var w := dash.size.x
+	var h := dash.size.y
 	var f := ThemeDB.fallback_font
 	var d := dash_data
-	var R := minf(h * 0.44, w * 0.2)
-	_gauge(Vector2(w * 0.22, h * 0.55), R, d.kmh / 200.0, 200, 10, 1, 1.0, "km/h")
-	_gauge(Vector2(w * 0.78, h * 0.55), R, d.rpm / 8000.0, 8000, 500, 1000, d.red / 8000.0, "×1000 rpm")
-	# middle: digital speed + gear
-	var cx := w / 2
-	var t := str(roundi(d.kmh))
-	var fs := int(h * 0.27)
+	# the strip: curved top (high in the middle), open bottom
+	var pts := PackedVector2Array()
+	var top := PackedVector2Array()
+	for i in 25:
+		var u := float(i) / 24.0
+		var p := Vector2(u * w, h * 0.34 * pow(2.0 * u - 1.0, 2.0) + h * 0.1)
+		pts.append(p); top.append(p)
+	pts.append(Vector2(w, h)); pts.append(Vector2(0, h))
+	dash.draw_colored_polygon(pts, Color(0.025, 0.03, 0.035, 0.9))
+	dash.draw_polyline(top, Color(1, 1, 1, 0.14), 1.5, true)
+	# speedo
+	var R := h * 0.45
+	var c := Vector2(w / 2.0, h * 0.52)
+	dash.draw_circle(c, R + 3, Color(0.015, 0.018, 0.02, 1.0))
+	dash.draw_arc(c, R + 3, 0, TAU, 48, Color(1, 1, 1, 0.12), 1.5, true)
+	var a0 := deg_to_rad(135.0)
+	var span := deg_to_rad(270.0)
+	dash.draw_arc(c, R - 3, a0, a0 + span, 48, Color(1, 1, 1, 0.14), 3.0, true)
+	var fk := clampf(float(d.kmh) / 200.0, 0.0, 1.0)
+	if fk > 0.002:
+		dash.draw_arc(c, R - 3, a0, a0 + span * fk, maxi(4, int(48 * fk)), Color(0.85, 0.95, 1.0), 3.5, true)
+	for i in 11:
+		var a := a0 + span * float(i) / 10.0
+		var dv := Vector2(cos(a), sin(a))
+		var major := i % 2 == 0
+		dash.draw_line(c + dv * (R - (11.0 if major else 8.0)), c + dv * (R - 5.5), Color(1, 1, 1, 0.75 if major else 0.4), 1.5, true)
+	# rev arc: thin, inside; red zone dim, needle part amber -> red past the redline
+	var rr := R - 15.0
+	var red := clampf(float(d.red) / 8000.0, 0.0, 1.0)
+	dash.draw_arc(c, rr, a0 + span * red, a0 + span, 12, Color(0.9, 0.15, 0.1, 0.45), 2.0, true)
+	var fr := clampf(float(d.rpm) / 8000.0, 0.0, 1.0)
+	if fr > 0.002:
+		dash.draw_arc(c, rr, a0, a0 + span * fr, maxi(4, int(40 * fr)), Color(1.0, 0.3, 0.15) if fr >= red else Color(1.0, 0.72, 0.2, 0.9), 2.0, true)
+	# digital speed, unit, gear letter
+	var t := str(roundi(float(d.kmh)))
+	var fs := int(R * 0.6)
 	var tw := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	dash.draw_string(f, Vector2(cx - tw / 2, h * 0.56), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE)
-	var u := "km/h"; var uw := f.get_string_size(u, HORIZONTAL_ALIGNMENT_LEFT, -1, int(h * 0.08)).x
-	dash.draw_string(f, Vector2(cx - uw / 2, h * 0.67), u, HORIZONTAL_ALIGNMENT_LEFT, -1, int(h * 0.08), Color(1, 1, 1, 0.5))
+	dash.draw_string(f, Vector2(c.x - tw / 2, c.y + fs * 0.12), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE)
+	var u := "km/h"; var ufs := int(R * 0.17); var uw := f.get_string_size(u, HORIZONTAL_ALIGNMENT_LEFT, -1, ufs).x
+	dash.draw_string(f, Vector2(c.x - uw / 2, c.y + R * 0.36), u, HORIZONTAL_ALIGNMENT_LEFT, -1, ufs, Color(1, 1, 1, 0.5))
 	var g: String = d.sel
-	var gw := f.get_string_size(g, HORIZONTAL_ALIGNMENT_LEFT, -1, int(h * 0.16)).x
-	dash.draw_string(f, Vector2(cx - gw / 2, h * 0.86), g, HORIZONTAL_ALIGNMENT_LEFT, -1, int(h * 0.16), Color(0.35, 0.9, 0.45))
-	# icon row: ◀ (left signal) · high beam · belt · hazard · P · ▶ (right signal)
-	var y := h * 0.17
-	var s := h * 0.07
+	var gcol := Color(0.35, 0.95, 0.45) if g == "D" else (Color(1.0, 0.7, 0.2) if g == "R" else (Color(0.9, 0.3, 0.25) if g == "OFF" else Color(1, 1, 1, 0.9)))
+	var gfs := int(R * (0.2 if g == "OFF" else 0.27))
+	var gw := f.get_string_size(g, HORIZONTAL_ALIGNMENT_LEFT, -1, gfs).x
+	dash.draw_string(f, Vector2(c.x - gw / 2, c.y + R * 0.8), g, HORIZONTAL_ALIGNMENT_LEFT, -1, gfs, gcol)
+	# warning lamps on the wings — only while on
+	var s := h * 0.1
+	var ly := h * 0.64
 	var bl: bool = d.blink
-	var dim := 0.16
-	var green := Color(0.2, 1.0, 0.35)
-	var on_l: bool = (d.ind == -1 or d.haz) and bl
-	var on_r: bool = (d.ind == 1 or d.haz) and bl
-	var arrow := func(x: float, dir: float, on_: bool) -> void:
-		var col := green if on_ else Color(green.r, green.g, green.b, dim)
-		var tip := Vector2(x + dir * s * 1.2, y)
-		dash.draw_colored_polygon(PackedVector2Array([tip, Vector2(x, y - s), Vector2(x, y - s * 0.4), Vector2(x - dir * s, y - s * 0.4), Vector2(x - dir * s, y + s * 0.4), Vector2(x, y + s * 0.4), Vector2(x, y + s)]), col)
-	arrow.call(cx - w * 0.17, -1.0, on_l)
-	arrow.call(cx + w * 0.17, 1.0, on_r)
-	# high beam: a "D" lamp with horizontal rays, blue
-	var hb := Color(0.3, 0.55, 1.0, 1.0 if d.beam == 2 else dim)
-	var hx := cx - w * 0.08
-	dash.draw_arc(Vector2(hx + s * 0.2, y), s * 0.8, -PI / 2, PI / 2, 12, hb, 2.5, true)
-	dash.draw_line(Vector2(hx + s * 0.2, y - s * 0.8), Vector2(hx + s * 0.2, y + s * 0.8), hb, 2.5)
-	for k in 3:
-		var yy := y - s * 0.55 + k * s * 0.55
-		dash.draw_line(Vector2(hx - s * 0.9, yy), Vector2(hx - s * 0.15, yy), hb, 2.0)
-	# belt: a red seated figure when not buckled
-	var bc := Color(1.0, 0.2, 0.15, 1.0 if not d.belt else dim)
-	var bx := cx - w * 0.025
-	dash.draw_circle(Vector2(bx, y - s * 0.75), s * 0.28, bc)
-	dash.draw_line(Vector2(bx, y - s * 0.4), Vector2(bx - s * 0.15, y + s * 0.5), bc, 3.0)
-	dash.draw_line(Vector2(bx - s * 0.15, y + s * 0.5), Vector2(bx + s * 0.55, y + s * 0.55), bc, 3.0)
-	dash.draw_line(Vector2(bx - s * 0.5, y - s * 0.4), Vector2(bx + s * 0.4, y + s * 0.2), Color(bc.r, bc.g, bc.b, bc.a * 0.8), 2.0)
-	# hazard: red triangle outline
-	var hc := Color(1.0, 0.25, 0.2, 1.0 if d.haz and bl else dim)
-	var tx := cx + w * 0.035
-	dash.draw_polyline(PackedVector2Array([Vector2(tx, y - s), Vector2(tx + s, y + s * 0.75), Vector2(tx - s, y + s * 0.75), Vector2(tx, y - s)]), hc, 2.5, true)
-	# P (parking) in a circle, amber when in P
-	var pc := Color(1.0, 0.7, 0.15, 1.0 if d.park else dim)
-	var px := cx + w * 0.095
-	dash.draw_arc(Vector2(px, y), s * 0.85, 0, TAU, 20, pc, 2.0, true)
-	var pw := f.get_string_size("P", HORIZONTAL_ALIGNMENT_LEFT, -1, int(s * 1.3)).x
-	dash.draw_string(f, Vector2(px - pw / 2, y + s * 0.45), "P", HORIZONTAL_ALIGNMENT_LEFT, -1, int(s * 1.3), pc)
+	var left_l := []
+	var right_l := []
+	if (d.ind == -1 or d.haz) and bl:
+		left_l.append("sigL")
+	if int(d.beam) == 2:
+		left_l.append("high")
+	elif int(d.beam) == 1:
+		left_l.append("low")
+	if not d.belt:
+		left_l.append("belt")
+	if d.haz and bl:
+		right_l.append("haz")
+	if d.park:
+		right_l.append("P")
+	if (d.ind == 1 or d.haz) and bl:
+		right_l.append("sigR")
+	var step := s * 3.0
+	for i in left_l.size():
+		_lamp(left_l[i], Vector2(c.x - R - s * 2.2 - i * step, ly), s)
+	for i in right_l.size():
+		_lamp(right_l[i], Vector2(c.x + R + s * 2.2 + i * step, ly), s)
+
+func _lamp(k: String, p: Vector2, s: float) -> void:
+	var f := ThemeDB.fallback_font
+	match k:
+		"sigL", "sigR":
+			var dir := -1.0 if k == "sigL" else 1.0
+			var col := Color(0.2, 1.0, 0.35)
+			var tip := p + Vector2(dir * s * 1.2, 0)
+			dash.draw_colored_polygon(PackedVector2Array([tip, p + Vector2(0, -s), p + Vector2(0, -s * 0.4), p + Vector2(-dir * s, -s * 0.4), p + Vector2(-dir * s, s * 0.4), p + Vector2(0, s * 0.4), p + Vector2(0, s)]), col)
+		"high", "low":
+			var hb := Color(0.3, 0.55, 1.0) if k == "high" else Color(0.25, 0.95, 0.4)
+			dash.draw_arc(p + Vector2(s * 0.3, 0), s * 0.8, -PI / 2, PI / 2, 12, hb, 2.5, true)
+			dash.draw_line(p + Vector2(s * 0.3, -s * 0.8), p + Vector2(s * 0.3, s * 0.8), hb, 2.5)
+			for j in 3:
+				var yy := -s * 0.55 + j * s * 0.55
+				dash.draw_line(p + Vector2(-s * 0.9, yy + (s * 0.3 if k == "low" else 0.0)), p + Vector2(-s * 0.1, yy), hb, 2.0)
+		"belt":
+			var bc := Color(1.0, 0.22, 0.18)
+			dash.draw_circle(p + Vector2(0, -s * 0.75), s * 0.28, bc)
+			dash.draw_line(p + Vector2(0, -s * 0.4), p + Vector2(-s * 0.15, s * 0.5), bc, 3.0)
+			dash.draw_line(p + Vector2(-s * 0.15, s * 0.5), p + Vector2(s * 0.55, s * 0.55), bc, 3.0)
+			dash.draw_line(p + Vector2(-s * 0.5, -s * 0.4), p + Vector2(s * 0.4, s * 0.2), bc, 2.0)
+		"haz":
+			dash.draw_polyline(PackedVector2Array([p + Vector2(0, -s), p + Vector2(s, s * 0.75), p + Vector2(-s, s * 0.75), p + Vector2(0, -s)]), Color(1.0, 0.25, 0.2), 2.5, true)
+		"P":
+			var pc := Color(1.0, 0.7, 0.15)
+			dash.draw_arc(p, s * 0.9, 0, TAU, 20, pc, 2.0, true)
+			var pw := f.get_string_size("P", HORIZONTAL_ALIGNMENT_LEFT, -1, int(s * 1.3)).x
+			dash.draw_string(f, p + Vector2(-pw / 2, s * 0.45), "P", HORIZONTAL_ALIGNMENT_LEFT, -1, int(s * 1.3), pc)
 
 func set_cockpit(on: bool, data: Dictionary) -> void:
 	dash.visible = on
 	if on:
-		var h := clampf(root.size.y * 0.27, 96, 200)
-		var x0 := dash_span.x if dash_span.y > dash_span.x + 200 else root.size.x * 0.27
-		var x1 := dash_span.y if dash_span.y > dash_span.x + 200 else root.size.x * 0.73
-		var w := minf(x1 - x0, h * 3.6)
-		dash.position = Vector2((x0 + x1) / 2 - w / 2, root.size.y - h)
-		dash.size = Vector2(w, h)
+		var r := dash_rect(dash_span, root.size.x, root.size.y)
+		dash.position = r.position
+		dash.size = r.size
 		var sig := [roundi(data.kmh), roundi(data.rpm / 50.0), data.sel, data.ind, data.blink, data.beam, data.belt, data.haz, data.get("park", false), dash.size]
 		if sig != _dash_sig:
 			_dash_sig = sig
@@ -465,29 +583,38 @@ void fragment() {
 	vec2 q = abs(p - px_size * 0.5) - (px_size * 0.5 - vec2(radius));
 	float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;
 	vec4 c = texture(TEXTURE, vec2(1.0 - UV.x, UV.y));
-	float frame = smoothstep(-5.0, -3.5, d);
-	c.rgb = mix(c.rgb, vec3(0.05), frame);
+	float frame = smoothstep(-4.0, -2.5, d);
+	c.rgb = mix(c.rgb, vec3(0.04), frame);
 	c.a = 1.0 - smoothstep(-1.0, 0.5, d);
 	COLOR = c;
 }"""
 	var m := ShaderMaterial.new(); m.shader = _mirror_shader
 	return m
 
+## the rear mirror (smaller) with the side mirrors attached to it, centred in the free space of the top row
 func place_mirrors(rear: bool, sides: bool) -> void:
 	var W := root.size.x
 	if mirror_rect.material == null:
 		for m in [mirror_rect, side_l, side_r]:
 			m.material = _mirror_mat(); m.flip_h = false
 	mirror_rect.visible = rear
-	var mw := clampf(W * 0.24, 170, 330); var mh := mw / 3.6
-	mirror_rect.position = Vector2(W / 2 - mw / 2, 6); mirror_rect.size = Vector2(mw, mh)
 	side_l.visible = sides; side_r.visible = sides
-	var sw := mw * 0.36; var sh := mh * 0.82
-	side_l.position = Vector2(W / 2 - mw / 2 - sw - 12, 12); side_l.size = Vector2(sw, sh)
-	side_r.position = Vector2(W / 2 + mw / 2 + 12, 12); side_r.size = Vector2(sw, sh)
+	var mw := clampf(W * 0.19, 150.0, 260.0); var mh := mw / 3.8
+	var sw := mh * 1.55; var sh := mh * 0.92
+	var gw := mw + (2.0 * (sw + 4.0) if sides else 0.0)
+	# keep clear of the status block and the GPS
+	var x0 := status.position.x + status.size.x + GAP * 2
+	var x1 := gps.position.x - GAP * 2
+	var k := minf(1.0, maxf(0.5, (x1 - x0) / gw))
+	mw *= k; mh *= k; sw *= k; sh *= k; gw *= k
+	var cx := clampf(W / 2.0, x0 + gw / 2.0, maxf(x0 + gw / 2.0, x1 - gw / 2.0))
+	var y := M - 4
+	mirror_rect.position = Vector2(cx - mw / 2, y); mirror_rect.size = Vector2(mw, mh)
+	side_l.position = Vector2(cx - mw / 2 - 4 - sw, y + 2); side_l.size = Vector2(sw, sh)
+	side_r.position = Vector2(cx + mw / 2 + 4, y + 2); side_r.size = Vector2(sw, sh)
 	for m in [mirror_rect, side_l, side_r]:
 		(m.material as ShaderMaterial).set_shader_parameter("px_size", m.size)
-		(m.material as ShaderMaterial).set_shader_parameter("radius", minf(m.size.y * 0.3, 16.0))
+		(m.material as ShaderMaterial).set_shader_parameter("radius", minf(m.size.y * 0.3, 12.0))
 
 # ---------------------------------------------------------------- main menu
 func show_menu(car: String, color_i: int, time: String) -> void:
@@ -577,6 +704,7 @@ const OPTS := {
 	"carDetail": [["auto", "Auto (phone light)"], ["light", "Light"], ["full", "Full"]],
 	"time": [["day", "Day"], ["sunset", "Sunset"], ["night", "Night"]],
 	"fps": [[false, "Hidden"], [true, "Shown"]],
+	"pace": [["vsync", "Vsync (smooth)"], ["free60", "Vsync off · 60 cap"], ["adaptive", "Adaptive vsync"]],
 }
 
 func _opt_row(label: String, key: String) -> void:
@@ -627,7 +755,7 @@ func show_tab(t: String) -> void:
 			_opt_row("Sound", "snd"); _opt_row("Vibration", "vib")
 		"graphics":
 			_opt_row("Quality", "quality"); _opt_row("Textures (restarts)", "tex"); _opt_row("Your car detail (restarts)", "carDetail")
-			_opt_row("Time of day", "time"); _opt_row("Show FPS", "fps")
+			_opt_row("Time of day", "time"); _opt_row("Show FPS", "fps"); _opt_row("Frame pacing", "pace")
 
 ## a result box with selectable text (so the line can be copied) and an OK button
 func show_result(title: String, text: String) -> void:

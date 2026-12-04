@@ -1,7 +1,7 @@
 # Road to KSA: Rukhsa — Godot version
 
 Engine: **Godot 4.7.2**, Compatibility renderer (GLES3: fastest on phones, and testable here with software rendering).
-Status: **v0.50** (G1) and **v0.60** (G2: rules, signs, lights, GPS, map, End drive) on the owner's phone. **v0.70 Roads + Cockpit**: part 1 (curved road engine) = build g3-a. Plan to v1.0: box at the top of docs/HANDOVER.md.
+Status: **v0.50** (G1) and **v0.60** (G2: rules, signs, lights, GPS, map, End drive) on the owner's phone. **v0.70 Roads + Cockpit**: curved road engine (g3-a) + cockpit/HUD redesign, sign cards, one speeding fine per street, frame-pacing switch (g3-b, waiting for the phone check). Plan to v1.0: box at the top of docs/HANDOVER.md.
 The web game stays live until the Godot version passes the parity gate.
 
 ## Rules
@@ -22,7 +22,7 @@ The web game stays live until the Godot version passes the parity gate.
 | `scripts/player.gd` | your car's 3D model: hero glTF (wheels on pivots, paint, glass, lamps) or Kenney model, body lean |
 | `scripts/controls.gd` | touch (web layout) + keyboard, layout editor |
 | `scripts/engine_audio.gd` | engine loops by rpm, filter, cuts, pops, turbo, wind, rumble, squeal, horn, tick, starter |
-| `scripts/ui.gd` | main menu, pause tabs, HUD, toasts, cockpit dashboard, mirrors |
+| `scripts/ui.gd` | main menu, pause tabs, HUD (v0.70 layout: status block · mirrors · GPS + mini-map; toast column; slim dash strip), mirrors |
 | `scripts/rules.gd` | (G2) road rules = port of the web's 07-rules (no traffic parts): fines, mistakes, good moves, light cycles, pedestrian-crossing lights + walkers, bumps, zones, speed tiers, palace no-fine zone, licence points |
 | `scripts/route.gd` | (G2) GPS route finding (port of findRoute), next manoeuvre, roundabout exit numbers, places, addresses |
 | `scripts/pilot.gd` | (G2) autopilot: drives a route legally (lanes, signals, STOP, lights, crossings, bumps, roundabouts); test mode F5 + the route tests |
