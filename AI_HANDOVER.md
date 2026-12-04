@@ -99,3 +99,15 @@ GODOT=... sh tools/godot-play.sh day touch 1200x540 phone v075   # screenshots i
 - Every PR has all tests passing. A new feature or bug fix comes with a new test.
 - Headless runs check logic, not smoothness: FPS numbers come only from the owner's phone (Pause → Drive → Speed test).
 - CI (`godot-android.yml`) runs the tests again on `main` and publishes the APK, so a red CI blocks the release.
+
+## 10. Art from ChatGPT (2D only)
+- **Good for:** seamless textures (asphalt, pavement, walls, shop fronts: square, 1024 or 2048 px, PNG, tileable), icons and UI art
+  (app icon, menu background, place icons: PNG with a transparent background), concept art (palace, Al-Habib Press, Jeddah
+  buildings, car liveries) that Claude uses as reference.
+- **Not for:** 3D models. Cars and buildings come from CC0 models (Kenney, Quaternius, Poly Haven), adapted by Claude, or
+  are built in code from the concept art.
+- **Hand-over:** a PR adding files to `art/incoming/` (or the owner's Drive game folder). Name each file by what it is
+  (`wall-texture-sand-1024.png`) and add one line per file in `art/incoming/README.md` saying what it is for.
+  Claude moves accepted art into the game folders.
+- **Owner's ChatGPT rules:** all game art in ONE named chat, ONE prompt per image, and a full new prompt instead of
+  image edits.
