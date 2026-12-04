@@ -1,7 +1,7 @@
 # Road to KSA: Rukhsa — Godot version
 
 Engine: **Godot 4.7.2**, Compatibility renderer (GLES3: fastest on phones, and testable here with software rendering).
-Status: **v0.50** (G1) and **v0.60** (G2: rules, signs, lights, GPS, map, End drive) on the owner's phone. **v0.70 Roads + Cockpit**: curved road engine (g3-a) + cockpit/HUD redesign, sign cards, one speeding fine per street, frame-pacing switch (g3-b, waiting for the phone check). Plan to v1.0: box at the top of docs/HANDOVER.md.
+Status: **v0.50** (G1) and **v0.60** (G2: rules, signs, lights, GPS, map, End drive) on the owner's phone. **v0.70 Roads + Cockpit**: curved road engine (g3-a) + cockpit/HUD redesign, sign cards, one speeding fine per street, frame-pacing switch (g3-b) = **v0.70 passed**. **v0.75** (g3-c): one-language cards + sign pills, dash styles/size/position, each car's own bonnet + engine sound, wheel/pedal art, speed-test diagnosis phases. Plan to v1.0: box at the top of docs/HANDOVER.md.
 The web game stays live until the Godot version passes the parity gate.
 
 ## Rules
@@ -34,7 +34,8 @@ The web game stays live until the Godot version passes the parity gate.
 ## Commands (from the repository root)
 ```
 sh tools/godot-sync.sh                    # copy data/ + models/ + audio/ + textures/ into godot/ (not committed)
-GODOT=/path/to/godot sh tools/godot-test.sh data net physics ignition world drive touch car rules routes g2 curves
+GODOT=/path/to/godot sh tools/godot-test.sh data net physics ignition world drive touch car rules routes g2 curves v075
+python3 tools/engine-synth.py             # remake the engine loops (audio/eng-<id>-low/high.ogg)
 GODOT=/path/to/godot sh tools/godot-play.sh day touch 844x390   # plays a few seconds, screenshots in /tmp/sdz-shots
 GODOT=/path/to/godot sh tools/godot-shots.sh night medium       # world-only screenshots
 ```

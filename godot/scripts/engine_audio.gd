@@ -25,20 +25,33 @@ var _gas_prev := 0.0
 var _pop_t := 0.0
 var _pops_left := 0
 var sfx := {}
+var own := false   # this car has its own engine loops (then they play at their real pitch: base 1.0)
 
 const R_LOW := 930.0
 const R_HIGH := 4830.0
 
 func setup(car: Dictionary) -> void:
 	C = car
-	AudioServer.add_bus(); bus_eng = AudioServer.bus_count - 1
-	AudioServer.set_bus_name(bus_eng, "Engine"); AudioServer.set_bus_send(bus_eng, "Master")
+	# one "Engine" bus for the whole game (v0.75 fix: a car change used to add another bus + another cabin filter each time,
+	# and the players kept feeding the first bus, so the load filter of the new car did nothing)
+	bus_eng = AudioServer.get_bus_index("Engine")
+	if bus_eng < 0:
+		AudioServer.add_bus(); bus_eng = AudioServer.bus_count - 1
+		AudioServer.set_bus_name(bus_eng, "Engine"); AudioServer.set_bus_send(bus_eng, "Master")
+	while AudioServer.get_bus_effect_count(bus_eng) > 0:
+		AudioServer.remove_bus_effect(bus_eng, 0)
 	lp_eng = AudioEffectLowPassFilter.new(); lp_eng.cutoff_hz = 2500
 	AudioServer.add_bus_effect(bus_eng, lp_eng)
+	while AudioServer.get_bus_effect_count(0) > 0:
+		AudioServer.remove_bus_effect(0, 0)
 	lp_cabin = AudioEffectLowPassFilter.new(); lp_cabin.cutoff_hz = 20000
 	AudioServer.add_bus_effect(0, lp_cabin)
-	var lo: AudioStream = load("res://audio/eng-low-v1.ogg")
-	var hi: AudioStream = load("res://audio/eng-high-v1.ogg")
+	# v0.75: each car its own engine (cars.js sound.engine -> audio/eng-<engine>-low/high.ogg, made at exactly R_LOW / R_HIGH
+	# by tools/engine-synth.py); without one, the recorded V8 (CLS)
+	var en: String = str(C.sound.get("engine", ""))
+	own = en != "" and ResourceLoader.exists("res://audio/eng-%s-low.ogg" % en)
+	var lo: AudioStream = load("res://audio/eng-%s-low.ogg" % en if own else "res://audio/eng-low-v1.ogg")
+	var hi: AudioStream = load("res://audio/eng-%s-high.ogg" % en if own else "res://audio/eng-high-v1.ogg")
 	for pr in [[low, lo], [high, hi]]:
 		var s: AudioStream = pr[1]
 		if s is AudioStreamOggVorbis:
@@ -88,7 +101,7 @@ func update(sim: CarSim, dt: float, cabin: bool, horn_on: bool, onsand: bool, ac
 	if not engine_audible or rpm < 50.0:
 		low.volume_db = -80; high.volume_db = -80; whistle.volume_db = -80
 	else:
-		var base := float(SD.get("base", 1.0))
+		var base := 1.0 if own else float(SD.get("base", 1.0))
 		var k := clampf((rpm - R_LOW) / (R_HIGH - R_LOW), 0.0, 1.0)
 		var load_k := clampf(gas, 0.0, 1.0)
 		var vol := 0.55 + 0.45 * load_k

@@ -110,6 +110,13 @@ func _layout() -> void:
 	for c in DEF:
 		if visible_ctl(c[0]):
 			rects[c[0]] = {"r": ctl_rect(c), "k": c[1]}
+	# v0.75: in the layout editor the cockpit dash is a box you can drag too (size: Dash − / +)
+	if editing and G.SET.get("dash", "round") != "hidden":
+		rects["dash"] = {"r": dash_box(), "k": "dash"}
+
+## where the cockpit dash is drawn (same numbers as the HUD uses)
+func dash_box() -> Rect2:
+	return UI.dash_rect(free_span(), size.x, size.y, float(G.SET.get("dashSize", 1.0)), str(G.SET.get("dash", "round")), G.SET.get("layout", {}).get("dash"))
 
 func hit(p: Vector2, hold_only := false) -> String:
 	var best := ""
@@ -350,6 +357,7 @@ func _draw() -> void:
 		var touched: bool = on or (id == "wheel" and wheel_id >= 0) or (id == "shifter" and _flash_t.has(id))
 		var alpha := full if (touched or editing) else idle
 		match id:
+			"dash": _draw_dash_box(r)
 			"wheel": _draw_wheel(r, alpha)
 			"shifter": _draw_shifter(r, alpha)
 			"gas", "brake": _draw_pedal(r, id, alpha)
@@ -410,37 +418,101 @@ func _draw_button(r: Rect2, id: String, on: bool, a: float) -> void:
 			_btn_base(r, fill, a)
 			_icon(id, r, col)
 
+## the dash's place in the layout editor: a dashed outline with its name
+func _draw_dash_box(r: Rect2) -> void:
+	_panel(r, Color(0.1, 0.35, 0.2, 0.35), Color(0.5, 1.0, 0.65, 0.9), 12.0)
+	var fs := int(clampf(r.size.y * 0.16, 11, 18))
+	var lr := Rect2(Vector2(r.position.x, r.position.y - fs * 1.9), Vector2(r.size.x, fs * 1.6))   # above the box (the dash itself is drawn over it)
+	_panel(lr, Color(0.05, 0.2, 0.1, 0.85), Color(0.5, 1.0, 0.65, 0.9), 8.0)
+	_label(lr, "DASH · drag it · Dash − / +", Color(1, 1, 1, 0.95), fs)
+
 ## a signal-style arrow (stem + head)
 func _arrow(c: Vector2, dir: float, s: float, col: Color) -> void:
 	var tip := c + Vector2(dir * s * 1.3, 0)
 	draw_colored_polygon(PackedVector2Array([tip, c + Vector2(dir * s * 0.1, -s), c + Vector2(dir * s * 0.1, -s * 0.42), c + Vector2(-dir * s * 1.2, -s * 0.42),
 		c + Vector2(-dir * s * 1.2, s * 0.42), c + Vector2(dir * s * 0.1, s * 0.42), c + Vector2(dir * s * 0.1, s)]), col)
 
+## v0.75 pedal art: a brushed-metal pedal on a dark base, rubber ridges with rounded ends, a coloured glow rising with
+## the pressure (green gas, red brake). Touch zone and feel unchanged (the whole rect, finger height = pressure).
 func _draw_pedal(r: Rect2, id: String, a: float) -> void:
 	var gas := id == "gas"
-	var edge := Color(0.45, 0.9, 0.55, 0.9 * a) if gas else Color(0.95, 0.45, 0.45, 0.9 * a)
-	_panel(r, Color(0.05, 0.06, 0.07, 0.6 * a), edge, minf(r.size.x * 0.22, 22.0))
+	var tint := Color(0.35, 0.9, 0.5) if gas else Color(0.95, 0.38, 0.35)
+	var rad := minf(r.size.x * 0.22, 22.0)
+	_panel(r, Color(0.04, 0.045, 0.05, 0.62 * a), Color(1, 1, 1, 0.18 * a), rad)
+	# metal plate (inset), lighter at the top like a lit brushed surface
+	var pr := r.grow(-maxf(4.0, r.size.x * 0.07))
+	var steps := 6
+	for i in steps:
+		var u := float(i) / steps
+		var band := Rect2(Vector2(pr.position.x, pr.position.y + pr.size.y * u), Vector2(pr.size.x, pr.size.y / steps + 1.0))
+		var g := lerpf(0.62, 0.34, u)
+		draw_rect(band, Color(g, g * 1.01, g * 1.04, 0.55 * a))
+	var sb := StyleBoxFlat.new(); sb.bg_color = Color(0, 0, 0, 0); sb.border_color = Color(0.85, 0.88, 0.92, 0.55 * a)
+	sb.set_border_width_all(2); sb.set_corner_radius_all(int(rad * 0.7)); sb.draw_center = false
+	draw_style_box(sb, pr)
+	# pressure glow from the bottom
 	var amt: float = IN.get(id, 0.0)
 	if amt > 0.0:
-		var fr := Rect2(Vector2(r.position.x + 3, r.end.y - 3 - (r.size.y - 6) * amt), Vector2(r.size.x - 6, (r.size.y - 6) * amt))
-		_panel(fr, Color(edge.r, edge.g, edge.b, 0.4 * a), Color(0, 0, 0, 0), minf(r.size.x * 0.2, 20.0))
-	for i in 6:
-		var yy := r.position.y + r.size.y * (0.12 + 0.1 * i)
-		draw_line(Vector2(r.position.x + r.size.x * 0.2, yy), Vector2(r.end.x - r.size.x * 0.2, yy), Color(1, 1, 1, 0.18 * a), 2.0)
-	_label(Rect2(Vector2(r.position.x, r.end.y - 30 * scale_k()), Vector2(r.size.x, 26 * scale_k())), "GAS" if gas else "BRAKE", Color(1, 1, 1, a), int(11 * scale_k()))
+		var fr := Rect2(Vector2(pr.position.x, pr.end.y - pr.size.y * amt), Vector2(pr.size.x, pr.size.y * amt))
+		_panel(fr, Color(tint.r, tint.g, tint.b, 0.42 * a), Color(tint.r, tint.g, tint.b, 0.9 * a), rad * 0.6)
+	# rubber ridges: dark rounded strips with a light lower lip
+	var n := 7 if gas else 5
+	var x0 := pr.position.x + pr.size.x * 0.16
+	var x1 := pr.end.x - pr.size.x * 0.16
+	var top := pr.position.y + pr.size.y * 0.08
+	var span := pr.size.y * 0.72
+	var th := maxf(3.0, span / n * 0.42)
+	for i in n:
+		var yy := top + span * (float(i) + 0.5) / n
+		draw_line(Vector2(x0, yy), Vector2(x1, yy), Color(0.06, 0.06, 0.07, 0.85 * a), th, true)
+		draw_circle(Vector2(x0, yy), th / 2.0, Color(0.06, 0.06, 0.07, 0.85 * a))
+		draw_circle(Vector2(x1, yy), th / 2.0, Color(0.06, 0.06, 0.07, 0.85 * a))
+		draw_line(Vector2(x0, yy + th * 0.55), Vector2(x1, yy + th * 0.55), Color(1, 1, 1, 0.22 * a), 1.0, true)
+	_label(Rect2(Vector2(r.position.x, r.end.y - 28 * scale_k()), Vector2(r.size.x, 24 * scale_k())), "GAS" if gas else "BRAKE",
+		Color(tint.r, tint.g, tint.b, a), int(11 * scale_k()))
 
+## v0.75 steering-wheel art: leather rim (dark, lighter outer edge, inner shade) with stitching, three brushed spokes,
+## a hub with a horn pad and a centre ring, a tan top marker. Touch handling unchanged (turned round its rim).
 func _draw_wheel(r: Rect2, a: float) -> void:
 	var c := r.get_center()
 	var R := r.size.x / 2
 	var ang := wheel_v * lock_rad()
-	var col := Color(1, 1, 1, 0.82 * a)
-	draw_arc(c, R - 7, 0, TAU, 64, col, 14.0, true)
-	for sp in [0.0, 2.0944, 4.18879]:
-		var d := Vector2(cos(sp + ang + PI / 2), sin(sp + ang + PI / 2))
-		draw_line(c + d * R * 0.22, c + d * (R - 12), col, 11.0, true)
-	draw_circle(c, R * 0.24, Color(1, 1, 1, 0.75 * a))
-	var top := c + Vector2(sin(ang), -cos(ang)) * (R - 7)
-	draw_circle(top, 8, Color(1.0, 0.8, 0.1, a))
+	var rim := maxf(10.0, R * 0.17)
+	var rc := R - rim / 2.0 - 1.0
+	# leather rim
+	draw_arc(c, rc, 0, TAU, 72, Color(0.07, 0.07, 0.075, 0.9 * a), rim, true)
+	draw_arc(c, rc + rim * 0.36, 0, TAU, 72, Color(0.32, 0.32, 0.34, 0.75 * a), rim * 0.22, true)    # light outer edge
+	draw_arc(c, rc - rim * 0.4, 0, TAU, 72, Color(0, 0, 0, 0.55 * a), rim * 0.18, true)              # inner shade
+	# stitching: short light dashes along the middle of the rim, turning with the wheel
+	var nst := 36
+	for i in nst:
+		var u := ang + TAU * float(i) / nst
+		var u2 := u + TAU / nst * 0.45
+		draw_line(c + Vector2(cos(u), sin(u)) * (rc - rim * 0.05), c + Vector2(cos(u2), sin(u2)) * (rc - rim * 0.05), Color(0.78, 0.66, 0.48, 0.7 * a), 1.2, true)
+	# top marker (12 o'clock of the wheel)
+	var up := ang - PI / 2.0
+	draw_arc(c, rc, up - 0.13, up + 0.13, 8, Color(0.85, 0.62, 0.28, a), rim * 0.92, true)
+	# spokes: tapered, brushed metal with a dark edge (left, right, bottom)
+	var hub := R * 0.27
+	for sp in [PI, 0.0, PI / 2.0]:
+		var d := Vector2(cos(sp + ang), sin(sp + ang))
+		var nrm := Vector2(-d.y, d.x)
+		var w0 := R * (0.17 if sp != PI / 2.0 else 0.13)
+		var w1 := R * (0.09 if sp != PI / 2.0 else 0.07)
+		var p0 := c + d * hub * 0.8
+		var p1 := c + d * (rc - rim * 0.45)
+		var poly := PackedVector2Array([p0 + nrm * w0, p1 + nrm * w1, p1 - nrm * w1, p0 - nrm * w0])
+		draw_colored_polygon(poly, Color(0.2, 0.21, 0.23, 0.92 * a))
+		draw_line(p0 + nrm * w0 * 0.45, p1 + nrm * w1 * 0.45, Color(0.7, 0.72, 0.76, 0.6 * a), maxf(1.5, w1 * 0.35), true)
+		poly.append(poly[0])
+		draw_polyline(poly, Color(0, 0, 0, 0.6 * a), 1.2, true)
+	# hub + horn pad + centre ring
+	draw_circle(c, hub, Color(0.1, 0.1, 0.11, 0.95 * a))
+	draw_arc(c, hub, 0, TAU, 40, Color(0.55, 0.56, 0.6, 0.7 * a), 2.0, true)
+	draw_circle(c, hub * 0.62, Color(0.16, 0.16, 0.18, 0.95 * a))
+	draw_arc(c, hub * 0.34, 0, TAU, 28, Color(0.8, 0.82, 0.86, 0.85 * a), maxf(1.5, hub * 0.08), true)
+	var k := Vector2(cos(ang - PI / 2.0), sin(ang - PI / 2.0))
+	draw_line(c - k * hub * 0.34, c + k * hub * 0.34, Color(0.8, 0.82, 0.86, 0.85 * a), maxf(1.5, hub * 0.08), true)
 
 func _draw_shifter(r: Rect2, a: float) -> void:
 	_panel(r, Color(0.05, 0.06, 0.07, 0.6 * a), Color(1, 1, 1, 0.32 * a), minf(r.size.x * 0.3, 14.0))
@@ -463,12 +535,13 @@ func _draw_shifter(r: Rect2, a: float) -> void:
 
 ## the free strip at the bottom between the left and right control groups (x from, x to) — the cockpit dashboard sits there
 func free_span() -> Vector2:
-	_layout()
+	if rects.is_empty():
+		_layout()
 	var lx := 0.0
 	var rx := size.x
 	for id in rects:
 		var r: Rect2 = rects[id].r
-		if r.end.y < size.y * 0.55 or id in ["pause", "cam", "belt", "lights"]:
+		if r.end.y < size.y * 0.55 or id in ["pause", "cam", "belt", "lights", "dash"]:
 			continue
 		if r.get_center().x < size.x / 2:
 			lx = maxf(lx, r.end.x)

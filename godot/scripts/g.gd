@@ -10,7 +10,7 @@ static var testing := false    # headless tests never write the real settings fi
 
 const DEF_SET := {
 	"car": "cls", "color": 0, "ctl": "wheel", "wlock": 0, "steer": 1.0, "ret": 1.0, "side": "left", "tiltInv": false,
-	"cam": "chase", "look": false, "mirror": true, "sidemir": true, "aids": true, "cards": true, "trail": true,
+	"cam": "chase", "look": false, "mirror": true, "sidemir": true, "aids": true, "cards": true, "trail": true, "cardLang": "en", "dash": "round", "dashSize": 1.0,
 	"snd": true, "chime": true, "good": true, "vib": "light", "quality": "auto", "tex": "auto", "carDetail": "auto",
 	"time": "day", "fps": false, "btnSize": 1.0, "btnAlpha": 0.85, "layout": {}, "ptab": "drive", "pace": "vsync",
 }

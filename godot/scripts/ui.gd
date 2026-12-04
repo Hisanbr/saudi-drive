@@ -177,8 +177,8 @@ void fragment() { if (length(lp - vec2(r)) > r) { discard; } }"""
 	dash.draw.connect(_draw_dash)
 	hud.add_child(dash)
 	edit_bar.visible = false
-	edit_bar.set_anchors_preset(Control.PRESET_CENTER_TOP); edit_bar.position = Vector2(-260, 56)
-	for pr in [["Smaller", "btn-"], ["Bigger", "btn+"], ["Fainter", "alpha-"], ["Stronger", "alpha+"], ["Reset", "layout-reset"], ["Done", "edit-done"]]:
+	edit_bar.set_anchors_preset(Control.PRESET_CENTER_TOP); edit_bar.position = Vector2(-330, 56)
+	for pr in [["Smaller", "btn-"], ["Bigger", "btn+"], ["Fainter", "alpha-"], ["Stronger", "alpha+"], ["Dash −", "dash-"], ["Dash +", "dash+"], ["Reset", "layout-reset"], ["Done", "edit-done"]]:
 		var b := Button.new(); b.text = pr[0]; var key: String = pr[1]
 		b.pressed.connect(func(): action.emit(key, null))
 		edit_bar.add_child(b)
@@ -302,7 +302,8 @@ func layout_hud(col_x := -1.0, left_top := -1.0) -> void:
 	var H := root.size.y
 	cockpit_on = G.SET.get("cam", "chase") == "cockpit" or G.SET.get("cam", "chase") == "driver"
 	var right := col_x if col_x > 0.0 else W - 100.0
-	spd_box.visible = G.SET.get("cam", "chase") != "cockpit"   # the cockpit dash has the speed
+	# the cockpit dash has the speed (unless the dash is set to Hidden)
+	spd_box.visible = G.SET.get("cam", "chase") != "cockpit" or G.SET.get("dash", "round") == "hidden"
 	limit_box.visible = limit_val > 0
 	status.position = Vector2(M, M - 4)
 	status.size = Vector2.ZERO   # shrink to content
@@ -363,7 +364,7 @@ func _style_for(kind: String) -> StyleBoxFlat:
 	return st
 
 const RANK := {"hint": 0, "sign": 1, "good": 2, "mistake": 3, "bad": 3, "fine": 4}
-func _push(p: PanelContainer, kind: String, secs: float) -> void:
+func _push(p: PanelContainer, kind: String, secs: float, width := TW) -> void:
 	var max_n := _max_toasts()
 	var live: Array = toasts.get_children().filter(func(h): return not h.get_meta("leaving", false))
 	while live.size() >= max_n:
@@ -383,12 +384,12 @@ func _push(p: PanelContainer, kind: String, secs: float) -> void:
 		toasts.remove_child(old); old.queue_free()
 	var holder := Control.new(); holder.set_meta("kind", kind); holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	p.custom_minimum_size.x = TW
+	p.custom_minimum_size.x = width
 	holder.add_child(p)
 	toasts.add_child(holder)
 	var hgt := p.get_combined_minimum_size().y
 	holder.custom_minimum_size = Vector2(TW, hgt)
-	p.position = Vector2(-TW - 20.0, 0); p.size = Vector2(TW, hgt)
+	p.position = Vector2(-TW - 20.0, 0); p.size = Vector2(width, hgt)
 	p.resized.connect(func():
 		if is_instance_valid(holder) and not holder.get_meta("leaving", false):
 			holder.custom_minimum_size.y = p.size.y)
@@ -406,26 +407,58 @@ func _leave(holder: Control, p: Control) -> void:
 	tw.tween_property(holder, "custom_minimum_size:y", 0.0, 0.12)
 	tw.tween_callback(holder.queue_free)
 
-## fine card: sign picture + English + Arabic + SAR range (red); mistake card: text + tip (orange); sign card: sign + en + ar
-func card(kind: String, title: String, sub: String, ar: String, sar: String, tex: Texture2D, secs := 4.0) -> void:
+## v0.75 cards: ONE language (setting Card language, View tab), clean fixed layout: [sign icon] title on one line, the tip
+## (mistakes) as a smaller line under it; no SAR amount (the fines block shows the total). Arabic = right to left, icon right.
+## kinds: fine (red) · mistake (orange) · good (green) · bad. Sign cards are pills (see pill()).
+func card(kind: String, title: String, sub: String, tex: Texture2D, secs := 4.0, rtl := false) -> void:
 	var p := PanelContainer.new(); p.add_theme_stylebox_override("panel", _style_for(kind))
 	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", GAP); p.add_child(h)
+	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 0); v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	var ic: TextureRect = null
 	if tex:
-		var tr := TextureRect.new(); tr.texture = tex; tr.custom_minimum_size = Vector2(34, 34); tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; h.add_child(tr)
-	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", -2); v.size_flags_horizontal = Control.SIZE_EXPAND_FILL; h.add_child(v)
-	var top := HBoxContainer.new(); v.add_child(top)
-	var t := Label.new(); t.text = title; _lbl(t, 14); t.custom_minimum_size = Vector2(120, 0)
-	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; t.size_flags_horizontal = Control.SIZE_EXPAND_FILL; top.add_child(t)
-	if sar != "":
-		var sl := Label.new(); sl.text = sar; _lbl(sl, 13); sl.add_theme_color_override("font_color", Color(1, 0.78, 0.72)); top.add_child(sl)
-	if ar != "":
-		var al := Label.new(); al.text = ar; _lbl(al, 13, 0.9); al.text_direction = Control.TEXT_DIRECTION_RTL
-		al.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; v.add_child(al)
+		ic = TextureRect.new(); ic.texture = tex; ic.custom_minimum_size = Vector2(30, 30); ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	if ic and not rtl:
+		h.add_child(ic)
+	h.add_child(v)
+	if ic and rtl:
+		h.add_child(ic)
+	var t := Label.new(); t.text = title; _lbl(t, 15)
+	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; t.custom_minimum_size = Vector2(TW - (70 if ic else 28), 0)
+	v.add_child(t)
 	if sub != "":
-		var sb := Label.new(); sb.text = sub; _lbl(sb, 11, 0.8)
-		sb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; sb.custom_minimum_size = Vector2(TW - 70, 0); v.add_child(sb)
+		var sb := Label.new(); sb.text = sub; _lbl(sb, 12, 0.78)
+		sb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; sb.custom_minimum_size = Vector2(TW - (70 if ic else 28), 0); v.add_child(sb)
+	for l in v.get_children():
+		if rtl:
+			(l as Label).text_direction = Control.TEXT_DIRECTION_RTL
+			(l as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_push(p, kind, secs)
+
+## sign card = a small pill: small icon + one short line (e.g. "Motorway begins"), not a big board
+func pill(title: String, tex: Texture2D, secs := 2.6, rtl := false) -> void:
+	var p := PanelContainer.new()
+	var st := _glass(0.8); st.content_margin_top = 3; st.content_margin_bottom = 3; st.content_margin_left = 6; st.content_margin_right = 10
+	st.set_corner_radius_all(15)
+	p.add_theme_stylebox_override("panel", st)
+	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 6); p.add_child(h)
+	var ic := TextureRect.new(); ic.texture = tex; ic.custom_minimum_size = Vector2(22, 22); ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var l := Label.new(); l.text = title; _lbl(l, 13, 0.95); l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	if rtl:
+		l.text_direction = Control.TEXT_DIRECTION_RTL
+	if tex and not rtl:
+		h.add_child(ic)
+	h.add_child(l)
+	if tex and rtl:
+		h.add_child(ic)
+	# as wide as its text (capped at the toast width)
+	var f := ThemeDB.fallback_font
+	var w := minf(TW, f.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + (22.0 + 6.0 if tex else 0.0) + 22.0)
+	l.custom_minimum_size.x = w - (28.0 if tex else 0.0) - 16.0
+	_push(p, "sign", secs, w)
 
 func toast(text: String, secs := 2.0, kind := "hint") -> void:
 	var p := PanelContainer.new(); p.add_theme_stylebox_override("panel", _style_for(kind))
@@ -445,65 +478,142 @@ var dash_data := {"kmh": 0.0, "rpm": 0.0, "red": 6500.0, "sel": "P", "ind": 0, "
 var dash_span := Vector2.ZERO   # free strip between the control groups (set by main)
 var _dash_sig: Array = []
 
-## where the dash strip goes (also used by the test that it never covers a control)
-static func dash_rect(span: Vector2, W: float, H: float) -> Rect2:
-	var h := clampf(H * 0.18, 64.0, 150.0)
+## where the dash strip goes (also used by the test that it never covers a control).
+## v0.75: k = size (layout editor Dash − / +), style = Round / Twin gauges / Digital bar, pos = [x, y] share of the screen
+## (dragged in the layout editor) or null = centred in the free strip between the control groups
+const DASH_W := {"round": 3.4, "twin": 4.3, "bar": 3.7}
+static func dash_rect(span: Vector2, W: float, H: float, k := 1.0, style := "round", pos = null) -> Rect2:
+	var h := clampf(H * 0.18, 64.0, 150.0) * clampf(k, 0.6, 1.6)
 	var x0 := span.x if span.y > span.x + 200.0 else W * 0.3
 	var x1 := span.y if span.y > span.x + 200.0 else W * 0.7
-	var w := minf(x1 - x0, h * 3.4)
-	return Rect2(Vector2((x0 + x1) / 2.0 - w / 2.0, H - h), Vector2(w, h))
+	var w := minf(x1 - x0, h * float(DASH_W.get(style, 3.4)))
+	if w < h * 2.6:   # not enough room between the groups (big dash): keep its shape, the editor can move it
+		w = h * float(DASH_W.get(style, 3.4))
+	var r := Rect2(Vector2((x0 + x1) / 2.0 - w / 2.0, H - h), Vector2(w, h))
+	if pos is Array and pos.size() >= 2:
+		r.position = Vector2(clampf(float(pos[0]) * W - w / 2.0, 0.0, maxf(W - w, 0.0)), clampf(float(pos[1]) * H - h / 2.0, 0.0, maxf(H - h, 0.0)))
+	return r
 
 func _draw_dash() -> void:
 	var w := dash.size.x
 	var h := dash.size.y
-	var f := ThemeDB.fallback_font
-	var d := dash_data
 	# the strip: curved top (high in the middle), open bottom
 	var pts := PackedVector2Array()
 	var top := PackedVector2Array()
+	var bend := 0.34 if dash_style != "bar" else 0.16
 	for i in 25:
 		var u := float(i) / 24.0
-		var p := Vector2(u * w, h * 0.34 * pow(2.0 * u - 1.0, 2.0) + h * 0.1)
+		var p := Vector2(u * w, h * bend * pow(2.0 * u - 1.0, 2.0) + h * 0.1)
 		pts.append(p); top.append(p)
 	pts.append(Vector2(w, h)); pts.append(Vector2(0, h))
 	dash.draw_colored_polygon(pts, Color(0.025, 0.03, 0.035, 0.9))
 	dash.draw_polyline(top, Color(1, 1, 1, 0.14), 1.5, true)
-	# speedo
-	var R := h * 0.45
-	var c := Vector2(w / 2.0, h * 0.52)
+	match dash_style:
+		"twin": _dash_twin(w, h)
+		"bar": _dash_bar(w, h)
+		_: _dash_round(w, h)
+
+## one round gauge: thin value arc, ticks, optional rev arc inside, digital value + unit, gear letter
+func _gauge(c: Vector2, R: float, frac: float, ticks: int, label: String, unit: String, rev_frac := -1.0, red := 1.0, gear := "") -> void:
+	var f := ThemeDB.fallback_font
 	dash.draw_circle(c, R + 3, Color(0.015, 0.018, 0.02, 1.0))
 	dash.draw_arc(c, R + 3, 0, TAU, 48, Color(1, 1, 1, 0.12), 1.5, true)
 	var a0 := deg_to_rad(135.0)
 	var span := deg_to_rad(270.0)
 	dash.draw_arc(c, R - 3, a0, a0 + span, 48, Color(1, 1, 1, 0.14), 3.0, true)
-	var fk := clampf(float(d.kmh) / 200.0, 0.0, 1.0)
+	if red < 1.0:
+		dash.draw_arc(c, R - 3, a0 + span * red, a0 + span, 12, Color(0.9, 0.15, 0.1, 0.55), 3.0, true)
+	var fk := clampf(frac, 0.0, 1.0)
 	if fk > 0.002:
-		dash.draw_arc(c, R - 3, a0, a0 + span * fk, maxi(4, int(48 * fk)), Color(0.85, 0.95, 1.0), 3.5, true)
-	for i in 11:
-		var a := a0 + span * float(i) / 10.0
+		var vc := Color(1.0, 0.3, 0.15) if fk >= red else Color(0.85, 0.95, 1.0)
+		dash.draw_arc(c, R - 3, a0, a0 + span * fk, maxi(4, int(48 * fk)), vc, 3.5, true)
+	for i in ticks + 1:
+		var a := a0 + span * float(i) / ticks
 		var dv := Vector2(cos(a), sin(a))
 		var major := i % 2 == 0
 		dash.draw_line(c + dv * (R - (11.0 if major else 8.0)), c + dv * (R - 5.5), Color(1, 1, 1, 0.75 if major else 0.4), 1.5, true)
-	# rev arc: thin, inside; red zone dim, needle part amber -> red past the redline
-	var rr := R - 15.0
-	var red := clampf(float(d.red) / 8000.0, 0.0, 1.0)
-	dash.draw_arc(c, rr, a0 + span * red, a0 + span, 12, Color(0.9, 0.15, 0.1, 0.45), 2.0, true)
-	var fr := clampf(float(d.rpm) / 8000.0, 0.0, 1.0)
-	if fr > 0.002:
-		dash.draw_arc(c, rr, a0, a0 + span * fr, maxi(4, int(40 * fr)), Color(1.0, 0.3, 0.15) if fr >= red else Color(1.0, 0.72, 0.2, 0.9), 2.0, true)
-	# digital speed, unit, gear letter
-	var t := str(roundi(float(d.kmh)))
+	if rev_frac >= 0.0:
+		var rr := R - 15.0
+		dash.draw_arc(c, rr, a0 + span * red, a0 + span, 12, Color(0.9, 0.15, 0.1, 0.45), 2.0, true)
+		var fr := clampf(rev_frac, 0.0, 1.0)
+		if fr > 0.002:
+			dash.draw_arc(c, rr, a0, a0 + span * fr, maxi(4, int(40 * fr)), Color(1.0, 0.3, 0.15) if fr >= red else Color(1.0, 0.72, 0.2, 0.9), 2.0, true)
 	var fs := int(R * 0.6)
-	var tw := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	dash.draw_string(f, Vector2(c.x - tw / 2, c.y + fs * 0.12), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE)
-	var u := "km/h"; var ufs := int(R * 0.17); var uw := f.get_string_size(u, HORIZONTAL_ALIGNMENT_LEFT, -1, ufs).x
-	dash.draw_string(f, Vector2(c.x - uw / 2, c.y + R * 0.36), u, HORIZONTAL_ALIGNMENT_LEFT, -1, ufs, Color(1, 1, 1, 0.5))
-	var g: String = d.sel
-	var gcol := Color(0.35, 0.95, 0.45) if g == "D" else (Color(1.0, 0.7, 0.2) if g == "R" else (Color(0.9, 0.3, 0.25) if g == "OFF" else Color(1, 1, 1, 0.9)))
-	var gfs := int(R * (0.2 if g == "OFF" else 0.27))
+	var tw := f.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	dash.draw_string(f, Vector2(c.x - tw / 2, c.y + fs * 0.12), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE)
+	var ufs := int(R * 0.17); var uw := f.get_string_size(unit, HORIZONTAL_ALIGNMENT_LEFT, -1, ufs).x
+	dash.draw_string(f, Vector2(c.x - uw / 2, c.y + R * 0.36), unit, HORIZONTAL_ALIGNMENT_LEFT, -1, ufs, Color(1, 1, 1, 0.5))
+	if gear != "":
+		var gfs := int(R * (0.2 if gear == "OFF" else 0.27))
+		var gw := f.get_string_size(gear, HORIZONTAL_ALIGNMENT_LEFT, -1, gfs).x
+		dash.draw_string(f, Vector2(c.x - gw / 2, c.y + R * 0.8), gear, HORIZONTAL_ALIGNMENT_LEFT, -1, gfs, _gear_col(gear))
+
+func _gear_col(g: String) -> Color:
+	return Color(0.35, 0.95, 0.45) if g == "D" else (Color(1.0, 0.7, 0.2) if g == "R" else (Color(0.9, 0.3, 0.25) if g == "OFF" else Color(1, 1, 1, 0.9)))
+
+## Round (v0.70): one speedo with the digital speed, gear letter and a thin rev arc
+func _dash_round(w: float, h: float) -> void:
+	var d := dash_data
+	var R := h * 0.45
+	var c := Vector2(w / 2.0, h * 0.52)
+	var red := clampf(float(d.red) / 8000.0, 0.0, 1.0)
+	_gauge(c, R, float(d.kmh) / 200.0, 10, str(roundi(float(d.kmh))), "km/h", float(d.rpm) / 8000.0, red, str(d.sel))
+	_dash_lamps(c, R, h)
+
+## Twin gauges: speedo left, rev counter right (x1000 rpm, red zone), gear letter between them
+func _dash_twin(w: float, h: float) -> void:
+	var d := dash_data
+	var f := ThemeDB.fallback_font
+	var R := h * 0.42
+	var gap := R * 0.62
+	var cl := Vector2(w / 2.0 - R - gap / 2.0, h * 0.54)
+	var cr := Vector2(w / 2.0 + R + gap / 2.0, h * 0.54)
+	var red := clampf(float(d.red) / 8000.0, 0.0, 1.0)
+	_gauge(cl, R, float(d.kmh) / 200.0, 10, str(roundi(float(d.kmh))), "km/h")
+	_gauge(cr, R, float(d.rpm) / 8000.0, 8, "%.1f" % (float(d.rpm) / 1000.0), "x1000 rpm", -1.0, red)
+	var g := str(d.sel)
+	var gfs := int(R * (0.34 if g == "OFF" else 0.5))
 	var gw := f.get_string_size(g, HORIZONTAL_ALIGNMENT_LEFT, -1, gfs).x
-	dash.draw_string(f, Vector2(c.x - gw / 2, c.y + R * 0.8), g, HORIZONTAL_ALIGNMENT_LEFT, -1, gfs, gcol)
-	# warning lamps on the wings — only while on
+	dash.draw_string(f, Vector2(w / 2.0 - gw / 2.0, h * 0.62), g, HORIZONTAL_ALIGNMENT_LEFT, -1, gfs, _gear_col(g))
+	_dash_lamps(Vector2(w / 2.0, h * 0.54), R * 2.0 + gap / 2.0, h)
+
+## Digital bar: big digital speed, gear box, a segmented rev bar along the bottom (amber, red past the redline)
+func _dash_bar(w: float, h: float) -> void:
+	var d := dash_data
+	var f := ThemeDB.fallback_font
+	var fs := int(h * 0.42)
+	var t := str(roundi(float(d.kmh)))
+	var tw := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var cx := w / 2.0
+	dash.draw_string(f, Vector2(cx - tw / 2.0, h * 0.6), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE)
+	var ufs := int(h * 0.12)
+	dash.draw_string(f, Vector2(cx + tw / 2.0 + 6.0, h * 0.6), "km/h", HORIZONTAL_ALIGNMENT_LEFT, -1, ufs, Color(1, 1, 1, 0.55))
+	# gear in a rounded box left of the speed
+	var g := str(d.sel)
+	var gfs := int(h * (0.16 if g == "OFF" else 0.24))
+	var gb := Rect2(Vector2(cx - tw / 2.0 - h * 0.48, h * 0.3), Vector2(h * 0.34, h * 0.34))
+	var sb := StyleBoxFlat.new(); sb.bg_color = Color(1, 1, 1, 0.06); sb.border_color = _gear_col(g); sb.set_border_width_all(2); sb.set_corner_radius_all(int(h * 0.08))
+	dash.draw_style_box(sb, gb)
+	var gw := f.get_string_size(g, HORIZONTAL_ALIGNMENT_LEFT, -1, gfs).x
+	dash.draw_string(f, gb.get_center() + Vector2(-gw / 2.0, gfs * 0.36), g, HORIZONTAL_ALIGNMENT_LEFT, -1, gfs, _gear_col(g))
+	# rev bar: 24 segments
+	var n := 24
+	var x0 := w * 0.14
+	var bw := w * 0.72
+	var sw := bw / n
+	var y := h * 0.76
+	var red := clampf(float(d.red) / 8000.0, 0.0, 1.0)
+	var fr := clampf(float(d.rpm) / 8000.0, 0.0, 1.0)
+	for i in n:
+		var u := (float(i) + 0.5) / n
+		var lit := u <= fr
+		var col := Color(0.9, 0.15, 0.1, 0.9 if lit else 0.3) if u >= red else (Color(1.0, 0.72, 0.2, 0.95) if lit else Color(1, 1, 1, 0.1))
+		dash.draw_rect(Rect2(Vector2(x0 + i * sw + 1.0, y), Vector2(sw - 2.0, h * 0.1)), col)
+	_dash_lamps(Vector2(cx, h * 0.45), maxf(tw / 2.0 + h * 0.62, h * 0.9), h)
+
+## warning lamps on the wings — only while on
+func _dash_lamps(c: Vector2, R: float, h: float) -> void:
+	var d := dash_data
 	var s := h * 0.1
 	var ly := h * 0.64
 	var bl: bool = d.blink
@@ -558,13 +668,15 @@ func _lamp(k: String, p: Vector2, s: float) -> void:
 			var pw := f.get_string_size("P", HORIZONTAL_ALIGNMENT_LEFT, -1, int(s * 1.3)).x
 			dash.draw_string(f, p + Vector2(-pw / 2, s * 0.45), "P", HORIZONTAL_ALIGNMENT_LEFT, -1, int(s * 1.3), pc)
 
+var dash_style := "round"
 func set_cockpit(on: bool, data: Dictionary) -> void:
-	dash.visible = on
-	if on:
-		var r := dash_rect(dash_span, root.size.x, root.size.y)
+	dash_style = str(G.SET.get("dash", "round"))
+	dash.visible = on and dash_style != "hidden"
+	if dash.visible:
+		var r := dash_rect(dash_span, root.size.x, root.size.y, float(G.SET.get("dashSize", 1.0)), dash_style, G.SET.get("layout", {}).get("dash"))
 		dash.position = r.position
 		dash.size = r.size
-		var sig := [roundi(data.kmh), roundi(data.rpm / 50.0), data.sel, data.ind, data.blink, data.beam, data.belt, data.haz, data.get("park", false), dash.size]
+		var sig := [roundi(data.kmh), roundi(data.rpm / 50.0), data.sel, data.ind, data.blink, data.beam, data.belt, data.haz, data.get("park", false), dash.size, dash_style]
 		if sig != _dash_sig:
 			_dash_sig = sig
 			dash_data = data
@@ -704,6 +816,8 @@ const OPTS := {
 	"carDetail": [["auto", "Auto (phone light)"], ["light", "Light"], ["full", "Full"]],
 	"time": [["day", "Day"], ["sunset", "Sunset"], ["night", "Night"]],
 	"fps": [[false, "Hidden"], [true, "Shown"]],
+	"cardLang": [["en", "English"], ["ar", "العربية (Arabic)"]],
+	"dash": [["round", "Round"], ["twin", "Twin gauges"], ["bar", "Digital bar"], ["hidden", "Hidden"]],
 	"pace": [["vsync", "Vsync (smooth)"], ["free60", "Vsync off · 60 cap"], ["adaptive", "Adaptive vsync"]],
 }
 
@@ -743,7 +857,7 @@ func show_tab(t: String) -> void:
 	match t:
 		"drive":
 			_btn_row([["Back on the road", "reset"], ["Restart", "restart"]])
-			_btn_row([["End drive · see my fines", "end-drive"], ["Speed test (60 s)", "speedtest"]])
+			_btn_row([["End drive · see my fines", "end-drive"], ["Speed test (70 s)", "speedtest"]])
 			_btn_row([["Main menu", "menu"]])
 		"controls":
 			_opt_row("Steering control", "ctl"); _opt_row("Steering lock", "wlock"); _opt_row("Sensitivity", "steer")
@@ -751,6 +865,8 @@ func show_tab(t: String) -> void:
 			_btn_row([["Edit controls (move, size)", "edit"]])
 		"view":
 			_opt_row("Camera", "cam"); _opt_row("Rear-view mirror", "mirror"); _opt_row("Side mirrors", "sidemir"); _opt_row("Driving aids", "aids")
+			_opt_row("Card language", "cardLang"); _opt_row("Cockpit dash", "dash")
+			_btn_row([["Move / size the dash", "edit"]])
 		"sound":
 			_opt_row("Sound", "snd"); _opt_row("Vibration", "vib")
 		"graphics":
@@ -792,10 +908,11 @@ func show_summary(run: Dictionary, tmin: int, tmax: int) -> void:
 	if run.fines.is_empty() and run.mistakes.is_empty():
 		var ok := Label.new(); ok.text = "No fines, no mistakes. Well driven!"; lv.add_child(ok)
 	for f in run.fines:
-		var l := Label.new(); l.text = "•  %s — SAR %d–%d · %d pts%s" % [f.en, f.min, f.max, f.points, (" · " + f.where) if f.where != "" else ""]
+		var l := Label.new(); l.text = "•  %s — SAR %d–%d · %d pts%s" % [f.ar if G.SET.get("cardLang", "en") == "ar" and str(f.get("ar", "")) != "" else f.en, f.min, f.max, f.points, (" · " + f.where) if f.where != "" else ""]
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.add_theme_color_override("font_color", Color(1.0, 0.55, 0.5)); lv.add_child(l)
 	for m in run.mistakes:
-		var l2 := Label.new(); l2.text = "•  %s%s — %s" % [m.en, (" · " + m.where) if m.where != "" else "", m.tip]
+		var l2 := Label.new(); var mar: bool = G.SET.get("cardLang", "en") == "ar" and str(m.get("ar", "")) != ""
+		l2.text = "•  %s%s — %s" % [m.ar if mar else m.en, (" · " + m.where) if m.where != "" else "", m.tipAr if mar else m.tip]
 		l2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l2.modulate = Color(1, 1, 1, 0.85); lv.add_child(l2)
 	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 10); vb.add_child(row)
 	for pr in [["Keep driving", "summary-close"], ["New drive (clear fines)", "restart"], ["Main menu", "menu"]]:

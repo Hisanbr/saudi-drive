@@ -35,8 +35,19 @@ func setup(car: Dictionary, color: Color, detail := "auto") -> void:
 		if ResourceLoader.exists(mp):
 			_kenney(load(mp).instantiate(), color)
 	_lamps()
-	make_bonnet(color)
+	if bonnet == null:
+		make_bonnet(color)   # no model: the generic crowned panel
 	seat = Vector3(-size.x * 0.21, float(C.get("seat", 1.2)), -size.z * 0.02)
+
+## transform of node n in the space of `to` (an ancestor), from the local transforms — works before the car is in the
+## scene tree too (v0.75: global_transform needs the tree; the headless tests built the models with wrong sizes)
+func _rel(n: Node, to: Node) -> Transform3D:
+	var t := Transform3D.IDENTITY
+	while n != null and n != to:
+		if n is Node3D:
+			t = (n as Node3D).transform * t
+		n = n.get_parent()
+	return t
 
 # ---------------------------------------------------------------- hero (detailed glTF)
 func _collect(n: Node, out: Array) -> void:
@@ -51,12 +62,11 @@ func _hero(src: Node3D, H: Dictionary, color: Color) -> bool:
 	_collect(src, mis)
 	if mis.is_empty():
 		src.queue_free(); return false
-	var to_root := global_transform.affine_inverse()
 	# bounding box in our space
 	var bb := AABB()
 	var first := true
 	for mi in mis:
-		var tr: Transform3D = to_root * mi.global_transform
+		var tr: Transform3D = _rel(mi, self)
 		var ab: AABB = tr * mi.mesh.get_aabb()
 		bb = ab if first else bb.merge(ab)
 		first = false
@@ -80,11 +90,12 @@ func _hero(src: Node3D, H: Dictionary, color: Color) -> bool:
 	for k in ["head", "tail", "ind_l", "ind_r"]:
 		(lamp_mats[k] as StandardMaterial3D).albedo_color = Color(0.9, 0.88, 0.85) if k == "head" else (Color(0.55, 0.05, 0.04) if k == "tail" else Color(0.75, 0.42, 0.08))
 	var body_parts := {}     # material -> SurfaceTool-like arrays
+	var ws_z := INF          # windscreen bottom (z), see below
 	lamp_box = {}
 	var wheel_parts := [{}, {}, {}, {}]   # per corner: material -> arrays
 	var tyre_box := [null, null, null, null]
 	for mi in mis:
-		var tr: Transform3D = fix * (to_root * mi.global_transform)
+		var tr: Transform3D = fix * _rel(mi, self)
 		var nb := tr.basis.inverse().transposed()
 		var mesh: Mesh = mi.mesh
 		for si in mesh.get_surface_count():
@@ -103,6 +114,15 @@ func _hero(src: Node3D, H: Dictionary, color: Color) -> bool:
 				V[i] = tr * verts[i]
 				N[i] = (nb * (norms[i] if norms != null and i < norms.size() else Vector3.UP)).normalized()
 			var is_wheel := re_w.search(mname) != null
+			if re_g.search(mname) != null:
+				# windscreen = forward-facing glass in the front half, high up; its lowest (most forward) point is where the
+				# bonnet ends (v0.75: the cockpit view shows the car's own bonnet, cut from the model in front of it)
+				for t in range(0, idx.size(), 3):
+					var a3: Vector3 = V[idx[t]]; var b3: Vector3 = V[idx[t + 1]]; var c3: Vector3 = V[idx[t + 2]]
+					var cen3 := (a3 + b3 + c3) / 3.0
+					var nn := (b3 - a3).cross(c3 - a3).normalized()
+					if cen3.z < 0.0 and cen3.y > bb.size.y * s * 0.55 and absf(nn.z) > 0.25 and nn.y * nn.z < 0.0 and absf(cen3.x) < bb.size.x * s * 0.3:
+						ws_z = minf(ws_z, minf(a3.z, minf(b3.z, c3.z)))
 			# the model's own lamp glass: lit by the game (head white, tail red + brake, indicators blink)
 			var kind := ""
 			if re_il and re_il.search(mname) != null:
@@ -141,10 +161,23 @@ func _hero(src: Node3D, H: Dictionary, color: Color) -> bool:
 	remove_child(src); src.queue_free()
 	# body
 	var am := ArrayMesh.new()
+	var styled := {}
 	for mat in body_parts:
 		var m2: Material = mat if lamp_mats.values().has(mat) else _style(mat, re_p, re_g, re_l, color)
+		styled[mat] = m2
 		_commit(am, body_parts[mat], m2)
 	var bmi := MeshInstance3D.new(); bmi.mesh = am; body.add_child(bmi)
+	# own bonnet: every body triangle in front of the windscreen (paint, grille, lamps, wings) with the same materials
+	if ws_z == INF or ws_z > 0.0:
+		ws_z = -size.z * 0.18
+	var bon := {}
+	for mat in body_parts:
+		var P: Array = body_parts[mat]
+		var V3: PackedVector3Array = P[0]
+		for t in range(0, V3.size(), 3):
+			if maxf(V3[t].z, maxf(V3[t + 1].z, V3[t + 2].z)) <= ws_z + 0.03:
+				_add_tri(bon, styled[mat], V3, P[1], P[2], range(t, t + 3), 0)
+	_own_bonnet(bon)
 	# wheels on pivots
 	for k in 4:
 		if tyre_box[k] == null:
@@ -215,10 +248,9 @@ func _kenney(src: Node3D, color: Color) -> void:
 	add_child(src)
 	var mis: Array = []
 	_collect(src, mis)
-	var to_root := global_transform.affine_inverse()
 	var bb := AABB(); var first := true
 	for mi in mis:
-		var ab: AABB = (to_root * mi.global_transform) * mi.mesh.get_aabb()
+		var ab: AABB = _rel(mi, self) * mi.mesh.get_aabb()
 		bb = ab if first else bb.merge(ab); first = false
 	var s := float(C.len) / bb.size.z
 	remove_child(src)
@@ -230,6 +262,69 @@ func _kenney(src: Node3D, color: Color) -> void:
 	src.position = Vector3(c0.x * s, -bb.position.y * s, c0.z * s)
 	size = bb.size * s
 	_recolor_kenney(mis, color)
+	# own bonnet: the front ~30 % of the model above the wheel arches (Kenney models have no separate glass)
+	var zc := -size.z / 2.0 + size.z * 0.3
+	var ytop := float(C.get("seat", 1.2)) - 0.22   # nothing at eye height (Kenney windows are opaque paint)
+	var cand: Array = []   # [mat, V, N, uv, idx, t, height]
+	for mi in mis:
+		if String(mi.name).begins_with("wheel") or String(mi.get_parent().name).begins_with("wheel"):
+			continue
+		var tr: Transform3D = _rel(mi, body)
+		var nb := tr.basis.inverse().transposed()
+		var mesh: Mesh = mi.mesh
+		for si in mesh.get_surface_count():
+			var mat: Material = mi.material_override if mi.material_override else mi.get_active_material(si)
+			var arr := mesh.surface_get_arrays(si)
+			var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var norms = arr[Mesh.ARRAY_NORMAL]
+			var idx = arr[Mesh.ARRAY_INDEX]
+			if idx == null or (idx as PackedInt32Array).is_empty():
+				idx = PackedInt32Array(range(verts.size()))
+			var V := PackedVector3Array(); V.resize(verts.size())
+			var N := PackedVector3Array(); N.resize(verts.size())
+			for i in verts.size():
+				V[i] = tr * verts[i]
+				N[i] = (nb * (norms[i] if norms != null and i < norms.size() else Vector3.UP)).normalized()
+			for t in range(0, idx.size(), 3):
+				var cz: float = (V[idx[t]].z + V[idx[t + 1]].z + V[idx[t + 2]].z) / 3.0
+				var cy: float = (V[idx[t]].y + V[idx[t + 1]].y + V[idx[t + 2]].y) / 3.0
+				var tn := (V[idx[t + 1]] - V[idx[t]]).cross(V[idx[t + 2]] - V[idx[t]]).normalized()
+				# only surfaces that face up (bonnet + wing tops): the lamps / grille on the front face would show through
+				if cz < zc and cy > size.y * 0.3 and cy < ytop and absf(tn.y) > 0.45:
+					cand.append([mat, V, N, arr[Mesh.ARRAY_TEX_UV], idx, t, cy])
+	# drop parts that stick up above the bonnet line (bull bars, light bars): > 12 cm over the 70th percentile height
+	var hs: Array = cand.map(func(c): return c[6])
+	hs.sort()
+	var lim: float = (hs[int(hs.size() * 0.7)] + 0.12) if not hs.is_empty() else ytop
+	# Kenney models are very low-poly (their own bonnet triangles hardly show from the seat): measure the model's bonnet
+	# (width, nose, windscreen end, height at the back and at the nose) and build a smooth crowned bonnet in its paint
+	var mn := Vector3(INF, INF, INF)
+	var mx := Vector3(-INF, -INF, -INF)
+	var yb: Array = []
+	var yf: Array = []
+	for c in cand:
+		if c[6] > lim:
+			continue
+		var V: PackedVector3Array = c[1]
+		for j in 3:
+			var q: Vector3 = V[c[4][c[5] + j]]
+			mn = mn.min(q); mx = mx.max(q)
+	for c in cand:
+		if c[6] > lim:
+			continue
+		var V: PackedVector3Array = c[1]
+		var cz: float = (V[c[4][c[5]]].z + V[c[4][c[5] + 1]].z + V[c[4][c[5] + 2]].z) / 3.0
+		if cz > mx.z - 0.35:
+			yb.append(c[6])
+		elif cz < mn.z + 0.35:
+			yf.append(c[6])
+	if not cand.is_empty() and mx.z > mn.z + 0.4:
+		yb.sort(); yf.sort()
+		var y_back: float = yb[yb.size() / 2] if not yb.is_empty() else mx.y
+		# the nose rows of these models are mostly the bumper: the bonnet line itself drops at most ~18 cm to the front
+		var y_front: float = maxf(yf[yf.size() / 2] if not yf.is_empty() else y_back - 0.15, y_back - 0.18)
+		make_bonnet(color, {"hw": minf(mx.x - mn.x, size.x) / 2.0 - 0.06, "z0": mx.z, "z1": mn.z + 0.05, "y0": y_back + 0.02, "y1": minf(y_front, y_back) + 0.02})
+		bonnet.set_meta("own", true); bonnet.set_meta("tris", cand.size())
 	for mi in mis:
 		var nm: String = mi.get_parent().name if mi.get_parent() != src else mi.name
 		for nn in [mi.name, nm]:
@@ -350,17 +445,32 @@ func _hero_extras() -> void:
 	sh.material_override = sm2; sh.position.y = 0.05; sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(sh)
 
+## v0.75: the cockpit view shows the car's OWN bonnet (shape + paint of its model), cut out in front of the windscreen
+func _own_bonnet(parts: Dictionary) -> void:
+	var am := ArrayMesh.new()
+	var tris := 0
+	for mat in parts:
+		tris += (parts[mat][0] as PackedVector3Array).size() / 3
+		_commit(am, parts[mat], mat)
+	if tris < 40:
+		return
+	bonnet = MeshInstance3D.new(); bonnet.mesh = am; bonnet.visible = false
+	bonnet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	bonnet.set_meta("own", true); bonnet.set_meta("tris", tris)
+	body.add_child(bonnet)
+
 ## the bonnet you see from the cockpit view (the body itself is hidden there): a crowned panel in your paint colour
 ## with raised wing edges, from the windscreen to the nose
-func make_bonnet(color: Color) -> void:
+## dims (v0.75, Kenney cars): measured from the model — hw half width, z0 windscreen end, z1 nose, y0 / y1 heights there
+func make_bonnet(color: Color, dims := {}) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var hw := size.x / 2 - 0.12
-	var z0 := -0.75
-	var z1 := -size.z / 2 + 0.12
 	var seat_y := float(C.get("seat", 1.2))
-	var y0 := seat_y - 0.3
-	var y1 := seat_y - 0.62
+	var hw: float = dims.get("hw", size.x / 2 - 0.12)
+	var z0: float = dims.get("z0", -0.75)
+	var z1: float = dims.get("z1", -size.z / 2 + 0.12)
+	var y0: float = dims.get("y0", seat_y - 0.3)
+	var y1: float = dims.get("y1", seat_y - 0.62)
 	var NX := 10; var NZ := 8
 	var P := func(i: int, j: int) -> Vector3:
 		var u := float(i) / NX * 2.0 - 1.0

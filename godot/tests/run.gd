@@ -399,7 +399,7 @@ func t_rules() -> void:
 	ok("stop" in fines_of(d), "STOP run at 25 -> fine %s" % [fines_of(d)])
 	d = _rd(); d.place(se, (se.len - 30.0) if st.dir > 0 else 30.0, float(se.off), st.dir, 25.0)
 	var goods := [0]
-	d.rules.gooded.connect(func(t): goods[0] += 1)
+	d.rules.gooded.connect(func(t, _a): goods[0] += 1)
 	var tt := 0.0
 	while tt < 12.0:
 		var dn: float = (se.len - d.rules.NP.s) if st.dir > 0 else d.rules.NP.s
@@ -570,3 +570,101 @@ func t_g2() -> void:
 				break
 	var fw := net.edges.filter(func(e): return e.type == "freeway")
 	ok(fw.size() == 1 and float(fw[0].len) > 10000.0, "owner N14: the 12 km Desert Highway is a road of the map (drawn on the map)")
+
+# ---------------------------------------------------------------- v0.75: your car + cards
+func t_v075() -> void:
+	# (1) cards in ONE language: every fine / mistake / good move has its Arabic, the card shows no SAR amount
+	var d := _rd()
+	var got := {"f": [], "m": [], "g": []}
+	d.rules.fined.connect(func(r): got.f.append(r))
+	d.rules.mistaken.connect(func(r): got.m.append(r))
+	d.rules.gooded.connect(func(t, a): got.g.append([t, a]))
+	d.rules.fine("signal", {"once": "x1", "en": "No right signal before turning", "ar": "عدم استخدام الإشارة قبل الانعطاف يمينًا"})
+	d.rules.fine("seatbelt", {"once": "x2"})
+	d.rules.mistake("bump", {"once": "x3"})
+	d.rules.good("stop", "Full stop at the STOP sign", "توقف كامل عند إشارة قف")
+	ok(got.f.size() == 2 and got.f.all(func(r): return str(r.ar) != ""), "fines carry their Arabic (incl. a custom one): %s" % [got.f.map(func(r): return r.ar)])
+	ok(got.m.size() == 1 and str(got.m[0].ar) != "" and str(got.m[0].tipAr) != "", "mistakes carry Arabic title + tip")
+	ok(got.g.size() == 1 and got.g[0][1] != "", "good moves carry Arabic")
+	var allm: Dictionary = G.data["rules"]["mistakes"]
+	ok(allm.values().all(func(m): return m.has("ar") and m.has("tipAr")), "all %d mistakes have Arabic in rules.json" % allm.size())
+	var src := FileAccess.get_file_as_string("res://scripts/rules.gd")
+	var n_en := 0
+	var n_ar := 0
+	for line in src.split("\n"):
+		if line.contains("\"en\": \""):
+			n_en += 1
+			n_ar += int(line.contains("\"ar\": \""))
+	ok(n_en >= 6 and n_en == n_ar, "every custom English fine text in rules.gd has an Arabic one (%d / %d)" % [n_ar, n_en])
+	var ui := UI.new(); root.add_child(ui)
+	ui.card("fine", "No seat belt", "", null, 4.0)
+	ui.card("fine", "عدم ربط حزام الأمان", "", null, 4.0, true)
+	var texts := []
+	for l in ui.toasts.find_children("*", "Label", true, false):
+		texts.append((l as Label).text)
+	ok(not texts.any(func(t): return t.contains("SAR")) and texts.size() == 2, "fine cards: one line each, no SAR amount %s" % [texts])
+	var rtl_ok := false
+	for l in ui.toasts.find_children("*", "Label", true, false):
+		if (l as Label).text.begins_with("عدم"):
+			rtl_ok = (l as Label).text_direction == Control.TEXT_DIRECTION_RTL and (l as Label).horizontal_alignment == HORIZONTAL_ALIGNMENT_RIGHT
+	ok(rtl_ok, "Arabic card is right to left, right aligned")
+	for c in ui.toasts.get_children():
+		ui.toasts.remove_child(c); c.free()
+	ui.toast_room = 400.0
+	ui.pill("Motorway begins", ImageTexture.create_from_image(Image.create(8, 8, false, Image.FORMAT_RGBA8)))
+	var pc: Control = ui.toasts.get_child(0).get_child(0)
+	ok(pc.custom_minimum_size.x < UI.TW * 0.75 and pc.get_combined_minimum_size().y <= 34.0, "sign card = small pill (%d x %d px)" % [pc.custom_minimum_size.x, pc.get_combined_minimum_size().y])
+	ok(UI.OPTS.has("cardLang") and G.SET.get("cardLang") == "en", "setting Card language, English by default")
+	ui.queue_free()
+	# (2) dash styles + size + position: no style covers a control by default; size and drag work
+	var c := Controls.new(); root.add_child(c)
+	c.show_touch = true; c.size = Vector2(844, 390)
+	G.SET.layout = {}; G.SET.btnSize = 1.0; G.SET.ctl = "wheel"; G.SET.side = "left"; G.SET.dashSize = 1.0
+	c._layout()
+	var span := c.free_span()
+	for st in ["round", "twin", "bar"]:
+		var r := UI.dash_rect(span, 844, 390, 1.0, st)
+		var hitc := []
+		for id in c.rects:
+			if c.rects[id].r.intersects(r):
+				hitc.append(id)
+		ok(hitc.is_empty() and r.size.x >= r.size.y * 3.0, "dash %s (%d x %d) covers no control %s" % [st, r.size.x, r.size.y, hitc])
+	var big := UI.dash_rect(span, 844, 390, 1.3, "round")
+	ok(big.size.y > UI.dash_rect(span, 844, 390).size.y * 1.25, "Dash + makes it bigger")
+	G.SET.dash = "twin"
+	c.editing = true; c._layout()
+	ok(c.rects.has("dash"), "layout editor shows the dash box")
+	var db: Rect2 = c.rects.dash.r
+	c._down(1, db.get_center()); c._move(1, Vector2(422, 120)); c._up(1)
+	var moved := UI.dash_rect(span, 844, 390, 1.0, "twin", G.SET.layout.get("dash"))
+	ok(moved.get_center().distance_to(Vector2(422, 120)) < 2.0, "editor drags the dash (now at %s)" % moved.get_center())
+	c.editing = false; c._layout()
+	ok(not c.rects.has("dash") and c.hit(Vector2(422, 120)) == "", "dash is not a touch control while driving")
+	G.SET.layout = {}; G.SET.dash = "round"
+	c.queue_free()
+	# (3) each car its own bonnet in the cockpit view
+	for k in ["cls", "sedan", "pickup", "hatch", "suv"]:
+		var car := PlayerCar.new(); root.add_child(car)
+		car.setup(G.car(k), Color.RED, "light")
+		var bm: MeshInstance3D = car.bonnet
+		var ab: AABB = bm.mesh.get_aabb() if bm else AABB()
+		ok(bm != null and bm.get_meta("own", false) and ab.position.z < -car.size.z / 2 + 0.4 and ab.end.z < car.size.z * 0.1 and ab.end.y > car.size.y * 0.45 and ab.end.y < float(G.car(k).seat) - 0.1,
+			"%s: own bonnet from its model (%d triangles, z %.2f..%.2f, top %.2f m)" % [k, bm.get_meta("tris", 0) if bm else 0, ab.position.z, ab.end.z, ab.end.y])
+		car.free()
+	# (4) each car its own engine sound
+	var files := {}
+	for k in ["cls", "sedan", "pickup", "hatch", "suv"]:
+		var ea := EngineAudio.new(); root.add_child(ea)
+		ea.setup(G.car(k))
+		files[k] = ea.low.stream.resource_path
+		ok((k == "cls") != ea.own and ea.high.stream != null, "%s: engine %s" % [k, files[k].get_file()])
+		ea.free()
+	var uniq := {}
+	for k in files:
+		uniq[files[k]] = true
+	ok(uniq.size() == 5 and AudioServer.get_bus_index("Engine") >= 0, "5 cars = 5 different engines, one Engine bus (bus count %d)" % AudioServer.bus_count)
+	# (6) speed test diagnosis phases
+	var names := []
+	for b in load("res://scripts/main.gd").BENCH:
+		names.append(b[0])
+	ok(names.has("3D off (HUD only)") and names.has("HUD off (3D only)") and names.has("3D at 50 % scale") and names.has("No shadows/fog/sky"), "speed test has the 4 diagnosis phases")

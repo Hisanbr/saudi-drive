@@ -45,12 +45,41 @@ func _ready() -> void:
 	main.ui.mapper._btn("close")
 	# a fine + a sign card in the toast column (layout check)
 	main._on_fine({"en": "Ran a red light", "ar": "قطع الإشارة الحمراء", "min": 3000, "max": 6000, "sign": "", "key": "redlight"})
-	main.ui.card("sign", "No entry", "", "ممنوع الدخول", "", null, 4.0)
+	main._on_mistake({"en": "Too fast over the speed bump", "tip": "Slow to about 20 km/h for bumps.", "ar": "سرعة عالية فوق المطب", "tipAr": "خفف السرعة إلى نحو 20 كم/س عند المطبات.", "key": "bump"})
+	main.ui.pill("Motorway begins", main.world.signs.card_tex("i_motorway") if main.world.signs.has_method("card_tex") else null, 6.0)
 	for cm in ["cockpit", "driver"]:
 		G.SET.cam = cm
 		for i in 25:
 			await get_tree().process_frame
 		await _shot("drive-" + cm)
+	if args.has("v075"):
+		# v0.75: dash styles, Arabic cards, each car's own bonnet
+		G.SET.cam = "cockpit"
+		for st in ["twin", "bar", "hidden"]:
+			G.SET.dash = st
+			for i in 6:
+				await get_tree().process_frame
+			await _shot("dash-" + st)
+		G.SET.dash = "round"
+		G.SET.cardLang = "ar"
+		main._on_fine({"en": "Ran a red light", "ar": "قطع الإشارة الحمراء", "min": 3000, "max": 6000, "sign": "w_lights", "key": "redlight"})
+		main._on_mistake({"en": "Too fast over the speed bump", "tip": "Slow to about 20 km/h for bumps.", "ar": "سرعة عالية فوق المطب", "tipAr": "خفف السرعة إلى نحو 20 كم/س عند المطبات.", "key": "bump"})
+		for i in 15:
+			await get_tree().process_frame
+		await _shot("cards-arabic")
+		G.SET.cardLang = "en"
+		for ck in ["sedan", "pickup", "hatch", "suv"]:
+			G.SET.car = ck; main._make_car(); main.state = "play"
+			main.drive.place(pick, 60.0, float(pick.off), 1, 0.0); main.drive.sim.ready_to_drive()
+			for i in 12:
+				await get_tree().process_frame
+			await _shot("bonnet-" + ck)
+		G.SET.car = "cls"
+		main._on_action("edit", null)
+		for i in 4:
+			await get_tree().process_frame
+		await _shot("editor-dash")
+		get_tree().quit(); return
 	G.SET.cam = "chase"
 	for i in 10:
 		await get_tree().process_frame

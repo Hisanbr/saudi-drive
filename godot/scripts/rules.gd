@@ -7,7 +7,7 @@ extends RefCounted
 
 signal fined(rec: Dictionary)          # {key, en, ar, min, max, sign, where, points}
 signal mistaken(rec: Dictionary)       # {key, en, tip, where}
-signal gooded(text: String)
+signal gooded(text: String, ar: String)
 signal bumped(amp: float)
 
 var d: Drive
@@ -66,7 +66,7 @@ func fine(key: String, extra := {}) -> void:
 		return
 	var fz: Dictionary = FINES[key]
 	var mx: int = int(extra.get("max", fz.max))
-	var rec := {"key": key, "en": extra.get("en", fz.en), "ar": fz.ar, "min": int(extra.get("min", fz.min)), "max": mx,
+	var rec := {"key": key, "en": extra.get("en", fz.en), "ar": extra.get("ar", fz.ar), "min": int(extra.get("min", fz.min)), "max": mx,
 		"sign": extra.get("sign", fz.sign if fz.sign != null else ""), "where": place_name(), "points": points_for(mx), "t": RUN.t}
 	RUN.fines.append(rec)
 	RUN.points += rec.points
@@ -80,18 +80,18 @@ func mistake(key: String, extra := {}) -> void:
 	if not MIST.has(key):
 		return
 	var m: Dictionary = MIST[key]
-	var rec := {"key": key, "en": extra.get("en", m.en), "tip": m.tip, "where": place_name(), "t": RUN.t}
+	var rec := {"key": key, "en": extra.get("en", m.en), "tip": m.tip, "ar": m.get("ar", ""), "tipAr": m.get("tipAr", ""), "where": place_name(), "t": RUN.t}
 	RUN.mistakes.append(rec)
 	mistaken.emit(rec)
 
-func good(key: String, text: String) -> void:
+func good(key: String, text: String, ar := "") -> void:
 	if god or no_fine_zone():
 		return
 	RUN.good += 1
 	if RUN.t - float(RUN.goodT.get(key, -99.0)) < 50.0:
 		return
 	RUN.goodT[key] = RUN.t
-	gooded.emit(text)
+	gooded.emit(text, ar)
 
 func points_for(max_sar: int) -> int:
 	var P: Dictionary = G.tune("fines.points", {"small": 2, "medium": 4, "big": 8})
@@ -198,7 +198,7 @@ func line_check(n: Dictionary, e: Dictionary) -> void:
 	if ctl == "stop" and float(n.get("minV", 99.0)) > 1.5:
 		fine("stop", {"once": "stop%d" % n.nid})
 	elif ctl == "stop":
-		good("stop", "Full stop at the STOP sign")
+		good("stop", "Full stop at the STOP sign", "توقف كامل عند إشارة قف")
 	if ctl == "light":
 		var st := cycle_st(n, e)
 		if st == "red":
@@ -229,18 +229,18 @@ func on_exit_node(n: Dictionary, E: Dictionary) -> void:
 	if n.kind == "junction" and not from.is_empty():
 		var tk := turn_of(n, from, E)
 		if (tk == "R" and not n.get("sigR", false)) or (tk == "L" and not n.get("sigL", false)):
-			fine("signal", {"once": "sg%d" % n.nid, "en": "No %s signal before turning" % ("right" if tk == "R" else "left")})
+			fine("signal", {"once": "sg%d" % n.nid, "en": "No %s signal before turning" % ("right" if tk == "R" else "left"), "ar": "عدم استخدام الإشارة قبل الانعطاف %s" % ("يمينًا" if tk == "R" else "يسارًا")})
 		elif tk == "R" or tk == "L":
-			good("turnsig", "Signalled before the turn")
+			good("turnsig", "Signalled before the turn", "استخدمت الإشارة قبل الانعطاف")
 		if int(NP.lanesIn) >= 2 and int(NP.liIn) >= 0 and ((tk == "L" and NP.liIn != 0) or (tk == "R" and NP.liIn != NP.lanesIn - 1)):
 			mistake("wronglane", {"once": "wl%d:%d" % [n.nid, int(RUN.t)]})
 		if tk != "S":
 			NP.cancel = 6.0
 	if n.kind == "ring":
 		if not from.is_empty() and NP.ringT - NP.ringSig > 16.0:
-			fine("signal", {"once": "rs%d" % n.nid, "en": "No right signal when leaving the roundabout"})
+			fine("signal", {"once": "rs%d" % n.nid, "en": "No right signal when leaving the roundabout", "ar": "عدم استخدام الإشارة اليمنى عند الخروج من الدوار"})
 		elif not from.is_empty():
-			good("ringsig", "Signalled out of the roundabout")
+			good("ringsig", "Signalled out of the roundabout", "استخدمت الإشارة عند الخروج من الدوار")
 		NP.cancel = 2.0
 	if E.oneway != 0 and E.oneway != away:
 		fine("noentry", {"once": "ne%d" % E.id}); return
@@ -283,7 +283,7 @@ func _speed(dt: float, kmh: float) -> void:
 	T.limPrev = lim
 	if T.has("drop") and T.drop != null:
 		if kmh <= lim + 1:
-			good("slowdown", "Slowed down for the %d limit" % lim); T.drop = null
+			good("slowdown", "Slowed down for the %d limit" % lim, "خففت السرعة إلى الحد %d" % lim); T.drop = null
 		elif RUN.t - float(T.drop) > 10.0:
 			T.drop = null
 	var over := kmh - lim
@@ -300,7 +300,7 @@ func _speed(dt: float, kmh: float) -> void:
 			var old = RUN.spd.get(zk)
 			if old == null:
 				var n0: int = RUN.fines.size()
-				fine("speed", {"once": "spd" + zk, "en": "Speeding: %d in a %d zone" % [roundi(kmh), lim], "min": tier.min, "max": tier.max, "sign": "speed:%d" % lim})
+				fine("speed", {"once": "spd" + zk, "en": "Speeding: %d in a %d zone" % [roundi(kmh), lim], "ar": "تجاوز السرعة: %d في منطقة %d" % [roundi(kmh), lim], "min": tier.min, "max": tier.max, "sign": "speed:%d" % lim})
 				if RUN.fines.size() > n0:
 					RUN.spd[zk] = RUN.fines[RUN.fines.size() - 1]
 			elif old.key == "speed" and int(tier.min) > int(old.min):
@@ -331,7 +331,7 @@ func _network(dt: float, kmh: float) -> void:
 			if (ps - line) * (NP.s - line) <= 0.0 and (NP.s - ps) * NP.dir > 0.0:
 				var c := crossing_cycle(e, cs)
 				if c.st == "red":
-					fine("redlight", {"once": "pr%d:%d" % [e.id, roundi(cs)], "en": "Ran the red light at a pedestrian crossing"})
+					fine("redlight", {"once": "pr%d:%d" % [e.id, roundi(cs)], "en": "Ran the red light at a pedestrian crossing", "ar": "قطع الإشارة الحمراء عند ممر المشاة"})
 				elif c.st == "amber":
 					var v := absf(sim.v)
 					if 1.2 + v * (c.ph - c.g) > v * 0.8 + v * v / 10.0:
@@ -432,7 +432,7 @@ func _network(dt: float, kmh: float) -> void:
 	var side := 1 if NP.d > 0.4 else (-1 if NP.d < -0.4 else 0)
 	if side != 0 and NP.sideE == e2 and NP.side != 0 and side != NP.side and fwd and absf(sim.v) > 0.5 and not uo and (e2.center == "solid" or e2.center == "double" or (int(NP.zone) & Net.ZB.noovertake) != 0):
 		if Net.median(e2.type):
-			fine("uturn", {"once": "md%d" % pid, "en": "Crossed the median (U-turn only at openings)", "sign": "r_nou"})
+			fine("uturn", {"once": "md%d" % pid, "en": "Crossed the median (U-turn only at openings)", "ar": "عبور الجزيرة الوسطى (الدوران عند الفتحات فقط)", "sign": "r_nou"})
 		else:
 			fine("overtake", {"once": "ov%d" % pid})
 	if side != 0:
@@ -456,11 +456,11 @@ func _network(dt: float, kmh: float) -> void:
 			else:
 				var sd := 1 if li > NP.li else -1
 				if RUN.t - float(NP.sigT[sd]) > 3.0:
-					fine("signal", {"once": "lc%d:%d" % [e2.id, roundi(NP.s / 80.0)], "en": "No signal when changing lanes"})
+					fine("signal", {"once": "lc%d:%d" % [e2.id, roundi(NP.s / 80.0)], "en": "No signal when changing lanes", "ar": "عدم استخدام الإشارة عند تغيير المسار"})
 				elif e2.type == "freeway" and li > NP.li and li == lanes - 1:
-					good("keepright", "Back to the right lane, signalled")
+					good("keepright", "Back to the right lane, signalled", "عدت إلى المسار الأيمن مع الإشارة")
 				else:
-					good("lanesig", "Signalled the lane change")
+					good("lanesig", "Signalled the lane change", "استخدمت الإشارة عند تغيير المسار")
 				var ap2 := approach_of()
 				if not ap2.is_empty() and ap2.dn < 30.0 and ap2.n.kind == "junction":
 					mistake("solidlane", {"once": "sl%d:%d" % [ap2.n.nid, int(RUN.t)]})

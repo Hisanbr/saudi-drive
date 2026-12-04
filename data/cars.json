@@ -248,7 +248,8 @@
      52
     ],
     "idle": 750,
-    "redline": 6200
+    "redline": 6200,
+    "engine": "i4"
    }
   },
   "hatch": {
@@ -344,7 +345,8 @@
     "idle": 800,
     "redline": 6800,
     "pops": 0.2,
-    "turbo": 0
+    "turbo": 0,
+    "engine": "i4s"
    }
   },
   "suv": {
@@ -440,7 +442,8 @@
     "idle": 700,
     "redline": 5600,
     "pops": 0.3,
-    "turbo": 0.2
+    "turbo": 0.2,
+    "engine": "v8t"
    }
   },
   "pickup": {
@@ -559,7 +562,8 @@
     "idle": 750,
     "redline": 4300,
     "pops": 0,
-    "turbo": 0.7
+    "turbo": 0.7,
+    "engine": "d4"
    }
   }
  },

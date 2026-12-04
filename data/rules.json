@@ -174,71 +174,105 @@
  "mistakes": {
   "keepright": {
    "en": "Stayed in the left lanes",
-   "tip": "On the highway keep right unless you are overtaking."
+   "tip": "On the highway keep right unless you are overtaking.",
+   "ar": "البقاء في المسارات اليسرى",
+   "tipAr": "على الطريق السريع التزم باليمين إلا عند التجاوز."
   },
   "tailgate": {
    "en": "Too close to the car ahead",
-   "tip": "Keep at least 2 seconds behind (count: one thousand one, one thousand two)."
+   "tip": "Keep at least 2 seconds behind (count: one thousand one, one thousand two).",
+   "ar": "قريب جدًا من السيارة الأمامية",
+   "tipAr": "اترك ثانيتين على الأقل بينك وبين السيارة الأمامية."
   },
   "nosigstop": {
    "en": "Pulled over without signalling",
-   "tip": "Signal right (or hazards) before you stop at the kerb."
+   "tip": "Signal right (or hazards) before you stop at the kerb.",
+   "ar": "التوقف على جانب الطريق دون إشارة",
+   "tipAr": "استخدم إشارة اليمين (أو الطوارئ) قبل التوقف عند الرصيف."
   },
   "tap": {
    "en": "Bumped another car",
-   "tip": "A small knock still counts. Leave more room."
+   "tip": "A small knock still counts. Leave more room.",
+   "ar": "اصطدام خفيف بسيارة أخرى",
+   "tipAr": "حتى الاصطدام الخفيف يُحسب. اترك مسافة أكبر."
   },
   "accident": {
    "en": "Accident!",
-   "tip": "Keep your distance and watch the road."
+   "tip": "Keep your distance and watch the road.",
+   "ar": "حادث!",
+   "tipAr": "حافظ على المسافة وانتبه للطريق."
   },
   "wrongturn": {
    "en": "Wrong turn",
-   "tip": "Follow the GPS arrow at the top."
+   "tip": "Follow the GPS arrow at the top.",
+   "ar": "انعطاف خاطئ",
+   "tipAr": "اتبع سهم الملاحة في الأعلى."
   },
   "amber": {
    "en": "Went through on amber",
-   "tip": "Amber means stop if you safely can."
+   "tip": "Amber means stop if you safely can.",
+   "ar": "المرور أثناء الإشارة الصفراء",
+   "tipAr": "الأصفر يعني التوقف إن أمكنك ذلك بأمان."
   },
   "bump": {
    "en": "Too fast over the speed bump",
-   "tip": "Slow to about 20 km/h for bumps."
+   "tip": "Slow to about 20 km/h for bumps.",
+   "ar": "سرعة عالية فوق المطب",
+   "tipAr": "خفف السرعة إلى نحو 20 كم/س عند المطبات."
   },
   "overlimit": {
    "en": "Over the speed limit",
-   "tip": "Keep under the number in the red circle."
+   "tip": "Keep under the number in the red circle.",
+   "ar": "تجاوز الحد الأقصى للسرعة",
+   "tipAr": "ابقَ تحت الرقم في الدائرة الحمراء."
   },
   "keepright2": {
    "en": "Keep right",
-   "tip": "Drive in the right lane; the left is for oncoming traffic."
+   "tip": "Drive in the right lane; the left is for oncoming traffic.",
+   "ar": "التزم باليمين",
+   "tipAr": "قُد في المسار الأيمن؛ اليسار لحركة المرور المقابلة."
   },
   "minspeed": {
    "en": "Too slow for the minimum speed",
-   "tip": "Blue circle = minimum speed."
+   "tip": "Blue circle = minimum speed.",
+   "ar": "أبطأ من الحد الأدنى للسرعة",
+   "tipAr": "الدائرة الزرقاء = الحد الأدنى للسرعة."
   },
   "cone": {
    "en": "Hit a cone",
-   "tip": "Change lane early at road works."
+   "tip": "Change lane early at road works.",
+   "ar": "اصطدام بمخروط",
+   "tipAr": "غيّر المسار مبكرًا عند أعمال الطريق."
   },
   "offroad": {
    "en": "Left the road",
-   "tip": "Stay on the asphalt."
+   "tip": "Stay on the asphalt.",
+   "ar": "الخروج عن الطريق",
+   "tipAr": "ابقَ على الإسفلت."
   },
   "lightsoff": {
    "en": "Driving at night without headlights",
-   "tip": "Switch your headlights on (Lights button or L)."
+   "tip": "Switch your headlights on (Lights button or L).",
+   "ar": "القيادة ليلًا دون أضواء أمامية",
+   "tipAr": "شغّل الأضواء الأمامية (زر الأضواء أو L)."
   },
   "highbeam": {
    "en": "High beam dazzling oncoming traffic",
-   "tip": "Dip to low beam when a car comes towards you (Lights button)."
+   "tip": "Dip to low beam when a car comes towards you (Lights button).",
+   "ar": "الضوء العالي يبهر القادمين",
+   "tipAr": "انتقل إلى الضوء المنخفض عند اقتراب سيارة مقابلة."
   },
   "solidlane": {
    "en": "Changed lane over a solid line",
-   "tip": "The lines go solid before a junction: choose your lane earlier."
+   "tip": "The lines go solid before a junction: choose your lane earlier.",
+   "ar": "تغيير المسار فوق خط متصل",
+   "tipAr": "تصبح الخطوط متصلة قبل التقاطع: اختر مسارك مبكرًا."
   },
   "wronglane": {
    "en": "Turned from the wrong lane",
-   "tip": "Left turns from the left lane, right turns from the right lane."
+   "tip": "Left turns from the left lane, right turns from the right lane.",
+   "ar": "الانعطاف من المسار الخطأ",
+   "tipAr": "الانعطاف لليسار من المسار الأيسر، ولليمين من المسار الأيمن."
   }
  }
 }

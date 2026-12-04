@@ -6,7 +6,7 @@
 > watches his own usage windows and decides when to start). Push + log here when the step is done. Owner checks on the phone only at ✋.
 > | Step | Content | Status |
 > |---|---|---|
-> | **v0.70 Roads + Cockpit** | **part 1** curved road engine (bends, junctions at any angle) · **part 2** cockpit + HUD redesign (spec below), fixes #1 sign cards (en/ar) + #6 one speeding fine per street, **fps switch** in the speed test (vsync on/off, 60 cap) | **ALL DONE** (g3-a roads, g3-b cockpit/HUD + fixes) · ✋ **waiting: owner's phone check of g3-b** (then label v0.70) → next = v0.80 |
+> | **v0.70 Roads + Cockpit** | **part 1** curved road engine (bends, junctions at any angle) · **part 2** cockpit + HUD redesign (spec below), fixes #1 sign cards (en/ar) + #6 one speeding fine per street, **fps switch** in the speed test (vsync on/off, 60 cap) | **PASSED = v0.70** (g3-a roads, g3-b cockpit/HUD + fixes; owner's phone check 4 Dec: layout + camera/belt icons good) |
 > | **v0.75 Your car + cards** (owner, 4 Dec, after the g3-b phone check: layout + camera/belt icons good) | (1) **fine/mistake/sign cards in ONE language** — setting Card language English (default) / Arabic (View tab), clean fixed layout: sign icon + title on one line, **no SAR amount on the card** (the fines block already shows the total); **sign cards (e.g. "Motorway begins") = a small pill** (small icon + one short line), not a big board with small text. (2) **flexible cockpit dash** — Dash style setting: Round (now) / Twin gauges / Digital bar / Hidden, + size and position in the layout editor ("no single setup will make me happy"). (6) **speed test finds the 34 fps wall**: owner's g3-b line = City 34 · vsync off 60 34 · adaptive 34 · lowest 34 · roads only 35 · highway 35 · CPU 12.2 ms · GPU not reported · 60 Hz · menu 2.6 s · city 10.6 s → vsync is NOT the cause and the scene size doesn't matter; ~17 ms per frame is spent outside the measured CPU work (likely GPU fixed cost). Add phases "3D off (HUD only)", "HUD off (3D only)", "3D at 50 % scale" and "no shadows/fog/sky" so one line pinpoints it for v0.90. (3) **each car its own bonnet** in cockpit view (from its own model: shape + paint), not the shared generic one. (4) **each car its own engine sound** (CLS V8 stays; Camry 4-cyl, Colorado diesel, Kenney cars by type; CC0 recordings — search GitHub first, ask the owner for one download only if needed). (5) **new pedal + steering-wheel art** (leather rim, stitching, spokes + hub; metal/rubber pedal pads with ridges) — touch zones and feel unchanged. One go, no parts. | next |
 > | **v0.80 Real Jeddah** | real district from OpenStreetMap (Tahlia / Al-Rawdah area) + Makkah Road + desert highway link; dual carriageways merged into avenues, Saudi defaults for missing limits/lights; places incl. Al-Habib Press + palace plot; autopilot every route SAR 0; fps on the bigger map. Owner may need to download one OSM export (ask with exact steps). 2–3 windows | — |
 > | **v0.85 Traffic** | city + highway traffic on lane paths (old G3 list: lanes, lights, STOP, give way, roundabouts (N4 ≤ 1.5 laps), signals, honk, zebra, bumps, works, gridlock breakers; highway lane changes, overtaking, trucks right, polite/normal/stubborn 15/78/7 %), crashes P11, rules R3 give way + roundabout entry, R12 high beam, R13 highway, horns from Drive sounds (licences checked) | ✋ phone check |
@@ -14,6 +14,28 @@
 > | **v0.95 Look** | graphics pass (lighting, paint, traffic cars, city depth/haze, night), main menu (calm dark green, big clean buttons, slow drive-by behind), garage (lit reflective floor, car list + swatches, instant switch), pause menu in the HUD style, app name/icon, credits | — |
 > | **v1.0 Rukhsa** | full test run, owner plays + says go, Godot app replaces the old app | — |
 > After v1.0 (owner picks order): v1.1 Home (palace, Grand Mamu Gate, garage building, Diwan, forgiveness box) · v1.2 Jobs (food, taxi, hitchhikers) · v1.3 Missions (job board, open-world missions, practice ground) · v1.4 Progression (rating, money, buying cars, impound, Mamu's accounts) · v1.5 Licence test + points · v1.6 Family only (nephews-only + private repo) · v1.7 Together (multiplayer). Later: hero interiors, press/palace art, more hero cars, parking lot, desert 4x4, airport, intercity highways.
+>
+> **v0.75 DONE (4 Dec 2026, build g3-c): your car + cards.** (1) Cards in ONE language: setting **Card language** (View tab, `SET.cardLang`
+> en default / ar). Fines, mistakes, good moves all carry Arabic: js/rules.js MISTAKES got `ar` + `tipAr`; rules.gd custom fine texts
+> pass `"ar"` next to `"en"` (test checks every one has it); `good(key, en, ar)`, signal `gooded(text, ar)`. `ui.card(kind, title, sub,
+> tex, secs, rtl)` = [icon] title on one line + small tip line, **no SAR on the card**; Arabic = RTL, icon on the right. Sign cards =
+> `ui.pill(title, tex)` (22 px icon + one short line, as wide as its text). End-drive summary uses the card language too.
+> (2) Dash: setting **Cockpit dash** (`SET.dash`: round / twin / bar / hidden) — `_dash_round / _dash_twin / _dash_bar` share `_gauge()` and
+> `_dash_lamps()`; hidden = speed goes back into the status block. Size `SET.dashSize` (0.6–1.6, editor buttons Dash − / +), position
+> = `layout["dash"]` dragged in the layout editor (controls.gd adds a "dash" box only while editing; it is never a touch control).
+> `UI.dash_rect(span, W, H, k, style, pos)`. (3) **Own bonnet**: hero cars = every body triangle in front of the windscreen's lowest point
+> (found from the forward-facing glass), same materials (paint follows colour changes); Kenney cars (hatch, SUV: very low-poly, their own
+> triangles hardly show) = a smooth crowned bonnet measured from the model (width, nose, windscreen end, heights, slope ≤ 18 cm) in its paint.
+> player.gd now builds models with `_rel()` (local transforms) instead of global_transform, so headless tests measure real sizes.
+> (4) **Own engine sounds**: `tools/engine-synth.py` (numpy + ffmpeg) makes seamless loops at exactly 930 / 4,830 rpm from a firing-pulse
+> model per engine (`ENGINES`: i4 Camry, i4s hatch, v8t SUV, d4 Colorado diesel with clatter) → audio/eng-<id>-low/high.ogg; cars.js
+> `sound.engine` picks them (played at base pitch 1.0); CLS keeps the recorded V8. Made in code = no licence questions; a real CC0
+> recording can replace any loop later (same file names, same rpm). Fix: one "Engine" bus for the whole game (each car change used to
+> add a bus + a cabin filter). (5) Wheel art (leather rim, inner shade, stitching that turns, tan top marker, tapered brushed spokes, hub
+> + horn pad) and pedal art (metal plate, rubber ridges, pressure glow); touch code untouched. (6) Speed test (now 70 s) adds
+> "3D off (HUD only)", "HUD off (3D only)", "3D at 50 % scale", "No shadows/fog/sky" (`_bench_mode`). 153 tests (new `v075`, also in CI).
+> Screenshots: 1200×540 + 844×390, cockpit day/night, 4 dash styles, Arabic card, 5 bonnets, editor. Headless audio can't be heard here —
+> the owner's ears are the check for (4).
 >
 > **Cockpit + HUD spec (v0.70 part 2, owner: "crowded, noob dev style"; the web cockpit was better but is not the target — beat Dr. Driving's cleanliness):**
 > your own bonnet fills the lower view; the dash = a slim curved strip at the bottom centre (~18 % of the screen height); cluster = one round

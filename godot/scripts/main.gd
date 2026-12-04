@@ -4,7 +4,7 @@ extends Node3D
 ## The loop runs like the web game's v0.35: each frame n = ceil(frameDt / STEP) equal physics steps (each <= 1/90 s),
 ## so every frame shows the true state (no judder).
 
-const BUILD := "g3-b"
+const BUILD := "g3-c"
 const STEP := 1.0 / 90.0
 const QUALITY := [   # 3D picture height in pixels (the screen's own size at most), fog / view distance, sun shadows (PC only)
 	{"name": "high", "h": 1080, "fog": 700.0, "shadow": true, "sd": 90.0},
@@ -629,8 +629,10 @@ func _on_action(name: String, arg) -> void:
 			G.SET.btnSize = clampf(float(G.SET.get("btnSize", 1.0)) + (0.1 if name == "btn+" else -0.1), 0.6, 1.6)
 		"alpha+", "alpha-":
 			G.SET.btnAlpha = clampf(float(G.SET.get("btnAlpha", 0.85)) + (0.1 if name == "alpha+" else -0.1), 0.2, 1.0)
+		"dash+", "dash-":
+			G.SET.dashSize = clampf(float(G.SET.get("dashSize", 1.0)) + (0.1 if name == "dash+" else -0.1), 0.6, 1.6)
 		"layout-reset":
-			G.SET.layout = {}; G.SET.btnSize = 1.0; G.SET.btnAlpha = 0.85
+			G.SET.layout = {}; G.SET.btnSize = 1.0; G.SET.btnAlpha = 0.85; G.SET.dashSize = 1.0
 		"set":
 			var key: String = arg[0]
 			G.SET[key] = arg[1]
@@ -649,8 +651,12 @@ func _on_action(name: String, arg) -> void:
 ## The car drives itself along fixed stretches (no input needed) while each phase is timed. Result: one line to send.
 ## Phases: city at your quality · city at "lowest" · city with only the roads (scenery hidden) · desert highway.
 ## 5th column: frame pacing for that phase ("" = your setting) — the fps switch: the same city with vsync off + 60 cap and adaptive
-const BENCH := [["City", -1, true, 9.0, ""], ["City vsync off 60", -1, true, 7.0, "free60"], ["City adaptive", -1, true, 7.0, "adaptive"],
-	["City lowest", 3, true, 7.0, ""], ["Roads only", 3, false, 6.0, ""], ["Highway", -1, true, 8.0, ""]]
+## 6th column (v0.75, to pinpoint the 34 fps wall): "hud" = 3D off, only the HUD + controls drawn · "nohud" = 3D only ·
+## "half" = 3D drawn at half the pixels · "bare" = no shadows, no fog, no sky (plain colour)
+const BENCH := [["City", -1, true, 9.0, "", ""], ["City vsync off 60", -1, true, 7.0, "free60", ""], ["City adaptive", -1, true, 7.0, "adaptive", ""],
+	["City lowest", 3, true, 7.0, "", ""], ["Roads only", 3, false, 6.0, "", ""], ["Highway", -1, true, 8.0, "", ""],
+	["3D off (HUD only)", -1, true, 6.0, "", "hud"], ["HUD off (3D only)", -1, true, 6.0, "", "nohud"],
+	["3D at 50 % scale", -1, true, 6.0, "", "half"], ["No shadows/fog/sky", -1, true, 6.0, "", "bare"]]
 func _bench_start() -> void:
 	if state == "pause":
 		_toggle_pause()
@@ -678,7 +684,9 @@ func _bench_next() -> void:
 		_bench_end(); return
 	var ph: Array = BENCH[bench.i]
 	q_level = bench.q0 if int(ph[1]) < 0 else int(ph[1])
+	_bench_mode("")
 	_apply_quality()
+	_bench_mode(str(ph[5]))
 	apply_pace(str(ph[4]) if str(ph[4]) != "" else G.SET.get("pace", "vsync"))
 	for nm in ["Buildings", "Palms", "Lamps", "LampPools"]:
 		var nd := world.get_node_or_null(nm)
@@ -688,6 +696,23 @@ func _bench_next() -> void:
 	drive.place(e, 40.0, float(e.off), 1, 110.0 if ph[0] == "Highway" else 60.0)
 	cam_a = null; cam_pos = Vector3.ZERO
 	bench.cur = {"name": ph[0], "t": -0.8, "n": 0, "slow": 0.0, "dur": float(ph[3]), "cpu": 0.0, "gpu": 0.0}
+
+## the diagnosis phases switch one part of the frame off (or back on with "")
+func _bench_mode(m: String) -> void:
+	var vp := get_viewport()
+	vp.disable_3d = m == "hud"
+	ui.hud.visible = m != "nohud"
+	ctl.visible = m == "hud"    # HUD only: the controls are drawn too (all the 2D a frame normally has)
+	if m == "half":
+		vp.scaling_3d_scale = render_scale() * 0.5
+	if not bench.has("env0"):
+		bench.env0 = {"bg": atmos.env.background_mode, "fog": atmos.env.fog_enabled, "sh": atmos.sun.shadow_enabled}
+	var e0: Dictionary = bench.env0
+	if m == "bare":
+		atmos.env.background_mode = Environment.BG_COLOR; atmos.env.background_color = Color(0.62, 0.72, 0.82)
+		atmos.env.fog_enabled = false; atmos.sun.shadow_enabled = false
+	else:
+		atmos.env.background_mode = e0.bg; atmos.env.fog_enabled = e0.fog; atmos.sun.shadow_enabled = e0.sh
 
 func _bench_step(delta: float) -> void:
 	var b: Dictionary = bench.cur
@@ -710,6 +735,7 @@ func _hz_text() -> String:
 	return ("%d Hz" % roundi(hz)) if hz > 1.0 and hz < 1000.0 else "? Hz"
 
 func _bench_end() -> void:
+	_bench_mode("")
 	for nm in ["Buildings", "Palms", "Lamps", "LampPools"]:
 		var nd := world.get_node_or_null(nm)
 		if nd:
@@ -730,19 +756,26 @@ func _bench_end() -> void:
 func _on_fine(rec: Dictionary) -> void:
 	var key: String = rec.sign
 	var tex: Texture2D = world.signs.card_tex(key) if key != "" else null
-	ui.card("fine", rec.en, "", rec.ar, "SAR %d–%d" % [rec.min, rec.max], tex, 4.5)
+	var ar := _ar() and str(rec.get("ar", "")) != ""
+	ui.card("fine", rec.ar if ar else rec.en, "", tex, 4.5, ar)
 	snd.play("fine", -4.0)
 	_vibrate(160)
 
 func _on_mistake(rec: Dictionary) -> void:
-	ui.card("mistake", rec.en, rec.tip, "", "", null, 4.0)
+	var ar := _ar() and str(rec.get("ar", "")) != ""
+	ui.card("mistake", rec.ar if ar else rec.en, rec.tipAr if ar else rec.tip, null, 4.0, ar)
 	snd.play("mistake", -6.0)
 	_vibrate(60)
 
-func _on_good(text: String) -> void:
+## v0.75: cards in one language (setting Card language: English default / Arabic)
+func _ar() -> bool:
+	return G.SET.get("cardLang", "en") == "ar"
+
+func _on_good(text: String, ar_text := "") -> void:
 	if not G.SET.get("good", true):
 		return
-	ui.card("good", "✓ " + text, "", "", "", null, 2.4)
+	var ar := _ar() and ar_text != ""
+	ui.card("good", "✓ " + (ar_text if ar else text), "", null, 2.4, ar)
 	snd.play("good", -8.0)
 
 ## sign cards: the sign you are passing, with its name (setting: Sign cards)
@@ -771,8 +804,9 @@ func _sign_cards() -> void:
 			nm = str(nv.get("en", "")); ar = str(nv.get("ar", ""))
 		else:
 			nm = str(nv)
+		var use_ar := _ar() and ar != ""
 		if nm != "":
-			ui.card("sign", nm, "", ar, "", world.signs.card_tex(key), 2.6)
+			ui.pill(ar if use_ar else nm, world.signs.card_tex(key), 2.6, use_ar)
 	for k in _shown_signs.keys():
 		if drive.t - float(_shown_signs[k]) > 40.0:
 			_shown_signs.erase(k)
@@ -866,7 +900,7 @@ func _gps(delta: float) -> void:
 		elif stp.kind == "arrive":
 			ui.set_gps("arrive", dist_t.call(stp.dist), "Arrive: " + route.label)
 			if stp.dist < 12.0 and absf(sim.v) < 0.6:
-				ui.card("good", "✓ You have arrived", route.label, "", "", null, 3.0)
+				ui.card("good", "✓ وصلت" if _ar() else "✓ You have arrived", route.label, null, 3.0, _ar())
 				snd.play("good", -6.0)
 				_route_clear()
 		elif stp.kind == "ring":
