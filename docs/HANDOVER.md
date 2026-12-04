@@ -53,6 +53,10 @@ After v1.0 (owner picks order): v1.1 Home (palace, Grand Mamu Gate, garage build
 > Camry needs a far/lo version; all Kenney models removed from the app. More cars (SUV, van, bus, truck) after v1.0 into the
 > silhouette slots; truck keep-right behaviour coded now, truck model later. Mid-poly standard: traffic near 15–25k tris + far
 > 3–5k, one material + 1K texture, no interior; own car 50–100k with cockpit.
+**Graphics standard (owner, 4 Dec 19:08):** "clean and solid", one step above Dr. Driving — NOT Forza/NFS gloss. Satin paint (soft
+> highlight + subtle baked studio sheen, no clear coat, no mirror reflections), bright readable brake/indicator lights, shadow
+> under cars. All look numbers in data (js/tuning.js → shared paint shader), new effects only in Graphics "High", later graphics
+> upgrades ship as content packs via the v0.90 updater (no new APK needed).
 **NEXT: v0.85 Traffic** (see the table; ✋ phone check at its end covers v0.75 + v0.80 + v0.85). The art pack for v0.85–v0.95
 > (asphalt ×2, sand, facades day/night, palm billboards, 3 loading screens, garage floor) is on branch `chatgpt/art-pack` with
 > review notes in art/incoming/README.md.
