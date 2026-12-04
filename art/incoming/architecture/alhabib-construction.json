@@ -1,0 +1,270 @@
+{
+  "status": "provisional game geometry; no live map anchor verified",
+  "units": "metres",
+  "frame": "local Godot XYZ, +Z frontage, origin building centre at ground; rotate to road",
+  "objects": [
+    {
+      "id": "floor",
+      "center_xyz": [
+        0,
+        -0.1,
+        0
+      ],
+      "size_xyz": [
+        20,
+        0.2,
+        14
+      ],
+      "material": "concrete",
+      "collision": true,
+      "rotation_y_deg": 0
+    },
+    {
+      "id": "roof",
+      "center_xyz": [
+        0,
+        8.8,
+        0
+      ],
+      "size_xyz": [
+        20,
+        0.4,
+        14
+      ],
+      "material": "sandstone",
+      "collision": true,
+      "rotation_y_deg": 0
+    },
+    {
+      "id": "side_-9.8",
+      "center_xyz": [
+        -9.8,
+        4.3,
+        0
+      ],
+      "size_xyz": [
+        0.4,
+        8.6,
+        14
+      ],
+      "material": "sandstone",
+      "collision": true,
+      "rotation_y_deg": 0
+    },
+    {
+      "id": "side_9.8",
+      "center_xyz": [
+        9.8,
+        4.3,
+        0
+      ],
+      "size_xyz": [
+        0.4,
+        8.6,
+        14
+      ],
+      "material": "sandstone",
+      "collision": true,
+      "rotation_y_deg": 0
+    },
+    {
+      "id": "rear",
+      "center_xyz": [
+        0,
+        4.3,
+        -6.8
+      ],
+      "size_xyz": [
+        19.2,
+        8.6,
+        0.4
+      ],
+      "material": "sandstone",
+      "collision": true,
+      "rotation_y_deg": 0
+    },
+    {
+      "id": "front_pier_-9",
+      "center_xyz": [
+        -9,
+        1.7,
+        6.8
+      ],
+      "size_xyz": [
+        2,
+        3.4,
+        0.4
+      ],
+      "material": "sandstone",
+      "collision": true,
+      "rotation_y_deg": 0
+    },
+    {
+      "id": "front_pier_9",
+      "center_xyz": [
+        9,
+        1.7,
+        6.8
+      ],
+      "size_xyz": [
+        2,
+        3.4,
+        0.4
+      ],
+      "material": "sandstone",
+      "collision": true,
+      "rotation_y_deg": 0
+    },
+    {
+      "id": "front_upper",
+      "center_xyz": [
+        0,
+        6,
+        6.8
+      ],
+      "size_xyz": [
+        20,
+        5.2,
+        0.4
+      ],
+      "material": "sandstone",
+      "collision": true,
+      "rotation_y_deg": 0
+    },
+    {
+      "id": "glass_-4.75",
+      "center_xyz": [
+        -4.75,
+        1.7,
+        7.02
+      ],
+      "size_xyz": [
+        6.5,
+        3.4,
+        0.08
+      ],
+      "material": "dark_glass",
+      "collision": true,
+      "rotation_y_deg": 0
+    },
+    {
+      "id": "glass_4.75",
+      "center_xyz": [
+        4.75,
+        1.7,
+        7.02
+      ],
+      "size_xyz": [
+        6.5,
+        3.4,
+        0.08
+      ],
+      "material": "dark_glass",
+      "collision": true,
+      "rotation_y_deg": 0
+    },
+    {
+      "id": "entry_glass",
+      "center_xyz": [
+        0,
+        1.7,
+        7.02
+      ],
+      "size_xyz": [
+        3,
+        3.4,
+        0.08
+      ],
+      "material": "dark_glass",
+      "collision": true,
+      "rotation_y_deg": 0
+    },
+    {
+      "id": "main_sign",
+      "center_xyz": [
+        0,
+        6.125,
+        7.12
+      ],
+      "size_xyz": [
+        19,
+        4.75,
+        0.16
+      ],
+      "material": "authorized_logo_panel",
+      "collision": false,
+      "rotation_y_deg": 0
+    },
+    {
+      "id": "orange_trim",
+      "center_xyz": [
+        0,
+        3.6,
+        7.16
+      ],
+      "size_xyz": [
+        20,
+        0.25,
+        0.25
+      ],
+      "material": "orange",
+      "collision": false,
+      "rotation_y_deg": 0
+    },
+    {
+      "id": "left_poster",
+      "center_xyz": [
+        -5,
+        1.7,
+        7.08
+      ],
+      "size_xyz": [
+        2.5,
+        2.4,
+        0.02
+      ],
+      "material": "approved_service_poster",
+      "collision": false,
+      "rotation_y_deg": 0
+    },
+    {
+      "id": "pylon_post",
+      "center_xyz": [
+        13,
+        2.75,
+        10
+      ],
+      "size_xyz": [
+        0.6,
+        5.5,
+        0.6
+      ],
+      "material": "dark_metal",
+      "collision": true,
+      "rotation_y_deg": 0
+    },
+    {
+      "id": "pylon_panel",
+      "center_xyz": [
+        13,
+        6.25,
+        10
+      ],
+      "size_xyz": [
+        6,
+        1.5,
+        0.25
+      ],
+      "material": "authorized_logo_panel",
+      "collision": true,
+      "rotation_y_deg": 0
+    }
+  ],
+  "logo": "textures/alhabib-logo.png (source path to verify; preserve aspect ratio)",
+  "notes": [
+    "Pylon offset is a proposal; relocate if outside parcel or sightline.",
+    "Poster uses approved service text only; no invented contacts.",
+    "Exterior-only facade; glass entry remains closed until interior approved.",
+    "Reuse existing destination and interaction logic."
+  ]
+}

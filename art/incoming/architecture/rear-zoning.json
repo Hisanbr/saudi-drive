@@ -1,0 +1,162 @@
+{
+  "status": "proposal only; no construction or gameplay",
+  "frame": "estate southwest; x east, z negative north; metres",
+  "zones": [
+    {
+      "id": "camel_reserve",
+      "center_xz": [
+        77.5,
+        -285.0
+      ],
+      "size_m": [
+        95,
+        0,
+        110
+      ],
+      "ground_y": 0,
+      "collision": false,
+      "instantiate": false
+    },
+    {
+      "id": "horse_reserve",
+      "center_xz": [
+        197.5,
+        -285.0
+      ],
+      "size_m": [
+        105,
+        0,
+        110
+      ],
+      "ground_y": 0,
+      "collision": false,
+      "instantiate": false
+    },
+    {
+      "id": "practice_reserve",
+      "center_xz": [
+        77.5,
+        -412.5
+      ],
+      "size_m": [
+        95,
+        0,
+        105
+      ],
+      "ground_y": 0,
+      "collision": false,
+      "instantiate": false
+    },
+    {
+      "id": "recreation_reserve",
+      "center_xz": [
+        197.5,
+        -412.5
+      ],
+      "size_m": [
+        105,
+        0,
+        105
+      ],
+      "ground_y": 0,
+      "collision": false,
+      "instantiate": false
+    },
+    {
+      "id": "future_activity_reserve",
+      "center_xz": [
+        140.0,
+        -525.0
+      ],
+      "size_m": [
+        220,
+        0,
+        80
+      ],
+      "ground_y": 0,
+      "collision": false,
+      "instantiate": false
+    }
+  ],
+  "reserved_access": [
+    {
+      "id": "west_spine",
+      "center_xz": [
+        17.0,
+        -390.0
+      ],
+      "size_m": [
+        10,
+        0,
+        350
+      ],
+      "ground_y": 0,
+      "collision": false,
+      "instantiate": false
+    },
+    {
+      "id": "rear_cross_south",
+      "center_xz": [
+        136.0,
+        -220.0
+      ],
+      "size_m": [
+        228,
+        0,
+        10
+      ],
+      "ground_y": 0,
+      "collision": false,
+      "instantiate": false
+    },
+    {
+      "id": "rear_cross_mid",
+      "center_xz": [
+        136.0,
+        -350.0
+      ],
+      "size_m": [
+        228,
+        0,
+        10
+      ],
+      "ground_y": 0,
+      "collision": false,
+      "instantiate": false
+    },
+    {
+      "id": "rear_cross_north",
+      "center_xz": [
+        136.0,
+        -475.0
+      ],
+      "size_m": [
+        228,
+        0,
+        10
+      ],
+      "ground_y": 0,
+      "collision": false,
+      "instantiate": false
+    },
+    {
+      "id": "central_spine",
+      "center_xz": [
+        135.0,
+        -347.5
+      ],
+      "size_m": [
+        10,
+        0,
+        245
+      ],
+      "ground_y": 0,
+      "collision": false,
+      "instantiate": false
+    }
+  ],
+  "notes": [
+    "Future activity reserve includes owner-planned shooting range as a placeholder only; no detailed range design.",
+    "No animals, props, triggers or roads instantiated until approved."
+  ]
+}

@@ -1,0 +1,245 @@
+{
+  "status": "provisional",
+  "supersedes_ids": [
+    "forgiveness"
+  ],
+  "notes": [
+    "Local coordinates: southwest origin; x east, negative z north; y up.",
+    "Supersedes forgiveness placeholder only. Existing forecourt provides access.",
+    "Box is decorative; reuse existing forgiveness action/audio and fine logic.",
+    "Suggested interaction anchor (190,0,-32); not a new trigger radius or mechanic.",
+    "Open sides; optional arch mesh above clear openings, no full-volume collider.",
+    "Check swept paths and interaction position in Godot; no live-map validation."
+  ],
+  "interaction_anchor_xyz": [
+    190,
+    0,
+    -32
+  ],
+  "objects": [
+    {
+      "id": "forgiveness_floor",
+      "center_xz": [
+        190,
+        -40
+      ],
+      "size_m": [
+        8,
+        0.05,
+        6
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "material": "paving",
+      "collision": false
+    },
+    {
+      "id": "pillar_186.4_-42.6",
+      "center_xz": [
+        186.4,
+        -42.6
+      ],
+      "size_m": [
+        0.6,
+        4.05,
+        0.6
+      ],
+      "ground_y": 0.05,
+      "rotation_y_deg": 0,
+      "material": "sandstone",
+      "collision": true
+    },
+    {
+      "id": "pillar_186.4_-37.4",
+      "center_xz": [
+        186.4,
+        -37.4
+      ],
+      "size_m": [
+        0.6,
+        4.05,
+        0.6
+      ],
+      "ground_y": 0.05,
+      "rotation_y_deg": 0,
+      "material": "sandstone",
+      "collision": true
+    },
+    {
+      "id": "pillar_193.6_-42.6",
+      "center_xz": [
+        193.6,
+        -42.6
+      ],
+      "size_m": [
+        0.6,
+        4.05,
+        0.6
+      ],
+      "ground_y": 0.05,
+      "rotation_y_deg": 0,
+      "material": "sandstone",
+      "collision": true
+    },
+    {
+      "id": "pillar_193.6_-37.4",
+      "center_xz": [
+        193.6,
+        -37.4
+      ],
+      "size_m": [
+        0.6,
+        4.05,
+        0.6
+      ],
+      "ground_y": 0.05,
+      "rotation_y_deg": 0,
+      "material": "sandstone",
+      "collision": true
+    },
+    {
+      "id": "roof",
+      "center_xz": [
+        190,
+        -40
+      ],
+      "size_m": [
+        8,
+        0.4,
+        6
+      ],
+      "ground_y": 4.1,
+      "rotation_y_deg": 0,
+      "material": "sandstone",
+      "collision": true
+    },
+    {
+      "id": "gold_fascia",
+      "center_xz": [
+        190,
+        -37.02
+      ],
+      "size_m": [
+        7.4,
+        0.12,
+        0.04
+      ],
+      "ground_y": 4.15,
+      "rotation_y_deg": 0,
+      "material": "gold",
+      "collision": false
+    },
+    {
+      "id": "lantern_187",
+      "center_xz": [
+        187,
+        -37.5
+      ],
+      "size_m": [
+        0.25,
+        0.5,
+        0.25
+      ],
+      "ground_y": 3.3,
+      "rotation_y_deg": 0,
+      "material": "warm_lantern",
+      "collision": false
+    },
+    {
+      "id": "lantern_193",
+      "center_xz": [
+        193,
+        -37.5
+      ],
+      "size_m": [
+        0.25,
+        0.5,
+        0.25
+      ],
+      "ground_y": 3.3,
+      "rotation_y_deg": 0,
+      "material": "warm_lantern",
+      "collision": false
+    },
+    {
+      "id": "forgiveness_box",
+      "center_xz": [
+        190,
+        -41.7
+      ],
+      "size_m": [
+        1.2,
+        1.1,
+        0.6
+      ],
+      "ground_y": 0.05,
+      "rotation_y_deg": 0,
+      "material": "dark_wood",
+      "collision": true
+    },
+    {
+      "id": "stopping_bay",
+      "center_xz": [
+        190,
+        -32
+      ],
+      "size_m": [
+        4,
+        0.02,
+        8
+      ],
+      "ground_y": 0.06,
+      "rotation_y_deg": 0,
+      "material": "parking_marking",
+      "collision": false
+    },
+    {
+      "id": "pedestrian_link",
+      "center_xz": [
+        190,
+        -36.5
+      ],
+      "size_m": [
+        2,
+        0.02,
+        1
+      ],
+      "ground_y": 0.06,
+      "rotation_y_deg": 0,
+      "material": "paving",
+      "collision": false
+    },
+    {
+      "id": "bay_line_188",
+      "center_xz": [
+        188,
+        -32
+      ],
+      "size_m": [
+        0.1,
+        0.02,
+        8
+      ],
+      "ground_y": 0.08,
+      "rotation_y_deg": 0,
+      "material": "white_marking",
+      "collision": false
+    },
+    {
+      "id": "bay_line_192",
+      "center_xz": [
+        192,
+        -32
+      ],
+      "size_m": [
+        0.1,
+        0.02,
+        8
+      ],
+      "ground_y": 0.08,
+      "rotation_y_deg": 0,
+      "material": "white_marking",
+      "collision": false
+    }
+  ]
+}

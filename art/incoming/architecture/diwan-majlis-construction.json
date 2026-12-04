@@ -1,0 +1,880 @@
+{
+  "status": "provisional game environment design",
+  "origin": "southwest corner; local x east, north=-Godot z; ground y=0",
+  "supersedes_ids": [
+    "diwan_bay_01",
+    "diwan_bay_02",
+    "diwan_bay_03",
+    "diwan_bay_04",
+    "diwan_bay_05",
+    "diwan_bay_06",
+    "diwan_bay_07",
+    "diwan_bay_08",
+    "diwan_bay_09",
+    "diwan_bay_10",
+    "diwan_bay_11",
+    "diwan_bay_12",
+    "diwan_bay_13",
+    "diwan_bay_14",
+    "diwan_bay_15",
+    "diwan",
+    "majlis"
+  ],
+  "notes": [
+    "Do not instantiate superseded placeholder volumes.",
+    "Parking rows are outside tent; cross_access connects to shared aisle.",
+    "Check cross_access and palace approach in engine; no new gameplay logic.",
+    "Roof is a simplified canopy envelope; use pitched canvas mesh for Diwan.",
+    "No dedicated Majlis parking or approved seating capacity."
+  ],
+  "objects": [
+    {
+      "id": "diwan_bay_01",
+      "center_xz": [
+        60.0,
+        -110
+      ],
+      "size_m": [
+        3.2,
+        0.02,
+        5.8
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "material": "parking_marking",
+      "collision": false
+    },
+    {
+      "id": "diwan_bay_02",
+      "center_xz": [
+        63.4,
+        -110
+      ],
+      "size_m": [
+        3.2,
+        0.02,
+        5.8
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "material": "parking_marking",
+      "collision": false
+    },
+    {
+      "id": "diwan_bay_03",
+      "center_xz": [
+        66.8,
+        -110
+      ],
+      "size_m": [
+        3.2,
+        0.02,
+        5.8
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "material": "parking_marking",
+      "collision": false
+    },
+    {
+      "id": "diwan_bay_04",
+      "center_xz": [
+        70.2,
+        -110
+      ],
+      "size_m": [
+        3.2,
+        0.02,
+        5.8
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "material": "parking_marking",
+      "collision": false
+    },
+    {
+      "id": "diwan_bay_05",
+      "center_xz": [
+        73.6,
+        -110
+      ],
+      "size_m": [
+        3.2,
+        0.02,
+        5.8
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "material": "parking_marking",
+      "collision": false
+    },
+    {
+      "id": "diwan_bay_06",
+      "center_xz": [
+        77.0,
+        -110
+      ],
+      "size_m": [
+        3.2,
+        0.02,
+        5.8
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "material": "parking_marking",
+      "collision": false
+    },
+    {
+      "id": "diwan_bay_07",
+      "center_xz": [
+        80.4,
+        -110
+      ],
+      "size_m": [
+        3.2,
+        0.02,
+        5.8
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "material": "parking_marking",
+      "collision": false
+    },
+    {
+      "id": "diwan_bay_08",
+      "center_xz": [
+        83.8,
+        -110
+      ],
+      "size_m": [
+        3.2,
+        0.02,
+        5.8
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "material": "parking_marking",
+      "collision": false
+    },
+    {
+      "id": "diwan_bay_09",
+      "center_xz": [
+        60.0,
+        -130
+      ],
+      "size_m": [
+        3.2,
+        0.02,
+        5.8
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "material": "parking_marking",
+      "collision": false
+    },
+    {
+      "id": "diwan_bay_10",
+      "center_xz": [
+        63.4,
+        -130
+      ],
+      "size_m": [
+        3.2,
+        0.02,
+        5.8
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "material": "parking_marking",
+      "collision": false
+    },
+    {
+      "id": "diwan_bay_11",
+      "center_xz": [
+        66.8,
+        -130
+      ],
+      "size_m": [
+        3.2,
+        0.02,
+        5.8
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "material": "parking_marking",
+      "collision": false
+    },
+    {
+      "id": "diwan_bay_12",
+      "center_xz": [
+        70.2,
+        -130
+      ],
+      "size_m": [
+        3.2,
+        0.02,
+        5.8
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "material": "parking_marking",
+      "collision": false
+    },
+    {
+      "id": "diwan_bay_13",
+      "center_xz": [
+        73.6,
+        -130
+      ],
+      "size_m": [
+        3.2,
+        0.02,
+        5.8
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "material": "parking_marking",
+      "collision": false
+    },
+    {
+      "id": "diwan_bay_14",
+      "center_xz": [
+        77.0,
+        -130
+      ],
+      "size_m": [
+        3.2,
+        0.02,
+        5.8
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "material": "parking_marking",
+      "collision": false
+    },
+    {
+      "id": "diwan_bay_15",
+      "center_xz": [
+        80.4,
+        -130
+      ],
+      "size_m": [
+        3.2,
+        0.02,
+        5.8
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "material": "parking_marking",
+      "collision": false
+    },
+    {
+      "id": "parking_surface",
+      "center_xz": [
+        74,
+        -120
+      ],
+      "size_m": [
+        34,
+        0.04,
+        26
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "material": "paving",
+      "collision": false
+    },
+    {
+      "id": "parking_aisle",
+      "center_xz": [
+        74,
+        -120
+      ],
+      "size_m": [
+        34,
+        0.01,
+        14.2
+      ],
+      "ground_y": 0.04,
+      "rotation_y_deg": 0,
+      "material": "paving",
+      "collision": false
+    },
+    {
+      "id": "diwan_floor",
+      "center_xz": [
+        74,
+        -89
+      ],
+      "size_m": [
+        44,
+        0.12,
+        32
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "material": "red_carpet",
+      "collision": false
+    },
+    {
+      "id": "diwan_roof",
+      "center_xz": [
+        74,
+        -89
+      ],
+      "size_m": [
+        44,
+        0.25,
+        32
+      ],
+      "ground_y": 3.75,
+      "rotation_y_deg": 0,
+      "material": "white_canvas",
+      "collision": false
+    },
+    {
+      "id": "diwan_post_-1_0",
+      "center_xz": [
+        53.0,
+        -75.0
+      ],
+      "size_m": [
+        0.35,
+        3.75,
+        0.35
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "material": "tent_pole",
+      "collision": true
+    },
+    {
+      "id": "diwan_post_-1_1",
+      "center_xz": [
+        53.0,
+        -82.0
+      ],
+      "size_m": [
+        0.35,
+        3.75,
+        0.35
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "material": "tent_pole",
+      "collision": true
+    },
+    {
+      "id": "diwan_post_-1_2",
+      "center_xz": [
+        53.0,
+        -89.0
+      ],
+      "size_m": [
+        0.35,
+        3.75,
+        0.35
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "material": "tent_pole",
+      "collision": true
+    },
+    {
+      "id": "diwan_post_-1_3",
+      "center_xz": [
+        53.0,
+        -96.0
+      ],
+      "size_m": [
+        0.35,
+        3.75,
+        0.35
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "material": "tent_pole",
+      "collision": true
+    },
+    {
+      "id": "diwan_post_-1_4",
+      "center_xz": [
+        53.0,
+        -103.0
+      ],
+      "size_m": [
+        0.35,
+        3.75,
+        0.35
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "material": "tent_pole",
+      "collision": true
+    },
+    {
+      "id": "diwan_bench_-1",
+      "center_xz": [
+        55.0,
+        -89
+      ],
+      "size_m": [
+        1.2,
+        0.55,
+        24
+      ],
+      "ground_y": 0.12,
+      "rotation_y_deg": 0,
+      "material": "blue_gold_cushion",
+      "collision": true
+    },
+    {
+      "id": "diwan_post_1_0",
+      "center_xz": [
+        95.0,
+        -75.0
+      ],
+      "size_m": [
+        0.35,
+        3.75,
+        0.35
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "material": "tent_pole",
+      "collision": true
+    },
+    {
+      "id": "diwan_post_1_1",
+      "center_xz": [
+        95.0,
+        -82.0
+      ],
+      "size_m": [
+        0.35,
+        3.75,
+        0.35
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "material": "tent_pole",
+      "collision": true
+    },
+    {
+      "id": "diwan_post_1_2",
+      "center_xz": [
+        95.0,
+        -89.0
+      ],
+      "size_m": [
+        0.35,
+        3.75,
+        0.35
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "material": "tent_pole",
+      "collision": true
+    },
+    {
+      "id": "diwan_post_1_3",
+      "center_xz": [
+        95.0,
+        -96.0
+      ],
+      "size_m": [
+        0.35,
+        3.75,
+        0.35
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "material": "tent_pole",
+      "collision": true
+    },
+    {
+      "id": "diwan_post_1_4",
+      "center_xz": [
+        95.0,
+        -103.0
+      ],
+      "size_m": [
+        0.35,
+        3.75,
+        0.35
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "material": "tent_pole",
+      "collision": true
+    },
+    {
+      "id": "diwan_bench_1",
+      "center_xz": [
+        93.0,
+        -89
+      ],
+      "size_m": [
+        1.2,
+        0.55,
+        24
+      ],
+      "ground_y": 0.12,
+      "rotation_y_deg": 0,
+      "material": "blue_gold_cushion",
+      "collision": true
+    },
+    {
+      "id": "diwan_table_0",
+      "center_xz": [
+        74,
+        -83
+      ],
+      "size_m": [
+        2,
+        0.45,
+        1
+      ],
+      "ground_y": 0.12,
+      "rotation_y_deg": 0,
+      "material": "wood",
+      "collision": true
+    },
+    {
+      "id": "diwan_table_1",
+      "center_xz": [
+        74,
+        -89
+      ],
+      "size_m": [
+        2,
+        0.45,
+        1
+      ],
+      "ground_y": 0.12,
+      "rotation_y_deg": 0,
+      "material": "wood",
+      "collision": true
+    },
+    {
+      "id": "diwan_table_2",
+      "center_xz": [
+        74,
+        -95
+      ],
+      "size_m": [
+        2,
+        0.45,
+        1
+      ],
+      "ground_y": 0.12,
+      "rotation_y_deg": 0,
+      "material": "wood",
+      "collision": true
+    },
+    {
+      "id": "diwan_sign",
+      "center_xz": [
+        74,
+        -72.0
+      ],
+      "size_m": [
+        4,
+        0.8,
+        0.15
+      ],
+      "ground_y": 1.5,
+      "rotation_y_deg": 0,
+      "material": "green_gold",
+      "collision": false
+    },
+    {
+      "id": "majlis_floor",
+      "center_xz": [
+        202,
+        -92
+      ],
+      "size_m": [
+        36,
+        0.12,
+        24
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "material": "paving",
+      "collision": false
+    },
+    {
+      "id": "majlis_roof",
+      "center_xz": [
+        202,
+        -92
+      ],
+      "size_m": [
+        36,
+        0.25,
+        24
+      ],
+      "ground_y": 4.75,
+      "rotation_y_deg": 0,
+      "material": "sandstone",
+      "collision": false
+    },
+    {
+      "id": "majlis_post_-1_0",
+      "center_xz": [
+        185.0,
+        -82.0
+      ],
+      "size_m": [
+        0.35,
+        4.75,
+        0.35
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "material": "sandstone",
+      "collision": true
+    },
+    {
+      "id": "majlis_post_-1_1",
+      "center_xz": [
+        185.0,
+        -87.0
+      ],
+      "size_m": [
+        0.35,
+        4.75,
+        0.35
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "material": "sandstone",
+      "collision": true
+    },
+    {
+      "id": "majlis_post_-1_2",
+      "center_xz": [
+        185.0,
+        -92.0
+      ],
+      "size_m": [
+        0.35,
+        4.75,
+        0.35
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "material": "sandstone",
+      "collision": true
+    },
+    {
+      "id": "majlis_post_-1_3",
+      "center_xz": [
+        185.0,
+        -97.0
+      ],
+      "size_m": [
+        0.35,
+        4.75,
+        0.35
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "material": "sandstone",
+      "collision": true
+    },
+    {
+      "id": "majlis_post_-1_4",
+      "center_xz": [
+        185.0,
+        -102.0
+      ],
+      "size_m": [
+        0.35,
+        4.75,
+        0.35
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "material": "sandstone",
+      "collision": true
+    },
+    {
+      "id": "majlis_bench_-1",
+      "center_xz": [
+        187.0,
+        -92
+      ],
+      "size_m": [
+        1.2,
+        0.55,
+        16
+      ],
+      "ground_y": 0.12,
+      "rotation_y_deg": 0,
+      "material": "blue_gold_cushion",
+      "collision": true
+    },
+    {
+      "id": "majlis_post_1_0",
+      "center_xz": [
+        219.0,
+        -82.0
+      ],
+      "size_m": [
+        0.35,
+        4.75,
+        0.35
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "material": "sandstone",
+      "collision": true
+    },
+    {
+      "id": "majlis_post_1_1",
+      "center_xz": [
+        219.0,
+        -87.0
+      ],
+      "size_m": [
+        0.35,
+        4.75,
+        0.35
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "material": "sandstone",
+      "collision": true
+    },
+    {
+      "id": "majlis_post_1_2",
+      "center_xz": [
+        219.0,
+        -92.0
+      ],
+      "size_m": [
+        0.35,
+        4.75,
+        0.35
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "material": "sandstone",
+      "collision": true
+    },
+    {
+      "id": "majlis_post_1_3",
+      "center_xz": [
+        219.0,
+        -97.0
+      ],
+      "size_m": [
+        0.35,
+        4.75,
+        0.35
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "material": "sandstone",
+      "collision": true
+    },
+    {
+      "id": "majlis_post_1_4",
+      "center_xz": [
+        219.0,
+        -102.0
+      ],
+      "size_m": [
+        0.35,
+        4.75,
+        0.35
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "material": "sandstone",
+      "collision": true
+    },
+    {
+      "id": "majlis_bench_1",
+      "center_xz": [
+        217.0,
+        -92
+      ],
+      "size_m": [
+        1.2,
+        0.55,
+        16
+      ],
+      "ground_y": 0.12,
+      "rotation_y_deg": 0,
+      "material": "blue_gold_cushion",
+      "collision": true
+    },
+    {
+      "id": "majlis_table_0",
+      "center_xz": [
+        202,
+        -86
+      ],
+      "size_m": [
+        2,
+        0.45,
+        1
+      ],
+      "ground_y": 0.12,
+      "rotation_y_deg": 0,
+      "material": "wood",
+      "collision": true
+    },
+    {
+      "id": "majlis_table_1",
+      "center_xz": [
+        202,
+        -92
+      ],
+      "size_m": [
+        2,
+        0.45,
+        1
+      ],
+      "ground_y": 0.12,
+      "rotation_y_deg": 0,
+      "material": "wood",
+      "collision": true
+    },
+    {
+      "id": "majlis_table_2",
+      "center_xz": [
+        202,
+        -98
+      ],
+      "size_m": [
+        2,
+        0.45,
+        1
+      ],
+      "ground_y": 0.12,
+      "rotation_y_deg": 0,
+      "material": "wood",
+      "collision": true
+    },
+    {
+      "id": "majlis_sign",
+      "center_xz": [
+        202,
+        -79.0
+      ],
+      "size_m": [
+        4,
+        0.8,
+        0.15
+      ],
+      "ground_y": 1.5,
+      "rotation_y_deg": 0,
+      "material": "green_gold",
+      "collision": false
+    }
+  ]
+}

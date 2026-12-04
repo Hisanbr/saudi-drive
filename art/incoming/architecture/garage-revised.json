@@ -1,0 +1,574 @@
+{
+  "status": "provisional revised interior; wash and paint required",
+  "units": "metres",
+  "frame": "garage local Godot axes; south entrance +Z; add estate origin [247.5,0,-172.5]",
+  "estate_center": [
+    247.5,
+    0,
+    -172.5
+  ],
+  "objects": [
+    {
+      "id": "floor",
+      "center_xyz": [
+        0,
+        -0.1,
+        0
+      ],
+      "size_xyz": [
+        45,
+        0.2,
+        35
+      ],
+      "material": "polished_concrete",
+      "collision": true,
+      "rotation_y_deg": 0
+    },
+    {
+      "id": "roof",
+      "center_xyz": [
+        0,
+        6.8,
+        0
+      ],
+      "size_xyz": [
+        45,
+        0.4,
+        35
+      ],
+      "material": "sandstone",
+      "collision": true,
+      "rotation_y_deg": 0
+    },
+    {
+      "id": "side_-22.25",
+      "center_xyz": [
+        -22.25,
+        3.3,
+        0
+      ],
+      "size_xyz": [
+        0.5,
+        6.6,
+        35
+      ],
+      "material": "sandstone",
+      "collision": true,
+      "rotation_y_deg": 0
+    },
+    {
+      "id": "side_22.25",
+      "center_xyz": [
+        22.25,
+        3.3,
+        0
+      ],
+      "size_xyz": [
+        0.5,
+        6.6,
+        35
+      ],
+      "material": "sandstone",
+      "collision": true,
+      "rotation_y_deg": 0
+    },
+    {
+      "id": "rear",
+      "center_xyz": [
+        0,
+        3.3,
+        -17.25
+      ],
+      "size_xyz": [
+        44,
+        6.6,
+        0.5
+      ],
+      "material": "sandstone",
+      "collision": true,
+      "rotation_y_deg": 0
+    },
+    {
+      "id": "front_-13.75",
+      "center_xyz": [
+        -13.75,
+        3.3,
+        17.25
+      ],
+      "size_xyz": [
+        17.5,
+        6.6,
+        0.5
+      ],
+      "material": "sandstone",
+      "collision": true,
+      "rotation_y_deg": 0
+    },
+    {
+      "id": "front_13.75",
+      "center_xyz": [
+        13.75,
+        3.3,
+        17.25
+      ],
+      "size_xyz": [
+        17.5,
+        6.6,
+        0.5
+      ],
+      "material": "sandstone",
+      "collision": true,
+      "rotation_y_deg": 0
+    },
+    {
+      "id": "lintel",
+      "center_xyz": [
+        0,
+        5.5,
+        17.25
+      ],
+      "size_xyz": [
+        10,
+        2.2,
+        0.5
+      ],
+      "material": "sandstone",
+      "collision": true,
+      "rotation_y_deg": 0
+    },
+    {
+      "id": "sign",
+      "center_xyz": [
+        0,
+        5.5,
+        17.55
+      ],
+      "size_xyz": [
+        9,
+        1,
+        0.1
+      ],
+      "material": "black_gold",
+      "collision": false,
+      "rotation_y_deg": 0
+    },
+    {
+      "id": "light_0_0",
+      "center_xyz": [
+        -15,
+        6.5,
+        -10
+      ],
+      "size_xyz": [
+        3,
+        0.1,
+        0.3
+      ],
+      "material": "emissive_white",
+      "collision": false,
+      "rotation_y_deg": 0
+    },
+    {
+      "id": "light_0_1",
+      "center_xyz": [
+        -15,
+        6.5,
+        0
+      ],
+      "size_xyz": [
+        3,
+        0.1,
+        0.3
+      ],
+      "material": "emissive_white",
+      "collision": false,
+      "rotation_y_deg": 0
+    },
+    {
+      "id": "light_0_2",
+      "center_xyz": [
+        -15,
+        6.5,
+        10
+      ],
+      "size_xyz": [
+        3,
+        0.1,
+        0.3
+      ],
+      "material": "emissive_white",
+      "collision": false,
+      "rotation_y_deg": 0
+    },
+    {
+      "id": "light_1_0",
+      "center_xyz": [
+        -5,
+        6.5,
+        -10
+      ],
+      "size_xyz": [
+        3,
+        0.1,
+        0.3
+      ],
+      "material": "emissive_white",
+      "collision": false,
+      "rotation_y_deg": 0
+    },
+    {
+      "id": "light_1_1",
+      "center_xyz": [
+        -5,
+        6.5,
+        0
+      ],
+      "size_xyz": [
+        3,
+        0.1,
+        0.3
+      ],
+      "material": "emissive_white",
+      "collision": false,
+      "rotation_y_deg": 0
+    },
+    {
+      "id": "light_1_2",
+      "center_xyz": [
+        -5,
+        6.5,
+        10
+      ],
+      "size_xyz": [
+        3,
+        0.1,
+        0.3
+      ],
+      "material": "emissive_white",
+      "collision": false,
+      "rotation_y_deg": 0
+    },
+    {
+      "id": "light_2_0",
+      "center_xyz": [
+        5,
+        6.5,
+        -10
+      ],
+      "size_xyz": [
+        3,
+        0.1,
+        0.3
+      ],
+      "material": "emissive_white",
+      "collision": false,
+      "rotation_y_deg": 0
+    },
+    {
+      "id": "light_2_1",
+      "center_xyz": [
+        5,
+        6.5,
+        0
+      ],
+      "size_xyz": [
+        3,
+        0.1,
+        0.3
+      ],
+      "material": "emissive_white",
+      "collision": false,
+      "rotation_y_deg": 0
+    },
+    {
+      "id": "light_2_2",
+      "center_xyz": [
+        5,
+        6.5,
+        10
+      ],
+      "size_xyz": [
+        3,
+        0.1,
+        0.3
+      ],
+      "material": "emissive_white",
+      "collision": false,
+      "rotation_y_deg": 0
+    },
+    {
+      "id": "light_3_0",
+      "center_xyz": [
+        15,
+        6.5,
+        -10
+      ],
+      "size_xyz": [
+        3,
+        0.1,
+        0.3
+      ],
+      "material": "emissive_white",
+      "collision": false,
+      "rotation_y_deg": 0
+    },
+    {
+      "id": "light_3_1",
+      "center_xyz": [
+        15,
+        6.5,
+        0
+      ],
+      "size_xyz": [
+        3,
+        0.1,
+        0.3
+      ],
+      "material": "emissive_white",
+      "collision": false,
+      "rotation_y_deg": 0
+    },
+    {
+      "id": "light_3_2",
+      "center_xyz": [
+        15,
+        6.5,
+        10
+      ],
+      "size_xyz": [
+        3,
+        0.1,
+        0.3
+      ],
+      "material": "emissive_white",
+      "collision": false,
+      "rotation_y_deg": 0
+    },
+    {
+      "id": "wash_bay",
+      "center_xyz": [
+        -15.0,
+        0.025,
+        7.5
+      ],
+      "size_xyz": [
+        12,
+        0.05,
+        14
+      ],
+      "material": "matte_marking",
+      "collision": false,
+      "rotation_y_deg": 0
+    },
+    {
+      "id": "paint_bay",
+      "center_xyz": [
+        15.0,
+        0.025,
+        7.5
+      ],
+      "size_xyz": [
+        12,
+        0.05,
+        14
+      ],
+      "material": "matte_marking",
+      "collision": false,
+      "rotation_y_deg": 0
+    },
+    {
+      "id": "central_aisle",
+      "center_xyz": [
+        0.0,
+        0.025,
+        7.5
+      ],
+      "size_xyz": [
+        18,
+        0.05,
+        20
+      ],
+      "material": "matte_marking",
+      "collision": false,
+      "rotation_y_deg": 0
+    },
+    {
+      "id": "cross_aisle",
+      "center_xyz": [
+        0.0,
+        0.025,
+        -4.5
+      ],
+      "size_xyz": [
+        42,
+        0.05,
+        8
+      ],
+      "material": "matte_marking",
+      "collision": false,
+      "rotation_y_deg": 0
+    },
+    {
+      "id": "display_1",
+      "center_xyz": [
+        -16.0,
+        0.025,
+        -12.5
+      ],
+      "size_xyz": [
+        5,
+        0.05,
+        7
+      ],
+      "material": "matte_marking",
+      "collision": false,
+      "rotation_y_deg": 0
+    },
+    {
+      "id": "display_2",
+      "center_xyz": [
+        -8.0,
+        0.025,
+        -12.5
+      ],
+      "size_xyz": [
+        5,
+        0.05,
+        7
+      ],
+      "material": "matte_marking",
+      "collision": false,
+      "rotation_y_deg": 0
+    },
+    {
+      "id": "display_3",
+      "center_xyz": [
+        0.0,
+        0.025,
+        -12.5
+      ],
+      "size_xyz": [
+        5,
+        0.05,
+        7
+      ],
+      "material": "matte_marking",
+      "collision": false,
+      "rotation_y_deg": 0
+    },
+    {
+      "id": "display_4",
+      "center_xyz": [
+        8.0,
+        0.025,
+        -12.5
+      ],
+      "size_xyz": [
+        5,
+        0.05,
+        7
+      ],
+      "material": "matte_marking",
+      "collision": false,
+      "rotation_y_deg": 0
+    },
+    {
+      "id": "display_5",
+      "center_xyz": [
+        16.0,
+        0.025,
+        -12.5
+      ],
+      "size_xyz": [
+        5,
+        0.05,
+        7
+      ],
+      "material": "matte_marking",
+      "collision": false,
+      "rotation_y_deg": 0
+    }
+  ],
+  "display_slots": [
+    {
+      "id": "display_1",
+      "position": [
+        -16.0,
+        0,
+        -12.5
+      ],
+      "heading_deg": 0,
+      "mode": "optional static preview"
+    },
+    {
+      "id": "display_2",
+      "position": [
+        -8.0,
+        0,
+        -12.5
+      ],
+      "heading_deg": 0,
+      "mode": "optional static preview"
+    },
+    {
+      "id": "display_3",
+      "position": [
+        0.0,
+        0,
+        -12.5
+      ],
+      "heading_deg": 0,
+      "mode": "optional static preview"
+    },
+    {
+      "id": "display_4",
+      "position": [
+        8.0,
+        0,
+        -12.5
+      ],
+      "heading_deg": 0,
+      "mode": "optional static preview"
+    },
+    {
+      "id": "display_5",
+      "position": [
+        16.0,
+        0,
+        -12.5
+      ],
+      "heading_deg": 0,
+      "mode": "optional static preview"
+    }
+  ],
+  "entry": {
+    "position": [
+      0,
+      0,
+      17.5
+    ],
+    "clear_width": 10,
+    "clear_height": 4.4
+  },
+  "historical_trigger": {
+    "estate_position": [
+      247.5,
+      0,
+      -148
+    ],
+    "radius_m": 8,
+    "speed_below_mps": 0.4,
+    "stop_seconds": 1.2
+  },
+  "integration": [
+    "Keep existing trigger and instant vehicle/paint switching; no reload.",
+    "Use existing vehicle catalog and paint swatches. No new UI logic specified.",
+    "Preview pads are optional; reuse one active preview mesh on mobile.",
+    "No real-time reflections required; use roughness and baked appearance.",
+    "Do not modify protected scripts; Claude validates live map and turning clearance.",
+    "Wash mechanics and dirt persistence not approved; visual effects proposed only.",
+    "Use existing paint and car switching logic; no reload.",
+    "Validate turning clearance, wall thickness, triggers and map transform before integration.",
+    "No game code changes."
+  ]
+}

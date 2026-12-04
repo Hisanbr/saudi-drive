@@ -1,0 +1,1236 @@
+{
+  "status": "PROVISIONAL",
+  "units": "m",
+  "axes": "Godot x east y up z south",
+  "estate_local_origin_m": [
+    140,
+    0,
+    -170
+  ],
+  "notes": [
+    "Use union or omit hidden faces at overlapping hall/block/towers; panels are decorative, not openings.",
+    "All unmarked geometry and window arrangements are proposed. No interior or collision changes.",
+    "Preserve existing triggers; verify site fit and porch access."
+  ],
+  "objects": [
+    {
+      "id": "hall",
+      "shape": "box",
+      "center_m": [
+        0,
+        7,
+        0
+      ],
+      "size_m": [
+        140,
+        14,
+        40
+      ],
+      "material": "stone",
+      "status": "prototype dimensions"
+    },
+    {
+      "id": "central_block",
+      "shape": "box",
+      "center_m": [
+        0,
+        10,
+        0
+      ],
+      "size_m": [
+        50,
+        20,
+        50
+      ],
+      "material": "stone",
+      "status": "prototype dimensions"
+    },
+    {
+      "id": "dome",
+      "shape": "hemisphere",
+      "center_m": [
+        0,
+        20,
+        0
+      ],
+      "size_m": [
+        30,
+        15,
+        30
+      ],
+      "material": "gold",
+      "status": "prototype radius",
+      "center_reference": "base plane"
+    },
+    {
+      "id": "finial",
+      "shape": "cone",
+      "center_m": [
+        0,
+        36.5,
+        0
+      ],
+      "size_m": [
+        1.2,
+        3,
+        1.2
+      ],
+      "material": "gold",
+      "status": "proposal; top 38m"
+    },
+    {
+      "id": "tower_-60",
+      "shape": "box",
+      "center_m": [
+        -60,
+        13,
+        0
+      ],
+      "size_m": [
+        8,
+        26,
+        8
+      ],
+      "material": "stone",
+      "status": "proposal"
+    },
+    {
+      "id": "tower_cap_-60",
+      "shape": "hemisphere",
+      "center_m": [
+        -60,
+        26,
+        0
+      ],
+      "size_m": [
+        8,
+        4,
+        8
+      ],
+      "material": "gold",
+      "status": "proposal",
+      "center_reference": "base plane"
+    },
+    {
+      "id": "tower_60",
+      "shape": "box",
+      "center_m": [
+        60,
+        13,
+        0
+      ],
+      "size_m": [
+        8,
+        26,
+        8
+      ],
+      "material": "stone",
+      "status": "proposal"
+    },
+    {
+      "id": "tower_cap_60",
+      "shape": "hemisphere",
+      "center_m": [
+        60,
+        26,
+        0
+      ],
+      "size_m": [
+        8,
+        4,
+        8
+      ],
+      "material": "gold",
+      "status": "proposal",
+      "center_reference": "base plane"
+    },
+    {
+      "id": "porch_roof",
+      "shape": "box",
+      "center_m": [
+        0,
+        9.5,
+        30.5
+      ],
+      "size_m": [
+        18,
+        1,
+        11
+      ],
+      "material": "stone",
+      "status": "prototype footprint; height proposed"
+    },
+    {
+      "id": "column_-7.5",
+      "shape": "cylinder",
+      "center_m": [
+        -7.5,
+        4.5,
+        35
+      ],
+      "size_m": [
+        1.2,
+        9,
+        1.2
+      ],
+      "material": "stone",
+      "status": "proposal"
+    },
+    {
+      "id": "column_-2.5",
+      "shape": "cylinder",
+      "center_m": [
+        -2.5,
+        4.5,
+        35
+      ],
+      "size_m": [
+        1.2,
+        9,
+        1.2
+      ],
+      "material": "stone",
+      "status": "proposal"
+    },
+    {
+      "id": "column_2.5",
+      "shape": "cylinder",
+      "center_m": [
+        2.5,
+        4.5,
+        35
+      ],
+      "size_m": [
+        1.2,
+        9,
+        1.2
+      ],
+      "material": "stone",
+      "status": "proposal"
+    },
+    {
+      "id": "column_7.5",
+      "shape": "cylinder",
+      "center_m": [
+        7.5,
+        4.5,
+        35
+      ],
+      "size_m": [
+        1.2,
+        9,
+        1.2
+      ],
+      "material": "stone",
+      "status": "proposal"
+    },
+    {
+      "id": "entry",
+      "shape": "facade_panel",
+      "center_m": [
+        0,
+        4,
+        25.03
+      ],
+      "size_m": [
+        8,
+        8,
+        0.05
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "front_window_-30_4",
+      "shape": "arched_panel",
+      "center_m": [
+        -30,
+        4,
+        20.03
+      ],
+      "size_m": [
+        4,
+        4,
+        0.05
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "front_window_-30_10",
+      "shape": "arched_panel",
+      "center_m": [
+        -30,
+        10,
+        20.03
+      ],
+      "size_m": [
+        4,
+        4,
+        0.05
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "front_window_-38_4",
+      "shape": "arched_panel",
+      "center_m": [
+        -38,
+        4,
+        20.03
+      ],
+      "size_m": [
+        4,
+        4,
+        0.05
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "front_window_-38_10",
+      "shape": "arched_panel",
+      "center_m": [
+        -38,
+        10,
+        20.03
+      ],
+      "size_m": [
+        4,
+        4,
+        0.05
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "front_window_-46_4",
+      "shape": "arched_panel",
+      "center_m": [
+        -46,
+        4,
+        20.03
+      ],
+      "size_m": [
+        4,
+        4,
+        0.05
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "front_window_-46_10",
+      "shape": "arched_panel",
+      "center_m": [
+        -46,
+        10,
+        20.03
+      ],
+      "size_m": [
+        4,
+        4,
+        0.05
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "front_window_-54_4",
+      "shape": "arched_panel",
+      "center_m": [
+        -54,
+        4,
+        20.03
+      ],
+      "size_m": [
+        4,
+        4,
+        0.05
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "front_window_-54_10",
+      "shape": "arched_panel",
+      "center_m": [
+        -54,
+        10,
+        20.03
+      ],
+      "size_m": [
+        4,
+        4,
+        0.05
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "front_window_-62_4",
+      "shape": "arched_panel",
+      "center_m": [
+        -62,
+        4,
+        20.03
+      ],
+      "size_m": [
+        4,
+        4,
+        0.05
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "front_window_-62_10",
+      "shape": "arched_panel",
+      "center_m": [
+        -62,
+        10,
+        20.03
+      ],
+      "size_m": [
+        4,
+        4,
+        0.05
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "side_window_-1_0_4",
+      "shape": "arched_panel",
+      "center_m": [
+        -70.03,
+        4,
+        -15
+      ],
+      "size_m": [
+        0.05,
+        4,
+        4
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "side_window_-1_0_10",
+      "shape": "arched_panel",
+      "center_m": [
+        -70.03,
+        10,
+        -15
+      ],
+      "size_m": [
+        0.05,
+        4,
+        4
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "side_window_-1_1_4",
+      "shape": "arched_panel",
+      "center_m": [
+        -70.03,
+        4,
+        -5
+      ],
+      "size_m": [
+        0.05,
+        4,
+        4
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "side_window_-1_1_10",
+      "shape": "arched_panel",
+      "center_m": [
+        -70.03,
+        10,
+        -5
+      ],
+      "size_m": [
+        0.05,
+        4,
+        4
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "side_window_-1_2_4",
+      "shape": "arched_panel",
+      "center_m": [
+        -70.03,
+        4,
+        5
+      ],
+      "size_m": [
+        0.05,
+        4,
+        4
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "side_window_-1_2_10",
+      "shape": "arched_panel",
+      "center_m": [
+        -70.03,
+        10,
+        5
+      ],
+      "size_m": [
+        0.05,
+        4,
+        4
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "side_window_-1_3_4",
+      "shape": "arched_panel",
+      "center_m": [
+        -70.03,
+        4,
+        15
+      ],
+      "size_m": [
+        0.05,
+        4,
+        4
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "side_window_-1_3_10",
+      "shape": "arched_panel",
+      "center_m": [
+        -70.03,
+        10,
+        15
+      ],
+      "size_m": [
+        0.05,
+        4,
+        4
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "front_window_30_4",
+      "shape": "arched_panel",
+      "center_m": [
+        30,
+        4,
+        20.03
+      ],
+      "size_m": [
+        4,
+        4,
+        0.05
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "front_window_30_10",
+      "shape": "arched_panel",
+      "center_m": [
+        30,
+        10,
+        20.03
+      ],
+      "size_m": [
+        4,
+        4,
+        0.05
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "front_window_38_4",
+      "shape": "arched_panel",
+      "center_m": [
+        38,
+        4,
+        20.03
+      ],
+      "size_m": [
+        4,
+        4,
+        0.05
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "front_window_38_10",
+      "shape": "arched_panel",
+      "center_m": [
+        38,
+        10,
+        20.03
+      ],
+      "size_m": [
+        4,
+        4,
+        0.05
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "front_window_46_4",
+      "shape": "arched_panel",
+      "center_m": [
+        46,
+        4,
+        20.03
+      ],
+      "size_m": [
+        4,
+        4,
+        0.05
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "front_window_46_10",
+      "shape": "arched_panel",
+      "center_m": [
+        46,
+        10,
+        20.03
+      ],
+      "size_m": [
+        4,
+        4,
+        0.05
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "front_window_54_4",
+      "shape": "arched_panel",
+      "center_m": [
+        54,
+        4,
+        20.03
+      ],
+      "size_m": [
+        4,
+        4,
+        0.05
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "front_window_54_10",
+      "shape": "arched_panel",
+      "center_m": [
+        54,
+        10,
+        20.03
+      ],
+      "size_m": [
+        4,
+        4,
+        0.05
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "front_window_62_4",
+      "shape": "arched_panel",
+      "center_m": [
+        62,
+        4,
+        20.03
+      ],
+      "size_m": [
+        4,
+        4,
+        0.05
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "front_window_62_10",
+      "shape": "arched_panel",
+      "center_m": [
+        62,
+        10,
+        20.03
+      ],
+      "size_m": [
+        4,
+        4,
+        0.05
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "side_window_1_0_4",
+      "shape": "arched_panel",
+      "center_m": [
+        70.03,
+        4,
+        -15
+      ],
+      "size_m": [
+        0.05,
+        4,
+        4
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "side_window_1_0_10",
+      "shape": "arched_panel",
+      "center_m": [
+        70.03,
+        10,
+        -15
+      ],
+      "size_m": [
+        0.05,
+        4,
+        4
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "side_window_1_1_4",
+      "shape": "arched_panel",
+      "center_m": [
+        70.03,
+        4,
+        -5
+      ],
+      "size_m": [
+        0.05,
+        4,
+        4
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "side_window_1_1_10",
+      "shape": "arched_panel",
+      "center_m": [
+        70.03,
+        10,
+        -5
+      ],
+      "size_m": [
+        0.05,
+        4,
+        4
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "side_window_1_2_4",
+      "shape": "arched_panel",
+      "center_m": [
+        70.03,
+        4,
+        5
+      ],
+      "size_m": [
+        0.05,
+        4,
+        4
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "side_window_1_2_10",
+      "shape": "arched_panel",
+      "center_m": [
+        70.03,
+        10,
+        5
+      ],
+      "size_m": [
+        0.05,
+        4,
+        4
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "side_window_1_3_4",
+      "shape": "arched_panel",
+      "center_m": [
+        70.03,
+        4,
+        15
+      ],
+      "size_m": [
+        0.05,
+        4,
+        4
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "side_window_1_3_10",
+      "shape": "arched_panel",
+      "center_m": [
+        70.03,
+        10,
+        15
+      ],
+      "size_m": [
+        0.05,
+        4,
+        4
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "rear_window_0_4",
+      "shape": "arched_panel",
+      "center_m": [
+        -60,
+        4,
+        -20.03
+      ],
+      "size_m": [
+        4,
+        4,
+        0.05
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "rear_window_0_10",
+      "shape": "arched_panel",
+      "center_m": [
+        -60,
+        10,
+        -20.03
+      ],
+      "size_m": [
+        4,
+        4,
+        0.05
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "rear_window_1_4",
+      "shape": "arched_panel",
+      "center_m": [
+        -50,
+        4,
+        -20.03
+      ],
+      "size_m": [
+        4,
+        4,
+        0.05
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "rear_window_1_10",
+      "shape": "arched_panel",
+      "center_m": [
+        -50,
+        10,
+        -20.03
+      ],
+      "size_m": [
+        4,
+        4,
+        0.05
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "rear_window_2_4",
+      "shape": "arched_panel",
+      "center_m": [
+        -40,
+        4,
+        -20.03
+      ],
+      "size_m": [
+        4,
+        4,
+        0.05
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "rear_window_2_10",
+      "shape": "arched_panel",
+      "center_m": [
+        -40,
+        10,
+        -20.03
+      ],
+      "size_m": [
+        4,
+        4,
+        0.05
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "rear_window_3_4",
+      "shape": "arched_panel",
+      "center_m": [
+        -30,
+        4,
+        -20.03
+      ],
+      "size_m": [
+        4,
+        4,
+        0.05
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "rear_window_3_10",
+      "shape": "arched_panel",
+      "center_m": [
+        -30,
+        10,
+        -20.03
+      ],
+      "size_m": [
+        4,
+        4,
+        0.05
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "rear_window_4_4",
+      "shape": "arched_panel",
+      "center_m": [
+        -20,
+        4,
+        -25.03
+      ],
+      "size_m": [
+        4,
+        4,
+        0.05
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "rear_window_4_10",
+      "shape": "arched_panel",
+      "center_m": [
+        -20,
+        10,
+        -25.03
+      ],
+      "size_m": [
+        4,
+        4,
+        0.05
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "rear_window_5_4",
+      "shape": "arched_panel",
+      "center_m": [
+        -10,
+        4,
+        -25.03
+      ],
+      "size_m": [
+        4,
+        4,
+        0.05
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "rear_window_5_10",
+      "shape": "arched_panel",
+      "center_m": [
+        -10,
+        10,
+        -25.03
+      ],
+      "size_m": [
+        4,
+        4,
+        0.05
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "rear_window_6_4",
+      "shape": "arched_panel",
+      "center_m": [
+        0,
+        4,
+        -25.03
+      ],
+      "size_m": [
+        4,
+        4,
+        0.05
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "rear_window_6_10",
+      "shape": "arched_panel",
+      "center_m": [
+        0,
+        10,
+        -25.03
+      ],
+      "size_m": [
+        4,
+        4,
+        0.05
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "rear_window_7_4",
+      "shape": "arched_panel",
+      "center_m": [
+        10,
+        4,
+        -25.03
+      ],
+      "size_m": [
+        4,
+        4,
+        0.05
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "rear_window_7_10",
+      "shape": "arched_panel",
+      "center_m": [
+        10,
+        10,
+        -25.03
+      ],
+      "size_m": [
+        4,
+        4,
+        0.05
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "rear_window_8_4",
+      "shape": "arched_panel",
+      "center_m": [
+        20,
+        4,
+        -25.03
+      ],
+      "size_m": [
+        4,
+        4,
+        0.05
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "rear_window_8_10",
+      "shape": "arched_panel",
+      "center_m": [
+        20,
+        10,
+        -25.03
+      ],
+      "size_m": [
+        4,
+        4,
+        0.05
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "rear_window_9_4",
+      "shape": "arched_panel",
+      "center_m": [
+        30,
+        4,
+        -20.03
+      ],
+      "size_m": [
+        4,
+        4,
+        0.05
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "rear_window_9_10",
+      "shape": "arched_panel",
+      "center_m": [
+        30,
+        10,
+        -20.03
+      ],
+      "size_m": [
+        4,
+        4,
+        0.05
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "rear_window_10_4",
+      "shape": "arched_panel",
+      "center_m": [
+        40,
+        4,
+        -20.03
+      ],
+      "size_m": [
+        4,
+        4,
+        0.05
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "rear_window_10_10",
+      "shape": "arched_panel",
+      "center_m": [
+        40,
+        10,
+        -20.03
+      ],
+      "size_m": [
+        4,
+        4,
+        0.05
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "rear_window_11_4",
+      "shape": "arched_panel",
+      "center_m": [
+        50,
+        4,
+        -20.03
+      ],
+      "size_m": [
+        4,
+        4,
+        0.05
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "rear_window_11_10",
+      "shape": "arched_panel",
+      "center_m": [
+        50,
+        10,
+        -20.03
+      ],
+      "size_m": [
+        4,
+        4,
+        0.05
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "rear_window_12_4",
+      "shape": "arched_panel",
+      "center_m": [
+        60,
+        4,
+        -20.03
+      ],
+      "size_m": [
+        4,
+        4,
+        0.05
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    },
+    {
+      "id": "rear_window_12_10",
+      "shape": "arched_panel",
+      "center_m": [
+        60,
+        10,
+        -20.03
+      ],
+      "size_m": [
+        4,
+        4,
+        0.05
+      ],
+      "material": "dark_glass",
+      "status": "proposal"
+    }
+  ]
+}

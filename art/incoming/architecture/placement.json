@@ -1,0 +1,669 @@
+{
+  "status": "PROVISIONAL; not world coordinates",
+  "origin": "southwest corner; local x east, north=-Godot z; ground y=0",
+  "prototype_world_offset": [
+    500,
+    0,
+    -195
+  ],
+  "estate_size_m": [
+    280,
+    585
+  ],
+  "objects": [
+    {
+      "id": "palace_hall",
+      "center_xz": [
+        140.0,
+        -170.0
+      ],
+      "size_m": [
+        140,
+        14,
+        40
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "prototype dimensions"
+    },
+    {
+      "id": "raised_block",
+      "center_xz": [
+        140.0,
+        -170.0
+      ],
+      "size_m": [
+        50,
+        20,
+        50
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "prototype dimensions"
+    },
+    {
+      "id": "garage",
+      "center_xz": [
+        247.5,
+        -172.5
+      ],
+      "size_m": [
+        45,
+        7,
+        35
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "prototype dimensions"
+    },
+    {
+      "id": "diwan",
+      "center_xz": [
+        74.0,
+        -89.0
+      ],
+      "size_m": [
+        44,
+        4,
+        32
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "prototype footprint; height proposed"
+    },
+    {
+      "id": "majlis",
+      "center_xz": [
+        202.0,
+        -92.0
+      ],
+      "size_m": [
+        36,
+        5,
+        24
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "proposal"
+    },
+    {
+      "id": "forgiveness",
+      "center_xz": [
+        190.0,
+        -40.0
+      ],
+      "size_m": [
+        12,
+        4,
+        10
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "proposal"
+    },
+    {
+      "id": "forecourt",
+      "center_xz": [
+        140.0,
+        -26.0
+      ],
+      "size_m": [
+        104,
+        0.05,
+        50
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "prototype footprint"
+    },
+    {
+      "id": "driveway",
+      "center_xz": [
+        140.0,
+        -72.5
+      ],
+      "size_m": [
+        12,
+        0.05,
+        145
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "prototype width"
+    },
+    {
+      "id": "east_access",
+      "center_xz": [
+        196.5,
+        -120.0
+      ],
+      "size_m": [
+        101,
+        0.05,
+        10
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "proposal"
+    },
+    {
+      "id": "garage_approach",
+      "center_xz": [
+        242.0,
+        -140.0
+      ],
+      "size_m": [
+        10,
+        0.05,
+        30
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "proposal"
+    },
+    {
+      "id": "west_access",
+      "center_xz": [
+        79.0,
+        -62.0
+      ],
+      "size_m": [
+        10,
+        0.05,
+        22
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "proposal"
+    },
+    {
+      "id": "rear_access",
+      "center_xz": [
+        17.0,
+        -170.0
+      ],
+      "size_m": [
+        10,
+        0.05,
+        90
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "proposal"
+    },
+    {
+      "id": "cross_access",
+      "center_xz": [
+        78.0,
+        -120.0
+      ],
+      "size_m": [
+        112,
+        0.05,
+        10
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "proposal"
+    },
+    {
+      "id": "rear_reserve",
+      "center_xz": [
+        140.0,
+        -395.0
+      ],
+      "size_m": [
+        260,
+        0,
+        360
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "reserved only"
+    },
+    {
+      "id": "diwan_bay_01",
+      "center_xz": [
+        57.6,
+        -77.9
+      ],
+      "size_m": [
+        3.2,
+        0.02,
+        5.8
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "proposal"
+    },
+    {
+      "id": "diwan_bay_02",
+      "center_xz": [
+        64.6,
+        -77.9
+      ],
+      "size_m": [
+        3.2,
+        0.02,
+        5.8
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "proposal"
+    },
+    {
+      "id": "diwan_bay_03",
+      "center_xz": [
+        71.6,
+        -77.9
+      ],
+      "size_m": [
+        3.2,
+        0.02,
+        5.8
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "proposal"
+    },
+    {
+      "id": "diwan_bay_04",
+      "center_xz": [
+        78.6,
+        -77.9
+      ],
+      "size_m": [
+        3.2,
+        0.02,
+        5.8
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "proposal"
+    },
+    {
+      "id": "diwan_bay_05",
+      "center_xz": [
+        85.6,
+        -77.9
+      ],
+      "size_m": [
+        3.2,
+        0.02,
+        5.8
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "proposal"
+    },
+    {
+      "id": "diwan_bay_06",
+      "center_xz": [
+        57.6,
+        -87.9
+      ],
+      "size_m": [
+        3.2,
+        0.02,
+        5.8
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "proposal"
+    },
+    {
+      "id": "diwan_bay_07",
+      "center_xz": [
+        64.6,
+        -87.9
+      ],
+      "size_m": [
+        3.2,
+        0.02,
+        5.8
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "proposal"
+    },
+    {
+      "id": "diwan_bay_08",
+      "center_xz": [
+        71.6,
+        -87.9
+      ],
+      "size_m": [
+        3.2,
+        0.02,
+        5.8
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "proposal"
+    },
+    {
+      "id": "diwan_bay_09",
+      "center_xz": [
+        78.6,
+        -87.9
+      ],
+      "size_m": [
+        3.2,
+        0.02,
+        5.8
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "proposal"
+    },
+    {
+      "id": "diwan_bay_10",
+      "center_xz": [
+        85.6,
+        -87.9
+      ],
+      "size_m": [
+        3.2,
+        0.02,
+        5.8
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "proposal"
+    },
+    {
+      "id": "diwan_bay_11",
+      "center_xz": [
+        57.6,
+        -97.9
+      ],
+      "size_m": [
+        3.2,
+        0.02,
+        5.8
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "proposal"
+    },
+    {
+      "id": "diwan_bay_12",
+      "center_xz": [
+        64.6,
+        -97.9
+      ],
+      "size_m": [
+        3.2,
+        0.02,
+        5.8
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "proposal"
+    },
+    {
+      "id": "diwan_bay_13",
+      "center_xz": [
+        71.6,
+        -97.9
+      ],
+      "size_m": [
+        3.2,
+        0.02,
+        5.8
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "proposal"
+    },
+    {
+      "id": "diwan_bay_14",
+      "center_xz": [
+        78.6,
+        -97.9
+      ],
+      "size_m": [
+        3.2,
+        0.02,
+        5.8
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "proposal"
+    },
+    {
+      "id": "diwan_bay_15",
+      "center_xz": [
+        85.6,
+        -97.9
+      ],
+      "size_m": [
+        3.2,
+        0.02,
+        5.8
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "proposal"
+    },
+    {
+      "id": "palm_-1_0",
+      "center_xz": [
+        130.0,
+        -56.0
+      ],
+      "size_m": [
+        2,
+        8,
+        2
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "proposal"
+    },
+    {
+      "id": "palm_-1_1",
+      "center_xz": [
+        130.0,
+        -69.0
+      ],
+      "size_m": [
+        2,
+        8,
+        2
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "proposal"
+    },
+    {
+      "id": "palm_-1_2",
+      "center_xz": [
+        130.0,
+        -82.0
+      ],
+      "size_m": [
+        2,
+        8,
+        2
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "proposal"
+    },
+    {
+      "id": "palm_-1_3",
+      "center_xz": [
+        130.0,
+        -95.0
+      ],
+      "size_m": [
+        2,
+        8,
+        2
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "proposal"
+    },
+    {
+      "id": "palm_-1_4",
+      "center_xz": [
+        130.0,
+        -108.0
+      ],
+      "size_m": [
+        2,
+        8,
+        2
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "proposal"
+    },
+    {
+      "id": "palm_-1_5",
+      "center_xz": [
+        130.0,
+        -121.0
+      ],
+      "size_m": [
+        2,
+        8,
+        2
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "proposal"
+    },
+    {
+      "id": "palm_1_0",
+      "center_xz": [
+        150.0,
+        -56.0
+      ],
+      "size_m": [
+        2,
+        8,
+        2
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "proposal"
+    },
+    {
+      "id": "palm_1_1",
+      "center_xz": [
+        150.0,
+        -69.0
+      ],
+      "size_m": [
+        2,
+        8,
+        2
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "proposal"
+    },
+    {
+      "id": "palm_1_2",
+      "center_xz": [
+        150.0,
+        -82.0
+      ],
+      "size_m": [
+        2,
+        8,
+        2
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "proposal"
+    },
+    {
+      "id": "palm_1_3",
+      "center_xz": [
+        150.0,
+        -95.0
+      ],
+      "size_m": [
+        2,
+        8,
+        2
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "proposal"
+    },
+    {
+      "id": "palm_1_4",
+      "center_xz": [
+        150.0,
+        -108.0
+      ],
+      "size_m": [
+        2,
+        8,
+        2
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "proposal"
+    },
+    {
+      "id": "palm_1_5",
+      "center_xz": [
+        150.0,
+        -121.0
+      ],
+      "size_m": [
+        2,
+        8,
+        2
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "proposal"
+    },
+    {
+      "id": "gate_pillar_131.5",
+      "center_xz": [
+        131.5,
+        -1.5
+      ],
+      "size_m": [
+        3,
+        9,
+        3
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "prototype dimensions"
+    },
+    {
+      "id": "gate_pillar_148.5",
+      "center_xz": [
+        148.5,
+        -1.5
+      ],
+      "size_m": [
+        3,
+        9,
+        3
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "prototype dimensions"
+    },
+    {
+      "id": "fountain",
+      "center_xz": [
+        168,
+        -27
+      ],
+      "diameter_m": 14,
+      "status": "prototype position and diameter"
+    }
+  ]
+}

@@ -1,0 +1,229 @@
+{
+  "status": "PROVISIONAL; not live map validated",
+  "units": "metres",
+  "axes": "Godot x east, y up, z south; origin gate center at grade",
+  "estate_local_origin_m": [
+    140,
+    0,
+    0
+  ],
+  "objects": [
+    {
+      "id": "west_pillar",
+      "center_m": [
+        -8.5,
+        4.5,
+        0
+      ],
+      "size_m": [
+        3,
+        9,
+        3
+      ],
+      "material": "cream_stone",
+      "status": "prototype dimensions"
+    },
+    {
+      "id": "west_leaf",
+      "center_m": [
+        -3.6,
+        1.8,
+        -0.11
+      ],
+      "size_m": [
+        7.2,
+        3.6,
+        0.18
+      ],
+      "material": "dark_metal_gold",
+      "status": "prototype width/height; thickness proposed"
+    },
+    {
+      "id": "west_wall",
+      "center_m": [
+        -15,
+        1.75,
+        0.65
+      ],
+      "size_m": [
+        10,
+        3.5,
+        0.5
+      ],
+      "material": "cream_stone",
+      "status": "proposal; offset behind sliding plane"
+    },
+    {
+      "id": "west_finial",
+      "center_m": [
+        -8.5,
+        10.8,
+        0
+      ],
+      "size_m": [
+        0.22,
+        0.6,
+        0.22
+      ],
+      "material": "gold",
+      "status": "proposal"
+    },
+    {
+      "id": "west_dome",
+      "primitive": "hemisphere",
+      "base_center_m": [
+        -8.5,
+        9,
+        0
+      ],
+      "radius_m": 1.5,
+      "material": "gold",
+      "status": "prototype radius; hemisphere proposed"
+    },
+    {
+      "id": "east_pillar",
+      "center_m": [
+        8.5,
+        4.5,
+        0
+      ],
+      "size_m": [
+        3,
+        9,
+        3
+      ],
+      "material": "cream_stone",
+      "status": "prototype dimensions"
+    },
+    {
+      "id": "east_leaf",
+      "center_m": [
+        3.6,
+        1.8,
+        0.11
+      ],
+      "size_m": [
+        7.2,
+        3.6,
+        0.18
+      ],
+      "material": "dark_metal_gold",
+      "status": "prototype width/height; thickness proposed"
+    },
+    {
+      "id": "east_wall",
+      "center_m": [
+        15,
+        1.75,
+        0.65
+      ],
+      "size_m": [
+        10,
+        3.5,
+        0.5
+      ],
+      "material": "cream_stone",
+      "status": "proposal; offset behind sliding plane"
+    },
+    {
+      "id": "east_finial",
+      "center_m": [
+        8.5,
+        10.8,
+        0
+      ],
+      "size_m": [
+        0.22,
+        0.6,
+        0.22
+      ],
+      "material": "gold",
+      "status": "proposal"
+    },
+    {
+      "id": "east_dome",
+      "primitive": "hemisphere",
+      "base_center_m": [
+        8.5,
+        9,
+        0
+      ],
+      "radius_m": 1.5,
+      "material": "gold",
+      "status": "prototype radius; hemisphere proposed"
+    },
+    {
+      "id": "beam",
+      "center_m": [
+        0,
+        7.5,
+        0
+      ],
+      "size_m": [
+        20.2,
+        3,
+        1
+      ],
+      "material": "cream_stone",
+      "status": "prototype width; other dimensions proposed"
+    },
+    {
+      "id": "nameboard_front",
+      "center_m": [
+        0,
+        7.5,
+        0.52
+      ],
+      "size_m": [
+        19,
+        2.6,
+        0.04
+      ],
+      "material": "black_gold",
+      "status": "prototype width/height; placement proposed"
+    },
+    {
+      "id": "nameboard_rear",
+      "center_m": [
+        0,
+        7.5,
+        -0.52
+      ],
+      "size_m": [
+        19,
+        2.6,
+        0.04
+      ],
+      "material": "black_gold",
+      "status": "proposed matching rear board"
+    }
+  ],
+  "leaf_motion": {
+    "west_delta_m": [
+      -7.2,
+      0,
+      0
+    ],
+    "east_delta_m": [
+      7.2,
+      0,
+      0
+    ],
+    "duration_s": 4,
+    "closed_overlap_m": 0.2,
+    "clear_opening_m": 14,
+    "track_note": "Proposed separate depth lanes: west z=-0.11, east z=0.11; avoids overlap collision. Pillar pockets and wall clearance require implementation review."
+  },
+  "signs": {
+    "front": [
+      "قصر حسان المامو",
+      "QASR HISAN AL-MAMU",
+      "Uncle Hisan’s Palace"
+    ],
+    "rear": [
+      "MA’A AS-SALAMA · DRIVE SAFELY"
+    ],
+    "rear_arabic": "verify source before rendering"
+  },
+  "integration": "Preserve existing gate triggers, collision and audio; no code changes. Validate pocket geometry and vehicle sweep before integration."
+}

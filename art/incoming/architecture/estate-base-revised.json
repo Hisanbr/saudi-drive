@@ -1,0 +1,309 @@
+{
+  "status": "provisional base layout only; use detailed component files",
+  "origin": "southwest corner; local x east, north=-Godot z; ground y=0",
+  "prototype_world_offset": [
+    500,
+    0,
+    -195
+  ],
+  "estate_size_m": [
+    280,
+    585
+  ],
+  "objects": [
+    {
+      "id": "forecourt",
+      "center_xz": [
+        140.0,
+        -26.0
+      ],
+      "size_m": [
+        104,
+        0.05,
+        50
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "prototype footprint"
+    },
+    {
+      "id": "driveway",
+      "center_xz": [
+        140.0,
+        -72.5
+      ],
+      "size_m": [
+        12,
+        0.05,
+        145
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "prototype width"
+    },
+    {
+      "id": "east_access",
+      "center_xz": [
+        196.5,
+        -120.0
+      ],
+      "size_m": [
+        101,
+        0.05,
+        10
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "proposal"
+    },
+    {
+      "id": "garage_approach",
+      "center_xz": [
+        242.0,
+        -140.0
+      ],
+      "size_m": [
+        10,
+        0.05,
+        30
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "proposal"
+    },
+    {
+      "id": "west_access",
+      "center_xz": [
+        79.0,
+        -62.0
+      ],
+      "size_m": [
+        10,
+        0.05,
+        22
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "proposal"
+    },
+    {
+      "id": "rear_access",
+      "center_xz": [
+        17.0,
+        -170.0
+      ],
+      "size_m": [
+        10,
+        0.05,
+        90
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "proposal"
+    },
+    {
+      "id": "cross_access",
+      "center_xz": [
+        78.0,
+        -120.0
+      ],
+      "size_m": [
+        112,
+        0.05,
+        10
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "proposal"
+    },
+    {
+      "id": "palm_-1_0",
+      "center_xz": [
+        130.0,
+        -56.0
+      ],
+      "size_m": [
+        2,
+        8,
+        2
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "proposal"
+    },
+    {
+      "id": "palm_-1_1",
+      "center_xz": [
+        130.0,
+        -69.0
+      ],
+      "size_m": [
+        2,
+        8,
+        2
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "proposal"
+    },
+    {
+      "id": "palm_-1_2",
+      "center_xz": [
+        130.0,
+        -82.0
+      ],
+      "size_m": [
+        2,
+        8,
+        2
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "proposal"
+    },
+    {
+      "id": "palm_-1_3",
+      "center_xz": [
+        130.0,
+        -95.0
+      ],
+      "size_m": [
+        2,
+        8,
+        2
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "proposal"
+    },
+    {
+      "id": "palm_-1_4",
+      "center_xz": [
+        130.0,
+        -108.0
+      ],
+      "size_m": [
+        2,
+        8,
+        2
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "proposal"
+    },
+    {
+      "id": "palm_-1_5",
+      "center_xz": [
+        130.0,
+        -121.0
+      ],
+      "size_m": [
+        2,
+        8,
+        2
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "proposal"
+    },
+    {
+      "id": "palm_1_0",
+      "center_xz": [
+        150.0,
+        -56.0
+      ],
+      "size_m": [
+        2,
+        8,
+        2
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "proposal"
+    },
+    {
+      "id": "palm_1_1",
+      "center_xz": [
+        150.0,
+        -69.0
+      ],
+      "size_m": [
+        2,
+        8,
+        2
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "proposal"
+    },
+    {
+      "id": "palm_1_2",
+      "center_xz": [
+        150.0,
+        -82.0
+      ],
+      "size_m": [
+        2,
+        8,
+        2
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "proposal"
+    },
+    {
+      "id": "palm_1_3",
+      "center_xz": [
+        150.0,
+        -95.0
+      ],
+      "size_m": [
+        2,
+        8,
+        2
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "proposal"
+    },
+    {
+      "id": "palm_1_4",
+      "center_xz": [
+        150.0,
+        -108.0
+      ],
+      "size_m": [
+        2,
+        8,
+        2
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "proposal"
+    },
+    {
+      "id": "palm_1_5",
+      "center_xz": [
+        150.0,
+        -121.0
+      ],
+      "size_m": [
+        2,
+        8,
+        2
+      ],
+      "ground_y": 0,
+      "rotation_y_deg": 0,
+      "status": "proposal"
+    },
+    {
+      "id": "fountain",
+      "center_xz": [
+        168,
+        -27
+      ],
+      "diameter_m": 14,
+      "status": "prototype position and diameter"
+    }
+  ]
+}
