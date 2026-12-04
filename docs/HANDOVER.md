@@ -43,6 +43,16 @@ After v1.0 (owner picks order): v1.1 Home (palace, Grand Mamu Gate, garage build
 > mistake (Prince Mohammed Al Faisal St, short street between two lights — allowed, a mistake has no fine).
 **ChatGPT art (branch `chatgpt/art-pack`, art/incoming/, NOT in the game):** app icon + menu bg (v0.95, good), palace + Al-Habib concept art (references), architecture/ JSON+PDF palace plan (v1.1, read its README for open issues), revised flat wall-sand + shopfronts 1024×512 (seamless, v0.95; soften wall streaks), gate monogram "M" gold + flat (v1.1, replaces national emblem). Old paving not seamless — Claude makes it seamless by script at v0.95. ChatGPT tasks 7–12 pending (Arabic street CSV, CC0 horn sounds links, loading tips, licence question bank, jobs text, credits). Owner relays ChatGPT zips; Claude commits them to the branch.
 **Pace:** repo is 2 days old (created 2 Dec); estimate v1.0 ≈ 2–3 working days, up to v1.7 ≈ 6–8 working days (limited by owner's usage).
+**v0.85 plan additions (owner, chat 4 Dec 19:05):** (1) **car look first** — hero cars look dented/"crashed": phones light per
+> vertex (shine smeared over big triangles), paint metallic 0.55 / roughness 0.22 mirrors a blurry sky (blotches), compressed
+> normals may crease → car-paint shader with a baked studio reflection (matcap-style) + clear coat + fresnel rim, cars lit per
+> pixel (city stays per vertex), smooth normals rebuilt after compression, soft contact shadow under each car. (2) **garage
+> clean-up** — keep CLS 63, Camry, Colorado ZR2; Kenney hatch + SUV become locked "Coming soon" silhouette slots (old saves on
+> them → CLS); art: `art/incoming/silhouette-suv-1024.png` (branch chatgpt/art-pack), hatch silhouette may follow. (3) **traffic
+> = the hero cars** (owner: "I'm not jealous"): Camry most common (6–8 paints + white taxi), Colorado second, CLS rare (~1 in 15);
+> Camry needs a far/lo version; all Kenney models removed from the app. More cars (SUV, van, bus, truck) after v1.0 into the
+> silhouette slots; truck keep-right behaviour coded now, truck model later. Mid-poly standard: traffic near 15–25k tris + far
+> 3–5k, one material + 1K texture, no interior; own car 50–100k with cockpit.
 **NEXT: v0.85 Traffic** (see the table; ✋ phone check at its end covers v0.75 + v0.80 + v0.85). The art pack for v0.85–v0.95
 > (asphalt ×2, sand, facades day/night, palm billboards, 3 loading screens, garage floor) is on branch `chatgpt/art-pack` with
 > review notes in art/incoming/README.md.
