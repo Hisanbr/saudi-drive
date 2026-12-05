@@ -205,7 +205,7 @@ func ignition(brake_held: bool) -> void:
 		message.emit("Put it in P to start the engine", 2.0); return
 	if not brake_held:
 		message.emit("Hold the brake, then tap 🔑 START", 2.2); return
-	cranking = true; start_t = 0.75
+	cranking = true; start_t = float(C.sound.get("crank", 0.75))   # v0.95: each car its own crank time (its start recording)
 
 ## ready to drive (test hook SDZ.start on the web): engine on, D
 func ready_to_drive() -> void:

@@ -124,7 +124,11 @@
     "idle": 700,
     "redline": 6800,
     "pops": 0.8,
-    "turbo": 1
+    "turbo": 1,
+    "start": "start-v8",
+    "crank": 0.7,
+    "horn": "horn-cls",
+    "hornLoop": 0.135
    }
   },
   "sedan": {
@@ -251,7 +255,38 @@
     ],
     "idle": 750,
     "redline": 6200,
-    "engine": "i4"
+    "engine": "i4",
+    "loops": [
+     {
+      "f": "cam-0",
+      "rpm": 749.2
+     },
+     {
+      "f": "cam-1",
+      "rpm": 1885.3
+     },
+     {
+      "f": "cam-2",
+      "rpm": 3062.5
+     },
+     {
+      "f": "cam-3",
+      "rpm": 4439.6
+     },
+     {
+      "f": "cam-4",
+      "rpm": 5802.6
+     },
+     {
+      "f": "cam-5",
+      "rpm": 6908.6
+     }
+    ],
+    "start": "start-cam",
+    "crank": 0.9,
+    "stop": "stop-cam",
+    "horn": "horn-cam",
+    "hornLoop": 0.07
    }
   },
   "hatch": {
@@ -570,7 +605,22 @@
     "redline": 4300,
     "pops": 0,
     "turbo": 0.7,
-    "engine": "d4"
+    "engine": "d4",
+    "loops": [
+     {
+      "f": "dsl-0",
+      "rpm": 623.9
+     },
+     {
+      "f": "dsl-1",
+      "rpm": 2511.6
+     }
+    ],
+    "start": "start-dsl",
+    "crank": 1.7,
+    "stop": "stop-dsl",
+    "horn": "horn-dsl",
+    "hornLoop": 0.135
    }
   }
  },

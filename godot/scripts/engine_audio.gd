@@ -4,7 +4,10 @@ extends Node
 ## crossfaded and pitched by rpm, load (gas) opens a low-pass filter and raises the volume, overrun muffled, a short cut at
 ## each up-shift, rev limiter, crackles on lift-off (car sound.pops), turbo whistle + blow-off (sound.turbo), wind ∝ v²,
 ## road rumble (×3 on sand), tyre squeal, impact, starter, indicator tick, horn held as long as you hold it, and a cabin
-## low-pass in the cockpit / driver views. Short sounds are made in code (no files).
+## low-pass in the cockpit / driver views.
+## v0.95 sound pack (tools/sound-pack.py): real recordings — a car with sound.loops has several engine loops crossfaded by
+## rpm (each pitched by rpm / its own rpm), its own start (crank + catch) and shut-off recordings, its own held horn
+## (attack + looping sustain, short fade on release), and real indicator / belt / gear / door / key clicks.
 
 var low := AudioStreamPlayer.new()
 var high := AudioStreamPlayer.new()
@@ -26,6 +29,16 @@ var _pop_t := 0.0
 var _pops_left := 0
 var sfx := {}
 var own := false   # this car has its own engine loops (then they play at their real pitch: base 1.0)
+var loops: Array = []      # v0.95: [{p: AudioStreamPlayer, rpm}] (sound.loops)
+var start_snd := AudioStreamPlayer.new()
+var stop_snd := AudioStreamPlayer.new()
+var _was_on := false
+var _was_crank := false
+var _ign := 1.0            # engine loops fade in after the catch (the start recording carries the catch)
+var _off_t := 0.0          # run-down after switch-off (cars without a shut-off recording)
+var _off_rpm := 0.0
+var _horn_db := -4.0
+const OFF_T := 0.7
 
 const R_LOW := 930.0
 const R_HIGH := 4830.0
@@ -48,15 +61,26 @@ func setup(car: Dictionary) -> void:
 	AudioServer.add_bus_effect(0, lp_cabin)
 	# v0.75: each car its own engine (cars.js sound.engine -> audio/eng-<engine>-low/high.ogg, made at exactly R_LOW / R_HIGH
 	# by tools/engine-synth.py); without one, the recorded V8 (CLS)
-	var en: String = str(C.sound.get("engine", ""))
-	own = en != "" and ResourceLoader.exists("res://audio/eng-%s-low.ogg" % en)
-	var lo: AudioStream = load("res://audio/eng-%s-low.ogg" % en if own else "res://audio/eng-low-v1.ogg")
-	var hi: AudioStream = load("res://audio/eng-%s-high.ogg" % en if own else "res://audio/eng-high-v1.ogg")
-	for pr in [[low, lo], [high, hi]]:
-		var s: AudioStream = pr[1]
-		if s is AudioStreamOggVorbis:
-			(s as AudioStreamOggVorbis).loop = true
-		pr[0].stream = s; pr[0].bus = "Engine"; pr[0].volume_db = -80; add_child(pr[0])
+	var LP: Array = C.sound.get("loops", [])
+	if LP.size() >= 2:
+		# v0.95: recorded loops (low / high = the first and last, for the older tests + code)
+		own = true
+		low.free(); high.free()
+		for L in LP:
+			var p := AudioStreamPlayer.new()
+			p.stream = _loop_wav("res://audio/%s.wav" % L.f, 0.0); p.bus = "Engine"; p.volume_db = -80; add_child(p)
+			loops.append({"p": p, "rpm": float(L.rpm)})
+		low = loops[0].p; high = loops[loops.size() - 1].p
+	else:
+		var en: String = str(C.sound.get("engine", ""))
+		own = en != "" and ResourceLoader.exists("res://audio/eng-%s-low.ogg" % en)
+		var lo: AudioStream = load("res://audio/eng-%s-low.ogg" % en if own else "res://audio/eng-low-v1.ogg")
+		var hi: AudioStream = load("res://audio/eng-%s-high.ogg" % en if own else "res://audio/eng-high-v1.ogg")
+		for pr in [[low, lo], [high, hi]]:
+			var s: AudioStream = pr[1]
+			if s is AudioStreamOggVorbis:
+				(s as AudioStreamOggVorbis).loop = true
+			pr[0].stream = s; pr[0].bus = "Engine"; pr[0].volume_db = -80; add_child(pr[0])
 	wind.stream = _noise(2.0, 0.0, true); wind.volume_db = -80; add_child(wind)
 	rumble.stream = _noise(2.0, 0.92, true); rumble.volume_db = -80; add_child(rumble)
 	var sk: AudioStream = load("res://audio/skid.mp3")
@@ -64,10 +88,24 @@ func setup(car: Dictionary) -> void:
 		(sk as AudioStreamMP3).loop = true
 	squeal.stream = sk; squeal.volume_db = -80; add_child(squeal)
 	whistle.stream = _tone([5200.0], 1.0, 0.25, true); whistle.volume_db = -80; whistle.bus = "Engine"; add_child(whistle)
-	horn.stream = _tone([415.0, 520.0], 1.0, 0.5, true, true); horn.volume_db = -6; add_child(horn)
+	var hn: String = str(C.sound.get("horn", ""))
+	if hn != "" and ResourceLoader.exists("res://audio/%s.wav" % hn):
+		horn.stream = _loop_wav("res://audio/%s.wav" % hn, float(C.sound.get("hornLoop", 0.0))); _horn_db = -3.0
+	else:
+		horn.stream = _tone([415.0, 520.0], 1.0, 0.5, true, true); _horn_db = -6.0
+	horn.volume_db = _horn_db; add_child(horn)
 	starter.stream = _starter(); starter.volume_db = -4; add_child(starter)
+	for pr in [[start_snd, "start"], [stop_snd, "stop"]]:
+		var f: String = str(C.sound.get(pr[1], ""))
+		if f != "" and ResourceLoader.exists("res://audio/%s.ogg" % f):
+			pr[0].stream = load("res://audio/%s.ogg" % f)
+		pr[0].volume_db = -2.0; add_child(pr[0])
 	sfx.impact = load("res://audio/impact.mp3")
 	sfx.tick = _click(2600.0, 0.012); sfx.tock = _click(1900.0, 0.012)
+	# v0.95 recorded clicks (fall back to the made-in-code ones)
+	for nm in ["tick", "tock", "stalk", "belt-on", "belt-off", "gear", "door", "key"]:
+		if ResourceLoader.exists("res://audio/%s.ogg" % nm):
+			sfx[nm.replace("-", "_")] = load("res://audio/%s.ogg" % nm)
 	sfx.pop = _noise(0.05, 0.6, false)
 	sfx.blow = _noise(0.35, 0.2, false)
 	sfx.thump = _tone([70.0, 40.0], 0.22, 0.9, false)
@@ -88,6 +126,9 @@ func setup(car: Dictionary) -> void:
 		var p := AudioStreamPlayer.new(); add_child(p); oneshots.append(p)
 	for p in [low, high, wind, rumble, squeal, whistle]:
 		p.play()
+	for L in loops:
+		if not L.p.playing:
+			L.p.play()
 
 func play(name: String, vol_db := 0.0, pitch := 1.0) -> void:
 	if not on or not sfx.has(name):
@@ -104,11 +145,36 @@ func update(sim: CarSim, dt: float, cabin: bool, horn_on: bool, onsand: bool, ac
 	var rpm := sim.rpm
 	var gas := sim.feel_gas
 	var engine_audible := live and (sim.engine or sim.cranking)
-	# starter
-	if sim.cranking and not starter.playing and live:
+	# v0.95: key, start recording (crank + catch), engine loops fade in after the catch; shut-off recording or a run-down
+	if sim.cranking and not _was_crank and live:
+		play("key", -6.0)
+		if start_snd.stream:
+			start_snd.play()
+	if sim.engine and not _was_on:
+		_ign = 0.0 if (start_snd.stream and _was_crank) else 1.0
+		stop_snd.stop(); _off_t = 0.0
+	if _was_on and not sim.engine and live:
+		play("key", -8.0)
+		if stop_snd.stream:
+			stop_snd.play(); _off_t = 0.0
+		else:
+			_off_t = OFF_T; _off_rpm = maxf(rpm, float(SD.get("idle", 750)))
+	if not live:
+		start_snd.stop(); stop_snd.stop(); _off_t = 0.0
+	_was_crank = sim.cranking; _was_on = sim.engine
+	_ign = minf(1.0, _ign + dt / 0.45)
+	var run_down := 0.0
+	if _off_t > 0.0 and not sim.engine:
+		_off_t = maxf(0.0, _off_t - dt)
+		run_down = pow(_off_t / OFF_T, 1.5)
+		rpm = _off_rpm * (0.3 + 0.7 * _off_t / OFF_T); engine_audible = live
+	# starter (made in code) only for cars without a start recording
+	if sim.cranking and not starter.playing and live and not start_snd.stream:
 		starter.play()
-	if not engine_audible or rpm < 50.0:
+	if not engine_audible or rpm < 50.0 or (sim.cranking and start_snd.stream):
 		low.volume_db = -80; high.volume_db = -80; whistle.volume_db = -80
+		for L in loops:
+			L.p.volume_db = -80
 	else:
 		var base := 1.0 if own else float(SD.get("base", 1.0))
 		var k := clampf((rpm - R_LOW) / (R_HIGH - R_LOW), 0.0, 1.0)
@@ -118,10 +184,27 @@ func update(sim: CarSim, dt: float, cabin: bool, horn_on: bool, onsand: bool, ac
 			vol *= 0.35
 		if sim.lim_t > 0.0:
 			vol *= 0.6 + 0.4 * absf(sin(sim.lim_t * 45.0))
-		low.pitch_scale = clampf(rpm / R_LOW * base, 0.3, 4.0)
-		high.pitch_scale = clampf(rpm / R_HIGH * base, 0.3, 4.0)
-		low.volume_db = linear_to_db(maxf(0.0001, vol * cos(k * PI / 2)))
-		high.volume_db = linear_to_db(maxf(0.0001, vol * sin(k * PI / 2)))
+		vol *= _ign if sim.engine else run_down
+		if loops.size() > 0:
+			var i := 0
+			while i < loops.size() - 2 and rpm > float(loops[i + 1].rpm):
+				i += 1
+			var ra := float(loops[i].rpm); var rb := float(loops[i + 1].rpm)
+			var kk := clampf((rpm - ra) / (rb - ra), 0.0, 1.0)
+			for j in loops.size():
+				var L: Dictionary = loops[j]
+				var g := 0.0
+				if j == i:
+					g = cos(kk * PI / 2)
+				elif j == i + 1:
+					g = sin(kk * PI / 2)
+				L.p.volume_db = linear_to_db(maxf(0.0001, vol * g))
+				L.p.pitch_scale = clampf(rpm / float(L.rpm), 0.3, 4.0)
+		else:
+			low.pitch_scale = clampf(rpm / R_LOW * base, 0.3, 4.0)
+			high.pitch_scale = clampf(rpm / R_HIGH * base, 0.3, 4.0)
+			low.volume_db = linear_to_db(maxf(0.0001, vol * cos(k * PI / 2)))
+			high.volume_db = linear_to_db(maxf(0.0001, vol * sin(k * PI / 2)))
 		# load opens the filter; overrun (off the gas at high revs) is muffled
 		var cut := 700.0 + 5200.0 * load_k + 2600.0 * (rpm / red) * (0.35 + 0.65 * load_k)
 		lp_eng.cutoff_hz = lerpf(lp_eng.cutoff_hz, cut, 1.0 - exp(-10.0 * dt))
@@ -143,12 +226,26 @@ func update(sim: CarSim, dt: float, cabin: bool, horn_on: bool, onsand: bool, ac
 	rumble.volume_db = linear_to_db(maxf(0.0001, minf(0.6, v * 0.012 * (3.0 if onsand else 1.0)))) if live else -80.0
 	var lat := absf(sim.feel_lat)
 	squeal.volume_db = linear_to_db(clampf((lat - 5.5) / 3.0, 0.0001, 0.8)) if live and v > 3.0 else -80.0
+	# horn: sounds as long as it is held (looping sustain), short fade on release
 	if horn_on and live:
-		if not horn.playing:
-			horn.play()
+		if not horn.playing or horn.volume_db < _horn_db - 0.5:
+			horn.volume_db = _horn_db; horn.play()
 	elif horn.playing:
-		horn.stop()
+		horn.volume_db -= dt * 400.0
+		if horn.volume_db < -40.0:
+			horn.stop(); horn.volume_db = _horn_db
 	lp_cabin.cutoff_hz = 2400.0 if cabin else 20000.0
+
+## a recorded WAV that loops from `from_s` to its end (v0.95 engine loops + horns)
+func _loop_wav(path: String, from_s: float) -> AudioStream:
+	var w: AudioStream = load(path)
+	if w is AudioStreamWAV:
+		var a := (w as AudioStreamWAV).duplicate() as AudioStreamWAV
+		var n := int(round(a.get_length() * a.mix_rate))
+		a.loop_mode = AudioStreamWAV.LOOP_FORWARD; a.loop_begin = int(from_s * a.mix_rate); a.loop_end = n
+		a.set_meta("src", path)
+		return a
+	return w
 
 # ---------------------------------------------------------------- tiny synths (16-bit mono WAV)
 func _wav(samples: PackedFloat32Array, loop: bool) -> AudioStreamWAV:

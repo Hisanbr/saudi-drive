@@ -12,6 +12,9 @@
    lo: lighter copy of the hero model for phones (v0.42, tools: gltf-transform simplify --ratio 0.25 --error 0.004 then meshopt)
    sound: base = engine pitch, rough = harshness 0..1, kpr = km/h per 1000 rpm in each gear (v0.39; tall top gears like real cars), idle + redline rpm, engine = Godot's own engine loops (audio/eng-<engine>-low/high.ogg, made by tools/engine-synth.py; none = the recorded V8),
           pops = crackles on lift-off 0..1, turbo = whistle + blow-off 0..1
+          v0.95 real recordings (tools/sound-pack.py, sources in docs/CREDITS.md): loops = engine loops [{f: audio/<f>.wav, rpm}] crossfaded
+          by rpm (replaces engine), start = starter + catch recording (audio/<start>.ogg), crank = seconds from the key to the catch,
+          stop = shut-off recording (none = the engine runs down by itself), horn = held horn audio/<horn>.wav, hornLoop = where its loop starts (s)
    locked: (v0.85) a garage slot shown as a silhouette ("coming soon"), not drivable; silhouette = textures/ui/<name>.png
    hero.traffic: (v0.85) the light traffic version of the hero model (models/traffic/*.glb, made by tools/car-prep.mjs: no interior,
           simplified, recomputed normals); traffic cars are the garage's hero cars (js/tuning.js traffic.mix)
@@ -28,7 +31,8 @@ window.CARS = {
     side: [[2.4, 0.3], [2.45, 0.6], [2.3, 0.8], [1.1, 0.92], [0.35, 1.38], [-0.7, 1.41], [-1.5, 1.0], [-2.3, 0.95], [-2.45, 0.62], [-2.4, 0.3]],
     glass: [[1.06, 0.95], [0.36, 1.37], [-0.68, 1.4], [-1.46, 1.0], [-1.46, 0.95], [1.06, 0.94]],
     mass: 1900, accel: 5.0, top: 250, brake: 10.5, steer: 1.05, roll: 0.75,
-    sound: { base: 0.92, rough: 0.35, kpr: [0, 8.5, 13.5, 20, 28, 37, 47, 58], idle: 700, redline: 6800, pops: 0.8, turbo: 1 },
+    sound: { base: 0.92, rough: 0.35, kpr: [0, 8.5, 13.5, 20, 28, 37, 47, 58], idle: 700, redline: 6800, pops: 0.8, turbo: 1,
+      start: "start-v8", crank: 0.7, horn: "horn-cls", hornLoop: 0.135 },
   },
   sedan: {
     name: "Family sedan", note: "Toyota Camry. Smooth and balanced: the everyday Saudi car.", model: "sedan",
@@ -38,7 +42,9 @@ window.CARS = {
     side: [[2.25, 0.32], [2.3, 0.62], [2.18, 0.84], [1.12, 0.97], [0.38, 1.44], [-0.62, 1.47], [-1.38, 1.03], [-2.08, 0.99], [-2.24, 0.66], [-2.2, 0.32]],
     glass: [[1.08, 1.0], [0.36, 1.43], [-0.6, 1.46], [-1.34, 1.04], [-1.34, 0.99], [1.08, 0.99]],
     mass: 1450, accel: 3.2, top: 185, brake: 9.5, steer: 1.0, roll: 1.0,
-    sound: { base: 1.0, rough: 0.3, kpr: [0, 8, 14.5, 21.5, 30, 40, 52], idle: 750, redline: 6200, engine: "i4" },
+    sound: { base: 1.0, rough: 0.3, kpr: [0, 8, 14.5, 21.5, 30, 40, 52], idle: 750, redline: 6200, engine: "i4",
+      loops: [{ f: "cam-0", rpm: 749.2 }, { f: "cam-1", rpm: 1885.3 }, { f: "cam-2", rpm: 3062.5 }, { f: "cam-3", rpm: 4439.6 }, { f: "cam-4", rpm: 5802.6 }, { f: "cam-5", rpm: 6908.6 }],
+      start: "start-cam", crank: 0.9, stop: "stop-cam", horn: "horn-cam", hornLoop: 0.07 },
   },
   hatch: {
     locked: true, silhouette: "silhouette-hatch",   // v0.85: Kenney model removed; a proper model comes after v1.0
@@ -66,7 +72,9 @@ window.CARS = {
     side: [[2.62, 0.46], [2.67, 0.86], [2.52, 1.08], [1.42, 1.16], [0.86, 1.8], [-0.52, 1.84], [-0.62, 1.16], [-2.66, 1.16], [-2.72, 0.86], [-2.66, 0.46]],
     glass: [[1.36, 1.19], [0.88, 1.77], [-0.47, 1.8], [-0.56, 1.19]],
     mass: 2100, accel: 2.4, top: 165, brake: 8.0, steer: 0.8, roll: 1.35,
-    sound: { base: 0.62, rough: 0.75, kpr: [0, 9, 16, 24, 34, 46, 60], idle: 750, redline: 4300, pops: 0, turbo: 0.7, engine: "d4" },
+    sound: { base: 0.62, rough: 0.75, kpr: [0, 9, 16, 24, 34, 46, 60], idle: 750, redline: 4300, pops: 0, turbo: 0.7, engine: "d4",
+      loops: [{ f: "dsl-0", rpm: 623.9 }, { f: "dsl-1", rpm: 2511.6 }],
+      start: "start-dsl", crank: 1.7, stop: "stop-dsl", horn: "horn-dsl", hornLoop: 0.135 },
   },
 };
 window.CAR_COLORS = [0xf7f7f7, 0xc9ced3, 0x22262b, 0xb8322f, 0x2f5fa8, 0xd8c3a0];

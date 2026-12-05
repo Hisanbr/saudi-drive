@@ -11,6 +11,16 @@
 > (HUD, buttons, cards, dash: layout spec + mock-up pictures for the owner to approve; lighter to draw). After the owner's phone
 > check (his notes + speed test line): fix what he reports, speed work from the line, build the redesign, then merge `v095-sound`
 > into main as one update.
+> **DONE 5 Dec 17:25 on branch `v095-sound` (not merged): (A) sound pack + (B) redesign plan.** (A) tools/sound-pack.py
+> downloads Freesound HQ previews (no login, cdn.freesound.org works from the session) and cuts: per-car engine loops
+> (pitch-flattened, whole engine cycles, seamless; Camry 6 loops 749–6909 rpm from a Toyota idle + a 4-cyl dyno pull; Colorado
+> 2 loops 624 + 2512 rpm diesel), start recordings (crank time = cars.js sound.crank: CLS 0.7, Camry 0.9, Colorado 1.7 s), shut-off
+> (Camry, Colorado; CLS runs down), held horns with looping sustain (CLS = S63 AMG horn, Camry = Skoda horn, Colorado = '36 Chevy
+> truck horn, CC BY), traffic horns, recorded tick/tock, stalk, belt on/off, gear, door, key. engine_audio.gd: sound.loops crossfade,
+> start/stop, horn fade on release; main.gd: gear / belt / stalk / door sounds. Test t_v095sound (30 checks), all 275 pass.
+> tools/sound-preview.py renders an mp3 to listen to. Colorado has no recorded high-rpm loop (2512 rpm loop pitched up to 4300):
+> if it sounds thin up high, add a 3rd loop. (B) Design canvas "Rukhsa v0.95 screen redesign"
+> (claude.ai/artifact/WTfNh43CgEh4ownRDxhpn6): cockpit, chase, cards, spec — waiting for the owner's OK.
 > **Owner rule (4 Dec 2026, 21:36): never sit idle waiting for an approval.** Before starting a step, list and request every
 > outside access it needs (web pages to check, Drive files, downloads) in one go at the start; if something still blocks, park it
 > and carry on with the parts that don't depend on it, then come back. The owner is often busy and can't watch the session.

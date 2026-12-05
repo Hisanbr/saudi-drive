@@ -238,6 +238,7 @@ func _start() -> void:
 	cam_a = null; cam_b = null; cam_pos = Vector3.ZERO
 	_tilt_zero()
 	ui.toast("Seat belt on, hold the brake and tap KEY to start.", 4.0, "hint")
+	snd.play("door", -5.0)
 
 # ---------------------------------------------------------------- loop
 var prof := {"steps": 0.0, "visuals": 0.0, "n": 0}
@@ -628,13 +629,16 @@ func _on_tap(what: String, arg) -> void:
 			if arg == "K":
 				sim.ignition(ctl.brake_held())
 			else:
-				sim.select_gear(arg, ctl.brake_held())
-		"gearRD": sim.toggle_gear(ctl.brake_held())
-		"indL": ind = 0 if ind == -1 else -1; snd.play("tick", -8.0)
-		"indR": ind = 0 if ind == 1 else 1; snd.play("tick", -8.0)
+				if sim.select_gear(arg, ctl.brake_held()):
+					snd.play("gear", -8.0)
+		"gearRD":
+			if sim.toggle_gear(ctl.brake_held()):
+				snd.play("gear", -8.0)
+		"indL": ind = 0 if ind == -1 else -1; snd.play("stalk", -6.0)
+		"indR": ind = 0 if ind == 1 else 1; snd.play("stalk", -6.0)
 		"haz": haz = not haz
 		"belt":
-			belt = not belt; ui.toast("Seat belt on ✓" if belt else "Seat belt off", 1.4, "good" if belt else "hint")
+			belt = not belt; snd.play("belt_on" if belt else "belt_off", -4.0); ui.toast("Seat belt on ✓" if belt else "Seat belt off", 1.4, "good" if belt else "hint")
 		"lights": beam = (beam + 1) % 3
 		"cam":
 			var L := ["chase", "cockpit"] if (OS.has_feature("mobile") and G.SET.get("cam") != "driver") else ["chase", "cockpit", "driver"]

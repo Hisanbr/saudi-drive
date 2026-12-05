@@ -668,7 +668,7 @@ func t_v075() -> void:
 	for k in ["cls", "sedan", "pickup", "hatch", "suv"]:
 		var ea := EngineAudio.new(); root.add_child(ea)
 		ea.setup(G.car(k))
-		files[k] = ea.low.stream.resource_path
+		files[k] = str(ea.low.stream.get_meta("src", ea.low.stream.resource_path))
 		ok((k == "cls") != ea.own and ea.high.stream != null, "%s: engine %s" % [k, files[k].get_file()])
 		ea.free()
 	var uniq := {}
@@ -1107,3 +1107,72 @@ func t_v090() -> void:
 		up._got({"base": int(v.base) + 1, "build": "zz", "patch": ""}, true, v)
 		ok(said.size() == 1 and said[0].contains("latest") and apps == ["zz"], "updater: same build = latest, other base = new app (%s %s)" % [said, apps])
 	up.free()
+
+# ---------------------------------------------------------------- v0.95: sound pack (real recordings, tools/sound-pack.py)
+func t_v095sound() -> void:
+	var total := 0
+	for f in DirAccess.get_files_at("res://audio"):
+		if f.ends_with(".wav") or f.ends_with(".ogg") or f.ends_with(".mp3"):
+			total += FileAccess.get_file_as_bytes("res://audio/" + f).size()
+	ok(total < 4 * 1024 * 1024, "all game sounds %.2f MB (< 4 MB)" % (total / 1048576.0))
+	for k in ["cls", "sedan", "pickup"]:
+		var C: Dictionary = G.car(k)
+		var ea := EngineAudio.new(); root.add_child(ea); ea.setup(C)
+		ok(ea.start_snd.stream != null, "%s: own start recording (%s)" % [k, C.sound.start])
+		var hs: AudioStream = ea.horn.stream
+		ok(hs is AudioStreamWAV and (hs as AudioStreamWAV).loop_mode == AudioStreamWAV.LOOP_FORWARD and (hs as AudioStreamWAV).loop_begin > 0,
+			"%s: recorded horn %s loops its sustain while held" % [k, C.sound.horn])
+		for nm in ["tick", "tock", "stalk", "belt_on", "belt_off", "gear", "door", "key", "honk_car", "honk_long", "honk_truck"]:
+			if not (ea.sfx.get(nm) is AudioStreamOggVorbis):
+				ok(false, "%s: recorded %s" % [k, nm])
+		var LP: Array = C.sound.get("loops", [])
+		ok(ea.loops.size() == LP.size(), "%s: %d recorded engine loops" % [k, ea.loops.size()])
+		if ea.loops.size() > 0:
+			var up := true
+			for i in range(1, ea.loops.size()):
+				up = up and float(ea.loops[i].rpm) > float(ea.loops[i - 1].rpm)
+			var w: AudioStreamWAV = ea.loops[0].p.stream
+			ok(up and w.loop_mode == AudioStreamWAV.LOOP_FORWARD and w.loop_end == int(round(w.get_length() * w.mix_rate)), "%s: loops rise in rpm and loop end-to-start" % k)
+			ok(float(ea.loops[0].rpm) < float(C.sound.idle) * 1.3 and float(ea.loops[ea.loops.size() - 1].rpm) > float(C.sound.redline) * 0.55,
+				"%s: loops cover idle %d .. %d rpm (redline %d)" % [k, ea.loops[0].rpm, ea.loops[ea.loops.size() - 1].rpm, C.sound.redline])
+		# start: crank time from the recording, engine loops silent while cranking, fade in after the catch
+		var c := CarSim.new(C)
+		c.ignition(true)
+		ok(absf(c.start_t - float(C.sound.get("crank", 0.75))) < 0.001, "%s: crank %.2f s = its start recording" % [k, c.start_t])
+		ea.update(c, 0.02, false, false, false, true)
+		var quiet := true
+		for p in ([ea.low, ea.high] if ea.loops.is_empty() else ea.loops.map(func(L): return L.p)):
+			quiet = quiet and p.volume_db <= -79.0
+		ok(quiet, "%s: no engine loop under the start recording while cranking" % k)
+		sim(c, float(C.sound.get("crank", 0.75)) + 0.05, 0.0, 1.0)
+		ea.update(c, 0.02, false, false, false, true)
+		var v0 := _loud(ea)
+		for i in 40:
+			ea.update(c, 0.02, false, false, false, true)
+		ok(c.engine and _loud(ea) > v0 + 6.0, "%s: engine loops fade in after the catch (%.0f -> %.0f dB)" % [k, v0, _loud(ea)])
+		# rpm picks the two nearest loops
+		if ea.loops.size() > 2:
+			c.rpm = 3000.0; c.gear = 0
+			ea.update(c, 0.02, false, false, false, true)
+			var on_ := []
+			for L in ea.loops:
+				if L.p.volume_db > -60.0:
+					on_.append(int(L.rpm))
+			ok(on_.size() == 2 and on_[0] < 3000 and on_[1] > 3000, "%s at 3000 rpm: the two nearest loops play %s" % [k, on_])
+		# horn: on while held, fades and stops after release
+		ea.update(c, 0.02, false, true, false, true)
+		var held := ea.horn.volume_db
+		for i in 30:
+			ea.update(c, 0.02, false, false, false, true)
+		ok(held > -6.0 and (not ea.horn.playing or ea.horn.volume_db < -30.0), "%s: horn fades out after release" % k)
+		# switch off: shut-off recording or run-down
+		c.engine = false; c.rpm = 0.0
+		ea.update(c, 0.02, false, false, false, true)
+		ok(C.sound.has("stop") == (ea.stop_snd.stream != null) and (ea.stop_snd.stream != null or ea._off_t > 0.0), "%s: switch-off = %s" % [k, "shut-off recording" if C.sound.has("stop") else "engine runs down"])
+		ea.free()
+
+func _loud(ea: EngineAudio) -> float:
+	var m := -80.0
+	for p in ([ea.low, ea.high] if ea.loops.is_empty() else ea.loops.map(func(L): return L.p)):
+		m = maxf(m, p.volume_db)
+	return m

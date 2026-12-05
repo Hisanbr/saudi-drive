@@ -55,6 +55,14 @@ func _ready() -> void:
 		for i in 25:
 			await get_tree().process_frame
 		await _shot("drive-" + cm)
+	if args.has("clean"):   # v0.95 redesign mock-ups: the 3D view without HUD + controls
+		main.ui.hud.visible = false; main.ctl.visible = false
+		for cm in ["chase", "cockpit"]:
+			G.SET.cam = cm
+			for i in 25:
+				await get_tree().process_frame
+			await _shot("clean-" + cm)
+		main.ui.hud.visible = true; main.ctl.visible = true
 	if args.has("v075"):
 		# v0.75: dash styles, Arabic cards, each car's own bonnet
 		G.SET.cam = "cockpit"
