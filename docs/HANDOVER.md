@@ -2,7 +2,22 @@
 
 > ## ROAD TO v1.0 (owner approved 4 Dec 2026, **standing approval** for all steps: push to main, Android builds, doc updates, OSM file + Drive sounds when needed)
 > New chat: say **"Continue Rukhsa"** → read this box and AI_HANDOVER.md, then **do NOT start working**: give the owner a short status + the plan for the next step and **wait** — the owner discusses first and then says when to start (owner rule, 4 Dec 2026).
-> **STATUS 5 Dec 2026 20:45 — NEXT CHAT START HERE: g5-b is on main (sound pack branch merged in) → ✋ owner's phone check.**
+> **STATUS 5 Dec 2026 23:15 — NEXT CHAT START HERE: g5-b phone-checked ("feels good to drive", likes the no-download update).
+> Owner has NEW IDEAS + MAJOR PLANS to tell in the new chat — listen and discuss first, start only on their go.**
+> g5-b speed test: City 44 (slowest 30 ms) · Play 40 (45) · City min 40 (51) · 3D only 55 · 2D only 59 · No fog/sky 50 · Cockpit+mirrors
+> 39 (49) · City+traffic 39 (38; traffic 2.3 ms; was 33) · Highway 38 (43) · CPU 11.3 ms · 2400x1080 vsync.
+> g5-b notes still open (fold into the next planned step, no session just for these): (1) SOME traffic cars still flash — ask what
+> it looks like (whole car blinking / colour change / shimmering patches far away); next suspects: instance-uniform reset when the
+> view hides/shows (set paint every frame), visibility_range fade, cull_back on car_body. (2) GPS card looks sloppy: turn + street
+> name crammed on one line with empty space above → proper 2-line layout (big turn + distance on top, street name under) — belongs
+> to the v0.95 HUD redesign. (3) Qasr al-Hisan too far from the city (took a while to reach; it will be a major part of the game) →
+> move it closer (tools/osm-jeddah.py palace block + Palace Road), keep it future-proof for the intercity roads. (4) map vs gameplay:
+> GPS route says go but a pavement/kerb blocks (photo never arrived — ask for it again); some roads still don't connect right.
+> Roundabouts: ours are all Ro 17 m (34 m across, net.gd RING) — real Jeddah city roundabouts are bigger (~40–80 m, big ones 100 m+);
+> owner: change only if it is not a major effort (per-ring size from OSM = medium effort: geometry + corners + traffic paths).
+> (5) steering too quick even at low speed, micro adjustments hard (reverse camera fine): touch wheel reaches full lock at 270°
+> (controls.gd) — real cars ~450–540° each way; plan: more turns to lock + a softer centre curve, maybe speed-scaled. (6) no other bugs.
+> **(earlier) STATUS 5 Dec 2026 20:45: g5-b is on main (sound pack branch merged in).**
 > g5-b = owner's 12 g5-a phone notes + follow-ups (chat 5 Dec 19:44–20:15), plus the v095-sound pack (real recordings, never heard on the
 > phone yet — ask about them in the check). (1) spawn on Palace Road FACING the roundabout/city (`SPAWN dir -1`); practice loop + access
 > roads `practice: true` → no fines/mistakes (rules.no_fine_zone), no traffic (traffic.gd `closed` = private + practice + roads that only lead there, i.e. Palace Road: traffic got stuck at the
