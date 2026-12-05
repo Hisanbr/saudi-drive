@@ -18,8 +18,11 @@
 > holds money + record; licence, fund, transfer online only; also gives nephews-only accounts); B/C glimpses = cheap walls,
 > gate, tree line, rooftop silhouettes, backdrop cards; walking = first-person, no body, interiors = small separate rooms
 > loaded at the door; missions are the core (old "Training" = courtyard practice); cars: keys earned by skill in the original,
-> bought in the extended game; taxi / delivery / hitchhikers → extended game. Planning document (no code) = the next big task
-> after v1.0 (owner approved Claude writing it).
+> bought in the extended game; taxi / delivery / hitchhikers → extended game. **MINHAJ planning document written 6 Dec
+> (Claude Doc, owner to review): https://claude.ai/artifact/YXr2aXc1kBUSPZEWCdMnJk** — decision list (8 open: A–H), what
+> carries over, architecture (shared core, 2 apps, free-tier server, one-time transfer token), Zone A masterplan (front 200 m
+> of the 585 × 280 plot), 16-mission matrix + courtyard arena, records / Fine Relief Office / licence / fund with a real-SAR
+> price book and 3 simulated learners, roadmap M0–M11 (~13–14 steps, vertical slice = M3). No MINHAJ code before v1.0 passes.
 > **g6-a (v0.95 slim) DONE 6 Dec:** (A) roads from the owner's photos — `tools/osm-jeddah.py` Graph.node_crossings(): 7 street
 > crossings had no junction (merged/joined pieces) → each one's pavement + kerb lay across the other's lanes (= invisible walls,
 > "pavement in the road", "GPS says go but a kerb blocks"); now every crossing is a junction. No bend within 55 m of a roundabout
