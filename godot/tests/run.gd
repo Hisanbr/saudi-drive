@@ -1091,11 +1091,19 @@ func t_v090() -> void:
 	var sp: Dictionary = _RNET.edges[int(M.spawn.road)]
 	ok(rt.go({"e": sp, "dir": 1, "s": 50.0}, {"e": pr_e, "dir": 1, "s": float(pr_e.len) / 2.0}, "x"), "the practice loop is reachable by road from the palace (owner note 19)")
 	ok(_RW.in_open_ground(float(pr.x) + 100.0, float(pr.y) + 100.0), "the practice lot is open ground (drive on it, no 'back to the road')")
-	# updater: nothing to do on a desktop / test run (no version.json)
-	var up := Updater.new(); root.add_child(up)
+	# updater (no network in tests): desktop run without version.json says "phone app only"; with one (CI build), the
+	# manifest logic: same build = latest, another base = new app needed
+	var up := Updater.new(); root.add_child(up); up.app_build = "t"
 	var said := []
+	var apps := []
 	up.info.connect(func(t): said.append(t))
-	up.check(true)
-	ok(said.size() == 1 and not up.busy, "updater: desktop run says updates come to the phone app only (no network call)")
+	up.new_app.connect(func(u, b): apps.append(b))
+	var v := G.version()
+	if v.is_empty():
+		up.check(true)
+		ok(said.size() == 1 and not up.busy, "updater: desktop run says updates come to the phone app only (no network call)")
+	else:
+		up._got({"base": int(v.base), "build": G.build("t"), "patch": "x"}, true, v)
+		up._got({"base": int(v.base) + 1, "build": "zz", "patch": ""}, true, v)
+		ok(said.size() == 1 and said[0].contains("latest") and apps == ["zz"], "updater: same build = latest, other base = new app (%s %s)" % [said, apps])
 	up.free()
-
