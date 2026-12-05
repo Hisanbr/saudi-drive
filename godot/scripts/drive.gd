@@ -99,6 +99,9 @@ func _check_bounds(dt: float) -> bool:
 	var rural := not e.is_empty() and not Net.urban(e.type)
 	sand = NP.node.is_empty() and (NP.dist > (float(e.hw) + 5.0 if not e.is_empty() else 0.0)) and not open
 	offroad = rural and NP.node.is_empty() and absf(NP.dl) > e.hw + 2.5 and not open
+	# g5-b (owner note 6): next to a town street the ground is packed sand — a light foot still gets you moving
+	# (full desert sand stopped the car at part throttle: it felt like an invisible wall)
+	sim.sand_k = float(G.tune("view.sandTown", 0.35)) if (not e.is_empty() and Net.urban(e.type)) else 1.0
 	_crumb_t -= dt
 	if _crumb_t <= 0.0 and not e.is_empty() and NP.node.is_empty() and NP.dist < e.hw and absf(sim.v) > 1.0:
 		_crumb_t = 2.0
@@ -134,10 +137,19 @@ func _kerbs() -> void:
 	if near_corner:
 		_corner_kerb(); return
 	if Net.urban(e2.type):
-		if NP.dl > hw + Net.walk_w(e2.type) + 1.2:
+		# g5-b (owner note 6): a kerb only stops you on the way OUT. If you are already past it (a gap, a corner, the
+		# desert edge of town), you can always drive back towards the road — it used to be an invisible wall both ways.
+		var out_r: float = NP.dl - (hw + Net.walk_w(e2.type) + 1.2)
+		var out_l: float = -hw - 4.5 - NP.dl
+		var key := str(e2.get("id", e2.name)) + ":" + str(NP.dir)
+		var was: Dictionary = _kerb_prev if _kerb_prev.get("k", "") == key else {}
+		# (a new nearest road with you already well outside = you were out before: no wall)
+		if out_r > 0.0 and (out_r < 1.5 if was.is_empty() else float(was.r) <= 0.0):
 			_hit("You hit the kerb and a wall")
-		elif NP.dl < -hw - 4.5:
+		elif out_l > 0.0 and (out_l < 1.5 if was.is_empty() else float(was.l) <= 0.0):
 			_hit("You hit the kerb on the other side")
+		else:
+			_kerb_prev = {"k": key, "r": out_r, "l": out_l}
 	# dead-end walls
 	for s in world.solids if world else []:
 		var rel := Vector2(sim.x - s.x, sim.y - s.y)
@@ -145,12 +157,20 @@ func _kerbs() -> void:
 		if absf(rel.dot(rr)) < s.w / 2 and absf(rel.dot(f)) < s.d / 2 + 2.2:
 			_hit("You hit the wall")
 
+var _kerb_prev := {}     # g5-b: last kerb distances (a kerb stops you only when you cross it outwards)
+var _corner_prev := -1.0
+var _corner_t := -99.0
 func _corner_kerb() -> void:
 	if world == null:
 		return
 	var cd := world.corner_depth(sim.x, sim.y)
-	if cd.x > cd.y + 1.2:
+	var over := cd.x - cd.y - 1.2
+	var fresh := t - _corner_t < 0.1
+	_corner_t = t
+	if over > 0.0 and (_corner_prev <= 0.0 if fresh else over < 1.5):
 		_hit("You hit the kerb and a wall")
+	else:
+		_corner_prev = over
 
 func _hit(what: String) -> void:
 	if t - _last_acc < 0.3:

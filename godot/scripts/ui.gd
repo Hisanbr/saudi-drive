@@ -21,6 +21,9 @@ var fps_lbl := Label.new()
 var chip := Label.new()
 var road_lbl := Label.new()
 var dash: Control
+var rear_cam := TextureRect.new()
+var rear_lines := Control.new()
+var rear_kmh := 0
 var mirror_rect := TextureRect.new()
 var side_l := TextureRect.new()
 var side_r := TextureRect.new()
@@ -40,6 +43,8 @@ var gps_sub := Label.new()
 var gps_kind := ""
 var mini: Control
 var map_btn := Button.new()
+var mini_hide := Button.new()
+const COMPASS := 58.0
 var pulse := Control.new()   # v0.90: three thin edge strips (the old full-screen layer cost ~4 ms a frame on the phone)
 var pulse_on := false
 var mapper: Control          # full-screen map (MapView)
@@ -109,26 +114,26 @@ func _lbl(l: Label, fs: int, a := 1.0) -> void:
 
 func _build_hud() -> void:
 	# top-left block
-	status = PanelContainer.new(); status.add_theme_stylebox_override("panel", _glass()); status.position = Vector2(M, M - 4)
+	# g5-b (owner notes 3 + 11): a slim SOLID strip with only the fines total and the mistakes. The speed moved to the GT
+	# readout at the bottom centre (every view); the limit sign moved into the GPS card (it belongs to the road).
+	var sst := _glass(1.0); sst.content_margin_top = 4; sst.content_margin_bottom = 4; sst.content_margin_left = 12; sst.content_margin_right = 12
+	status = PanelContainer.new(); status.add_theme_stylebox_override("panel", sst); status.position = Vector2(M, M - 4)
 	status.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 10); row.alignment = BoxContainer.ALIGNMENT_CENTER; status.add_child(row)
-	spd_box.add_theme_constant_override("separation", -6); row.add_child(spd_box)
-	_lbl(speed_lbl, 27); speed_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; speed_lbl.custom_minimum_size = Vector2(62, 0)
-	_lbl(gear_lbl, 11, 0.7); gear_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_lbl(speed_lbl, 27); _lbl(gear_lbl, 11, 0.7)   # kept for callers (not shown: the GT readout has the speed)
 	spd_box.add_child(speed_lbl); spd_box.add_child(gear_lbl)
 	limit_box = Control.new(); limit_box.custom_minimum_size = Vector2(44, 44); limit_box.size = Vector2(44, 44)
 	limit_box.draw.connect(_draw_limit); limit_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(limit_box)
-	var fv := VBoxContainer.new(); fv.add_theme_constant_override("separation", -4); row.add_child(fv)
-	_lbl(fines_lbl, 17); _lbl(mist_lbl, 11, 0.72)
-	fines_lbl.custom_minimum_size = Vector2(96, 0)
-	fv.add_child(fines_lbl); fv.add_child(mist_lbl)
+	_lbl(fines_lbl, 17); _lbl(mist_lbl, 12, 0.72)
+	fines_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; mist_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(fines_lbl); row.add_child(mist_lbl)
 	fines_box = status
 	hud.add_child(status)
 	# GPS (top right, left of the buttons)
-	gps = PanelContainer.new(); var gst := _glass(0.7); gst.set_content_margin_all(6); gps.add_theme_stylebox_override("panel", gst)
+	gps = PanelContainer.new(); var gst := _glass(1.0); gst.set_content_margin_all(6); gps.add_theme_stylebox_override("panel", gst)
 	gps.mouse_filter = Control.MOUSE_FILTER_IGNORE; gps.custom_minimum_size = Vector2(GPS_W, 0)
 	var gh := HBoxContainer.new(); gh.add_theme_constant_override("separation", GAP); gps.add_child(gh)
+	gh.add_child(limit_box)   # g5-b: the speed limit of the road you are on, next to its name
 	gps_icon = Control.new(); gps_icon.custom_minimum_size = Vector2(44, 44); gps_icon.draw.connect(_draw_gps_icon); gh.add_child(gps_icon)
 	var gv := VBoxContainer.new(); gv.add_theme_constant_override("separation", -4); gv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	gv.alignment = BoxContainer.ALIGNMENT_CENTER; gh.add_child(gv)
@@ -152,8 +157,20 @@ void fragment() { if (length(lp - vec2(r)) > r) { discard; } }"""
 	map_btn.text = ""; map_btn.flat = true; map_btn.focus_mode = Control.FOCUS_NONE
 	for st in ["normal", "hover", "pressed", "focus"]:
 		map_btn.add_theme_stylebox_override(st, StyleBoxEmpty.new())
-	map_btn.pressed.connect(func(): action.emit("map-open", null))
+	map_btn.pressed.connect(func():
+		if G.SET.get("mini", true):
+			action.emit("map-open", null)
+		else:
+			action.emit("set", ["mini", true]))   # g5-b: the compass grows back into the mini-map
 	root.add_child(map_btn)
+	# g5-b (owner note 11): a small "–" on the disc hides the mini-map; it shrinks to a compass
+	mini_hide.text = "–"; mini_hide.focus_mode = Control.FOCUS_NONE; mini_hide.custom_minimum_size = Vector2(30, 30)
+	mini_hide.add_theme_font_size_override("font_size", 18)
+	var hs := _glass(1.0); hs.set_corner_radius_all(15); hs.set_content_margin_all(0)
+	for st in ["normal", "hover", "pressed", "focus"]:
+		mini_hide.add_theme_stylebox_override(st, hs)
+	mini_hide.pressed.connect(func(): action.emit("set", ["mini", false]))
+	root.add_child(mini_hide)
 	# red pulse (owner N9): a thin band on the top and side edges only — never over the dash
 	pulse.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); pulse.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(pulse); pulse.visible = false
@@ -190,6 +207,12 @@ void fragment() { if (length(lp - vec2(r)) > r) { discard; } }"""
 	var dl := CanvasLayer.new(); dl.layer = 3; add_child(dl)
 	var dhold := Control.new(); dhold.mouse_filter = Control.MOUSE_FILTER_IGNORE; dhold.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dl.add_child(dhold); dhold.add_child(dash)
+	# g5-b: reverse camera picture (bottom centre while in R, every view) with parking guide lines
+	rear_cam.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; rear_cam.stretch_mode = TextureRect.STRETCH_SCALE
+	rear_cam.visible = false; rear_cam.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dhold.add_child(rear_cam)
+	rear_lines.mouse_filter = Control.MOUSE_FILTER_IGNORE; rear_lines.draw.connect(_draw_rear_lines)
+	rear_cam.add_child(rear_lines)
 	hud.visibility_changed.connect(func(): dl.visible = hud.is_visible_in_tree())
 	edit_bar.visible = false
 	edit_bar.set_anchors_preset(Control.PRESET_CENTER_TOP); edit_bar.position = Vector2(-330, 56)
@@ -217,12 +240,21 @@ func _set_text(l: Label, key: String, t: String) -> void:
 		_last[key] = t; l.text = t
 
 func set_fines(tmin: int, tmax: int, mistakes: int) -> void:
-	_set_text(fines_lbl, "f", "SAR %d–%d" % [tmin, tmax] if tmax > 0 else "SAR 0")
-	_set_text(mist_lbl, "m", ("%d mistake%s" % [mistakes, "" if mistakes == 1 else "s"]) if mistakes > 0 else "No mistakes")
-	var red := tmax > 0
+	# g5-b: one figure — the lowest amount, what is actually issued for a first offence (was a min–max range)
+	_set_text(fines_lbl, "f", "SAR " + sar(tmin))
+	_set_text(mist_lbl, "m", ("· %d mistake%s" % [mistakes, "" if mistakes == 1 else "s"]) if mistakes > 0 else "· No mistakes")
+	var red := tmin > 0
 	if _last.get("fr", null) != red:
 		_last.fr = red
 		fines_lbl.add_theme_color_override("font_color", Color(1.0, 0.45, 0.42) if red else Color(0.6, 1.0, 0.7))
+
+## 36250 -> "36,250"
+static func sar(v: int) -> String:
+	var s := str(absi(v))
+	var o := ""
+	while s.length() > 3:
+		o = "," + s.substr(s.length() - 3) + o; s = s.substr(0, s.length() - 3)
+	return ("-" if v < 0 else "") + s + o
 
 func set_gps(kind: String, main_t: String, sub_t: String) -> void:
 	_set_text(gps_main, "gm", main_t); _set_text(gps_sub, "gs", sub_t)
@@ -269,6 +301,20 @@ func _draw_gps_icon() -> void:
 func _draw_mini() -> void:
 	var R := mini.size.x / 2.0
 	var c := Vector2(R, R)
+	if not G.SET.get("mini", true):
+		# g5-b: the hidden mini-map is a compass — N points north, heading-up like the map
+		mini.draw_circle(c, R, Color(0.06, 0.07, 0.08, 0.95))
+		mini.draw_arc(c, R - 1, 0, TAU, 40, Color(1, 1, 1, 0.35), 1.5, true)
+		var a: float = float(mini_data.get("a", 0.0))
+		var nv := Vector2(sin(-a), -cos(-a))
+		var pv := Vector2(-nv.y, nv.x)
+		var L := R * 0.55
+		mini.draw_colored_polygon(PackedVector2Array([c + nv * L, c + pv * R * 0.17, c - pv * R * 0.17]), Color(1.0, 0.35, 0.3))
+		mini.draw_colored_polygon(PackedVector2Array([c - nv * L, c + pv * R * 0.17, c - pv * R * 0.17]), Color(0.92, 0.95, 0.95))
+		var fn := ThemeDB.fallback_font
+		var lp := c + nv * (R - 8.0)
+		mini.draw_string(fn, lp + Vector2(-4, 4), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1, 0.8, 0.75))
+		return
 	mini.draw_circle(c, R, Color(0.06, 0.07, 0.08, 0.82))
 	var md := mini_data
 	if not md.is_empty():
@@ -317,15 +363,24 @@ func layout_hud(col_x := -1.0, left_top := -1.0, gears := Rect2()) -> void:
 	var H := root.size.y
 	cockpit_on = G.SET.get("cam", "chase") == "cockpit" or G.SET.get("cam", "chase") == "driver"
 	var right := col_x if col_x > 0.0 else W - 100.0
-	# the cockpit dash has the speed (unless the dash is set to Hidden)
-	spd_box.visible = G.SET.get("cam", "chase") != "cockpit" or G.SET.get("dash", "round") == "hidden"
 	limit_box.visible = limit_val > 0
+	# the turn arrow only while a route is on (or the compass when there is no limit sign, e.g. open ground)
+	gps_icon.visible = not (gps_kind == "free" or gps_kind == "") or limit_val <= 0
 	status.position = Vector2(M, M - 4)
 	status.size = Vector2.ZERO   # shrink to content
-	gps.position = Vector2(right - GAP - GPS_W, M - 4)
-	mini.position = Vector2(gps.position.x + GPS_W - MINI, gps.position.y + gps.size.y + GAP)
+	gps.size = Vector2.ZERO
+	gps.position = Vector2(right - GAP - gps.size.x, M - 4)
+	var shown: bool = G.SET.get("mini", true)
+	var ms := MINI if shown else COMPASS
+	if mini.size.x != ms:
+		mini.custom_minimum_size = Vector2(ms, ms); mini.size = Vector2(ms, ms)
+		(mini.material as ShaderMaterial).set_shader_parameter("r", ms / 2.0)
+		mini.queue_redraw()
+	mini.position = Vector2(gps.position.x + gps.size.x - ms, gps.position.y + gps.size.y + GAP)
 	map_btn.position = mini.position; map_btn.size = mini.size
 	map_btn.visible = hud.visible
+	mini_hide.visible = hud.visible and shown and mini.visible
+	mini_hide.position = mini.position + Vector2(-6, -4)
 	var y := status.position.y + status.size.y + GAP
 	if gears.size.x > 0.0 and gears.position.x < W / 2 and gears.position.y < H * 0.4:
 		y = maxf(y, gears.end.y + GAP)   # v0.90: the gears strip sits under the panel; fps line and cards go below it
@@ -513,9 +568,17 @@ var _dash_sig: Array = []
 ## where the dash strip goes (also used by the test that it never covers a control).
 ## v0.75: k = size (layout editor Dash − / +), style = Round / Twin gauges / Digital bar, pos = [x, y] share of the screen
 ## (dragged in the layout editor) or null = centred in the free strip between the control groups
-const DASH_W := {"round": 3.4, "twin": 4.3, "bar": 3.7}
+const DASH_W := {"round": 3.4, "twin": 4.3, "bar": 3.7, "gt": 2.6}
 static func dash_rect(span: Vector2, W: float, H: float, k := 1.0, style := "round", pos = null) -> Rect2:
 	var h := clampf(H * 0.18, 64.0, 150.0) * clampf(k, 0.6, 1.6)
+	if style == "gt":   # g5-b: the GT readout is a small disc + lamp wings, never a strip — the bonnet stays in view
+		h = clampf(H * 0.2, 72.0, 160.0) * clampf(k, 0.6, 1.6)
+		var gw := h * float(DASH_W.gt)
+		var cx := (span.x + span.y) / 2.0 if span.y > span.x + 200.0 else W / 2.0
+		var gr := Rect2(Vector2(cx - gw / 2.0, H - h - 4.0), Vector2(gw, h))
+		if pos is Array and pos.size() >= 2:
+			gr.position = Vector2(clampf(float(pos[0]) * W - gw / 2.0, 0.0, maxf(W - gw, 0.0)), clampf(float(pos[1]) * H - h / 2.0, 0.0, maxf(H - h, 0.0)))
+		return gr
 	var x0 := span.x if span.y > span.x + 200.0 else W * 0.3
 	var x1 := span.y if span.y > span.x + 200.0 else W * 0.7
 	var w := minf(x1 - x0, h * float(DASH_W.get(style, 3.4)))
@@ -529,6 +592,8 @@ static func dash_rect(span: Vector2, W: float, H: float, k := 1.0, style := "rou
 func _draw_dash() -> void:
 	var w := dash.size.x
 	var h := dash.size.y
+	if dash_style == "gt":
+		_dash_gt(w, h); return
 	# the strip: curved top (high in the middle), open bottom
 	var pts := PackedVector2Array()
 	var top := PackedVector2Array()
@@ -590,6 +655,38 @@ func _dash_round(w: float, h: float) -> void:
 	var c := Vector2(w / 2.0, h * 0.52)
 	var red := clampf(float(d.red) / 8000.0, 0.0, 1.0)
 	_gauge(c, R, float(d.kmh) / 200.0, 10, str(roundi(float(d.kmh))), "km/h", float(d.rpm) / 8000.0, red, str(d.sel))
+	_dash_lamps(c, R, h)
+
+## g5-b (owner note 3): Gran Turismo style — one big speed number on a small dark disc, a thin rev ring round it, the
+## gear letter under the number. Turns red over the limit. Warning lamps on the wings only while on. Drawn in every view.
+func _dash_gt(w: float, h: float) -> void:
+	var d := dash_data
+	var f := ThemeDB.fallback_font
+	var R := h * 0.46
+	var c := Vector2(w / 2.0, h * 0.5)
+	dash.draw_circle(c, R, Color(0.02, 0.025, 0.03, 0.72))
+	var a0 := deg_to_rad(135.0)
+	var span := deg_to_rad(270.0)
+	var red := clampf(float(d.red) / 8000.0, 0.0, 1.0)
+	var rr := R - 4.0
+	dash.draw_arc(c, rr, a0, a0 + span, 40, Color(1, 1, 1, 0.12), 3.0, true)
+	dash.draw_arc(c, rr, a0 + span * red, a0 + span, 10, Color(0.9, 0.15, 0.1, 0.5), 3.0, true)
+	var fr := clampf(float(d.rpm) / 8000.0, 0.0, 1.0)
+	if fr > 0.002:
+		dash.draw_arc(c, rr, a0, a0 + span * fr, maxi(4, int(40 * fr)), Color(1.0, 0.3, 0.15) if fr >= red else Color(1.0, 0.72, 0.2, 0.95), 3.5, true)
+	var kmh := roundi(float(d.kmh))
+	var lim := int(d.get("lim", 0))
+	var over := lim > 0 and lim < 999 and kmh > lim
+	var label := str(kmh)
+	var fs := int(R * (0.78 if label.length() < 3 else 0.62))
+	var tw := f.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	dash.draw_string(f, Vector2(c.x - tw / 2.0, c.y + fs * 0.22), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1.0, 0.32, 0.28) if over else Color.WHITE)
+	var ufs := int(R * 0.17); var uw := f.get_string_size("km/h", HORIZONTAL_ALIGNMENT_LEFT, -1, ufs).x
+	dash.draw_string(f, Vector2(c.x - uw / 2.0, c.y + R * 0.45), "km/h", HORIZONTAL_ALIGNMENT_LEFT, -1, ufs, Color(1, 1, 1, 0.5))
+	var g := str(d.sel)
+	var gfs := int(R * (0.2 if g == "OFF" else 0.26))
+	var gw := f.get_string_size(g, HORIZONTAL_ALIGNMENT_LEFT, -1, gfs).x
+	dash.draw_string(f, Vector2(c.x - gw / 2.0, c.y - R * 0.5), g, HORIZONTAL_ALIGNMENT_LEFT, -1, gfs, _gear_col(g))
 	_dash_lamps(c, R, h)
 
 ## Twin gauges: speedo left, rev counter right (x1000 rpm, red zone), gear letter between them
@@ -701,18 +798,69 @@ func _lamp(k: String, p: Vector2, s: float) -> void:
 			dash.draw_string(f, p + Vector2(-pw / 2, s * 0.45), "P", HORIZONTAL_ALIGNMENT_LEFT, -1, int(s * 1.3), pc)
 
 var dash_style := "round"
+## g5-b: on = cockpit view. The speed readout shows in every view (chase uses the GT style); while the reverse camera
+## picture is up it takes the readout's place
 func set_cockpit(on: bool, data: Dictionary) -> void:
-	dash_style = str(G.SET.get("dash", "round"))
-	dash.visible = on and dash_style != "hidden"
+	dash_style = str(G.SET.get("dash", "gt"))
+	if not on and dash_style != "hidden":
+		dash_style = "gt"
+	dash.visible = dash_style != "hidden" and not rear_cam.visible
 	if dash.visible:
 		var r := dash_rect(dash_span, root.size.x, root.size.y, float(G.SET.get("dashSize", 1.0)), dash_style, G.SET.get("layout", {}).get("dash"))
 		dash.position = r.position
 		dash.size = r.size
-		var sig := [roundi(data.kmh), roundi(data.rpm / 50.0), data.sel, data.ind, data.blink, data.beam, data.belt, data.haz, data.get("park", false), dash.size, dash_style]
+		var sig := [roundi(data.kmh), roundi(data.rpm / 50.0), data.sel, data.ind, data.blink, data.beam, data.belt, data.haz, data.get("park", false), dash.size, dash_style, data.get("lim", 0)]
 		if sig != _dash_sig:
 			_dash_sig = sig
 			dash_data = data
 			dash.queue_redraw()
+
+## g5-b: the reverse camera picture: on while the gear is R. Mirrored like a real one (left on the screen = left of the car).
+func set_rearcam(on: bool, tex: Texture2D, kmh: float) -> void:
+	rear_cam.visible = on
+	if not on:
+		return
+	if rear_cam.texture != tex:
+		rear_cam.texture = tex
+	if rear_cam.material == null:
+		rear_cam.material = _mirror_mat()
+	var H := root.size.y
+	var h := H * float(G.tune("view.rearCamH", 0.34))
+	var w := h * 16.0 / 9.0
+	var cx := (dash_span.x + dash_span.y) / 2.0 if dash_span.y > dash_span.x + 200.0 else root.size.x / 2.0
+	rear_cam.position = Vector2(cx - w / 2.0, H - h - 6.0); rear_cam.size = Vector2(w, h)
+	rear_lines.size = rear_cam.size; rear_lines.position = Vector2.ZERO
+	(rear_cam.material as ShaderMaterial).set_shader_parameter("px_size", rear_cam.size)
+	(rear_cam.material as ShaderMaterial).set_shader_parameter("radius", 12.0)
+	var k := roundi(kmh)
+	if k != rear_kmh:
+		rear_kmh = k; rear_lines.queue_redraw()
+
+func _draw_rear_lines() -> void:
+	var w := rear_lines.size.x; var h := rear_lines.size.y
+	# two guide lines from the bumper corners towards the distance: red (≈ 0.5 m), yellow (≈ 1 m), green (≈ 2 m)
+	var bl := Vector2(w * 0.14, h * 0.98); var br := Vector2(w * 0.86, h * 0.98)
+	var tl := Vector2(w * 0.36, h * 0.42); var tr := Vector2(w * 0.64, h * 0.42)
+	var cuts := [0.0, 0.28, 0.55, 1.0]
+	var cols := [Color(1.0, 0.25, 0.2), Color(1.0, 0.85, 0.2), Color(0.3, 0.95, 0.4)]
+	for i in 3:
+		var a: float = cuts[i]; var b: float = cuts[i + 1]
+		for side in [[bl, tl], [br, tr]]:
+			dash_line(side[0].lerp(side[1], a), side[0].lerp(side[1], b), cols[i])
+		var la := bl.lerp(tl, b); var ra := br.lerp(tr, b)
+		var tick := (ra.x - la.x) * 0.16
+		rear_lines.draw_line(la, la + Vector2(tick, 0), cols[i], 3.0)
+		rear_lines.draw_line(ra, ra - Vector2(tick, 0), cols[i], 3.0)
+	var f := ThemeDB.fallback_font
+	var sb := StyleBoxFlat.new(); sb.bg_color = Color(0, 0, 0, 0.55); sb.set_corner_radius_all(6)
+	var t := "R · %d km/h" % rear_kmh
+	var tw := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+	rear_lines.draw_style_box(sb, Rect2(Vector2(10, 8), Vector2(tw + 14, 22)))
+	rear_lines.draw_string(f, Vector2(17, 24), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1.0, 0.75, 0.3))
+
+func dash_line(a: Vector2, b: Vector2, col: Color) -> void:
+	rear_lines.draw_line(a, b, Color(0, 0, 0, 0.45), 6.0, true)
+	rear_lines.draw_line(a, b, col, 3.5, true)
 
 var _mirror_shader: Shader
 func _mirror_mat() -> ShaderMaterial:
@@ -867,7 +1015,9 @@ const OPTS := {
 	"cardLang": [["en", "English"], ["ar", "العربية (Arabic)"]],
 	"map": [["real", "Real Jeddah · Al-Rawdah"], ["district", "Practice district"]],
 	"traffic": [["normal", "Normal"], ["busy", "Busy"], ["light", "Light"], ["off", "Off"]],
-	"dash": [["round", "Round"], ["twin", "Twin gauges"], ["bar", "Digital bar"], ["hidden", "Hidden"]],
+	"dash": [["gt", "GT (speed number)"], ["round", "Round (cockpit)"], ["twin", "Twin gauges (cockpit)"], ["bar", "Digital bar (cockpit)"], ["hidden", "Hidden"]],
+	"chase": [[0.7, "Very close"], [0.85, "Close"], [1.0, "Medium"], [1.15, "Far"]],
+	"mini": [[true, "Shown"], [false, "Compass only"]],
 	"updates": [["auto", "Automatic"], ["off", "Off"]],
 	"pace": [["vsync", "Vsync (smooth)"], ["free60", "Vsync off · 60 cap"], ["adaptive", "Adaptive vsync"]],
 }
@@ -909,7 +1059,7 @@ func show_tab(t: String) -> void:
 		"drive":
 			_btn_row([["Back on the road", "reset"], ["Restart", "restart"]])
 			_btn_row([["End drive · see my fines", "end-drive"], ["Speed test (80 s)", "speedtest"]])
-			_btn_row([["Main menu", "menu"]])
+			_btn_row([["Main menu", "menu"], ["Clear my saved fines", "fines-clear"]])
 			_opt_row("Map (restarts)", "map")
 			_opt_row("Traffic", "traffic")
 			_opt_row("Updates", "updates")
@@ -919,8 +1069,8 @@ func show_tab(t: String) -> void:
 			_opt_row("Wheel return", "ret"); _opt_row("Wheel side", "side"); _opt_row("Tilt direction", "tiltInv")
 			_btn_row([["Edit controls (move, size)", "edit"]])
 		"view":
-			_opt_row("Camera", "cam"); _opt_row("Rear-view mirror", "mirror"); _opt_row("Side mirrors", "sidemir"); _opt_row("Driving aids", "aids")
-			_opt_row("Card language", "cardLang"); _opt_row("Cockpit dash", "dash")
+			_opt_row("Camera", "cam"); _opt_row("Chase distance", "chase"); _opt_row("Mini-map", "mini"); _opt_row("Rear-view mirror", "mirror"); _opt_row("Side mirrors", "sidemir"); _opt_row("Driving aids", "aids")
+			_opt_row("Card language", "cardLang"); _opt_row("Speed display", "dash")
 			_btn_row([["Move / size the dash", "edit"]])
 		"sound":
 			_opt_row("Sound", "snd"); _opt_row("Vibration", "vib")
@@ -965,10 +1115,20 @@ func show_summary(run: Dictionary, tmin: int, tmax: int) -> void:
 	p.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", 8); p.add_child(vb)
 	var t := Label.new(); t.text = "Your drive"; t.add_theme_font_size_override("font_size", 26); vb.add_child(t)
+	# g5-b (owner note 5): this drive's fines AND the unpaid ones carried from earlier drives (the summary used to show
+	# only this drive, so "no fines" while the screen showed thousands)
+	var this_sar := 0
+	for f0 in run.fines:
+		this_sar += int(f0.min)
+	var earlier := maxi(0, tmin - this_sar)
 	var tot := Label.new()
-	tot.text = "Fines: SAR %d–%d  ·  %d fine%s  ·  %d mistake%s  ·  %d good move%s  ·  licence points: %d" % [tmin, tmax, run.fines.size(), "" if run.fines.size() == 1 else "s",
+	tot.text = "This drive: SAR %s  ·  %d fine%s  ·  %d mistake%s  ·  %d good move%s  ·  licence points: %d" % [sar(this_sar), run.fines.size(), "" if run.fines.size() == 1 else "s",
 		run.mistakes.size(), "" if run.mistakes.size() == 1 else "s", run.good, "" if run.good == 1 else "s", run.points]
 	tot.add_theme_font_size_override("font_size", 16); tot.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; vb.add_child(tot)
+	var owe := Label.new(); owe.name = "owe"
+	owe.text = ("Unpaid fines from earlier drives: SAR %s  ·  total you owe: SAR %s" % [sar(earlier), sar(tmin)]) if earlier > 0 else "No unpaid fines from earlier drives."
+	owe.add_theme_font_size_override("font_size", 15); owe.add_theme_color_override("font_color", Color(1.0, 0.6, 0.55) if earlier > 0 else Color(0.6, 1.0, 0.7))
+	vb.add_child(owe)
 	var stars := 3 if run.fines.is_empty() and run.mistakes.is_empty() else (2 if run.fines.is_empty() else 1)
 	var sl := Label.new(); sl.text = "★".repeat(stars) + "☆".repeat(3 - stars); sl.add_theme_font_size_override("font_size", 30)
 	sl.add_theme_color_override("font_color", Color(1.0, 0.8, 0.2)); vb.add_child(sl)
@@ -977,14 +1137,14 @@ func show_summary(run: Dictionary, tmin: int, tmax: int) -> void:
 	if run.fines.is_empty() and run.mistakes.is_empty():
 		var ok := Label.new(); ok.text = "No fines, no mistakes. Well driven!"; lv.add_child(ok)
 	for f in run.fines:
-		var l := Label.new(); l.text = "•  %s — SAR %d–%d · %d pts%s" % [f.ar if G.SET.get("cardLang", "en") == "ar" and str(f.get("ar", "")) != "" else f.en, f.min, f.max, f.points, (" · " + f.where) if f.where != "" else ""]
+		var l := Label.new(); l.text = "•  %s — SAR %s · %d pts%s" % [f.ar if G.SET.get("cardLang", "en") == "ar" and str(f.get("ar", "")) != "" else f.en, sar(int(f.min)), f.points, (" · " + f.where) if f.where != "" else ""]
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.add_theme_color_override("font_color", Color(1.0, 0.55, 0.5)); lv.add_child(l)
 	for m in run.mistakes:
 		var l2 := Label.new(); var mar: bool = G.SET.get("cardLang", "en") == "ar" and str(m.get("ar", "")) != ""
 		l2.text = "•  %s%s — %s" % [m.ar if mar else m.en, (" · " + m.where) if m.where != "" else "", m.tipAr if mar else m.tip]
 		l2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l2.modulate = Color(1, 1, 1, 0.85); lv.add_child(l2)
 	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 10); vb.add_child(row)
-	for pr in [["Keep driving", "summary-close"], ["New drive (clear fines)", "restart"], ["Main menu", "menu"]]:
+	for pr in [["Drive again", "restart"], ["Main menu", "menu"]]:   # g5-b: End drive really ends the drive
 		var b := Button.new(); b.text = pr[0]; b.custom_minimum_size = Vector2(200, 44); var k: String = pr[1]
 		b.pressed.connect(func(): p.queue_free(); action.emit(k, null))
 		row.add_child(b)

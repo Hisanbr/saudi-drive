@@ -977,13 +977,15 @@ def extras(nodes, roads, D):
     for i, (x, y) in enumerate(sq):
         N("pr%d" % i, x, y)
     for i in range(5):
-        roads.append({"from": "pr%d" % i, "to": "pr%d" % ((i + 1) % 5), "type": "rural", "name": "Practice loop", "ar": "حلقة التدريب", "limit": 80})
-    roads.append({"from": "pal_gate", "to": "pr2", "type": "rural", "name": "Practice access", "ar": "مدخل التدريب", "limit": 40})
+        roads.append({"from": "pr%d" % i, "to": "pr%d" % ((i + 1) % 5), "type": "rural", "name": "Practice loop", "ar": "حلقة التدريب", "limit": 80, "practice": True})
+    roads.append({"from": "pal_gate", "to": "pr2", "type": "rural", "name": "Practice access", "ar": "مدخل التدريب", "limit": 40, "practice": True})
     by["pal_gate"]["_ctl"] = [(roads[PAL_DRIVE], "stop"), (roads[-1], "stop")]
     by["pr2"]["_ctl"] = [(roads[-1], "stop")]
     RESERVED[:] = [{"kind": "practice", "x": px + 30, "y": py - 330, "w": 500, "h": 300},
                    {"kind": "palace", "x": X + 25, "y": Y - 320 - 140, "w": 585, "h": 280}]
-    SPAWN.update({"road": PAL_DRIVE - 1, "at": 200, "dir": 1})   # on Palace Road, facing the palace gate
+    # g5-b (owner note 1): start on Palace Road facing the city (the roundabout) — facing the gate left only the palace and
+    # the practice loop ahead, with no legal way back to the city
+    SPAWN.update({"road": PAL_DRIVE - 1, "at": 230, "dir": -1})
 
     # ---- per road: U-turn openings, zebra crossings, bumps (Saudi street furniture, deterministic)
     for ri, r in enumerate(roads):

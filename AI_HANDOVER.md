@@ -45,6 +45,7 @@ Coordinates are x = east and y = north, in metres. Heading 0 = north, turning cl
 - **v0.75 (build g3-c)** is built and still waiting for the owner's phone check. It covers single-language cards, dash styles, each car's own bonnet and engine sound, the wheel and pedal art, and the speed-test diagnosis phases.
 - **v0.80 Real Jeddah is done (build g3-e).** Real Al-Rawdah is the default map; all 184 tests pass, including `real` in CI. Waiting for the owner's phone check together with v0.85.
 - **v0.85 Traffic + car look is done (build g4-a).** Traffic on every road and the freeway, crashes, give way / roundabout / high beam / freeway rules, satin car paint, garage = 3 hero cars + 2 locked silhouettes. All 217 tests pass (incl. CI). Waiting for the owner's phone check (v0.75 + v0.80 + v0.85).
+- **5 Dec 2026: g5-b on main** (v0.90 + owner's phone notes: GT speed readout, reverse camera, start button, practice loop without fines/traffic, kerbs one-way, sound pack). See `docs/HANDOVER.md` top box.
 - Next: v0.90 engine (60 fps, loading under 5 s incl. caching the traffic templates, updater), v0.95 look, then v1.0.
 
 ## 4. Design decisions and restrictions (do not change without the owner)

@@ -64,6 +64,8 @@ func preview_k() -> float:
 	var av := maxf(absf(v), 1.5)
 	return clampf(steer * steer_gain(av) * float(C.steer) / av, -kmax(), kmax())
 
+var sand_k := 1.0   # g5-b: packed sand at the edge of town drags less than desert sand (set by Drive)
+
 ## one fixed step. pedal_gas / pedal_brake = 0..1 (raw pedal), target_steer = -1..1, sand = off the road in the sand
 func step(dt: float, pedal_gas: float, pedal_brake: float, target_steer: float, sand := false) -> void:
 	var tgt := clampf(target_steer, -1.0, 1.0)
@@ -86,7 +88,7 @@ func step(dt: float, pedal_gas: float, pedal_brake: float, target_steer: float, 
 		g = maxf(g, 0.18 * clampf((creep_v() - absf(v)) / 0.6, 0.0, 1.0))
 	var Vt := float(C.top) / 3.6
 	var av0 := absf(v)
-	var resist := 0.16 + 0.00034 * av0 * av0 + ((2.2 + 0.006 * av0 * av0) if sand else 0.0)
+	var resist := 0.16 + 0.00034 * av0 * av0 + ((2.2 + 0.006 * av0 * av0) * sand_k if sand else 0.0)
 	var nv := v
 	if br > 0.0:
 		var b := (float(C.brake) * br + resist) * dt

@@ -4346,7 +4346,8 @@
    "type": "rural",
    "name": "Practice loop",
    "ar": "حلقة التدريب",
-   "limit": 80
+   "limit": 80,
+   "practice": true
   },
   {
    "from": "pr1",
@@ -4354,7 +4355,8 @@
    "type": "rural",
    "name": "Practice loop",
    "ar": "حلقة التدريب",
-   "limit": 80
+   "limit": 80,
+   "practice": true
   },
   {
    "from": "pr2",
@@ -4362,7 +4364,8 @@
    "type": "rural",
    "name": "Practice loop",
    "ar": "حلقة التدريب",
-   "limit": 80
+   "limit": 80,
+   "practice": true
   },
   {
    "from": "pr3",
@@ -4370,7 +4373,8 @@
    "type": "rural",
    "name": "Practice loop",
    "ar": "حلقة التدريب",
-   "limit": 80
+   "limit": 80,
+   "practice": true
   },
   {
    "from": "pr4",
@@ -4378,7 +4382,8 @@
    "type": "rural",
    "name": "Practice loop",
    "ar": "حلقة التدريب",
-   "limit": 80
+   "limit": 80,
+   "practice": true
   },
   {
    "from": "pal_gate",
@@ -4386,13 +4391,14 @@
    "type": "rural",
    "name": "Practice access",
    "ar": "مدخل التدريب",
-   "limit": 40
+   "limit": 40,
+   "practice": true
   }
  ],
  "spawn": {
   "road": 236,
-  "at": 200,
-  "dir": 1
+  "at": 230,
+  "dir": -1
  },
  "reserved": [
   {

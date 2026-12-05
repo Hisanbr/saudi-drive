@@ -2,7 +2,31 @@
 
 > ## ROAD TO v1.0 (owner approved 4 Dec 2026, **standing approval** for all steps: push to main, Android builds, doc updates, OSM file + Drive sounds when needed)
 > New chat: say **"Continue Rukhsa"** → read this box and AI_HANDOVER.md, then **do NOT start working**: give the owner a short status + the plan for the next step and **wait** — the owner discusses first and then says when to start (owner rule, 4 Dec 2026).
-> **STATUS 5 Dec 2026 16:44 — NEXT CHAT START HERE.** g5-a (v0.90) is on the phone-check list (owner on the move). Owner approved this
+> **STATUS 5 Dec 2026 20:45 — NEXT CHAT START HERE: g5-b is on main (sound pack branch merged in) → ✋ owner's phone check.**
+> g5-b = owner's 12 g5-a phone notes + follow-ups (chat 5 Dec 19:44–20:15), plus the v095-sound pack (real recordings, never heard on the
+> phone yet — ask about them in the check). (1) spawn on Palace Road FACING the roundabout/city (`SPAWN dir -1`); practice loop + access
+> roads `practice: true` → no fines/mistakes (rules.no_fine_zone), no traffic (traffic.gd `closed` = private + practice + roads that only lead there, i.e. Palace Road: traffic got stuck at the
+> gate junction). Pilot: wider look-ahead cone near junctions (a car turning in close ahead). t_traffic measures the pool in town
+> (Al Kayyal St); with-traffic autopilot routes allow 1100 s. (2) traffic one colour
+> (tuning traffic.colors = white only) + camera near planes raised (chase 0.3→0.8, cockpit 0.05→0.2: far depth precision; the
+> "flashing" traffic was most likely z-fighting of the double-sided traffic models on the phone's depth buffer — if it still flashes,
+> next suspects: instance-uniform reset on visibility change, then cull_back on car_body). (3) **GT speed readout** (`SET.dash` "gt",
+> default, everyone moved once via `dashv`): small disc, big number (red over the limit), thin rev ring, gear letter, lamps on the
+> wings — shown in EVERY view (chase too); old Round/Twin/Bar stay as cockpit options; bonnet fully visible. Chase distance setting
+> `SET.chase` (0.7/0.85/1.0/1.15, default 0.85). No camera swing in reverse; **reverse camera** (main `_setup_rearcam`/`_rearcam_update`,
+> ui `set_rearcam`): SubViewport on the boot lid, mirrored picture with red/yellow/green guide lines + "R · km/h" in the readout's
+> place while in R, every 2nd frame on phones. (4) red edge off (`fines.pulseOn false`) until the economy; Pause → Drive "Clear my
+> saved fines" (ask first). (5) End drive ends the drive (car stopped, engine off, Drive again / Main menu) and the summary shows
+> this drive + "unpaid fines from earlier drives" + total. (6) kerbs stop you only on the way OUT (drive._kerbs / _corner_kerb remember
+> the last side distance; a new nearest road with you > 1.5 m out = you were already out) + town-edge sand drags 0.35× (`view.sandTown`;
+> desert sand at part throttle stopped the car = felt like a wall). (7) body lean ~½ (`view.leanRoll/leanPitch/leanMax/camRoll`).
+> (10) ENGINE START/STOP round push button left of P R N D (needs the brake, as before). (11) solid GPS card + solid slim fines strip
+> (fines + mistakes only, ONE figure = lowest amount, "36,250" style); speed-limit sign moved into the GPS card (turn arrow only while
+> routing); mini-map "–" button → compass (tap it = map back; View → Mini-map). (12) swipe look stays where you leave it (±3.1 rad),
+> re-centres when you touch the wheel/steer buttons or press a pedal. Mirrors checked: fine. Test `g5b` (17 checks); screenshots
+> g5b-* (godot-play.sh … g5b). Later (owner agreed): mirror/camera realism pass with parking practice + tests (real mirror
+> positions/FOV per car, adjustable mirrors, guide lines that bend with the steering). v0.95 redesign canvas still waiting for OK.
+> **(earlier) STATUS 5 Dec 2026 16:44.** g5-a (v0.90) is on the phone-check list (owner on the move). Owner approved this
 > split (an exception to "no parts"): **while he hasn't checked yet, do only work that doesn't depend on the check, on a BRANCH
 > `v095-sound` (NOT main: a push to main makes a content patch and the in-game updater would offer it mid-test).** In the new chat:
 > give a short status, wait for "go", then do (A) **sound pack**: real CC0 recordings per car — engine start, idle, low/high rev

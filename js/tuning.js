@@ -19,6 +19,7 @@ window.TUNING = {
   },
   fines: {
     pulseSar: 1500,       // free drive: total fines (lowest amounts) above this make the screen edges pulse red (owner, Dec 2026)
+    pulseOn: false,       // g5-b (owner note 4): red edge off until the economy (paying fines) arrives
     cleanKmSar: 50,       // v0.90: the saved open-world fines shrink by this much per clean km (no fine, no mistake)
     impoundSar: 5000,     // later (progression): the car is impounded above this
     // licence points per fine, by the fine's top amount (SAR): small <= 500, medium <= 2000, big above. Licence suspended at suspendAt.
@@ -30,6 +31,14 @@ window.TUNING = {
   },
   view: {
     quickLook: 1.0,       // quick-look buttons turn the head this far (radians, ~57°): enough to see both sides of a crossing (owner, Dec 2026; web uses 1.4)
+    // g5-b (owner note 3): chase camera distance = (base + car length · perLen) · the Chase distance setting
+    chaseBase: 4.9, chasePerLen: 0.42, chaseH: 2.55,
+    // g5-b (owner note 7): body lean was ~2–3× a real saloon's (≈ 0.25–0.4° per m/s² of side force). Radians per m/s².
+    leanRoll: 0.0045, leanPitch: 0.003, leanMax: 0.04, camRoll: 0.0025,
+    // g5-b: reverse camera picture (bottom centre while in R): field of view, height share of the screen
+    rearCamFov: 78, rearCamH: 0.34,
+    // g5-b (owner note 6): sand drag next to a town street (× the desert sand drag)
+    sandTown: 0.35,
   },
   carLook: {
     // v0.85 car look standard (owner, Dec 2026): "clean and solid", satin paint — NOT Forza/NFS gloss. One shared paint
@@ -46,7 +55,9 @@ window.TUNING = {
     spawn: [120, 380], despawn: 480, spawnNear: 40,   // metres from you
     seen: [330, 75],      // v0.90 (owner note 14): ahead of you (within ±75°) and closer than 330 m cars never appear or vanish
     mix: [["sedan", 0.58], ["taxi", 0.08], ["pickup", 0.27], ["cls", 0.07]],   // taxi = white Camry with a roof sign
-    colors: ["#f2f2f0", "#f2f2f0", "#c4c9ce", "#9aa1a8", "#2a2e33", "#7a1f1d", "#2b4a7c", "#cbb894", "#5b5f55", "#3b3f45"],
+    // g5-b (owner note 2): one colour for now (white, the most common Saudi car colour) until the traffic look is stable;
+    // the old mix: "#f2f2f0", "#c4c9ce", "#9aa1a8", "#2a2e33", "#7a1f1d", "#2b4a7c", "#cbb894", "#5b5f55", "#3b3f45"
+    colors: ["#f2f2f0"],
     honkAfter: 3,         // seconds you block a car at a green before it honks
     boxLeave: 20,         // gridlock breaker: a car stuck this long inside a junction quietly leaves
   },

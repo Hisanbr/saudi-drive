@@ -20,6 +20,34 @@ func _ready() -> void:
 	main._start()
 	print("map ", G.SET.map, " roads ", main.net.edges.size(), " city build ms ", main.city_ms, " parts ", main.load_parts)
 	var d: Drive = main.drive
+	if args.has("g5b"):
+		# g5-b: start view (facing the city), reverse camera (chase + cockpit), compass instead of the mini-map
+		G.SET.cam = "chase"
+		for i in 30:
+			await get_tree().process_frame
+		await _shot("g5b-start")
+		d.sim.ready_to_drive(); d.sim.sel = "R"; d.sim.gear = -1; d.sim.park = false
+		for i in 20:
+			await get_tree().process_frame
+		await _shot("g5b-reverse-chase")
+		G.SET.cam = "cockpit"
+		for i in 20:
+			await get_tree().process_frame
+		await _shot("g5b-reverse-cockpit")
+		d.sim.sel = "D"; d.sim.gear = 1
+		for i in 10:
+			await get_tree().process_frame
+		await _shot("g5b-cockpit-gt")
+		G.SET.mini = false; G.SET.cam = "chase"
+		for i in 10:
+			await get_tree().process_frame
+		await _shot("g5b-compass")
+		G.SET.mini = true
+		main.ctl.look_target = 2.2
+		for i in 40:
+			await get_tree().process_frame
+		await _shot("g5b-look-side")
+		get_tree().quit(); return
 	d.sim.ready_to_drive(); main.belt = false
 	# an avenue leading into a light junction
 	var pick: Dictionary = {}

@@ -80,10 +80,31 @@ func _init(n: Net, w: World, drive: Drive, density := "normal") -> void:
 	var base: float = float(mx.get("phone" if G.is_phone() else "pc", 20))
 	max_n = roundi(base * {"off": 0.0, "light": 0.5, "normal": 1.0, "busy": 1.4}.get(density, 1.0))
 	on = max_n > 0
+	_find_closed()
 	for i in max_n:
 		var c := TCar.new()
 		c.id = i
 		cars.append(c)
+
+## g5-b: roads traffic never uses — private (Palace Drive), the practice loop + its access, and any road that only leads
+## to them (Palace Road ends at the palace / practice junction: traffic would get stuck there with nowhere to go)
+var closed := {}
+func _find_closed() -> void:
+	for e in net.edges:
+		if e.get("private", false) or e.get("practice", false):
+			closed[e.id] = true
+	for e in net.edges:
+		if closed.has(e.id):
+			continue
+		for m in [e.n0, e.n1]:
+			if m.kind != "junction":
+				continue
+			var other := 0
+			for o in m.edges:
+				if not is_same(o, e) and not closed.has(o.id):
+					other += 1
+			if other == 0:
+				closed[e.id] = true
 
 static func lane_off(e: Dictionary, kr: float) -> float:
 	return float(e.med) / 2.0 + Net.LANE * (float(e.lanes) - 1.0 - kr + 0.5)
@@ -181,7 +202,7 @@ func plan(c: TCar) -> Dictionary:
 	var opts: Array = []
 	var w: Array = []
 	for o in n.edges:
-		if o.get("private", false):
+		if closed.has(o.id):   # g5-b: private / practice / roads that only lead there
 			continue
 		if is_same(o, c.e) and not (n.kind == "ring" and n.edges.size() == 1):
 			continue
@@ -366,7 +387,7 @@ func spawn(near: bool) -> void:
 	var dmax: float = float(SP[1])
 	var cand: Array = []
 	for e in net.edges:
-		if float(e.len) < 30.0 or e.get("private", false):
+		if float(e.len) < 30.0 or closed.has(e.id):
 			continue
 		if (e.bb as Rect2).grow(dmax).has_point(P):
 			cand.append(e)

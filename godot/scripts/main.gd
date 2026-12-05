@@ -4,7 +4,7 @@ extends Node3D
 ## The loop runs like the web game's v0.35: each frame n = ceil(frameDt / STEP) equal physics steps (each <= 1/90 s),
 ## so every frame shows the true state (no judder).
 
-const BUILD := "g5-a"
+const BUILD := "g5-b"
 const STEP := 1.0 / 90.0
 const QUALITY := [   # 3D picture height in pixels (the screen's own size at most), fog / view distance, sun shadows (PC only)
 	{"name": "high", "h": 1080, "fog": 700.0, "shadow": true, "sd": 90.0},
@@ -237,7 +237,7 @@ func _start() -> void:
 	beam = 1 if G.SET.get("time", "day") == "night" else 0
 	cam_a = null; cam_b = null; cam_pos = Vector3.ZERO
 	_tilt_zero()
-	ui.toast("Seat belt on, hold the brake and tap KEY to start.", 4.0, "hint")
+	ui.toast("Seat belt on, hold the brake and press START.", 4.0, "hint")
 	snd.play("door", -5.0)
 
 # ---------------------------------------------------------------- loop
@@ -321,7 +321,7 @@ func _visuals(delta: float) -> void:
 		ui.set_hud(absf(sim.v) * 3.6, sim.sel, sim.engine, int(drive.NP.lim) if not drive.NP.e.is_empty() else 0, road)
 		ui.chip.visible = drive.offroad
 		ui.set_fines(drive.rules.total_min(), drive.rules.total_max(), drive.rules.RUN.mistakes.size())
-		ui.set_pulse(drive.rules.total_min() > int(G.tune("fines.pulseSar", 1500)), Time.get_ticks_msec() / 1000.0)
+		ui.set_pulse(bool(G.tune("fines.pulseOn", true)) and drive.rules.total_min() > int(G.tune("fines.pulseSar", 1500)), Time.get_ticks_msec() / 1000.0)
 		ctl.gears_top = ui.status.position.y + ui.status.size.y + 8.0; ctl.gears_left = ui.status.position.x
 		ui.layout_hud(ctl.right_column_x(), ctl.left_top(), ctl.rects.gears.r if ctl.rects.has("gears") else Rect2())
 		_gps(delta)
@@ -333,8 +333,10 @@ func _visuals(delta: float) -> void:
 			_over_chime(0.25)
 		world.update_walkers(drive.rules, Vector2(sim.x, sim.y))
 		ui.dash_span = ctl.free_span()
+		_rearcam_update()
 		ui.set_cockpit(G.SET.get("cam") == "cockpit", {"kmh": absf(sim.v) * 3.6, "rpm": sim.rpm, "red": float(G.car().sound.redline), "sel": sim.sel if sim.engine else "OFF",
-			"ind": ind, "blink": blink, "beam": eff_beam, "belt": belt, "haz": haz, "park": sim.park and sim.engine})
+			"ind": ind, "blink": blink, "beam": eff_beam, "belt": belt, "haz": haz, "park": sim.park and sim.engine,
+			"lim": int(drive.NP.lim) if not drive.NP.e.is_empty() else 0})
 		_mirrors_update()
 		_aids(delta)
 		if state == "play":
@@ -362,6 +364,13 @@ func _camera(dt: float) -> void:
 		_cockpit_body(false)
 		_wheels_visible(true)
 		return
+	# g5-b (owner note 12): a swipe look stays where you leave it (photos of your car's side); it goes back to the
+	# centre the moment you touch the wheel / steer buttons or press a pedal
+	var steer_on: bool = ctl.wheel_id >= 0 or float(ctl.IN.left) > 0.0 or float(ctl.IN.right) > 0.0
+	var ped_on: bool = ctl.gas() > 0.02 or ctl.brake() > 0.02
+	if ((steer_on and not _steer_was) or (ped_on and not _ped_was)) and ctl._look_id < 0:
+		ctl.look_target = 0.0
+	_steer_was = steer_on; _ped_was = ped_on
 	# quick look buttons hold the head turned; swipe look otherwise
 	var q := (1 if ctl.hold("lookR") else 0) - (1 if ctl.hold("lookL") else 0)
 	var target := ctl.look_target
@@ -382,7 +391,7 @@ func _camera(dt: float) -> void:
 		cam_b = null
 	car.lean = mode != "cockpit"
 	if mode == "cockpit":
-		cam.near = 0.05
+		cam.near = 0.2   # g5-b: was 0.05 — 4× the depth precision far away (traffic cars flickered on the phone)
 		var r := G.RT(sim.a)
 		cam_b = sim.a if cam_b == null else cam_b + G.wrapA(sim.a - cam_b) * (1.0 - exp(-16.0 * dt))
 		var f := G.F(sim.a)
@@ -403,12 +412,15 @@ func _camera(dt: float) -> void:
 		var tgt := car.global_transform * Vector3(car.seat.x + sin(look_yaw) * 20.0, 0.85, car.seat.z - cos(look_yaw) * 20.0)
 		cam.look_at(tgt)
 	else:
-		cam.near = 0.3
-		var back := -1.0 if sim.gear < 0 else 1.0
+		cam.near = 0.8   # g5-b: was 0.3 — the camera is metres behind the car; far depth precision ×2.7 (flicker)
+		# g5-b (owner note 3): the camera no longer swings round in reverse (the reverse camera picture shows behind);
+		# distance = Chase distance setting
+		var back := 1.0
 		cam_a = sim.a if cam_a == null else cam_a + G.wrapA(sim.a - cam_a) * (1.0 - exp(-7.0 * dt))
 		var fb := G.F(cam_a + look_yaw)
-		var dist := 4.9 + float(C.len) * 0.42
-		var want := G.v3(sim.x - fb.x * dist * back, sim.y - fb.y * dist * back, 2.55 + float(C.seat) * 0.38)
+		var ck := float(G.SET.get("chase", 0.85))
+		var dist := (float(G.tune("view.chaseBase", 4.9)) + float(C.len) * float(G.tune("view.chasePerLen", 0.42))) * ck
+		var want := G.v3(sim.x - fb.x * dist * back, sim.y - fb.y * dist * back, (float(G.tune("view.chaseH", 2.55)) + float(C.seat) * 0.38) * (0.55 + 0.45 * ck))
 		if cam_pos == Vector3.ZERO:
 			cam_pos = want
 		cam_pos = cam_pos.lerp(want, 1.0 - exp(-11.0 * dt))
@@ -421,9 +433,12 @@ func _camera(dt: float) -> void:
 	var rv := minf(1.0, absf(sim.v) / 35.0) * (0.006 if mode == "chase" else (0.0012 if mode == "cockpit" else 0.004))
 	var tt := Time.get_ticks_msec() / 1000.0
 	cam.position.y += sin(tt * 37.0) * rv + sin(tt * 23.7) * rv * 0.6
-	cam.rotate_object_local(Vector3.FORWARD, -clampf(sim.feel_lat * (0.004 if mode == "chase" else 0.0025), -0.04, 0.04))
+	cam.rotate_object_local(Vector3.FORWARD, -clampf(sim.feel_lat * float(G.tune("view.camRoll", 0.0025)) * (1.0 if mode == "chase" else 0.6), -0.03, 0.03))
 	var qd: Dictionary = QUALITY[q_level]
 	cam.far = qd.fog + 60.0
+
+var _steer_was := false
+var _ped_was := false
 
 ## cockpit view: hide the body, show only the bonnet in front of you
 func _cockpit_body(on: bool) -> void:
@@ -469,6 +484,35 @@ func _mirrors_update() -> void:
 		var c: Camera3D = m.cam
 		c.global_transform = car.global_transform * Transform3D(Basis(Vector3.UP, PI + float(s[2])), s[1])
 		m.vp.render_target_update_mode = SubViewport.UPDATE_ONCE if m.n % int(s[3]) == 0 else SubViewport.UPDATE_DISABLED
+
+# ---------------------------------------------------------------- g5-b: reverse camera (owner note 3)
+## a small camera on the boot lid looking back and down; its picture replaces the speed readout while the gear is R
+var rearcam := {}
+func _setup_rearcam() -> void:
+	var phone := OS.has_feature("mobile")
+	var vp := SubViewport.new()
+	vp.size = Vector2i(320, 180) if phone else Vector2i(480, 270)
+	vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	var c := Camera3D.new(); c.fov = float(G.tune("view.rearCamFov", 78)); c.near = 0.12; c.far = 120.0
+	vp.add_child(c)
+	add_child(vp)
+	rearcam = {"vp": vp, "cam": c, "n": 0}
+
+func _rearcam_update() -> void:
+	if rearcam.is_empty():
+		_setup_rearcam()
+	var sim := drive.sim
+	var on: bool = sim.engine and sim.sel == "R" and state == "play" or (state == "bench" and sim.sel == "R")
+	ui.set_rearcam(on, rearcam.vp.get_texture(), absf(sim.v) * 3.6)
+	if not on:
+		rearcam.vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		return
+	rearcam.n += 1
+	var c: Camera3D = rearcam.cam
+	var pos := Vector3(0, minf(car.size.y * 0.72, 1.15), car.size.z / 2.0 + 0.04)
+	c.global_transform = car.global_transform * Transform3D(Basis(Vector3.UP, PI) * Basis(Vector3.RIGHT, -0.42), pos)
+	var every := 2 if OS.has_feature("mobile") else 1
+	rearcam.vp.render_target_update_mode = SubViewport.UPDATE_ONCE if rearcam.n % every == 0 else SubViewport.UPDATE_DISABLED
 
 # ---------------------------------------------------------------- driving aids (web 13-aids): wheel paths + parking sensor
 func _kerb_dist(p: Vector2) -> float:
@@ -706,8 +750,19 @@ func _on_action(name: String, arg) -> void:
 		"restart": _start()
 		"speedtest": _bench_start()
 		"end-drive":
-			state = "summary"; ui.pause.visible = false
+			# g5-b (owner note 5): the drive really ends — car stopped, engine off, summary with this drive + earlier debt
+			state = "summary"; ui.pause.visible = false; ctl.visible = false; ctl.release_all()
+			drive.sim.v = 0.0; drive.sim.engine = false; drive.sim.park = true; drive.sim.sel = "P"; drive.sim.gear = 0
+			drive.rules.save_carry()
 			ui.show_summary(drive.rules.RUN, drive.rules.total_min(), drive.rules.total_max())
+		"fines-clear":
+			# g5-b: until the economy (paying fines) arrives, the saved fines can be cleared by hand
+			ui.ask("Clear your saved fines?", "Your saved fines (SAR %s) go back to zero. Paying fines with money comes with the economy update." % UI.sar(drive.rules.total_min()),
+				"Clear", "Cancel", func():
+					drive.rules.carry = {"min": 0, "max": 0}
+					drive.rules.RUN.fines.clear()
+					drive.rules.save_carry()
+					ui.toast("Saved fines cleared", 2.0, "good"))
 		"summary-close":
 			state = "play"; ui.show_play(); ctl.visible = true
 		"map-open":

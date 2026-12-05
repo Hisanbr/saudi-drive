@@ -104,7 +104,7 @@ func build(M: Dictionary) -> Net:
 		var e := {"id": edges.size(), "n0": A, "n1": Bn, "x0": pts[0].x, "y0": pts[0].y, "x1": pts[np].x, "y1": pts[np].y, "a": hds[0], "a1": hds[np],
 			"len": L, "n": np, "pts": pts, "hds": hds, "straight": P.size() == 2, "knots": geo.knots, "bb": geo.bb,
 			"hw": t.hw, "off": t.off, "med": t.med, "lanes": t.lanes, "type": typ, "center": center, "name": r.get("name", ""),
-			"oneway": int(r.get("oneway", 0)), "private": r.get("private", false), "bare": r.get("bare", false), "def": r}
+			"oneway": int(r.get("oneway", 0)), "private": r.get("private", false), "practice": r.get("practice", false), "bare": r.get("bare", false), "def": r}
 		var lim0: int = int(r.get("limit", DEF_LIM.get(typ, 50)))
 		var lim := PackedInt32Array(); lim.resize(np + 1); lim.fill(lim0)
 		var zone := PackedByteArray(); zone.resize(np + 1)

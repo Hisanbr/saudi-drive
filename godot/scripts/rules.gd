@@ -98,7 +98,8 @@ func no_fine_zone() -> bool:
 	if d.world and d.world.in_open_ground(d.sim.x, d.sim.y):
 		return true
 	var e: Dictionary = NP.get("e", {})
-	return not e.is_empty() and e.get("private", false)
+	# g5-b (owner note 1): the practice loop + its access road are for practice — no fines, no mistakes there
+	return not e.is_empty() and (e.get("private", false) or e.get("practice", false))
 
 func fine(key: String, extra := {}) -> void:
 	var once: String = extra.get("once", key)

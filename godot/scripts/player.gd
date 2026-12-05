@@ -574,8 +574,10 @@ func update_visual(sim: CarSim, dt: float, beam: int, ind_on_l: bool, ind_on_r: 
 		else:
 			w.pivot.rotation.y = -steer_ang if w.front else 0.0
 			w.spin.rotation.x = -spin_a
-	var roll := clampf(sim.feel_lat * 0.011 * float(C.get("roll", 1.0)), -0.07, 0.07)
-	var pitch := clampf(sim.feel_lon * 0.006 * float(C.get("roll", 1.0)), -0.05, 0.05)
+	# g5-b (owner note 7): lean from js/tuning.js view.lean* (was 0.011 / 0.006: about 2–3× a real saloon)
+	var lm := float(G.tune("view.leanMax", 0.04))
+	var roll := clampf(sim.feel_lat * float(G.tune("view.leanRoll", 0.0045)) * float(C.get("roll", 1.0)), -lm, lm)
+	var pitch := clampf(sim.feel_lon * float(G.tune("view.leanPitch", 0.003)) * float(C.get("roll", 1.0)), -lm * 0.7, lm * 0.7)
 	body.rotation = Vector3(-pitch, 0, -roll) if lean else Vector3.ZERO
 
 func set_color(c: Color) -> void:

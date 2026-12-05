@@ -29,7 +29,7 @@ const DEF := [
 	["cam", "tap:cam", "rt", 52, 8, 36, 36],
 	["belt", "tap:belt", "rt", 10, 50, 36, 36],
 	["lights", "tap:lights", "rt", 52, 50, 36, 36],
-	["key", "tap:key", "rt", 94, 8, 36, 36],          # v0.90: ignition next to camera / belt / lights (top right)
+	["key", "tap:key", "lt", 196, 64, 46, 46],        # g5-b (owner note 10): push-button start on the LEFT (right thumb holds the brake), beside P R N D
 ]
 
 var IN := {"gas": 0.0, "brake": 0.0, "left": 0.0, "right": 0.0, "horn": 0.0, "flash": 0.0, "lookL": 0.0, "lookR": 0.0}
@@ -37,6 +37,7 @@ var wheel_v := 0.0          # -1..1 (WHL.v)
 var wheel_id := -1
 var wheel_la := 0.0
 var look_target := 0.0      # swipe look (radians)
+const LOOK_MAX := 3.1       # g5-b: all the way round (side / front shots of your car in the chase view)
 var _look_id := -1
 var _look_x0 := 0.0
 var _look_base := 0.0
@@ -102,6 +103,9 @@ func ctl_rect(c: Array) -> Rect2:
 	var y: float = c[4] * k
 	if c[0] == "gears" and gears_top > 0.0:   # right under the speed / fines panel (main passes its bottom edge)
 		return Rect2(Vector2(gears_left, gears_top), Vector2(w, h))
+	if c[0] == "key" and gears_top > 0.0:     # g5-b: the start button sits right of the P R N D strip, centred on it
+		var gh: float = 34.0 * k
+		return Rect2(Vector2(gears_left + 172.0 * k + 10.0 * k, gears_top + gh / 2.0 - h / 2.0), Vector2(w, h))
 	var left := anc[0] == "l"
 	var bottom := anc[1] == "b"
 	if side_swap and c[0] not in ["pause", "cam", "belt", "lights", "key", "gears"]:
@@ -172,9 +176,9 @@ func _gui_input(ev: InputEvent) -> void:
 			if ev.pressed:
 				_look_id = 999; _look_x0 = ev.position.x; _look_base = look_target
 			else:
-				_look_id = -1; look_target = 0.0
+				_look_id = -1   # g5-b (owner note 12): the view stays where you leave it (main re-centres on wheel / pedal)
 	elif ev is InputEventMouseMotion and not show_touch and _look_id == 999:
-		look_target = clampf(_look_base + (ev.position.x - _look_x0) / size.x * 3.4, -1.75, 1.75)
+		look_target = clampf(_look_base + (ev.position.x - _look_x0) / size.x * 3.4, -LOOK_MAX, LOOK_MAX)
 
 func _down(idx: int, p: Vector2) -> void:
 	_layout()
@@ -215,7 +219,7 @@ func _move(idx: int, p: Vector2) -> void:
 			_layout(); queue_redraw()
 		return
 	if idx == _look_id:
-		look_target = clampf(_look_base + (p.x - _look_x0) / size.x * 3.4, -1.75, 1.75); return
+		look_target = clampf(_look_base + (p.x - _look_x0) / size.x * 3.4, -LOOK_MAX, LOOK_MAX); return
 	if idx == wheel_id:
 		var r: Rect2 = rects["wheel"].r
 		var d := p - r.get_center()
@@ -243,7 +247,7 @@ func _up(idx: int) -> void:
 			_drag = {}; G.save_settings()
 		return
 	if idx == _look_id:
-		_look_id = -1; look_target = 0.0; return
+		_look_id = -1; return   # g5-b: no snap back on release
 	if idx == wheel_id:
 		wheel_id = -1; return
 	py.erase(idx)
@@ -347,7 +351,7 @@ func left_top() -> float:
 func right_column_x() -> float:
 	_layout()
 	var x := size.x - 12.0
-	for id in ["pause", "cam", "belt", "lights", "key"]:
+	for id in ["pause", "cam", "belt", "lights"]:
 		if rects.has(id):
 			x = minf(x, rects[id].r.position.x)
 	return x
@@ -422,15 +426,32 @@ func _draw_button(r: Rect2, id: String, on: bool, a: float) -> void:
 			_btn_base(r, fill, a)
 			_icon("lights", r, col)
 		"key":
-			var off := sim != null and not sim.engine
-			if off:   # engine off: the key pulses red until you start it (as the old KEY cell did)
-				fill = Color(0.85, 0.2, 0.15, (0.6 + 0.4 * sin(Time.get_ticks_msec() / 160.0)) * maxf(a, 0.8))
-				col.a = 1.0
-			_btn_base(r, fill, a)
-			_label(r, "OFF" if (sim and sim.engine) else "KEY", col, int(clampf(r.size.y * 0.3, 9, 14)))
+			_draw_start(r, a)
 		_:
 			_btn_base(r, fill, a)
 			_icon(id, r, col)
+
+## g5-b (owner note 10): a round ENGINE START / STOP push button (modern cars: hold the brake and press it).
+## Engine off: the ring pulses red until you start; on: a calm green ring.
+func _draw_start(r: Rect2, a: float) -> void:
+	var c := r.get_center()
+	var R := minf(r.size.x, r.size.y) / 2.0
+	var off := sim != null and not sim.engine
+	var pulse_k := 0.6 + 0.4 * sin(Time.get_ticks_msec() / 160.0)
+	draw_circle(c, R, Color(0.55, 0.57, 0.6, maxf(a, 0.7)))                 # brushed metal bezel
+	draw_circle(c, R * 0.86, Color(0.06, 0.07, 0.08, maxf(a, 0.85)))         # black button face
+	var ring := Color(0.95, 0.2, 0.15, pulse_k) if off else Color(0.25, 0.9, 0.4, 0.85 * maxf(a, 0.7))
+	draw_arc(c, R * 0.93, 0, TAU, 40, ring, maxf(2.0, R * 0.09), true)
+	# power symbol
+	var pc := Color(1, 1, 1, maxf(a, 0.9))
+	var pr := R * 0.3
+	var py0 := c + Vector2(0, -R * 0.16)
+	draw_arc(py0, pr, deg_to_rad(-55), deg_to_rad(235), 20, pc, maxf(1.5, R * 0.07), true)
+	draw_line(py0 + Vector2(0, -pr * 1.25), py0 + Vector2(0, -pr * 0.15), pc, maxf(1.5, R * 0.07))
+	var fs := int(clampf(R * 0.22, 7, 12))
+	var t := "START" if off else "STOP"
+	var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	draw_string(font, c + Vector2(-w / 2, R * 0.52), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, maxf(a, 0.85)))
 
 ## the dash's place in the layout editor: a dashed outline with its name
 func _draw_dash_box(r: Rect2) -> void:

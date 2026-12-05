@@ -234,6 +234,13 @@ func _traffic_cap(v: float) -> float:
 	if float(G2.g) < 60.0:
 		var g: float = float(G2.g) - 1.0
 		cap = minf(cap, float(G2.lv) + sqrt(2.0 * 3.0 * maxf(g - 2.5 - v * 1.2, 0.0)))   # ~1.2 s + 2.5 m behind
+	# g5-b: in and near a junction a car turning in from a side street can cut in close ahead of you — watch a wider
+	# cone there (a careful driver covers the brake when a car is about to pull out in front)
+	var near_j: bool = not d.rules.NP.node.is_empty() or float(d.rules.approach_of().get("dn", 99.0)) < 14.0
+	if near_j:
+		var G3 := tf.gap_ahead(null, cars_v, sim.x, sim.y, sim.a, 3.4)
+		if float(G3.g) < 25.0:
+			cap = minf(cap, float(G3.lv) + sqrt(2.0 * 3.0 * maxf(float(G3.g) - 3.0 - v * 1.0, 0.0)))
 	# moving across into the next lane (the driving line bends to one side): a car beside us on that side has the lane —
 	# let it go first
 	var side := signf(G.wrapA(atan2(_tp.x - sim.x, _tp.y - sim.y) - sim.a))

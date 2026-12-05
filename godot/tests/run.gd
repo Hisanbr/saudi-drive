@@ -770,6 +770,9 @@ func t_traffic() -> void:
 	var dt0 := Time.get_ticks_msec()
 	var r := _traffic_setup()
 	var d: Drive = r[0]; var tf: Traffic = r[1]
+	# g5-b: the start is on Palace Road out in the desert (no traffic there now) — measure the pool in town
+	var town: Dictionary = _RNET.edges.filter(func(e): return e.name == "Al Kayyal Street" and e.len > 200)[0]
+	d.place(town, float(town.len) / 2.0, float(town.off), 1, 0.0); tf.reset_all()
 	ok(tf.max_n >= 14, "traffic pool: %d cars (normal density)" % tf.max_n)
 	var overlaps := 0
 	var still := {}
@@ -845,7 +848,7 @@ func t_trafficdrive() -> void:
 		tf.reset_all()
 		for i in 60:   # let the traffic settle around you
 			d.rules.RUN.t += 0.05; tf.update(0.05)
-		var res := pilot_to(d, p.t, 800.0)
+		var res := pilot_to(d, p.t, 1100.0)   # g5-b: the start now faces the city (longer way to some places)
 		var acc: Array = res.get("mistakes", []).filter(func(m): return m.begins_with("Accident") or m.begins_with("Bumped"))
 		ok(res.ok and res.fines.is_empty() and acc.is_empty(), "with traffic: autopilot spawn -> %s in %d s: fines %s · mistakes %s %s" % [p.name, roundi(res.get("t", 0)), res.get("fines", []), res.get("mistakes", []), res.get("why", "")])
 		nm += res.get("mistakes", []).size()
@@ -1176,3 +1179,92 @@ func _loud(ea: EngineAudio) -> float:
 	for p in ([ea.low, ea.high] if ea.loops.is_empty() else ea.loops.map(func(L): return L.p)):
 		m = maxf(m, p.volume_db)
 	return m
+
+# ---------------------------------------------------------------- g5-b: owner's g5-a phone notes
+func t_g5b() -> void:
+	var d := _real()
+	# (1) start on Palace Road facing the city (the Highway roundabout), not the palace gate
+	d.start_at_spawn()
+	var hw: Dictionary = _RNET.nodes.filter(func(n): return n.id == "hw_ring")[0]
+	var to_hw := (Vector2(hw.x, hw.y) - Vector2(d.sim.x, d.sim.y)).normalized()
+	ok(G.F(d.sim.a).dot(to_hw) > 0.95 and str(d.NP.name) == "Palace Road", "start: Palace Road, facing the roundabout / city (dot %.2f)" % G.F(d.sim.a).dot(to_hw))
+	# (1) practice loop: flagged, no fines there, no traffic
+	var pr_e: Array = _RNET.edges.filter(func(e): return e.get("practice", false))
+	ok(pr_e.size() == 6, "practice loop + access flagged (%d roads)" % pr_e.size())
+	var loop: Dictionary = pr_e.filter(func(e): return e.name == "Practice loop" and e.len > 300)[0]
+	d.place(loop, 60.0, float(loop.off), 1, 140.0)   # 140 on an 80 road, belt off
+	d.rules.C.belt = false
+	for i in roundi(4.0 / STEP):
+		d.step(STEP, 0.6, 0.0, 0.0)
+	ok(d.rules.RUN.fines.is_empty() and d.rules.RUN.mistakes.is_empty(), "practice loop: no fines, no mistakes at 140 km/h without a belt (%d / %d)" % [d.rules.RUN.fines.size(), d.rules.RUN.mistakes.size()])
+	d.rules.C.belt = true
+	var r := _traffic_setup()
+	var dd: Drive = r[0]; var tf: Traffic = r[1]
+	dd.place(loop, 100.0, float(loop.off), 1, 0.0); tf.reset_all()
+	var on_pr := 0
+	for k in 600:
+		dd.rules.RUN.t += 1.0 / 30.0
+		tf.update(1.0 / 30.0)
+		for c in tf.cars:
+			if c.active and c.e.get("practice", false):
+				on_pr += 1
+	ok(on_pr == 0, "no traffic on the practice loop (20 s: %d car-frames)" % on_pr)
+	ok((G.tune("traffic.colors", []) as Array).size() == 1, "traffic in one colour for now (owner note 2)")
+	# (6) a kerb stops you only on the way out: from the sand you can drive back onto the road
+	var city: Dictionary = {}
+	for e in _RNET.edges:
+		if e.type == "city" and e.len > 150 and not e.get("private", false):
+			city = e; break
+	var hits := [0]
+	d.accident.connect(func(w): hits[0] += 1)
+	var wall: float = city.hw + Net.walk_w("city") + 1.2
+	var s0 := float(city.len) / 2.0
+	d.place(city, s0, wall + 4.0, 1, 0.0)
+	d.sim.a = Net.hd_dir(city, s0, 1) - PI / 2.0   # facing the road from outside its right kerb
+	var mind := 99.0
+	for i in roundi(9.0 / STEP):
+		d.step(STEP, 0.6, 0.0, 0.0); mind = minf(mind, absf(d.NP.dl))
+		if mind < float(city.hw) * 0.5:
+			break   # back on the road (driving on would hit the other kerb)
+	ok(hits[0] == 0 and mind < float(city.hw), "from outside the kerb you can drive back onto the road (closest %.1f m, %d hits)" % [mind, hits[0]])
+	d.place(city, s0, float(city.off), 1, 0.0)
+	d.sim.a = Net.hd_dir(city, s0, 1) + PI / 2.0   # straight at the right kerb from the road
+	var maxdl := 0.0
+	for i in roundi(4.0 / STEP):
+		d.step(STEP, 0.5, 0.0, 0.0); maxdl = maxf(maxdl, d.NP.dl)
+	ok(hits[0] >= 1 and maxdl < wall + 0.6, "from the road the kerb still stops you (max %.1f, wall %.1f)" % [maxdl, wall])
+	# (7) body lean: about a real saloon's (≤ 2.3° at the cap)
+	ok(float(G.tune("view.leanMax", 1.0)) <= 0.041 and float(G.tune("view.leanRoll", 1.0)) < 0.006, "body lean ~half the old value (tuning view.lean*)")
+	# (5) End drive summary shows the earlier unpaid fines too; fines shown as one figure
+	ok(UI.sar(36250) == "36,250" and UI.sar(0) == "0" and UI.sar(1500) == "1,500", "SAR figures with thousands separators")
+	var ui := UI.new(); root.add_child(ui)
+	if ui.status == null:
+		ui._ready()   # (outside a running scene tree _ready has not run yet)
+	ui.set_fines(36250, 58400, 6)
+	ok(ui.fines_lbl.text == "SAR 36,250", "fines strip: one figure, not a range (%s)" % ui.fines_lbl.text)
+	ok(not ui.status.is_ancestor_of(ui.limit_box) and ui.gps.is_ancestor_of(ui.limit_box), "limit sign moved from the fines strip into the GPS card")
+	var run := {"fines": [{"en": "No seat belt", "ar": "", "min": 150, "max": 300, "points": 0, "where": ""}], "mistakes": [], "good": 0, "points": 0}
+	ui.show_summary(run, 5150, 9300)
+	var owe: Label = ui.root.find_child("owe", true, false)
+	ok(owe != null and owe.text.contains("5,000") and owe.text.contains("5,150"), "summary: earlier unpaid fines + total (%s)" % (owe.text if owe else "none"))
+	ok(not UI.OPTS.dash.is_empty() and str(UI.OPTS.dash[0][0]) == "gt" and G.DEF_SET.dash == "gt", "GT speed readout is the default (Speed display setting)")
+	ui.queue_free()
+	# (3) GT readout: small (bonnet stays visible) and covers no control; (10) start button on the left
+	var c := Controls.new(); root.add_child(c)
+	c.show_touch = true; c.size = Vector2(844, 390)
+	G.SET.layout = {}; G.SET.btnSize = 1.0; G.SET.ctl = "wheel"; G.SET.side = "left"
+	c.gears_top = 60.0; c.gears_left = 12.0
+	c._layout()
+	var gt := UI.dash_rect(c.free_span(), 844, 390, 1.0, "gt")
+	var hitc := []
+	for id in c.rects:
+		if c.rects[id].r.intersects(gt):
+			hitc.append(id)
+	ok(hitc.is_empty() and gt.size.x < UI.dash_rect(c.free_span(), 844, 390, 1.0, "round").size.x, "GT readout (%d x %d) is narrower than the old dash and covers no control %s" % [gt.size.x, gt.size.y, hitc])
+	var kr: Rect2 = c.rects.key.r
+	ok(kr.get_center().x < 844 * 0.4 and kr.get_center().y < 390 * 0.4 and not kr.intersects(c.rects.gears.r), "start button top-left beside P R N D (%s)" % kr)
+	ok(c.right_column_x() > 844 - 110, "top-right group no longer holds the key")
+	# (12) the look stays where you leave it
+	c._down(3, Vector2(430, 200)); c._move(3, Vector2(600, 200)); c._up(3)
+	ok(absf(c.look_target) > 0.5, "swipe look stays after you let go (%.2f rad)" % c.look_target)
+	c.queue_free()
