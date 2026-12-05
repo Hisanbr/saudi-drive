@@ -80,9 +80,10 @@ func update(delta: float) -> void:
 		root.rotation.y = -c.a
 		var body: MeshInstance3D = vw.body
 		if body:
-			if vw.color != c.color:
-				vw.color = c.color
-				body.set_instance_shader_parameter("paint", c.color)
+			# v0.95 (owner, g5-b: "the whole car blinks and changes colour"): the phone's GL driver can drop an instance
+			# uniform when the view is hidden / shown or re-batched — the paint is set again every frame (one call per car)
+			vw.color = c.color
+			body.set_instance_shader_parameter("paint", c.color)
 			var sig: int = tf.signal_of(c)
 			var il := 0.0; var ir := 0.0
 			if blink_on:

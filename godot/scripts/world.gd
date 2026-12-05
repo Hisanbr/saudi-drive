@@ -247,7 +247,7 @@ func kerb(mb: MB, p0: Vector2, p1: Vector2, a: float, l: float, r: float, h: flo
 # ---------------------------------------------------------------- v0.90 city cache
 ## The meshes of roads, signs, buildings, palms and lamps are saved once (user://cache) and loaded the next time:
 ## the road logic (corners, kerbs, signs list, lights) is still worked out every start, only the drawing is skipped.
-const CACHE_V := 1
+const CACHE_V := 2
 var _restore: Node = null     # the cached city meshes (set by cache_try before stage 0)
 var _static_from := 0
 var cache_path := ""
@@ -459,10 +459,49 @@ func draw_road(B: Dictionary, e: Dictionary) -> void:
 			var u3: float = sd * (hw - ed)
 			rib.call(B.paint, u3 - 0.06, u3 + 0.06, 0.04, WHITE, [6, 3])
 	if city:
-		rib.call(B.walk, hw + 0.25, hw + W, 0.15)
-		rib.call(B.walk, -hw - W, -hw - 0.25, 0.15)
-		kerb_e(B.paint, e, 0.0, L, hw, hw + 0.25, 0.16, true)
-		kerb_e(B.paint, e, 0.0, L, -hw - 0.25, -hw, 0.16, false)
+		# v0.95: no pavement / kerb where it would lie on another road (a street running close by, a roundabout mouth)
+		for sd in [1.0, -1.0]:
+			for rr in _walk_runs(e, sd, W):
+				if sd > 0:
+					ribbon_e(B.walk, e, rr[0], rr[1], hw + 0.25, hw + W, 0.15)
+					kerb_e(B.paint, e, rr[0], rr[1], hw, hw + 0.25, 0.16, true)
+				else:
+					ribbon_e(B.walk, e, rr[0], rr[1], -hw - W, -hw - 0.25, 0.15)
+					kerb_e(B.paint, e, rr[0], rr[1], -hw - 0.25, -hw, 0.16, false)
+
+## parts [s0, s1] of edge e where its pavement on side sd (+1 right, -1 left) is clear of every other road
+func _walk_runs(e: Dictionary, sd: float, W: float) -> Array:
+	var L: float = e.len
+	var hw: float = e.hw
+	var out := []
+	var start := -1.0
+	var s := 0.0
+	var STEP := 2.0
+	while true:
+		var sc := minf(s, L)
+		var clear := true
+		for o in [hw + 0.4, hw + W * 0.5, hw + W - 0.3]:
+			if net.on_carriage(Net.at(e, sc, sd * o), e):
+				clear = false; break
+		if clear and start < 0.0:
+			start = maxf(sc - STEP * 0.5, 0.0) if sc > 0.0 else 0.0
+		elif not clear and start >= 0.0:
+			out.append([start, maxf(start, sc - STEP * 0.5)]); start = -1.0
+		if sc >= L:
+			break
+		s += STEP
+	if start >= 0.0:
+		out.append([start, L])
+	return out.filter(func(r): return r[1] - r[0] > 0.5)
+
+## is a short pavement piece p0 -> p1 (heading a, offsets l..r) clear of every road? (junction corners, roundabout mouths)
+func _walk_clear(p0: Vector2, p1: Vector2, a: float, l: float, r: float) -> bool:
+	var m := (p0 + p1) / 2.0
+	for o in [l, (l + r) / 2.0, r]:
+		for q in [p0, m, p1]:
+			if net.on_carriage(off2(q, a, o * 0.92), null, 0.15):
+				return false
+	return true
 
 func _runs(e: Dictionary) -> Array:
 	## [t0, t1] parts of the edge (0..1) where the median is NOT open
@@ -552,6 +591,8 @@ func draw_junction(B: Dictionary, nd: Dictionary) -> void:
 				var am := atan2(p1.x - p0.x, p1.y - p0.y)
 				if p0.distance_to(p1) < 0.01:
 					continue
+				if not _walk_clear(p0, p1, am, 0.25 if side > 0 else -W, W if side > 0 else -0.25):
+					continue
 				ribbon(B.walk, p0, p1, am, 0.25 if side > 0 else -W, W if side > 0 else -0.25, 0.15)
 				kerb(B.paint, p0, p1, am, 0.0 if side > 0 else -0.25, 0.25 if side > 0 else 0.0, 0.16, side > 0)
 	var C := Vector2(nd.x, nd.y)
@@ -569,6 +610,37 @@ func draw_junction(B: Dictionary, nd: Dictionary) -> void:
 			while u < A.hw:
 				_poly(B.paint, box2(A.x, A.y, A.a, u, u + 0.55, -0.45, -0.1), 0.045, WHITE)
 				u += 1.0
+
+## ring-mouth pavement piece: clear of every road strip (the ring's own asphalt is where it starts: not counted)
+func _walk_clear_ring(p0: Vector2, p1: Vector2, a: float, l: float, r: float, nd: Dictionary) -> bool:
+	var C := Vector2(nd.x, nd.y)
+	for o in [l, (l + r) / 2.0, r]:
+		for q in [p0, (p0 + p1) / 2.0, p1]:
+			var x: Vector2 = off2(q, a, o * 0.92)
+			if x.distance_to(C) < Net.RING.Ro - 0.2:
+				return false
+			for e in net.grid_e.get(Net._cell(x.x, x.y), []):
+				if (is_same(e.n0, nd) or is_same(e.n1, nd)):
+					var ne := _proj_e(e, x)
+					if ne.s > 0.3 and ne.s < float(e.len) - 0.3 and absf(ne.d) < float(e.hw) - 0.15:
+						return false
+				elif net.on_carriage(x, null, 0.15):
+					return false
+	return true
+
+func _proj_e(e: Dictionary, X: Vector2) -> Dictionary:
+	var bd := INF; var best := {"s": -1.0, "d": 0.0}
+	var pts: PackedVector2Array = e.pts
+	var step: float = float(e.len) / e.n
+	for i in e.n:
+		var A: Vector2 = pts[i]; var D: Vector2 = pts[i + 1] - A
+		var t := clampf((X - A).dot(D) / maxf(D.length_squared(), 1e-6), 0.0, 1.0)
+		var q := A + D * t
+		var dist := X.distance_squared_to(q)
+		if dist < bd:
+			bd = dist
+			best = {"s": (i + t) * step, "d": (X - q).dot(G.RT(atan2(D.x, D.y)))}
+	return best
 
 func _poly(mb: MB, q: Array, h: float, col: Color) -> void:
 	mb.quad(q[0], q[1], q[2], q[3], h, col)
@@ -638,12 +710,16 @@ func draw_ring(B: Dictionary, nd: Dictionary) -> void:
 				var X1o: Vector2 = X1 + (X1 - C).normalized() * 0.0
 				var hs := atan2((X1o - X0).x, (X1o - X0).y)
 				var out := 1.0 if G.RT(hs).dot(rv * sd) > 0.0 else -1.0
-				if out > 0.0:
-					ribbon(B.walk, X0, X1o, hs, 0.25, W, 0.15)
-					kerb(B.paint, X0, X1o, hs, 0.0, 0.25, 0.16, true)
-				else:
-					ribbon(B.walk, X0, X1o, hs, -W, -0.25, 0.15)
-					kerb(B.paint, X0, X1o, hs, -0.25, 0.0, 0.16, false)
+				# v0.95: in ~1 m pieces, each only where it is clear of the roads (a road meeting the ring at a slant)
+				var LL := X0.distance_to(X1o)
+				var np := maxi(1, ceili(LL))
+				for k in np:
+					var q0 := X0.lerp(X1o, float(k) / np); var q1 := X0.lerp(X1o, float(k + 1) / np)
+					var l2 := 0.25 if out > 0.0 else -W; var r2 := W if out > 0.0 else -0.25
+					if not _walk_clear_ring(q0, q1, hs, l2, r2, nd):
+						continue
+					ribbon(B.walk, q0, q1, hs, l2, r2, 0.15)
+					kerb(B.paint, q0, q1, hs, 0.0 if out > 0.0 else -0.25, 0.25 if out > 0.0 else 0.0, 0.16, out > 0.0)
 		# give-way line where the entry meets the ring
 		var GW := M - fw * 1.1
 		var u := float(e.get("med", 0.0)) / 2.0 + 0.3   # across the entering half only (right of the centre / median)

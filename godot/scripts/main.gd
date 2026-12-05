@@ -4,7 +4,7 @@ extends Node3D
 ## The loop runs like the web game's v0.35: each frame n = ceil(frameDt / STEP) equal physics steps (each <= 1/90 s),
 ## so every frame shows the true state (no judder).
 
-const BUILD := "g5-b"
+const BUILD := "g6-a"
 const STEP := 1.0 / 90.0
 const QUALITY := [   # 3D picture height in pixels (the screen's own size at most), fog / view distance, sun shadows (PC only)
 	{"name": "high", "h": 1080, "fog": 700.0, "shadow": true, "sd": 90.0},
@@ -267,6 +267,11 @@ func _process(delta: float) -> void:
 	prof.steps += (t1 - t0) / 1000.0; prof.visuals += (t2 - t1) / 1000.0; prof.n += 1
 	prof_last_ms = (t2 - t0) / 1000.0
 
+## v0.95: soft centre for the wheel / tilt — fine steering near the middle, full lock still full lock
+static func soft_centre(v: float) -> float:
+	var c := float(G.tune("steer.centreSoft", 0.4))
+	return v * (1.0 - c) + v * v * v * c
+
 func _step(dt: float) -> void:
 	ctl.step_keys(dt)
 	var sim := drive.sim
@@ -284,7 +289,7 @@ func _step(dt: float) -> void:
 	stb.t = (stb.t + dt if signf(digital) == stb.d else 0.0) if digital != 0.0 else 0.0
 	stb.d = int(signf(digital))
 	var d_gain := minf(1.0, 0.35 + stb.t * (3.2 if absf(sim.v) < 6.0 else 1.6)) if digital != 0.0 else 0.0
-	var steer := digital * d_gain if digital != 0.0 else ctl.wheel_v * float(G.SET.get("steer", 1.0))
+	var steer := digital * d_gain if digital != 0.0 else soft_centre(ctl.wheel_v) * float(G.SET.get("steer", 1.0))
 	var gas := ctl.gas()
 	var brk := ctl.brake()
 	if pilot_on and pilot and route.on:
@@ -1071,6 +1076,7 @@ func _nav_marker() -> void:
 	add_child(nav_marker)
 	nav_marker.set_meta("y", 1.1)
 
+const GPS_WORDS := {"L": "Turn left", "R": "Turn right", "S": "Straight on", "U": "U-turn"}   # v0.95: short, fits the top line
 const TURN_WORDS := {"L": "turn left", "R": "turn right", "S": "go straight on", "U": "make a U-turn"}
 func _gps(delta: float) -> void:
 	var NP: Dictionary = drive.rules.NP
@@ -1094,7 +1100,7 @@ func _gps(delta: float) -> void:
 			i = route.get_meta("last_i", -1) if route.has_meta("last_i") else -1
 		route.set_meta("last_i", i)
 		var stp := route.next_step(i, NP.s)
-		# v0.70 compact GPS: big line = distance, small line = what to do + street
+		# v0.95 GPS card: big line = distance · what to do, small line = the street (2 clean lines)
 		var dist_t := func(dd: float) -> String: return "Now" if dd < 15.0 else ("%d m" % _round_d(dd) if dd < 1000.0 else "%.1f km" % (dd / 1000.0))
 		if stp.is_empty():
 			ui.set_gps("free", route.label, "Follow the green line")
@@ -1105,11 +1111,11 @@ func _gps(delta: float) -> void:
 				snd.play("good", -6.0)
 				_route_clear()
 		elif stp.kind == "ring":
-			ui.set_gps("ring%d" % stp.exit, dist_t.call(stp.dist), "Roundabout, exit %d" % stp.exit + ((" · " + stp.name) if stp.name != "" else ""))
+			# v0.95 (owner, g5-b: "turn + street crammed on one line"): top = distance + what to do, under it = the street
+			ui.set_gps("ring%d" % stp.exit, dist_t.call(stp.dist) + " · Exit %d" % stp.exit, stp.name if stp.name != "" else "Roundabout")
 		else:
-			var what: String = TURN_WORDS[stp.kind]
-			what = what.substr(0, 1).to_upper() + what.substr(1)
-			ui.set_gps(stp.kind, dist_t.call(stp.dist), what + ((" · " + stp.name) if stp.name != "" else ""))
+			var what: String = GPS_WORDS.get(stp.kind, "")
+			ui.set_gps(stp.kind, dist_t.call(stp.dist) + " · " + what, stp.name)
 	else:
 		var nm := ""
 		if not NP.node.is_empty():

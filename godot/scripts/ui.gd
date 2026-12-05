@@ -95,7 +95,7 @@ func _panel_style(alpha := 0.72) -> StyleBoxFlat:
 const M := 12.0                    # screen margin
 const GAP := 8.0                   # spacing grid
 const TW := 290.0                  # toast width
-const GPS_W := 236.0
+const GPS_W := 252.0
 const MINI := 112.0
 var status: PanelContainer
 var spd_box := VBoxContainer.new()
@@ -135,9 +135,9 @@ func _build_hud() -> void:
 	var gh := HBoxContainer.new(); gh.add_theme_constant_override("separation", GAP); gps.add_child(gh)
 	gh.add_child(limit_box)   # g5-b: the speed limit of the road you are on, next to its name
 	gps_icon = Control.new(); gps_icon.custom_minimum_size = Vector2(44, 44); gps_icon.draw.connect(_draw_gps_icon); gh.add_child(gps_icon)
-	var gv := VBoxContainer.new(); gv.add_theme_constant_override("separation", -4); gv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var gv := VBoxContainer.new(); gv.add_theme_constant_override("separation", -1); gv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	gv.alignment = BoxContainer.ALIGNMENT_CENTER; gh.add_child(gv)
-	_lbl(gps_main, 19); _lbl(gps_sub, 12, 0.78)
+	_lbl(gps_main, 18); _lbl(gps_sub, 13, 0.8)
 	for l in [gps_main, gps_sub]:
 		l.clip_text = true; l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS; l.custom_minimum_size = Vector2(GPS_W - 70, 0)
 	gv.add_child(gps_main); gv.add_child(gps_sub)
@@ -258,6 +258,7 @@ static func sar(v: int) -> String:
 
 func set_gps(kind: String, main_t: String, sub_t: String) -> void:
 	_set_text(gps_main, "gm", main_t); _set_text(gps_sub, "gs", sub_t)
+	gps_sub.visible = sub_t != ""
 	if kind != gps_kind:
 		gps_kind = kind; gps_icon.queue_redraw()
 
@@ -911,20 +912,50 @@ func place_mirrors(rear: bool, sides: bool) -> void:
 # ---------------------------------------------------------------- main menu
 var menu_locked := ""   # v0.85: silhouette name when the menu shows a locked garage slot
 func show_menu(car: String, color_i: int, time: String) -> void:
-	map_btn.visible = false
+	map_btn.visible = false; mini_hide.visible = false   # v0.95: the mini-map "–" showed on the menu
 	for c in menu.get_children():
 		c.queue_free()
 	menu.visible = true; hud.visible = false; pause.visible = false
+	# v0.95 menu (owner direction): the menu art (Jeddah street at dusk) with its dark side on the left for the text,
+	# one calm column of buttons there. The art fills the screen (covered), the column keeps to the phone's safe area.
 	var bg := ColorRect.new(); bg.color = GREEN; bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); menu.add_child(bg)
-	var cc := CenterContainer.new(); cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); menu.add_child(cc)
-	var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", 10); cc.add_child(vb)
-	var t := Label.new(); t.text = "Road to KSA: Rukhsa"; t.add_theme_font_size_override("font_size", 38); t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var by := Label.new(); by.text = "H I S A N   E N T E R P R I S E S"; by.add_theme_font_size_override("font_size", 12); by.modulate = Color(1, 1, 1, 0.55)
-	by.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var art := _menu_art()
+	if art:
+		var tr0 := TextureRect.new(); tr0.texture = art; tr0.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		tr0.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; tr0.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		tr0.mouse_filter = Control.MOUSE_FILTER_IGNORE; menu.add_child(tr0)
+	var shade := TextureRect.new(); shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var gt := GradientTexture2D.new(); var gr := Gradient.new()
+	gr.set_color(0, Color(GREEN, 0.92)); gr.set_color(1, Color(GREEN, 0.0)); gr.add_point(0.42, Color(GREEN, 0.75))
+	gt.gradient = gr; gt.fill_from = Vector2(0, 0); gt.fill_to = Vector2(0.75, 0); gt.width = 256; gt.height = 4
+	shade.texture = gt; shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; shade.stretch_mode = TextureRect.STRETCH_SCALE
+	menu.add_child(shade)
+	var cc := MarginContainer.new(); cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var vw := get_viewport().get_visible_rect().size if get_viewport() else Vector2(844, 390)
+	var kk := clampf(minf(vw.y / 390.0, vw.x / 844.0), 0.7, 2.2)
+	cc.add_theme_constant_override("margin_left", int(vw.x * 0.07)); cc.add_theme_constant_override("margin_top", int(18 * kk))
+	cc.add_theme_constant_override("margin_bottom", int(12 * kk))
+	menu.add_child(cc)
+	var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", int(7 * kk)); vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; cc.add_child(vb)
+	var t := Label.new(); t.text = "Road to KSA: Rukhsa"; t.add_theme_font_size_override("font_size", int(30 * kk))
+	var by := Label.new(); by.text = "By Hisan Enterprises"; by.add_theme_font_size_override("font_size", int(12 * kk)); by.modulate = Color(0.85, 0.75, 0.45, 0.85)
 	vb.add_child(t); vb.add_child(by)
-	var sp := Control.new(); sp.custom_minimum_size = Vector2(0, 10); vb.add_child(sp)
+	var sp := Control.new(); sp.custom_minimum_size = Vector2(0, 6 * kk); vb.add_child(sp)
+	var BW := 300.0 * kk; var BH := 40.0 * kk
+	var bst := func(alpha: float, border: Color) -> StyleBoxFlat:
+		var st0 := StyleBoxFlat.new(); st0.bg_color = Color(0.03, 0.1, 0.06, alpha); st0.set_corner_radius_all(int(12 * kk))
+		st0.border_color = border; st0.set_border_width_all(1); st0.set_content_margin_all(4); return st0
+	var style_btn := func(b: Button, main_b := false) -> void:
+		b.add_theme_stylebox_override("normal", bst.call(0.82 if main_b else 0.62, Color(0.85, 0.72, 0.38, 0.9) if main_b else Color(1, 1, 1, 0.18)))
+		b.add_theme_stylebox_override("hover", bst.call(0.9, Color(0.9, 0.78, 0.42)))
+		b.add_theme_stylebox_override("pressed", bst.call(0.95, Color(0.95, 0.82, 0.45)))
+		b.add_theme_stylebox_override("disabled", bst.call(0.5, Color(1, 1, 1, 0.1)))
+		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		b.add_theme_font_size_override("font_size", int((17 if main_b else 14) * kk))
 	var mk := func(txt: String, key: String, arg = null) -> Button:
-		var b := Button.new(); b.text = txt; b.custom_minimum_size = Vector2(360, 46)
+		var b := Button.new(); b.text = txt; b.custom_minimum_size = Vector2(BW, BH * (1.15 if key == "drive" else 1.0))
+		style_btn.call(b, key == "drive")
 		b.pressed.connect(func(): action.emit(key, arg))
 		vb.add_child(b); return b
 	drive_btn = mk.call("Free drive · Jeddah", "drive")
@@ -940,21 +971,22 @@ func show_menu(car: String, color_i: int, time: String) -> void:
 			tr.texture = ImageTexture.create_from_image(Image.load_from_file(tp))
 		tr.modulate = Color(1, 1, 1, 0.85)
 		vb.add_child(tr)
-	var row := HBoxContainer.new(); row.alignment = BoxContainer.ALIGNMENT_CENTER; row.add_theme_constant_override("separation", 8); vb.add_child(row)
+	var row := HBoxContainer.new(); row.alignment = BoxContainer.ALIGNMENT_BEGIN; row.add_theme_constant_override("separation", int(6 * kk)); vb.add_child(row)
 	for pr in [["◀", -1], [car, 0], ["▶", 1]]:
 		var b2 := Button.new(); b2.text = pr[0]; var d: int = pr[1]
-		b2.custom_minimum_size = Vector2(52 if d != 0 else 240, 46)
+		b2.custom_minimum_size = Vector2(BH if d != 0 else BW - 2 * BH - 12 * kk, BH)
+		style_btn.call(b2)
 		if d != 0:
 			b2.pressed.connect(func(): action.emit("car", d))
 		row.add_child(b2)
-	var crow := HBoxContainer.new(); crow.alignment = BoxContainer.ALIGNMENT_CENTER; crow.add_theme_constant_override("separation", 8); vb.add_child(crow)
+	var crow := HBoxContainer.new(); crow.alignment = BoxContainer.ALIGNMENT_BEGIN; crow.add_theme_constant_override("separation", int(6 * kk)); vb.add_child(crow)
 	if menu_locked != "":
 		var cs := Label.new(); cs.text = "Coming soon · after v1.0"; cs.modulate = Color(1, 1, 1, 0.6); cs.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		vb.add_child(cs); crow.visible = false
 	var cols: Array = G.data["cars"]["colors"]
 	for i in cols.size():
-		var b3 := Button.new(); b3.custom_minimum_size = Vector2(46, 34)
-		var st := StyleBoxFlat.new(); st.bg_color = Color.html(cols[i]); st.set_corner_radius_all(8)
+		var b3 := Button.new(); b3.custom_minimum_size = Vector2((BW - 6 * kk * (cols.size() - 1)) / cols.size(), 26 * kk)
+		var st := StyleBoxFlat.new(); st.bg_color = Color.html(cols[i]); st.set_corner_radius_all(int(8 * kk))
 		st.border_color = Color(1, 0.85, 0.3) if i == color_i else Color(1, 1, 1, 0.3); st.set_border_width_all(3 if i == color_i else 1)
 		b3.add_theme_stylebox_override("normal", st); b3.add_theme_stylebox_override("hover", st); b3.add_theme_stylebox_override("pressed", st)
 		var ii := i
@@ -962,9 +994,20 @@ func show_menu(car: String, color_i: int, time: String) -> void:
 		crow.add_child(b3)
 	mk.call("Time of day: " + time.capitalize(), "time-cycle")
 	set_loading(load_frac)
-	var foot := Label.new(); foot.text = "Godot test build " + build_label; foot.add_theme_font_size_override("font_size", 11)
-	foot.modulate = Color(1, 1, 1, 0.4); foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var foot := Label.new(); foot.text = "Test build " + build_label + "  ·  Map data © OpenStreetMap contributors"; foot.add_theme_font_size_override("font_size", int(10 * kk))
+	foot.modulate = Color(1, 1, 1, 0.45)
 	vb.add_child(foot)
+
+## v0.95: the menu art (textures/ui/menu-bg.jpg, approved art pack); null if missing
+var _menu_tex: Texture2D = null
+func _menu_art() -> Texture2D:
+	if _menu_tex == null:
+		var tp := "res://textures/ui/menu-bg.jpg"
+		if ResourceLoader.exists(tp):
+			_menu_tex = load(tp)
+		elif FileAccess.file_exists(tp):
+			_menu_tex = ImageTexture.create_from_image(Image.load_from_file(tp))
+	return _menu_tex
 
 func show_play() -> void:
 	menu.visible = false; pause.visible = false; hud.visible = true; map_btn.visible = true
@@ -999,7 +1042,7 @@ func show_pause(ver: String) -> void:
 
 const OPTS := {
 	"ctl": [["wheel", "Wheel"], ["buttons", "Buttons"], ["tilt", "Tilt the phone"]],
-	"wlock": [[0, "Auto (phone 270°, PC 540°)"], [180, "180°"], [270, "270°"], [360, "360°"], [540, "540° (real car)"]],
+	"wlock": [[0, "Auto (phone 450°, PC 540°)"], [270, "270° (quick)"], [360, "360°"], [450, "450°"], [540, "540° (real car)"]],
 	"steer": [[0.8, "Gentle"], [1.0, "Normal"], [1.2, "Quick"]],
 	"ret": [[0.6, "Slow"], [1.0, "Normal"], [1.6, "Quick"]],
 	"side": [["left", "Wheel left"], ["right", "Wheel right"]],

@@ -45,6 +45,11 @@
   "rearCamH": 0.34,
   "sandTown": 0.35
  },
+ "steer": {
+  "lockPhone": 450,
+  "lockPc": 540,
+  "centreSoft": 0.4
+ },
  "carLook": {
   "rough": 0.42,
   "metal": 0.12,

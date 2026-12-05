@@ -41,7 +41,7 @@ jobs:
       - name: Tests (must all pass)
         run: |
           export GODOT=~/godot-dl/Godot_v${GV}-stable_linux.x86_64
-          sh tools/godot-test.sh data net physics ignition world drive touch car rules routes g2 curves v075 real carlook traffic trafficrules trafficdrive v090 v095sound g5b | tee test.log
+          sh tools/godot-test.sh data net physics ignition world drive touch car rules routes g2 curves v075 real carlook traffic trafficrules trafficdrive v090 v095sound g5b mapcheck v095 | tee test.log
           grep -q "RESULT: .* 0 failed" test.log
       - name: Android editor settings
         run: |

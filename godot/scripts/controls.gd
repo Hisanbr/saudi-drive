@@ -64,7 +64,7 @@ func _ready() -> void:
 func lock_rad() -> float:
 	var d := float(G.SET.get("wlock", 0))
 	if d <= 0.0:
-		d = 270.0 if show_touch else 540.0
+		d = float(G.tune("steer.lockPhone", 450)) if show_touch else float(G.tune("steer.lockPc", 540))
 	return deg_to_rad(d)
 
 func scale_k() -> float:

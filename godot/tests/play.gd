@@ -48,6 +48,22 @@ func _ready() -> void:
 			await get_tree().process_frame
 		await _shot("g5b-look-side")
 		get_tree().quit(); return
+	if args.has("spots"):
+		# v0.95 map check: aerial pictures of given spots (x,y pairs after "spots")
+		var i0 := args.find("spots") + 1
+		var cam := Camera3D.new(); cam.fov = 60.0; cam.far = 600.0
+		main.add_child(cam)
+		while i0 + 1 < args.size() and args[i0].is_valid_float():
+			var x := float(args[i0]); var y := float(args[i0 + 1]); i0 += 2
+			var ne: Dictionary = main.net.nearest_edge(x, y, 200.0)
+			if not ne.is_empty():
+				d.place(ne.e, ne.s, float(ne.e.off), 1, 0.0)
+			for k in 20:
+				cam.make_current()
+				cam.position = Vector3(x, 95.0, -y); cam.rotation = Vector3(-PI / 2, 0, 0)
+				await get_tree().process_frame
+			await _shot("spot_%d_%d" % [roundi(x), roundi(y)])
+		get_tree().quit(); return
 	d.sim.ready_to_drive(); main.belt = false
 	# an avenue leading into a light junction
 	var pick: Dictionary = {}

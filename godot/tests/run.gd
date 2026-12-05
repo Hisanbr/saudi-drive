@@ -1083,9 +1083,9 @@ func t_v090() -> void:
 	var M: Dictionary = G.data["map-real"]
 	var pal: Dictionary = M.reserved.filter(func(q): return q.kind == "palace")[0]
 	var pr: Dictionary = M.reserved.filter(func(q): return q.kind == "practice")[0]
-	var hw: Dictionary = _RNET.nodes.filter(func(n): return n.id == "hw_ring")[0]
+	var hw: Dictionary = _RNET.nodes.filter(func(n): return n.name == "Makkah Road roundabout")[0]
 	var gate: Dictionary = _RNET.nodes.filter(func(n): return n.id == "pal_gate")[0]
-	ok(Vector2(gate.x, gate.y).distance_to(Vector2(hw.x, hw.y)) < 400.0, "palace gate on Palace Road, off the Highway roundabout (city gateway)")
+	ok(Vector2(gate.x, gate.y).distance_to(Vector2(hw.x, hw.y)) < 400.0, "v0.95: palace gate on Palace Road, off the Makkah Road roundabout (the city's own edge)")
 	var prect := Rect2(float(pal.x), float(pal.y), float(pal.w), float(pal.h))
 	var through: Array = _RNET.edges.filter(func(q): return not q.get("private", false) and (q.bb as Rect2).intersects(prect.grow(-2.0)))
 	ok(through.is_empty(), "the palace grounds cover no public road (%s)" % [through.map(func(q): return q.name)])
@@ -1185,7 +1185,7 @@ func t_g5b() -> void:
 	var d := _real()
 	# (1) start on Palace Road facing the city (the Highway roundabout), not the palace gate
 	d.start_at_spawn()
-	var hw: Dictionary = _RNET.nodes.filter(func(n): return n.id == "hw_ring")[0]
+	var hw: Dictionary = _RNET.nodes.filter(func(n): return n.name == "Makkah Road roundabout")[0]
 	var to_hw := (Vector2(hw.x, hw.y) - Vector2(d.sim.x, d.sim.y)).normalized()
 	ok(G.F(d.sim.a).dot(to_hw) > 0.95 and str(d.NP.name) == "Palace Road", "start: Palace Road, facing the roundabout / city (dot %.2f)" % G.F(d.sim.a).dot(to_hw))
 	# (1) practice loop: flagged, no fines there, no traffic
@@ -1268,3 +1268,139 @@ func t_g5b() -> void:
 	c._down(3, Vector2(430, 200)); c._move(3, Vector2(600, 200)); c._up(3)
 	ok(absf(c.look_target) > 0.5, "swipe look stays after you let go (%.2f rad)" % c.look_target)
 	c.queue_free()
+
+# ---------------------------------------------------------------- v0.95: map consistency (owner photos 5 Dec: pavement in the
+# road, kerbs across junction mouths = invisible walls, GPS says go but a kerb blocks)
+## is p on a road carriageway (any edge's asphalt, inside its length), not counting the outer 0.4 m
+func _on_carriage(net: Net, p: Vector2, skip = null) -> Dictionary:
+	for e in net.grid_e.get(Net._cell(p.x, p.y), []):
+		if skip != null and is_same(e, skip):
+			continue
+		var ne := _proj(e, p)
+		if ne.s > 0.5 and ne.s < float(e.len) - 0.5 and absf(ne.d) < float(e.hw) - 0.4:
+			return {"e": e, "s": ne.s, "d": ne.d}
+	return {}
+
+func _proj(e: Dictionary, X: Vector2) -> Dictionary:
+	var bd := INF; var best := {"s": -1.0, "d": 0.0}
+	var pts: PackedVector2Array = e.pts
+	var step: float = float(e.len) / e.n
+	if not e.bb.grow(float(e.hw) + 2.0).has_point(X):
+		return best
+	for i in e.n:
+		var A: Vector2 = pts[i]; var D: Vector2 = pts[i + 1] - A
+		var t := clampf((X - A).dot(D) / maxf(D.length_squared(), 1e-6), 0.0, 1.0)
+		var q := A + D * t
+		var dist := X.distance_to(q)
+		if dist < bd:
+			bd = dist
+			best = {"s": (i + t) * step, "d": (X - q).dot(G.RT(atan2(D.x, D.y)))}
+	return best
+
+func mapcheck_report(net: Net, w: World, verbose: bool) -> Dictionary:
+	# (1) pavement triangles lying on another road's lanes
+	var walk_bad := {}
+	for k in w._B.walk.cells:
+		var V: PackedVector3Array = w._B.walk.cells[k][0]
+		for i in range(0, V.size(), 3):
+			var c := (V[i] + V[i + 1] + V[i + 2]) / 3.0
+			var p := Vector2(c.x, -c.z)
+			var on := _on_carriage(net, p)
+			if not on.is_empty():
+				var key := "%s @ %d,%d" % [on.e.name if on.e.name != "" else "lane#%d" % on.e.id, roundi(p.x / 25) * 25, roundi(p.y / 25) * 25]
+				walk_bad[key] = walk_bad.get(key, 0) + 1
+	# (2) drive every lane of every road both ways (straight on 25 m past each end): kerb / wall hits
+	var hits := {}
+	var d := Drive.new(net, w, G.car("sedan"))
+	var cnt := [0]
+	var whats := [""]
+	d.accident.connect(func(w2): cnt[0] += 1; whats[0] = w2)
+	for e in net.edges:
+		if e.private or e.practice:
+			continue
+		for dir in [1, -1]:
+			if e.oneway != 0 and dir != int(e.oneway):
+				continue
+			for k in int(e.lanes):
+				var off: float = float(e.med) / 2.0 + Net.LANE * (k + 0.5)
+				d._kerb_prev = {}; d._corner_prev = -1.0; d._last_acc = -99.0; d._safe_q.clear(); d.safe = {}
+				var L: float = e.len
+				# go on past an end only where a road carries straight on (a T end / dead end / roundabout has a kerb ahead)
+				var n_in: Dictionary = e.n0 if dir > 0 else e.n1
+				var n_out: Dictionary = e.n1 if dir > 0 else e.n0
+				var ext0 := 25.0 if _straight_on(net, n_in, e, Net.hd_dir(e, 0.0 if dir > 0 else L, dir) + PI) else 0.0
+				var ext1 := 25.0 if _straight_on(net, n_out, e, Net.hd_dir(e, L if dir > 0 else 0.0, dir)) else 0.0
+				var s := -ext0
+				while s <= L + ext1:
+					var ss: float = s if dir > 0 else L - s
+					var sc := clampf(ss, 0.0, L)
+					var h := Net.hd_dir(e, sc, dir)
+					var p := Net.at_dir(e, sc, dir, off) + G.F(Net.hd(e, sc)) * (ss - sc)
+					d.t += 0.05
+					d.sim.x = p.x; d.sim.y = p.y; d.sim.a = h; d.sim.v = 10.0
+					d.locate()
+					d._track_safe(0.05)
+					var before: int = cnt[0]
+					d._kerbs()
+					var dead_end: bool = (e.n1.kind == "end" and L - ss < 8.0) or (e.n0.kind == "end" and ss < 8.0)
+					if cnt[0] > before and not dead_end:
+						var key := "%s (%s, %s, %.0f m to go) @ %d,%d" % [e.name if e.name != "" else "lane#%d" % e.id, "end" if (ss < 0 or ss > L) else "road", whats[0], (L - ss if dir > 0 else ss), roundi(p.x / 25) * 25, roundi(p.y / 25) * 25]
+						hits[key] = hits.get(key, 0) + 1
+						d._last_acc = -99.0
+					s += 0.5
+	if verbose:
+		for k in walk_bad: print("  pavement on road: ", k, " x", walk_bad[k])
+		for k in hits: print("  kerb/wall on a lane: ", k)
+	return {"walk": walk_bad, "hits": hits}
+
+## does a road leave node n within 25° of heading h (not e itself)?
+func _straight_on(net: Net, n: Dictionary, e: Dictionary, h: float) -> bool:
+	if n.kind != "junction":
+		return false
+	for o in n.edges:
+		if is_same(o, e):
+			continue
+		var E := net.edge_end(o, n)
+		if absf(angle_difference(float(E.hIn) + PI, h)) < deg_to_rad(25.0):
+			return true
+	return false
+
+func t_mapcheck() -> void:
+	_real()
+	var r := mapcheck_report(_RNET, _RW, true)
+	ok(r.walk.is_empty(), "no pavement drawn on another road's lanes (%d spots)" % r.walk.size())
+	ok(r.hits.is_empty(), "driving straight along every lane (and on through each junction) never hits a kerb or wall (%d spots)" % r.hits.size())
+
+# ---------------------------------------------------------------- v0.95 (g6-a): owner's g5-b notes + look
+func t_v095() -> void:
+	# steering: phone wheel lock 450°, soft centre (small turns finer, full lock still full)
+	var c := Controls.new()
+	c.show_touch = true; G.SET.wlock = 0
+	ok(absf(rad_to_deg(c.lock_rad()) - 450.0) < 0.5, "phone wheel: 450° to full lock (was 270°) — %.0f°" % rad_to_deg(c.lock_rad()))
+	c.free()
+	var M := load("res://scripts/main.gd")
+	ok(absf(M.soft_centre(1.0) - 1.0) < 1e-6 and absf(M.soft_centre(-1.0) + 1.0) < 1e-6, "soft centre keeps full lock")
+	ok(M.soft_centre(0.2) < 0.2 * 0.7 and M.soft_centre(0.2) > 0.0, "soft centre: a small turn steers finer (%.3f for 0.2)" % M.soft_centre(0.2))
+	# GPS card: two clean lines (distance · action on top, street under), street line hidden when empty
+	var ui := UI.new(); root.add_child(ui)
+	if ui.status == null:
+		ui._ready()
+	ui.set_gps("R", "120 m · Turn right", "Al Nahdah Alhadeethah")
+	ok(ui.gps_main.text == "120 m · Turn right" and ui.gps_sub.text == "Al Nahdah Alhadeethah" and ui.gps_sub.visible, "GPS: top line = distance + turn, second line = street")
+	ui.set_gps("S", "Now · Straight on", "")
+	ok(not ui.gps_sub.visible, "GPS: no empty second line when the street has no name")
+	# menu art + the "–" hidden on the menu
+	ui.show_menu("Mercedes CLS 63", 0, "day")
+	ok(ui._menu_art() != null, "menu art loads (textures/ui/menu-bg.jpg)")
+	ok(not ui.mini_hide.visible, "mini-map '–' button hidden on the main menu")
+	ui.queue_free()
+	# palace at the city's edge, spawn on Palace Road near town
+	var d := _real()
+	var se: Dictionary = _RNET.nodes.filter(func(n): return n.name == "Makkah Road roundabout")[0]
+	var gate: Dictionary = _RNET.nodes.filter(func(n): return n.id == "pal_gate")[0]
+	ok(Vector2(gate.x, gate.y).distance_to(Vector2(se.x, se.y)) < 400.0, "palace gate ~300 m from the city's edge (Makkah Road roundabout)")
+	d.start_at_spawn()
+	ok(Vector2(d.sim.x, d.sim.y).distance_to(Vector2(se.x, se.y)) < 250.0, "start: under 250 m from town")
+	# traffic colour is set every frame (instance uniform could be dropped by the phone's driver)
+	var src := FileAccess.get_file_as_string("res://scripts/traffic_view.gd")
+	ok(src.contains("set_instance_shader_parameter(\"paint\", c.color)") and not src.contains("if vw.color != c.color"), "traffic paint is re-applied every frame (owner: cars blink / change colour)")

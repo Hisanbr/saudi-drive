@@ -2,7 +2,40 @@
 
 > ## ROAD TO v1.0 (owner approved 4 Dec 2026, **standing approval** for all steps: push to main, Android builds, doc updates, OSM file + Drive sounds when needed)
 > New chat: say **"Continue Rukhsa"** → read this box and AI_HANDOVER.md, then **do NOT start working**: give the owner a short status + the plan for the next step and **wait** — the owner discusses first and then says when to start (owner rule, 4 Dec 2026).
-> **STATUS 5 Dec 2026 23:15 — NEXT CHAT START HERE: g5-b phone-checked ("feels good to drive", likes the no-download update).
+> **STATUS 6 Dec 2026 — NEXT CHAT START HERE: g6-a (v0.95, slim) is on main = content patch over base 9 (no APK download).**
+> ✋ Owner phone check of g6-a: (1) the 7 road spots from his photos (Al Angham / Abdullah Ibn Galawi / Thabet / Nahdat Al Umma /
+> Nahdat Al Khalij / Rawdat Al Khalij / Ali Al Harithi crossings, Al Nahdah Alhadeethah, Sari Rd, Prince Sultan turnaround);
+> (2) steering 450° + soft centre (too slow now? Steering lock option has 270/360/450/540); (3) palace road start near town;
+> (4) GPS 2-line card; (5) traffic still blinking? (6) new menu art. Then v1.0 = full test run + owner plays + says go.
+> **MINHAJ (owner, chat 5–6 Dec 2026): new product direction — handover file from ChatGPT (owner's latest thoughts, wins over
+> older plans where better).** Decisions in this chat: v1.0 first (slim: no menu redesign beyond a tidy, no garage redesign, no
+> palace buildings — MINHAJ replaces them), then MINHAJ. Agreed so far: campaign 4–5 h (~16 missions, 4 acts 4/5/5/2) not 8–12 h;
+> fines at real SAR amounts are a lesson: the palace pays them at once, the total comes off the graduation fund (down to its
+> floor), Fine Relief Office (NOT "forgiveness": owner finds it too godly/arrogant) wins part back via corrective lessons, the
+> record keeps every offence; original game: no impound — too many fines in a short window = reception holds the city key
+> until a short courtyard lesson is passed (impound with fees = extended game); improvement is NOT a scored weight (its 15 %
+> goes to recent behaviour = 40 %), the admin adds a merit bonus by hand; online allowed (offline play + sync; small server
+> holds money + record; licence, fund, transfer online only; also gives nephews-only accounts); B/C glimpses = cheap walls,
+> gate, tree line, rooftop silhouettes, backdrop cards; walking = first-person, no body, interiors = small separate rooms
+> loaded at the door; missions are the core (old "Training" = courtyard practice); cars: keys earned by skill in the original,
+> bought in the extended game; taxi / delivery / hitchhikers → extended game. Planning document (no code) = the next big task
+> after v1.0 (owner approved Claude writing it).
+> **g6-a (v0.95 slim) DONE 6 Dec:** (A) roads from the owner's photos — `tools/osm-jeddah.py` Graph.node_crossings(): 7 street
+> crossings had no junction (merged/joined pieces) → each one's pavement + kerb lay across the other's lanes (= invisible walls,
+> "pavement in the road", "GPS says go but a kerb blocks"); now every crossing is a junction. No bend within 55 m of a roundabout
+> (a turnaround's 25 m set-back left the bend at the road start: pavement folded onto the lanes). world.gd: pavements / kerbs /
+> corner + ring-mouth pavements are only drawn where clear of every road's lanes (`Net.on_carriage`), drive.gd: a kerb never stops
+> you on another road's lanes (same test). New test `mapcheck`: no pavement triangle on any lane + every lane driven both ways
+> (straight on through each junction) hits no kerb/wall — both 0 now (were 45 / 6 spots). (B) traffic paint set every frame
+> (owner: whole car blinks + changes colour = dropped instance uniform). (C) steering: phone wheel 450° to full lock (was 270°),
+> soft centre v·0.6 + v³·0.4 (tuning `steer.*`), option list 270/360/450/540. (D) GPS card: top line "120 m · Turn right",
+> second line = street (hidden when unnamed). (E) palace moved to the city's edge: Palace Road leaves the Makkah Road roundabout
+> (east end of Tahlia) south, gate 320 m down, plot 585 × 280 reserved east of it (Zone A first, MINHAJ); practice ground stays at
+> the Highway roundabout with its own access road; start 150 m from town. (F) menu: approved art (textures/ui/menu-bg.jpg) with
+> the column on its dark side, gold-edged main button, OSM credit; "–" no longer shows on the menu; app icon = approved icon
+> (needs the next APK; adaptive foreground icon-fg.png). Graphics pass left for content packs after v1.0 (owner: clean, solid look
+> now). 304 tests (+mapcheck, v095). Screenshot mode `godot-play.sh day nobench WxH spots x y x y …` = aerial views of map spots.
+> **(earlier) STATUS 5 Dec 2026 23:15: g5-b phone-checked ("feels good to drive", likes the no-download update).
 > Owner has NEW IDEAS + MAJOR PLANS to tell in the new chat — listen and discuss first, start only on their go.**
 > g5-b speed test: City 44 (slowest 30 ms) · Play 40 (45) · City min 40 (51) · 3D only 55 · 2D only 59 · No fog/sky 50 · Cockpit+mirrors
 > 39 (49) · City+traffic 39 (38; traffic 2.3 ms; was 33) · Highway 38 (43) · CPU 11.3 ms · 2400x1080 vsync.

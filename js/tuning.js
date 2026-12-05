@@ -40,6 +40,12 @@ window.TUNING = {
     // g5-b (owner note 6): sand drag next to a town street (× the desert sand drag)
     sandTown: 0.35,
   },
+  steer: {
+    // v0.95 (owner, g5-b: "steering too quick even at low speed, micro adjustments hard"): the touch wheel turns
+    // lockPhone degrees each way to full lock (was 270; real cars ~450–540), and a soft centre: what the wheels get =
+    // v·(1 − centreSoft) + v³·centreSoft (small turns of the wheel give finer steering, full lock stays full lock)
+    lockPhone: 450, lockPc: 540, centreSoft: 0.4,
+  },
   carLook: {
     // v0.85 car look standard (owner, Dec 2026): "clean and solid", satin paint — NOT Forza/NFS gloss. One shared paint
     // shader (godot/shaders/car_*.gdshader): soft highlight + a subtle baked studio sheen, no mirror reflections.

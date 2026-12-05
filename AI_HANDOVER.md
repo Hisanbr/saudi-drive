@@ -46,7 +46,8 @@ Coordinates are x = east and y = north, in metres. Heading 0 = north, turning cl
 - **v0.80 Real Jeddah is done (build g3-e).** Real Al-Rawdah is the default map; all 184 tests pass, including `real` in CI. Waiting for the owner's phone check together with v0.85.
 - **v0.85 Traffic + car look is done (build g4-a).** Traffic on every road and the freeway, crashes, give way / roundabout / high beam / freeway rules, satin car paint, garage = 3 hero cars + 2 locked silhouettes. All 217 tests pass (incl. CI). Waiting for the owner's phone check (v0.75 + v0.80 + v0.85).
 - **5 Dec 2026: g5-b on main** (v0.90 + owner's phone notes: GT speed readout, reverse camera, start button, practice loop without fines/traffic, kerbs one-way, sound pack). See `docs/HANDOVER.md` top box.
-- Next: v0.90 engine (60 fps, loading under 5 s incl. caching the traffic templates, updater), v0.95 look, then v1.0.
+- **6 Dec 2026: g6-a (v0.95 slim) on main** — road-crossing fix + `mapcheck` test, steering 450°, GPS 2 lines, palace at the city edge, menu art. See `docs/HANDOVER.md` top box.
+- Next: owner's phone check → v1.0. Then the MINHAJ planning document (new product direction, see the HANDOVER box).
 
 ## 4. Design decisions and restrictions (do not change without the owner)
 - **Numbers live in data, never in GDScript.** Add tuning to `js/tuning.js` and run `node tools/build.js`.
@@ -96,7 +97,7 @@ Coordinates are x = east and y = north, in metres. Heading 0 = north, turning cl
 npm i @gltf-transform/cli@4                       # once
 node tools/build.js                               # after any js/*.js data change
 GLTF=node_modules/.bin/gltf-transform sh tools/godot-sync.sh
-GODOT=/path/to/Godot_v4.7.2 sh tools/godot-test.sh data net physics ignition world drive touch car rules routes g2 curves v075 real
+GODOT=/path/to/Godot_v4.7.2 sh tools/godot-test.sh data net physics ignition world drive touch car rules routes g2 curves v075 real carlook traffic trafficrules trafficdrive v090 v095sound g5b mapcheck v095
 GODOT=... sh tools/godot-play.sh day touch 1200x540 phone v075   # screenshots in /tmp/sdz-shots (needs xvfb)
 ```
 - Every PR has all tests passing. A new feature or bug fix comes with a new test.

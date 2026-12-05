@@ -435,6 +435,57 @@ class Graph:
             core = [p for p in P[1:-1] if math.dist(p, P[0]) > 12 and math.dist(p, P[-1]) > 12]
             e["pts"] = [P[0]] + core + [P[-1]]
 
+    def node_crossings(self):
+        """v0.95 (owner photos 5 Dec): after the joins and merges, two streets could still cross with no junction between
+        them (a merged node moved, a join ran through) -> each one's pavement + kerb lay across the other's lanes
+        (invisible walls). Every crossing becomes a junction: both roads are cut there (or at an end node of one road
+        that lies on the other)."""
+        from shapely.geometry import LineString, Point
+        for _ in range(60):
+            done = False
+            geo = [LineString(e["pts"]) for e in self.E]
+            for i in range(len(self.E)):
+                for j in range(i + 1, len(self.E)):
+                    ei, ej = self.E[i], self.E[j]
+                    if self.ring[ei["a"]] is not None and self.ring[ei["b"]] is not None:
+                        pass
+                    if not geo[i].intersects(geo[j]):
+                        continue
+                    x = geo[i].intersection(geo[j])
+                    pts = [x] if x.geom_type == "Point" else [q for q in getattr(x, "geoms", []) if q.geom_type == "Point"]
+                    ends = {ei["a"], ei["b"], ej["a"], ej["b"]}
+                    for q in pts:
+                        if any(math.dist((q.x, q.y), self.nx[n]) < 12.0 for n in ends if n in (ei["a"], ei["b"]) and n in (ej["a"], ej["b"])):
+                            continue   # at (next to) the junction they already share
+                        # an end node of one road right there: cut the other road at it
+                        near = [n for n in ends if math.dist((q.x, q.y), self.nx[n]) < 12.0]
+                        if near:
+                            n = near[0]
+                        else:
+                            n = len(self.nx)
+                            self.nx.append([q.x, q.y]); self.ring.append(None); self.alive.append(True)
+                        for k in (i, j):
+                            e = self.E[k]
+                            if n in (e["a"], e["b"]):
+                                continue
+                            g = geo[k]
+                            t = g.project(Point(self.nx[n]))
+                            if t < 1.0 or t > g.length - 1.0:
+                                continue
+                            p1 = list(substring(g, 0, t).coords)
+                            p2 = list(substring(g, t, g.length).coords)
+                            p1[-1] = tuple(self.nx[n]); p2[0] = tuple(self.nx[n])
+                            self.E.append({"a": n, "b": e["b"], "pts": p2, "line": e["line"]})
+                            e["b"] = n; e["pts"] = p1
+                        done = True
+                        break
+                    if done:
+                        break
+                if done:
+                    break
+            if not done:
+                return
+
     def length(self, e):
         P = e["pts"]
         return sum(math.dist(a, b) for a, b in zip(P, P[1:]))
@@ -739,6 +790,7 @@ def write(graph, D, png=None):
         G.prune()
         G.junction_merge()
         G.join_through()
+    G.node_crossings()
     d = G.deg()
     used = sorted(d.keys())
     ids = {n: "o%d" % i for i, n in enumerate(used)}
@@ -752,7 +804,10 @@ def write(graph, D, png=None):
         P = dp([tuple(p) for p in e["pts"]], 2.5)
         # no via point in the first / last 25 m: the arm direction at a junction (and its kerb corners) follows the
         # road, not a small kink right at the node
-        P = [P[0]] + [q for q in P[1:-1] if math.dist(q, P[0]) > 25 and math.dist(q, P[-1]) > 25] + [P[-1]]
+        # (v0.95: 55 m at a roundabout: its set-back is 25 m, a bend right at the mouth folded the pavement onto the lanes)
+        ra = 55 if G.ring[e["a"]] is not None else 25
+        rb = 55 if G.ring[e["b"]] is not None else 25
+        P = [P[0]] + [q for q in P[1:-1] if math.dist(q, P[0]) > ra and math.dist(q, P[-1]) > rb] + [P[-1]]
         r = {"from": ids[e["a"]], "to": ids[e["b"]], "type": l["type"], "name": l["name"] or "", "limit": l["limit"]}
         if l["ar"]:
             r["ar"] = l["ar"]
@@ -937,6 +992,12 @@ def extras(nodes, roads, D):
         # big roads never end in a wall: a turnaround roundabout at the end (also inside the district)
         if n["kind"] == "end" and (not poly.contains(Point(n["x"], n["y"])) or endroad[n["id"]]["type"] != "city"):
             n["kind"] = "ring"; n["cars"] = 1; n["name"] = "Turnaround roundabout"
+            # v0.95: no bend right at the ring mouth (its 25 m set-back left the bend at the road's start: pavement on lanes)
+            r = endroad[n["id"]]
+            if r.get("via"):
+                r["via"] = [v for v in r["via"] if math.dist(v, (n["x"], n["y"])) > 55]
+                if not r["via"]:
+                    r.pop("via"); r.pop("r", None)
     # ---- Makkah Road + Desert Highway: from the most south-easterly turnaround (the east end of Tahlia)
     rings = [n for n in nodes if n.get("name") == "Turnaround roundabout"]
     se = max(rings, key=lambda n: n["x"] - n["y"] * 0.6)
@@ -962,30 +1023,32 @@ def extras(nodes, roads, D):
                             {"id": "w_camel", "at": 3200, "dir": 1}, {"id": "w_camel", "at": 3200, "dir": -1}, {"id": "w_dunes", "at": 6800, "dir": 1},
                             {"id": "w_dunes", "at": 6800, "dir": -1}, {"id": "m_minspeed", "at": 2620, "dir": 1}, {"id": "m_minspeed", "at": 7620, "dir": -1},
                             {"id": "i_motorway_end", "at": 11800, "dir": 1}]})
-    # v0.90: Qasr Hisan al-Mamu + the practice ground moved to the Highway roundabout (the city's gateway: Makkah Road comes
-    # in from the west, the Desert Highway leaves east, north stays free for the future Madinah / Tabuk / Al-Qassim highway).
-    # Palace Road runs south from the roundabout to the estate junction: Palace Drive east into the palace (private), the
-    # practice access west to the practice loop. Open desert: no real street or house is covered.
-    X, Y = HW0, y0
+    # v0.95 (owner, g5-b check: "the palace is too far from the city — it will be a major part of the game"): Qasr Hisan
+    # al-Mamu moves to the city's own edge, the Makkah Road roundabout (east end of Tahlia): Palace Road leaves the ring
+    # south (its free side) to the gate junction, Palace Drive east into the estate. The whole estate plot stays reserved
+    # (MINHAJ: Zone A, the guest estate, is built first by the gate; B / C behind it later); it lies 180 m south of Makkah
+    # Road, so passing drivers see its walls. Open desert: no real street or house is covered. The practice ground stays
+    # at the Highway roundabout (its own access road), north of it stays free for the future Madinah / Tabuk / Al-Qassim road.
+    X, Y = x0, y0
     N("pal_gate", X, Y - 320, name="Qasr Hisan al-Mamu gate junction")
     N("pal_end", X + 175, Y - 320, kind="end", nowall=True, name="Qasr Hisan al-Mamu")
-    roads.append({"from": "hw_ring", "to": "pal_gate", "type": "avenue", "name": "Palace Road", "ar": "طريق القصر", "limit": 60, "bare": True})   # desert: no town buildings
+    roads.append({"from": se["id"], "to": "pal_gate", "type": "avenue", "name": "Palace Road", "ar": "طريق القصر", "limit": 60, "bare": True})   # desert: no town buildings
     roads.append({"from": "pal_gate", "to": "pal_end", "type": "city", "name": "Palace Drive", "ar": "ممر القصر", "limit": 30, "private": True})
     PAL_DRIVE = len(roads) - 1
-    px, py = X - 120 - 560, Y - 200
+    by["pal_gate"]["_ctl"] = [(roads[PAL_DRIVE], "stop")]
+    PX = HW0
+    px, py = PX - 120 - 560, Y - 200
     sq = [(px, py), (px + 560, py), (px + 560, Y - 320), (px + 560, py - 360), (px, py - 360)]
     for i, (x, y) in enumerate(sq):
         N("pr%d" % i, x, y)
     for i in range(5):
         roads.append({"from": "pr%d" % i, "to": "pr%d" % ((i + 1) % 5), "type": "rural", "name": "Practice loop", "ar": "حلقة التدريب", "limit": 80, "practice": True})
-    roads.append({"from": "pal_gate", "to": "pr2", "type": "rural", "name": "Practice access", "ar": "مدخل التدريب", "limit": 40, "practice": True})
-    by["pal_gate"]["_ctl"] = [(roads[PAL_DRIVE], "stop"), (roads[-1], "stop")]
+    roads.append({"from": "hw_ring", "to": "pr2", "type": "rural", "name": "Practice access", "ar": "مدخل التدريب", "limit": 40, "practice": True})
     by["pr2"]["_ctl"] = [(roads[-1], "stop")]
     RESERVED[:] = [{"kind": "practice", "x": px + 30, "y": py - 330, "w": 500, "h": 300},
                    {"kind": "palace", "x": X + 25, "y": Y - 320 - 140, "w": 585, "h": 280}]
-    # g5-b (owner note 1): start on Palace Road facing the city (the roundabout) — facing the gate left only the palace and
-    # the practice loop ahead, with no legal way back to the city
-    SPAWN.update({"road": PAL_DRIVE - 1, "at": 230, "dir": -1})
+    # g5-b (owner note 1): start on Palace Road facing the city (the roundabout)
+    SPAWN.update({"road": PAL_DRIVE - 1, "at": 150, "dir": -1})
 
     # ---- per road: U-turn openings, zebra crossings, bumps (Saudi street furniture, deterministic)
     for ri, r in enumerate(roads):

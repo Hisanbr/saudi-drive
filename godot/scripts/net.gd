@@ -388,6 +388,42 @@ func nearest_edge(x: float, y: float, maxd := 60.0) -> Dictionary:
 				best = {"e": e, "s": (i + t2) * step, "d": (X - q2).dot(r2), "dist": dist2, "i": roundi(i + t2)}
 	return best
 
+## v0.95 (owner photos 5 Dec): is p on the driving surface of a road other than `skip` (inside its length, `margin` m in
+## from its edge) or on a roundabout's asphalt? Pavements and kerbs are never drawn there, and a kerb never stops you
+## there (world.gd draw_road / drive.gd _kerbs use the same test, so what you see is what stops you).
+func on_carriage(p: Vector2, skip = null, margin := 0.05) -> bool:
+	for e in grid_e.get(_cell(p.x, p.y), []):
+		if skip != null and is_same(e, skip):
+			continue
+		var hw: float = float(e.hw) - margin
+		if not e.bb.grow(hw).has_point(p):
+			continue
+		if e.straight:
+			var A := Vector2(e.x0, e.y0)
+			var D := Vector2(e.x1, e.y1) - A
+			var t := (p - A).dot(D) / maxf(D.length_squared(), 1e-6)
+			var L: float = e.len
+			if t * L > 0.3 and t * L < L - 0.3 and absf((p - A).dot(G.RT(e.a))) < hw:
+				return true
+			continue
+		var pts: PackedVector2Array = e.pts
+		var n: int = e.n
+		var step: float = float(e.len) / n
+		var hw2 := hw * hw
+		for i in n:
+			var A2: Vector2 = pts[i]
+			if A2.distance_squared_to(p) > (hw + step + 1.0) * (hw + step + 1.0):
+				continue
+			var D2: Vector2 = pts[i + 1] - A2
+			var t2 := clampf((p - A2).dot(D2) / maxf(D2.length_squared(), 1e-6), 0.0, 1.0)
+			var s := (i + t2) * step
+			if s > 0.3 and s < float(e.len) - 0.3 and p.distance_squared_to(A2 + D2 * t2) < hw2:
+				return true
+	for nd in grid_n.get(_cell(p.x, p.y), []):
+		if nd.kind == "ring" and Vector2(nd.x, nd.y).distance_to(p) < RING.Ro + 0.3:
+			return true
+	return false
+
 ## node the point is inside (junction box or roundabout disc incl. entry stubs), or {}
 func node_at(x: float, y: float) -> Dictionary:
 	for n in (grid_n.get(_cell(x, y), []) if not grid_n.is_empty() else nodes):

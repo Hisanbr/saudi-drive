@@ -143,6 +143,9 @@ func _kerbs() -> void:
 		var out_l: float = -hw - 4.5 - NP.dl
 		var key := str(e2.get("id", e2.name)) + ":" + str(NP.dir)
 		var was: Dictionary = _kerb_prev if _kerb_prev.get("k", "") == key else {}
+		# v0.95: no kerb where another road's lanes are (the pavement isn't drawn there either: world.gd _walk_runs)
+		if (out_r > 0.0 or out_l > 0.0) and net.on_carriage(Vector2(sim.x, sim.y), e2):
+			out_r = minf(out_r, 0.0); out_l = minf(out_l, 0.0)
 		# (a new nearest road with you already well outside = you were out before: no wall)
 		if out_r > 0.0 and (out_r < 1.5 if was.is_empty() else float(was.r) <= 0.0):
 			_hit("You hit the kerb and a wall")

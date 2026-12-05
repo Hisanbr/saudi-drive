@@ -193,7 +193,7 @@
    "ctl": {
     "135": "stop",
     "138": "stop",
-    "143": "stop"
+    "149": "stop"
    }
   },
   {
@@ -202,7 +202,7 @@
    "y": 30.6,
    "kind": "junction",
    "ctl": {
-    "133": "stop"
+    "148": "stop"
    }
   },
   {
@@ -211,7 +211,7 @@
    "y": 62.8,
    "kind": "junction",
    "ctl": {
-    "146": "stop"
+    "162": "stop"
    }
   },
   {
@@ -220,10 +220,10 @@
    "y": 113.9,
    "kind": "junction",
    "ctl": {
-    "173": "stop",
-    "187": "stop",
-    "188": "stop",
-    "190": "stop"
+    "185": "stop",
+    "201": "stop",
+    "202": "stop",
+    "204": "stop"
    }
   },
   {
@@ -239,7 +239,7 @@
    "y": 176,
    "kind": "junction",
    "ctl": {
-    "214": "stop"
+    "230": "stop"
    }
   },
   {
@@ -669,7 +669,7 @@
    "y": -274.3,
    "kind": "junction",
    "ctl": {
-    "143": "stop"
+    "149": "stop"
    }
   },
   {
@@ -678,7 +678,7 @@
    "y": -253.2,
    "kind": "junction",
    "ctl": {
-    "155": "stop"
+    "165": "stop"
    }
   },
   {
@@ -687,7 +687,7 @@
    "y": -234.2,
    "kind": "junction",
    "ctl": {
-    "163": "stop"
+    "175": "stop"
    }
   },
   {
@@ -833,9 +833,9 @@
    "y": 865.5,
    "kind": "junction",
    "ctl": {
-    "167": "stop",
-    "209": "stop",
-    "224": "stop"
+    "216": "stop",
+    "225": "stop",
+    "240": "stop"
    }
   },
   {
@@ -851,8 +851,8 @@
    "y": 1052.4,
    "kind": "junction",
    "ctl": {
-    "218": "stop",
-    "227": "stop"
+    "234": "stop",
+    "243": "stop"
    }
   },
   {
@@ -867,7 +867,7 @@
    "y": 232.3,
    "kind": "junction",
    "ctl": {
-    "226": "stop"
+    "242": "stop"
    }
   },
   {
@@ -883,7 +883,7 @@
    "y": -33.6,
    "kind": "junction",
    "ctl": {
-    "201": "stop"
+    "217": "stop"
    }
   },
   {
@@ -934,7 +934,7 @@
    "y": 869.7,
    "kind": "junction",
    "ctl": {
-    "195": "stop"
+    "209": "stop"
    }
   },
   {
@@ -968,6 +968,12 @@
    "kind": "junction"
   },
   {
+   "id": "o138",
+   "x": 695.6,
+   "y": -140.5,
+   "kind": "junction"
+  },
+  {
    "id": "o139",
    "x": 1344.9,
    "y": 263.9,
@@ -980,7 +986,7 @@
    "y": 1600.5,
    "kind": "junction",
    "ctl": {
-    "145": "stop"
+    "151": "stop"
    }
   },
   {
@@ -989,8 +995,8 @@
    "y": 926.7,
    "kind": "junction",
    "ctl": {
-    "209": "stop",
-    "218": "stop"
+    "225": "stop",
+    "234": "stop"
    }
   },
   {
@@ -1058,7 +1064,7 @@
    "y": 1693.5,
    "kind": "junction",
    "ctl": {
-    "184": "stop"
+    "198": "stop"
    }
   },
   {
@@ -1067,7 +1073,7 @@
    "y": 1160.7,
    "kind": "junction",
    "ctl": {
-    "203": "stop"
+    "219": "stop"
    }
   },
   {
@@ -1155,6 +1161,48 @@
    "name": "Turnaround roundabout"
   },
   {
+   "id": "o165",
+   "x": 507.1,
+   "y": 291.3,
+   "kind": "junction"
+  },
+  {
+   "id": "o166",
+   "x": 612.6,
+   "y": 324.9,
+   "kind": "junction"
+  },
+  {
+   "id": "o167",
+   "x": 828.8,
+   "y": 742.3,
+   "kind": "junction"
+  },
+  {
+   "id": "o168",
+   "x": 408.6,
+   "y": 610.4,
+   "kind": "junction"
+  },
+  {
+   "id": "o169",
+   "x": 574.9,
+   "y": 433.2,
+   "kind": "junction"
+  },
+  {
+   "id": "o170",
+   "x": 938.5,
+   "y": 776.7,
+   "kind": "junction"
+  },
+  {
+   "id": "o171",
+   "x": 473,
+   "y": 401.6,
+   "kind": "junction"
+  },
+  {
    "id": "hw_ring",
    "x": 3877.7,
    "y": 117.8,
@@ -1172,18 +1220,17 @@
   },
   {
    "id": "pal_gate",
-   "x": 3877.7,
+   "x": 1877.7,
    "y": -202.2,
    "kind": "junction",
    "name": "Qasr Hisan al-Mamu gate junction",
    "ctl": {
-    "237": "stop",
-    "243": "stop"
+    "253": "stop"
    }
   },
   {
    "id": "pal_end",
-   "x": 4052.7,
+   "x": 2052.7,
    "y": -202.2,
    "kind": "end",
    "nowall": true,
@@ -1207,7 +1254,7 @@
    "y": -202.2,
    "kind": "junction",
    "ctl": {
-    "243": "stop"
+    "259": "stop"
    }
   },
   {
@@ -1293,14 +1340,7 @@
    "type": "avenue3",
    "name": "Prince Sultan Road",
    "limit": 80,
-   "ar": "طريق الأمير سلطان",
-   "via": [
-    [
-     -1721.1,
-     2354.4
-    ]
-   ],
-   "r": 30
+   "ar": "طريق الأمير سلطان"
   },
   {
    "from": "o31",
@@ -1692,10 +1732,6 @@
     [
      -718.8,
      983.5
-    ],
-    [
-     -714.5,
-     1096.1
     ]
    ],
    "r": 30,
@@ -1849,14 +1885,7 @@
    "type": "avenue",
    "name": "Al Kayyal Street",
    "limit": 70,
-   "ar": "شارع الكيال",
-   "via": [
-    [
-     -610.4,
-     1125.6
-    ]
-   ],
-   "r": 30
+   "ar": "شارع الكيال"
   },
   {
    "from": "o42",
@@ -2882,14 +2911,11 @@
   },
   {
    "from": "o9",
-   "to": "o23",
+   "to": "o168",
    "type": "city",
    "name": "Nahdat Al Khalij Street",
    "limit": 40,
-   "ar": "شارع نهضة الخليج",
-   "bumps": [
-    325
-   ]
+   "ar": "شارع نهضة الخليج"
   },
   {
    "from": "o9",
@@ -2961,6 +2987,22 @@
    "ar": "شارع الأنشودة"
   },
   {
+   "from": "o168",
+   "to": "o70",
+   "type": "city",
+   "name": "Abdullah Ibn Galawi Street",
+   "limit": 40,
+   "ar": "شارع عبد الله بن جلوي"
+  },
+  {
+   "from": "o168",
+   "to": "o171",
+   "type": "city",
+   "name": "Nahdat Al Khalij Street",
+   "limit": 40,
+   "ar": "شارع نهضة الخليج"
+  },
+  {
    "from": "o98",
    "to": "o97",
    "type": "avenue",
@@ -2975,6 +3017,22 @@
    "name": "Ibrahim Amin Foudah Street",
    "limit": 70,
    "ar": "شارع إبراهيم آمين فودة"
+  },
+  {
+   "from": "o171",
+   "to": "o75",
+   "type": "city",
+   "name": "Ali Al Harithi",
+   "limit": 40,
+   "ar": "شارع علي الحارثي"
+  },
+  {
+   "from": "o171",
+   "to": "o165",
+   "type": "city",
+   "name": "Nahdat Al Khalij Street",
+   "limit": 40,
+   "ar": "شارع نهضة الخليج"
   },
   {
    "from": "o22",
@@ -3004,11 +3062,30 @@
    "ar": "شارع إبراهيم آمين فودة"
   },
   {
+   "from": "o165",
+   "to": "o56",
+   "type": "city",
+   "name": "Rawdat Al Khalij Street",
+   "limit": 40,
+   "ar": "شارع روضة الخليج"
+  },
+  {
+   "from": "o165",
+   "to": "o23",
+   "type": "city",
+   "name": "Nahdat Al Khalij Street",
+   "limit": 40,
+   "ar": "شارع نهضة الخليج"
+  },
+  {
    "from": "o22",
    "to": "o94",
    "type": "city",
    "name": "Nahdat Al Fikr",
    "limit": 40,
+   "bumps": [
+    130
+   ],
    "ar": "شارع نهضة الفكر"
   },
   {
@@ -3025,28 +3102,14 @@
    "type": "city",
    "name": "Al Kayyal Street",
    "limit": 50,
-   "ar": "شارع الكيال",
-   "bumps": [
-    182
-   ]
+   "ar": "شارع الكيال"
   },
   {
    "from": "o125",
-   "to": "o24",
+   "to": "o169",
    "type": "city",
    "name": "Nahdat Al Umma",
    "limit": 40,
-   "via": [
-    [
-     574.9,
-     433.2
-    ],
-    [
-     612.6,
-     325
-    ]
-   ],
-   "r": 18,
    "ar": "شارع نهضة الأمة"
   },
   {
@@ -3101,6 +3164,22 @@
    ]
   },
   {
+   "from": "o169",
+   "to": "o171",
+   "type": "city",
+   "name": "Ali Al Harithi",
+   "limit": 40,
+   "ar": "شارع علي الحارثي"
+  },
+  {
+   "from": "o169",
+   "to": "o166",
+   "type": "city",
+   "name": "Nahdat Al Umma",
+   "limit": 40,
+   "ar": "شارع نهضة الأمة"
+  },
+  {
    "from": "o148",
    "to": "o158",
    "type": "avenue",
@@ -3135,9 +3214,6 @@
     ]
    ],
    "r": 30,
-   "crossings": [
-    73
-   ],
    "ar": "شارع ينبع"
   },
   {
@@ -3157,15 +3233,31 @@
    "ar": "شارع الأمير محمد بن عبدالعزيز"
   },
   {
+   "from": "o166",
+   "to": "o165",
+   "type": "city",
+   "name": "Rawdat Al Khalij Street",
+   "limit": 40,
+   "ar": "شارع روضة الخليج"
+  },
+  {
+   "from": "o166",
+   "to": "o24",
+   "type": "city",
+   "name": "Nahdat Al Umma",
+   "limit": 40,
+   "crossings": [
+    165
+   ],
+   "ar": "شارع نهضة الأمة"
+  },
+  {
    "from": "o153",
    "to": "o97",
    "type": "avenue3",
    "name": "Hamad Al Haqil Street",
    "limit": 80,
-   "ar": "شارع حمد الحقيل",
-   "crossings": [
-    100
-   ]
+   "ar": "شارع حمد الحقيل"
   },
   {
    "from": "o127",
@@ -3188,6 +3280,9 @@
     ]
    ],
    "r": 18,
+   "bumps": [
+    112
+   ],
    "ar": "شارع يقظة الفكر"
   },
   {
@@ -3229,8 +3324,24 @@
    "ar": "شارع الأمير محمد الفيصل"
   },
   {
+   "from": "o138",
+   "to": "o135",
+   "type": "city",
+   "name": "Al Mustaqbal Azzahir",
+   "limit": 40,
+   "ar": "شارع المستقبل الزاهر"
+  },
+  {
+   "from": "o138",
+   "to": "o133",
+   "type": "city",
+   "name": "Al Mustaqbal Al Mudi",
+   "limit": 40,
+   "ar": "شارع المستقبل المضيء"
+  },
+  {
    "from": "o57",
-   "to": "o56",
+   "to": "o166",
    "type": "city",
    "name": "Rawdat Al Khalij Street",
    "limit": 40,
@@ -3254,7 +3365,7 @@
   },
   {
    "from": "o96",
-   "to": "o135",
+   "to": "o138",
    "type": "city",
    "name": "Al Mustaqbal Azzahir",
    "limit": 40,
@@ -3277,7 +3388,7 @@
   },
   {
    "from": "o69",
-   "to": "o70",
+   "to": "o168",
    "type": "city",
    "name": "Abdullah Ibn Galawi Street",
    "limit": 40,
@@ -3286,15 +3397,14 @@
     [
      628,
      679.3
-    ],
-    [
-     301.7,
-     576.9
     ]
    ],
    "r": 18,
    "bumps": [
-    249
+    149
+   ],
+   "crossings": [
+    199
    ]
   },
   {
@@ -3307,21 +3417,11 @@
   },
   {
    "from": "o69",
-   "to": "o115",
+   "to": "o167",
    "type": "city",
    "name": "Abdullah Ibn Galawi Street",
    "limit": 40,
-   "ar": "شارع عبد الله بن جلوي",
-   "via": [
-    [
-     828.8,
-     742.3
-    ]
-   ],
-   "r": 18,
-   "crossings": [
-    271
-   ]
+   "ar": "شارع عبد الله بن جلوي"
   },
   {
    "from": "o146",
@@ -3372,7 +3472,7 @@
   },
   {
    "from": "o10",
-   "to": "o129",
+   "to": "o167",
    "type": "city",
    "name": "Al Angham",
    "limit": 40,
@@ -3445,15 +3545,12 @@
   },
   {
    "from": "o76",
-   "to": "o75",
+   "to": "o169",
    "type": "city",
    "name": "Ali Al Harithi",
    "limit": 40,
    "bumps": [
-    196
-   ],
-   "crossings": [
-    262
+    99
    ],
    "ar": "شارع علي الحارثي"
   },
@@ -3493,6 +3590,9 @@
     ]
    ],
    "r": 18,
+   "crossings": [
+    125
+   ],
    "ar": "شارع نهضة القلم"
   },
   {
@@ -3518,6 +3618,22 @@
    "name": "Rawdat Al Khalij Street",
    "limit": 40,
    "ar": "شارع روضة الخليج"
+  },
+  {
+   "from": "o167",
+   "to": "o129",
+   "type": "city",
+   "name": "Al Angham",
+   "limit": 40,
+   "ar": "شارع الأنغام"
+  },
+  {
+   "from": "o167",
+   "to": "o170",
+   "type": "city",
+   "name": "Abdullah Ibn Galawi Street",
+   "limit": 40,
+   "ar": "شارع عبد الله بن جلوي"
   },
   {
    "from": "o144",
@@ -3569,8 +3685,8 @@
     ]
    ],
    "r": 18,
-   "crossings": [
-    123
+   "bumps": [
+    92
    ],
    "ar": "شارع نهضة الأدب"
   },
@@ -3653,7 +3769,7 @@
   },
   {
    "from": "o131",
-   "to": "o132",
+   "to": "o170",
    "type": "city",
    "name": "Thabet bin Alnomaan",
    "limit": 40,
@@ -3732,6 +3848,22 @@
      "len": 22
     }
    ]
+  },
+  {
+   "from": "o170",
+   "to": "o132",
+   "type": "city",
+   "name": "Thabet bin Alnomaan",
+   "limit": 40,
+   "ar": "شارع ثابت بن النعمان"
+  },
+  {
+   "from": "o170",
+   "to": "o115",
+   "type": "city",
+   "name": "Abdullah Ibn Galawi Street",
+   "limit": 40,
+   "ar": "شارع عبد الله بن جلوي"
   },
   {
    "from": "o134",
@@ -4019,9 +4151,6 @@
      "at": 306,
      "len": 22
     }
-   ],
-   "crossings": [
-    190
    ]
   },
   {
@@ -4066,9 +4195,6 @@
      "at": 193,
      "len": 22
     }
-   ],
-   "crossings": [
-    123
    ]
   },
   {
@@ -4085,14 +4211,7 @@
    "type": "avenue3",
    "name": "Al Sayyedah Khadejah St.",
    "limit": 80,
-   "ar": "شارع السيدة خديجة",
-   "via": [
-    [
-     1441.3,
-     299.3
-    ]
-   ],
-   "r": 30
+   "ar": "شارع السيدة خديجة"
   },
   {
    "from": "o161",
@@ -4111,10 +4230,7 @@
      220
     ]
    ],
-   "r": 30,
-   "crossings": [
-    89
-   ]
+   "r": 30
   },
   {
    "from": "o160",
@@ -4150,6 +4266,9 @@
      "at": 222,
      "len": 22
     }
+   ],
+   "crossings": [
+    140
    ]
   },
   {
@@ -4323,7 +4442,7 @@
    ]
   },
   {
-   "from": "hw_ring",
+   "from": "o163",
    "to": "pal_gate",
    "type": "avenue",
    "name": "Palace Road",
@@ -4386,7 +4505,7 @@
    "practice": true
   },
   {
-   "from": "pal_gate",
+   "from": "hw_ring",
    "to": "pr2",
    "type": "rural",
    "name": "Practice access",
@@ -4396,8 +4515,8 @@
   }
  ],
  "spawn": {
-  "road": 236,
-  "at": 230,
+  "road": 252,
+  "at": 150,
   "dir": -1
  },
  "reserved": [
@@ -4410,7 +4529,7 @@
   },
   {
    "kind": "palace",
-   "x": 3902.7,
+   "x": 1902.7,
    "y": -342.2,
    "w": 585,
    "h": 280
@@ -4433,7 +4552,7 @@
    "name": "Qasr Hisan al-Mamu",
    "ar": "قصر حسان المامو",
    "star": true,
-   "road": 237,
+   "road": 253,
    "at": 110,
    "dir": 1
   },
@@ -4442,7 +4561,7 @@
    "kind": "mosque",
    "name": "Mosque on Nahdat Alruqi",
    "ar": "مسجد",
-   "road": 214,
+   "road": 230,
    "at": 221,
    "dir": -1
   },
@@ -4460,7 +4579,7 @@
    "kind": "school",
    "name": "School on Hamad Al Haqil Street",
    "ar": "المدرسة الثامنة عشر المتوسطة",
-   "road": 169,
+   "road": 181,
    "at": 130,
    "dir": -1
   },
@@ -4469,7 +4588,7 @@
    "kind": "hospital",
    "name": "Dr.Maha Dahlan Clinics",
    "ar": "عيادات الدكتورة مها دحلان",
-   "road": 164,
+   "road": 176,
    "at": 313,
    "dir": -1
   },
@@ -4523,7 +4642,7 @@
    "kind": "fuel",
    "name": "Al Quds Station",
    "ar": "محطة القدس",
-   "road": 225,
+   "road": 241,
    "at": 336,
    "dir": -1
   },
@@ -4541,7 +4660,7 @@
    "kind": "market",
    "name": "Edmark Intl",
    "ar": "إيدمارك",
-   "road": 179,
+   "road": 191,
    "at": 59,
    "dir": -1
   },
@@ -4550,7 +4669,7 @@
    "kind": "road",
    "name": "Makkah Road (east)",
    "ar": "طريق مكة",
-   "road": 234,
+   "road": 250,
    "at": 600,
    "dir": 1
   }
