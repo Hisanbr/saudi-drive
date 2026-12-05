@@ -2,6 +2,15 @@
 
 > ## ROAD TO v1.0 (owner approved 4 Dec 2026, **standing approval** for all steps: push to main, Android builds, doc updates, OSM file + Drive sounds when needed)
 > New chat: say **"Continue Rukhsa"** → read this box and AI_HANDOVER.md, then **do NOT start working**: give the owner a short status + the plan for the next step and **wait** — the owner discusses first and then says when to start (owner rule, 4 Dec 2026).
+> **STATUS 5 Dec 2026 16:44 — NEXT CHAT START HERE.** g5-a (v0.90) is on the phone-check list (owner on the move). Owner approved this
+> split (an exception to "no parts"): **while he hasn't checked yet, do only work that doesn't depend on the check, on a BRANCH
+> `v095-sound` (NOT main: a push to main makes a content patch and the in-game updater would offer it mid-test).** In the new chat:
+> give a short status, wait for "go", then do (A) **sound pack**: real CC0 recordings per car — engine start, idle, low/high rev
+> loops, shut-off — plus indicator tick, belt / gear / door clicks, the 4 horns (licences listed in the v0.85 notes; owner attaches
+> any file only reachable behind a login, in ONE list); wire them per car (cars.js sound), tests; (B) **note 20 redesign PLAN only**
+> (HUD, buttons, cards, dash: layout spec + mock-up pictures for the owner to approve; lighter to draw). After the owner's phone
+> check (his notes + speed test line): fix what he reports, speed work from the line, build the redesign, then merge `v095-sound`
+> into main as one update.
 > **Owner rule (4 Dec 2026, 21:36): never sit idle waiting for an approval.** Before starting a step, list and request every
 > outside access it needs (web pages to check, Drive files, downloads) in one go at the start; if something still blocks, park it
 > and carry on with the parts that don't depend on it, then come back. The owner is often busy and can't watch the session.
