@@ -40,7 +40,7 @@ var gps_sub := Label.new()
 var gps_kind := ""
 var mini: Control
 var map_btn := Button.new()
-var pulse := ColorRect.new()
+var pulse := Control.new()   # v0.90: three thin edge strips (the old full-screen layer cost ~4 ms a frame on the phone)
 var pulse_on := false
 var mapper: Control          # full-screen map (MapView)
 var mini_data := {}          # set by main: {net, x, y, a, route_pts}
@@ -156,7 +156,17 @@ void fragment() { if (length(lp - vec2(r)) > r) { discard; } }"""
 	root.add_child(map_btn)
 	# red pulse (owner N9): a thin band on the top and side edges only — never over the dash
 	pulse.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); pulse.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pulse.material = _pulse_mat(); hud.add_child(pulse); pulse.visible = false
+	hud.add_child(pulse); pulse.visible = false
+	var pm := _pulse_mat()
+	for side in 3:   # 0 top, 1 left, 2 right: only these strips are drawn
+		var r := ColorRect.new(); r.mouse_filter = Control.MOUSE_FILTER_IGNORE; r.material = pm
+		r.set_meta("side", side)
+		if side == 0:
+			r.anchor_right = 1.0; r.offset_bottom = 18.0
+		else:
+			r.anchor_left = 0.0 if side == 1 else 1.0; r.anchor_right = r.anchor_left; r.anchor_bottom = 0.8
+			r.offset_left = 0.0 if side == 1 else -22.0; r.offset_right = 22.0 if side == 1 else 0.0
+		pulse.add_child(r)
 	toasts.custom_minimum_size = Vector2(TW, 0); toasts.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	toasts.add_theme_constant_override("separation", 6)
 	hud.add_child(toasts)
@@ -175,7 +185,12 @@ void fragment() { if (length(lp - vec2(r)) > r) { discard; } }"""
 	hud.add_child(prox)
 	dash = Control.new(); dash.visible = false; dash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	dash.draw.connect(_draw_dash)
-	hud.add_child(dash)
+	# v0.90 (owner note 17): the cockpit dash sits UNDER the touch controls (layer 3 < controls 4), so buttons placed over
+	# it (quick look) stay visible and usable; it shows and hides with the HUD
+	var dl := CanvasLayer.new(); dl.layer = 3; add_child(dl)
+	var dhold := Control.new(); dhold.mouse_filter = Control.MOUSE_FILTER_IGNORE; dhold.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dl.add_child(dhold); dhold.add_child(dash)
+	hud.visibility_changed.connect(func(): dl.visible = hud.is_visible_in_tree())
 	edit_bar.visible = false
 	edit_bar.set_anchors_preset(Control.PRESET_CENTER_TOP); edit_bar.position = Vector2(-330, 56)
 	for pr in [["Smaller", "btn-"], ["Bigger", "btn+"], ["Fainter", "alpha-"], ["Stronger", "alpha+"], ["Dash −", "dash-"], ["Dash +", "dash+"], ["Reset", "layout-reset"], ["Done", "edit-done"]]:
@@ -297,7 +312,7 @@ func _draw_mini() -> void:
 	mini.draw_string(f, tr2.get_center() + Vector2(-w / 2, 4), "MAP", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1, 1, 1, 0.9))
 
 ## lays out the top row every frame (cheap: positions only). col_x = left edge of the icon buttons, left_top = top of the wheel group
-func layout_hud(col_x := -1.0, left_top := -1.0) -> void:
+func layout_hud(col_x := -1.0, left_top := -1.0, gears := Rect2()) -> void:
 	var W := root.size.x
 	var H := root.size.y
 	cockpit_on = G.SET.get("cam", "chase") == "cockpit" or G.SET.get("cam", "chase") == "driver"
@@ -312,6 +327,8 @@ func layout_hud(col_x := -1.0, left_top := -1.0) -> void:
 	map_btn.position = mini.position; map_btn.size = mini.size
 	map_btn.visible = hud.visible
 	var y := status.position.y + status.size.y + GAP
+	if gears.size.x > 0.0 and gears.position.x < W / 2 and gears.position.y < H * 0.4:
+		y = maxf(y, gears.end.y + GAP)   # v0.90: the gears strip sits under the panel; fps line and cards go below it
 	fps_lbl.position = Vector2(M + 2, y - 2)
 	if fps_lbl.visible:
 		y += 16.0
@@ -329,23 +346,38 @@ func _pulse_mat() -> ShaderMaterial:
 	var sh := Shader.new()
 	sh.code = """shader_type canvas_item;
 uniform float k = 0.0;
-uniform vec2 sz = vec2(1333.0, 600.0);
 void fragment() {
-	float dx = min(UV.x, 1.0 - UV.x) * sz.x;
-	float side = (1.0 - smoothstep(0.0, 20.0, dx)) * (1.0 - smoothstep(0.55, 0.8, UV.y));
-	float top = 1.0 - smoothstep(0.0, 16.0, UV.y * sz.y);
-	COLOR = vec4(0.95, 0.0, 0.0, max(side, top) * k);
+	// UV is inside each strip: the top strip fades downwards, the side strips fade inwards and towards the bottom
+	float top = 1.0 - UV.y;
+	COLOR = vec4(0.95, 0.0, 0.0, top * k);
 }"""
 	var m := ShaderMaterial.new(); m.shader = sh
 	return m
+
+var _side_mat: ShaderMaterial
+func _side_shader() -> ShaderMaterial:
+	if _side_mat == null:
+		var sh := Shader.new()
+		sh.code = """shader_type canvas_item;
+uniform float k = 0.0;
+uniform float flip = 0.0;
+void fragment() {
+	float dx = mix(UV.x, 1.0 - UV.x, flip);
+	COLOR = vec4(0.95, 0.0, 0.0, (1.0 - dx) * (1.0 - smoothstep(0.69, 1.0, UV.y)) * k);
+}"""
+		_side_mat = ShaderMaterial.new(); _side_mat.shader = sh
+	return _side_mat
 
 ## owner N9: fines above the limit make a thin band at the screen edges pulse red (uncomfortable, never over the dash)
 func set_pulse(on: bool, t: float) -> void:
 	pulse.visible = on
 	if on:
-		var pm := pulse.material as ShaderMaterial
-		pm.set_shader_parameter("sz", pulse.size)
-		pm.set_shader_parameter("k", 0.55 + 0.4 * (0.5 + 0.5 * sin(t * 4.0)))
+		var k := 0.55 + 0.4 * (0.5 + 0.5 * sin(t * 4.0))
+		for r in pulse.get_children():
+			var side: int = r.get_meta("side")
+			if side > 0 and not (r.material is ShaderMaterial and r.material.shader.code.contains("flip")):
+				r.material = _side_shader().duplicate(); r.material.set_shader_parameter("flip", 1.0 if side == 2 else 0.0)
+			(r.material as ShaderMaterial).set_shader_parameter("k", k)
 
 func set_hud(kmh: float, sel: String, engine: bool, limit: int, road: String) -> void:
 	_set_text(speed_lbl, "s", str(roundi(kmh)))
@@ -827,7 +859,7 @@ const OPTS := {
 	"cam": [["chase", "Chase"], ["cockpit", "Cockpit"], ["driver", "Driver's eye"]],
 	"mirror": [[true, "On"], [false, "Off"]], "sidemir": [[true, "On"], [false, "Off"]], "aids": [[true, "On"], [false, "Off"]],
 	"snd": [[true, "On"], [false, "Off"]], "vib": [["off", "Off"], ["light", "Light"], ["strong", "Strong"]],
-	"quality": [["auto", "Auto"], ["high", "High"], ["medium", "Medium"], ["low", "Low"], ["lowest", "Lowest"]],
+	"quality": [["auto", "Auto"], ["high", "High"], ["medium", "Medium"], ["low", "Low"], ["lowest", "Lowest"], ["minimum", "Minimum"]],
 	"tex": [["auto", "Auto (phone 1K, PC 2K)"], ["low", "Low (no download)"], ["medium", "Medium 1K"], ["high", "High 2K"]],
 	"carDetail": [["auto", "Auto (phone light)"], ["light", "Light"], ["full", "Full"]],
 	"time": [["day", "Day"], ["sunset", "Sunset"], ["night", "Night"]],
@@ -836,6 +868,7 @@ const OPTS := {
 	"map": [["real", "Real Jeddah · Al-Rawdah"], ["district", "Practice district"]],
 	"traffic": [["normal", "Normal"], ["busy", "Busy"], ["light", "Light"], ["off", "Off"]],
 	"dash": [["round", "Round"], ["twin", "Twin gauges"], ["bar", "Digital bar"], ["hidden", "Hidden"]],
+	"updates": [["auto", "Automatic"], ["off", "Off"]],
 	"pace": [["vsync", "Vsync (smooth)"], ["free60", "Vsync off · 60 cap"], ["adaptive", "Adaptive vsync"]],
 }
 
@@ -879,6 +912,8 @@ func show_tab(t: String) -> void:
 			_btn_row([["Main menu", "menu"]])
 			_opt_row("Map (restarts)", "map")
 			_opt_row("Traffic", "traffic")
+			_opt_row("Updates", "updates")
+			_btn_row([["Check for updates", "update-check"]])
 		"controls":
 			_opt_row("Steering control", "ctl"); _opt_row("Steering lock", "wlock"); _opt_row("Sensitivity", "steer")
 			_opt_row("Wheel return", "ret"); _opt_row("Wheel side", "side"); _opt_row("Tilt direction", "tiltInv")
@@ -892,6 +927,20 @@ func show_tab(t: String) -> void:
 		"graphics":
 			_opt_row("Quality", "quality"); _opt_row("Textures (restarts)", "tex"); _opt_row("Your car detail (restarts)", "carDetail")
 			_opt_row("Time of day", "time"); _opt_row("Show FPS", "fps"); _opt_row("Frame pacing", "pace")
+
+## v0.90: a question with two buttons (updates); on_yes runs on the first button
+func ask(title: String, text: String, yes: String, no: String, on_yes: Callable) -> void:
+	var p := PanelContainer.new()
+	var st := _panel_style(0.94); st.set_content_margin_all(16); p.add_theme_stylebox_override("panel", st)
+	p.set_anchors_preset(Control.PRESET_CENTER); p.custom_minimum_size = Vector2(minf(root.size.x * 0.7, 640), 0)
+	var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", 12); p.add_child(vb)
+	var t := Label.new(); t.text = title; t.add_theme_font_size_override("font_size", 20); vb.add_child(t)
+	var tx := Label.new(); tx.text = text; tx.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; vb.add_child(tx)
+	var row := HBoxContainer.new(); row.alignment = BoxContainer.ALIGNMENT_END; row.add_theme_constant_override("separation", 10); vb.add_child(row)
+	var nb := Button.new(); nb.text = no; nb.pressed.connect(func(): p.queue_free()); row.add_child(nb)
+	var yb := Button.new(); yb.text = yes; yb.pressed.connect(func(): p.queue_free(); on_yes.call()); row.add_child(yb)
+	root.add_child(p)
+	p.position = root.size / 2 - p.custom_minimum_size / 2 - Vector2(0, 60)
 
 ## a result box with selectable text (so the line can be copied) and an OK button
 func show_result(title: String, text: String) -> void:

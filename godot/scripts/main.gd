@@ -4,13 +4,14 @@ extends Node3D
 ## The loop runs like the web game's v0.35: each frame n = ceil(frameDt / STEP) equal physics steps (each <= 1/90 s),
 ## so every frame shows the true state (no judder).
 
-const BUILD := "g4-a"
+const BUILD := "g5-a"
 const STEP := 1.0 / 90.0
 const QUALITY := [   # 3D picture height in pixels (the screen's own size at most), fog / view distance, sun shadows (PC only)
 	{"name": "high", "h": 1080, "fog": 700.0, "shadow": true, "sd": 90.0},
 	{"name": "medium", "h": 900, "fog": 560.0, "shadow": true, "sd": 60.0},
 	{"name": "low", "h": 720, "fog": 460.0, "shadow": false, "sd": 0.0},
 	{"name": "lowest", "h": 540, "fog": 380.0, "shadow": false, "sd": 0.0},
+	{"name": "minimum", "h": 450, "fog": 340.0, "shadow": false, "sd": 0.0},   # v0.90: auto drops here only if "lowest" still misses 50 fps
 ]
 
 var net: Net
@@ -59,6 +60,7 @@ var reroute_t := 0.0
 var nav_marker: MeshInstance3D
 var fonts := {}
 var city_ms := 0
+var load_parts := {}   # v0.90: ms per loading stage (shown in the speed test line)
 var _slow_t := 0.0
 var _shown_signs := {}
 var _over_t := 0.0
@@ -94,34 +96,54 @@ func _ready() -> void:
 ## the city, the car and the sign pictures, built behind the menu (one stage per frame so the screen stays alive)
 func _load() -> void:
 	await get_tree().process_frame
+	var lt := {"t": Time.get_ticks_msec()}
+	var lap := func(k: String) -> void:
+		var t := Time.get_ticks_msec(); load_parts[k] = t - int(lt.t); lt.t = t
 	net = Net.new().build(G.map_data())
 	var tex: String = G.SET.get("tex", "auto")
 	if tex == "auto":
 		tex = "medium" if OS.has_feature("mobile") else "high"
+	lap.call("net")
 	world = World.new(); world.name = "World"; add_child(world)
+	var ck := cache_key(tex)
+	if ck != "":
+		world.cache_try(ck)
 	for st in 4:
 		world.build_stage(net, tex, st)
 		ui.set_loading(0.15 + 0.17 * (st + 1))
 		await get_tree().process_frame
+		lap.call("w%d" % st)
 	route = Route.new(net)
 	_make_car()
+	lap.call("car")
 	_make_traffic()
+	lap.call("traffic")
 	_setup_mirrors()
 	q_start = 2 if G.is_phone() else 0
 	_apply_quality(true)
 	_apply_time()
 	snd.on = G.SET.get("snd", true)
-	await world.signs.bake(self, fonts.bold, fonts.ar_bold)
+	lap.call("misc")
+	await world.signs.bake(self, fonts.bold, fonts.ar_bold, cache_key("signs"))
+	lap.call("signs")
 	_nav_marker()
 	ui.setup_map(net, route)
 	ui.mapper.go.connect(_on_map_go)
 	ui.mapper.closed.connect(func(): if state == "map": state = "play")
 	ui.mapper.clear_route.connect(func(): _route_clear())
+	lap.call("map")
 	city_ms = Time.get_ticks_msec()
 	_ready_done = true
+	_updater()
 	ui.set_loading(1.0)
 	if G.SET.get("_autostart", false):
 		G.SET.erase("_autostart"); _start()
+
+## v0.90: what the cached city / sign atlas depend on: this build (and content update), the map, textures, phone lighting
+func cache_key(tex: String) -> String:
+	if G.testing or OS.get_cmdline_user_args().has("nocache") or not G.SET.get("cache", true):
+		return ""
+	return ("%s-%s-%s-%s-%d-%d" % [G.build(BUILD), G.SET.get("map", "real"), tex, G.lite(), World.CACHE_V, JSON.stringify(G.map_data()).hash()]).md5_text().substr(0, 12)
 
 func _fonts() -> void:
 	## Arabic (Noto Sans Arabic, OFL) as a fallback of the default font: fine cards, STOP / قف, Arabic digits
@@ -141,7 +163,12 @@ func _make_car() -> void:
 	car = PlayerCar.new(); add_child(car)
 	car.setup(cdata, col, G.SET.get("carDetail", "auto"))
 	var keep := drive
+	if keep:
+		keep.rules.save_carry()
 	drive = Drive.new(net, world, cdata)
+	drive.rules.persist = not G.testing and not OS.get_cmdline_user_args().has("nocareer")
+	drive.rules.load_carry()
+	drive.rules.cleaned.connect(func(sar): ui.toast("Clean kilometre: −%d SAR off your fines" % sar, 2.2, "good"))
 	drive.toast.connect(func(t, s, k): ui.toast(t, s, k))
 	drive.accident.connect(func(w):
 		ui.toast("Accident! " + w + ".", 2.6, "bad"); snd.play("impact", -3.0))
@@ -215,6 +242,7 @@ func _start() -> void:
 # ---------------------------------------------------------------- loop
 var prof := {"steps": 0.0, "visuals": 0.0, "n": 0}
 var prof_last_ms := 0.0
+var lon_s := 0.0   # smoothed speed-up / braking feel for the cockpit eye
 func _process(delta: float) -> void:
 	_fps(delta)
 	if not _ready_done:
@@ -241,6 +269,7 @@ func _process(delta: float) -> void:
 func _step(dt: float) -> void:
 	ctl.step_keys(dt)
 	var sim := drive.sim
+	drive.rules.clean_tick(sim.v * dt)
 	# steering (web physics(): wheel return, tilt, buttons that build up)
 	if G.SET.get("ctl", "wheel") == "tilt":
 		_tilt_read()
@@ -292,7 +321,8 @@ func _visuals(delta: float) -> void:
 		ui.chip.visible = drive.offroad
 		ui.set_fines(drive.rules.total_min(), drive.rules.total_max(), drive.rules.RUN.mistakes.size())
 		ui.set_pulse(drive.rules.total_min() > int(G.tune("fines.pulseSar", 1500)), Time.get_ticks_msec() / 1000.0)
-		ui.layout_hud(ctl.right_column_x(), ctl.left_top())
+		ctl.gears_top = ui.status.position.y + ui.status.size.y + 8.0; ctl.gears_left = ui.status.position.x
+		ui.layout_hud(ctl.right_column_x(), ctl.left_top(), ctl.rects.gears.r if ctl.rects.has("gears") else Rect2())
 		_gps(delta)
 		_slow_t -= delta
 		if _slow_t <= 0.0:
@@ -349,17 +379,22 @@ func _camera(dt: float) -> void:
 		cam_a = null
 	if mode != "cockpit":
 		cam_b = null
+	car.lean = mode != "cockpit"
 	if mode == "cockpit":
 		cam.near = 0.05
 		var r := G.RT(sim.a)
 		cam_b = sim.a if cam_b == null else cam_b + G.wrapA(sim.a - cam_b) * (1.0 - exp(-16.0 * dt))
 		var f := G.F(sim.a)
 		var fl := G.F(cam_b + look_yaw)
-		var h := float(C.seat) + 0.06 + clampf(sim.feel_lon * 0.0025, -0.03, 0.03)
-		var cx := sim.x + f.x * 0.25 - r.x * 0.12
-		var cy := sim.y + f.y * 0.25 - r.y * 0.12
+		# v0.90 (owner notes 16 + 17): a steady eye on the car's centre line behind its own bonnet (per car), no body lean
+		# under it; the speed-up / braking dip is smoothed so the bonnet never jitters
+		lon_s += (sim.feel_lon - lon_s) * (1.0 - exp(-3.0 * dt))
+		var eye: Vector3 = car.bonnet_eye if car.bonnet_eye != null else Vector3(-0.12, float(C.seat) + 0.06, -0.25)
+		var h := eye.y + clampf(lon_s * 0.002, -0.02, 0.02)
+		var cx := sim.x + f.x * (-eye.z) + r.x * eye.x
+		var cy := sim.y + f.y * (-eye.z) + r.y * eye.x
 		cam.position = G.v3(cx, cy, h)
-		cam.look_at(G.v3(cx + fl.x * 20.0, cy + fl.y * 20.0, 0.35 + (h - float(C.seat) - 0.06)))
+		cam.look_at(G.v3(cx + fl.x * 20.0, cy + fl.y * 20.0, h - 0.62))
 	elif mode == "driver":
 		cam.near = 0.05
 		var eye := car.global_transform * car.seat
@@ -382,7 +417,7 @@ func _camera(dt: float) -> void:
 		drive.shake -= dt
 		var sh := drive.shake * 0.4
 		cam.position += Vector3(randf_range(-0.5, 0.5) * sh, randf_range(-0.5, 0.5) * sh, 0)
-	var rv := minf(1.0, absf(sim.v) / 35.0) * (0.006 if mode == "chase" else 0.004)
+	var rv := minf(1.0, absf(sim.v) / 35.0) * (0.006 if mode == "chase" else (0.0012 if mode == "cockpit" else 0.004))
 	var tt := Time.get_ticks_msec() / 1000.0
 	cam.position.y += sin(tt * 37.0) * rv + sin(tt * 23.7) * rv * 0.6
 	cam.rotate_object_local(Vector3.FORWARD, -clampf(sim.feel_lat * (0.004 if mode == "chase" else 0.0025), -0.04, 0.04))
@@ -618,9 +653,14 @@ func _on_tap(what: String, arg) -> void:
 			G.SET.fps = not G.SET.get("fps", false); test_x4 = false
 			ui.toast("Test mode: FPS shown. Key F4 = x4 speed." if G.SET.fps else "Test mode off", 2.0)
 
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_GO_BACK_REQUEST] and drive:
+		drive.rules.save_carry()
+
 func _toggle_pause() -> void:
 	if state == "play":
-		state = "pause"; ctl.release_all(); ui.show_pause(BUILD)
+		drive.rules.save_carry()
+		state = "pause"; ctl.release_all(); ui.show_pause(G.build(BUILD)); _offer_update()
 	elif state == "pause":
 		state = "play"; ui.show_play(); _tilt_zero(); G.save_settings()
 
@@ -670,11 +710,14 @@ func _on_action(name: String, arg) -> void:
 			if state == "play":
 				state = "map"; ctl.release_all()
 				ui.mapper.open_at(Vector2(drive.sim.x, drive.sim.y), drive.sim.a, route_pts)
-		"menu": _menu()
+		"menu": _menu(); _offer_update()
+		"update-check":
+			if upd:
+				upd.check(true)
 		"edit":
 			state = "edit"; ui.pause.visible = false; ui.edit_bar.visible = true; ctl.visible = true; ctl.editing = true
 		"edit-done":
-			ctl.editing = false; ui.edit_bar.visible = false; G.save_settings(); state = "pause"; ui.show_pause(BUILD)
+			ctl.editing = false; ui.edit_bar.visible = false; G.save_settings(); state = "pause"; ui.show_pause(G.build(BUILD))
 		"btn+", "btn-":
 			G.SET.btnSize = clampf(float(G.SET.get("btnSize", 1.0)) + (0.1 if name == "btn+" else -0.1), 0.6, 1.6)
 		"alpha+", "alpha-":
@@ -701,17 +744,44 @@ func _on_action(name: String, arg) -> void:
 					if traffic.on and state != "menu":
 						traffic.reset_all()
 
+# ---------------------------------------------------------------- v0.90 updates (scripts/updater.gd, scripts/boot.gd)
+var upd: Updater
+var pending_update := ""
+var told_app := ""
+func _updater() -> void:
+	upd = Updater.new(); upd.app_build = BUILD; add_child(upd)
+	upd.info.connect(func(t): ui.show_result("Updates", t))
+	upd.ready_to_apply.connect(func(b):
+		pending_update = b
+		if state in ["menu", "pause"]:
+			_offer_update())
+	upd.new_app.connect(func(url, b):
+		if told_app == b or url == "":
+			return
+		told_app = b
+		ui.ask("New app version", "Version %s needs a new app install (the engine changed). Download it from the release page; your settings and progress stay." % b,
+			"Open the page", "Later", func(): OS.shell_open(url)))
+	if G.SET.get("updates", "auto") == "auto":
+		upd.check(false)
+
+## shown only in the menu or the pause menu — never while driving
+func _offer_update() -> void:
+	if pending_update == "":
+		return
+	var b := pending_update
+	pending_update = ""
+	ui.ask("Update %s ready" % b, "It is downloaded and installs the next time you open the game.",
+		"Close the game now", "Later", func(): G.save_settings(); get_tree().quit())
+
 # ---------------------------------------------------------------- one-tap speed test (pause -> Drive -> Speed test)
 ## The car drives itself along fixed stretches (no input needed) while each phase is timed. Result: one line to send.
-## Phases: city at your quality · city at "lowest" · city with only the roads (scenery hidden) · desert highway.
-## 5th column: frame pacing for that phase ("" = your setting) — the fps switch: the same city with vsync off + 60 cap and adaptive
-## 6th column (v0.75, to pinpoint the 34 fps wall): "hud" = 3D off, only the HUD + controls drawn · "nohud" = 3D only ·
-## "half" = 3D drawn at half the pixels · "bare" = no shadows, no fog, no sky (plain colour)
-const BENCH := [["City", -1, true, 9.0, "", ""], ["City vsync off 60", -1, true, 7.0, "free60", ""], ["City adaptive", -1, true, 7.0, "adaptive", ""],
-	["City lowest", 3, true, 7.0, "", ""], ["Roads only", 3, false, 6.0, "", ""], ["Highway", -1, true, 8.0, "", ""],
-	["3D off (HUD only)", -1, true, 6.0, "", "hud"], ["HUD off (3D only)", -1, true, 6.0, "", "nohud"],
-	["3D at 50 % scale", -1, true, 6.0, "", "half"], ["No shadows/fog/sky", -1, true, 6.0, "", "bare"],
-	["City + traffic", -1, true, 9.0, "", "traffic"]]   # v0.85: the same city with the traffic around you
+## v0.90 phases (g4-a showed the wall is pixels: 3D at half scale = 60 fps): city at your quality · the real play view (controls
+## drawn too) · city at the new "minimum" level · 3D only / 2D only · no fog and sky · cockpit with mirrors · traffic · highway.
+## 5th column: frame pacing ("" = your setting). 6th column: "ctl" controls drawn, "nohud" 3D only, "hud" 2D only, "bare" no fog/sky,
+## "cockpit" cockpit camera + mirrors, "traffic" traffic around you.
+const BENCH := [["City", -1, true, 8.0, "", ""], ["Play view", -1, true, 7.0, "", "ctl"], ["City minimum", 4, true, 7.0, "", "ctl"],
+	["3D only", -1, true, 6.0, "", "nohud"], ["2D only", -1, true, 6.0, "", "hud"], ["No fog/sky", -1, true, 6.0, "", "bare"],
+	["Cockpit + mirrors", -1, true, 7.0, "", "cockpit"], ["City + traffic", -1, true, 8.0, "", "traffic"], ["Highway", -1, true, 7.0, "", "ctl"]]
 func _bench_start() -> void:
 	if state == "pause":
 		_toggle_pause()
@@ -761,9 +831,8 @@ func _bench_mode(m: String) -> void:
 	var vp := get_viewport()
 	vp.disable_3d = m == "hud"
 	ui.hud.visible = m != "nohud"
-	ctl.visible = m == "hud"    # HUD only: the controls are drawn too (all the 2D a frame normally has)
-	if m == "half":
-		vp.scaling_3d_scale = render_scale() * 0.5
+	ctl.visible = m in ["hud", "ctl", "cockpit", "traffic"]    # the controls are drawn as in play (2D only = all the 2D a frame has)
+	G.SET.cam = "cockpit" if m == "cockpit" else "chase"
 	if not bench.has("env0"):
 		bench.env0 = {"bg": atmos.env.background_mode, "fog": atmos.env.fog_enabled, "sh": atmos.sun.shadow_enabled}
 	var e0: Dictionary = bench.env0
@@ -793,6 +862,12 @@ func _bench_step(delta: float) -> void:
 	if b.t >= b.dur:
 		_bench_next()
 
+func _load_parts_text() -> String:
+	var o: Array = []
+	for k in load_parts:
+		o.append("%s %.1f" % [k, load_parts[k] / 1000.0])
+	return " ".join(o)
+
 func _hz_text() -> String:
 	var hz := DisplayServer.screen_get_refresh_rate()
 	return ("%d Hz" % roundi(hz)) if hz > 1.0 and hz < 1000.0 else "? Hz"
@@ -810,7 +885,7 @@ func _bench_end() -> void:
 	G.SET.cam = bench.cam0
 	var fr := maxf(float(bench.get("frames", 1)), 1.0)
 	var ws := DisplayServer.window_get_size()
-	var line := "%s · CPU %.1f ms · GPU %.1f ms · screen %dx%d %s · pace %s · menu %.1f s · city %.1f s · %s" % [" · ".join(bench.res), bench.get("cpu", 0.0) / fr, bench.get("gpu", 0.0) / fr, ws.x, ws.y, _hz_text(), G.SET.get("pace", "vsync"), load_ms / 1000.0, city_ms / 1000.0, BUILD]
+	var line := "%s · CPU %.1f ms · GPU %.1f ms · screen %dx%d %s · pace %s · menu %.1f s · city %.1f s (%s) · %s" % [" · ".join(bench.res), bench.get("cpu", 0.0) / fr, bench.get("gpu", 0.0) / fr, ws.x, ws.y, _hz_text(), G.SET.get("pace", "vsync"), load_ms / 1000.0, city_ms / 1000.0, _load_parts_text(), BUILD]
 	bench.line = line
 	print("SPEEDTEST ", line)
 	state = "play"; ctl.visible = true; ui.show_play()

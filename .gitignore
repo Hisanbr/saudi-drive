@@ -12,3 +12,5 @@ godot/.godot/
 godot/build/
 __pycache__/
 node_modules
+godot/version.json
+godot/tests/_timing*.gd

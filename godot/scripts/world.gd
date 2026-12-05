@@ -7,6 +7,7 @@ extends Node3D
 
 const CHUNK := 250.0
 var net: Net
+var corners_clipped := 0   # v0.90: fillets shrunk so they stay off every arm's lanes
 var corners: Array = []      # rounded junction corners {c: Vector2, R, W} (the kerb physics uses them)
 var solids: Array = []       # walls at dead ends {x, y, a, w, d}
 var reserved: Array = []     # Rect2 areas kept free of ordinary buildings (palace grounds, practice lot)
@@ -27,12 +28,14 @@ class MB:
 	## mesh builder: quads into per-cell arrays (x, y map coords -> Vector3(x, h, -y)); uv = world metres
 	var cells := {}
 	var colored := false
+	static var off := false
 	func _cell(x: float, y: float) -> Array:
 		var k := Vector2i(floori(x / 250.0), floori(y / 250.0))
 		if not cells.has(k):
 			cells[k] = [PackedVector3Array(), PackedVector2Array(), PackedColorArray(), PackedVector3Array()]
 		return cells[k]
 	func quad(a: Vector2, b: Vector2, c: Vector2, d: Vector2, h: float, col := Color.WHITE) -> void:
+		if off: return
 		var m := _cell(a.x, a.y)
 		var Q := [a, b, c, a, c, d]
 		if (b - a).cross(c - a) + (c - a).cross(d - a) < 0.0:   # keep every flat face wound the same way (faces up)
@@ -40,6 +43,7 @@ class MB:
 		for q in Q:
 			m[0].append(Vector3(q.x, h, -q.y)); m[1].append(Vector2(q.x, -q.y)); m[2].append(col); m[3].append(Vector3.UP)
 	func vquad(a: Vector2, b: Vector2, h0: float, h1: float, col := Color.WHITE) -> void:
+		if off: return
 		## vertical face from a to b, heights h0..h1
 		var m := _cell(a.x, a.y)
 		var n := Vector3(b.y - a.y, 0, b.x - a.x).normalized()
@@ -47,6 +51,7 @@ class MB:
 		for i in [0, 1, 2, 0, 2, 3]:
 			m[0].append(P[i]); m[1].append(Vector2(P[i].x + P[i].z, P[i].y)); m[2].append(col); m[3].append(n)
 	func vquad_uv(a: Vector2, b: Vector2, h0: float, h1: float, uv: Rect2, n2: Vector2) -> void:
+		if off: return
 		## vertical textured face a -> b (a = viewer's left), uv = atlas cell
 		var m := _cell(a.x, a.y)
 		var n := Vector3(n2.x, 0, -n2.y)
@@ -55,6 +60,7 @@ class MB:
 		for i in [0, 1, 2, 0, 2, 3]:
 			m[0].append(P[i]); m[1].append(U[i]); m[2].append(Color.WHITE); m[3].append(n)
 	func tri(a: Vector2, b: Vector2, c: Vector2, h: float, col := Color.WHITE) -> void:
+		if off: return
 		var m := _cell(a.x, a.y)
 		var Q := [a, b, c] if (b - a).cross(c - a) >= 0.0 else [a, c, b]
 		for q in Q:
@@ -135,6 +141,8 @@ func _make_mats() -> void:
 	pool.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; pool.albedo_texture = _pool_tex(); pool.albedo_color = Color(1.0, 0.78, 0.45, 0.55)
 	pool.no_depth_test = false; pool.render_priority = 1
 	mats.pool = pool
+	for k in mats:   # v0.90: the cached city finds its live materials again by these names
+		(mats[k] as Material).resource_name = "w:" + k
 
 func _pool_tex() -> ImageTexture:
 	var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
@@ -236,6 +244,90 @@ func kerb(mb: MB, p0: Vector2, p1: Vector2, a: float, l: float, r: float, h: flo
 		mb.vquad(off2(A, a, o), off2(B, a, o), 0.0, h, col)
 
 # ---------------------------------------------------------------- build
+# ---------------------------------------------------------------- v0.90 city cache
+## The meshes of roads, signs, buildings, palms and lamps are saved once (user://cache) and loaded the next time:
+## the road logic (corners, kerbs, signs list, lights) is still worked out every start, only the drawing is skipped.
+const CACHE_V := 1
+var _restore: Node = null     # the cached city meshes (set by cache_try before stage 0)
+var _static_from := 0
+var cache_path := ""
+
+func cache_try(key: String) -> bool:
+	DirAccess.make_dir_recursive_absolute("user://cache")
+	cache_path = "user://cache/world-%s.scn" % key
+	if not FileAccess.file_exists(cache_path):
+		return false
+	var ps = ResourceLoader.load(cache_path, "", ResourceLoader.CACHE_MODE_IGNORE)
+	if ps is PackedScene:
+		_restore = (ps as PackedScene).instantiate()
+		if _restore and _restore.get_child_count() < 3:   # broken / empty cache: build as usual
+			_restore.free(); _restore = null
+	return _restore != null
+
+func _cache_restore() -> void:
+	var by := {}
+	for k in mats:
+		by["w:" + k] = mats[k]
+	if signs.mat:
+		by["s:plate"] = signs.mat; by["s:back"] = signs.back_mat
+	rng.state = int(_restore.get_meta("rng", rng.state))
+	stats = _restore.get_meta("stats", stats)
+	for c in _restore.get_children():
+		_own(c, null); c.owner = null
+		_restore.remove_child(c); add_child(c)
+		_remap(c, by)
+	var lp := get_node_or_null("LampPools")
+	if lp:
+		for c in lp.get_children():
+			light_pools.append(c)
+	_restore.free(); _restore = null
+
+static func _remap(n: Node, by: Dictionary) -> void:
+	var mesh: Mesh = null
+	if n is MeshInstance3D:
+		mesh = (n as MeshInstance3D).mesh
+	elif n is MultiMeshInstance3D and (n as MultiMeshInstance3D).multimesh:
+		mesh = (n as MultiMeshInstance3D).multimesh.mesh
+	if n is GeometryInstance3D and (n as GeometryInstance3D).material_override and by.has((n as GeometryInstance3D).material_override.resource_name):
+		(n as GeometryInstance3D).material_override = by[(n as GeometryInstance3D).material_override.resource_name]
+	if mesh:
+		for i in mesh.get_surface_count():
+			var m := mesh.surface_get_material(i)
+			if m and by.has(m.resource_name):
+				mesh.surface_set_material(i, by[m.resource_name])
+	for c in n.get_children():
+		_remap(c, by)
+
+## after stage 2: save the meshes made in stages 1–2 (one time, ~1 s)
+func _cache_save() -> void:
+	if cache_path == "" or logic_only:
+		return
+	var holder := Node3D.new()
+	var kids: Array = []
+	for i in range(_static_from, get_child_count()):
+		kids.append(get_child(i))
+	for c in kids:
+		remove_child(c); holder.add_child(c)
+		c.owner = holder
+		_own(c, holder)
+	holder.set_meta("rng", rng.state); holder.set_meta("stats", stats)
+	var ps := PackedScene.new()
+	var ok := ps.pack(holder) == OK and ResourceSaver.save(ps, cache_path, ResourceSaver.FLAG_COMPRESS) == OK
+	for c in kids:
+		_own(c, null); c.owner = null
+		holder.remove_child(c); add_child(c)
+	holder.free()
+	for f in DirAccess.get_files_at("user://cache"):   # old versions of the city
+		if f.begins_with("world-") and "user://cache/" + f != cache_path:
+			DirAccess.remove_absolute("user://cache/" + f)
+	if not ok:
+		DirAccess.remove_absolute(cache_path)
+
+static func _own(n: Node, o: Node) -> void:
+	for c in n.get_children():
+		c.owner = o
+		_own(c, o)
+
 var logic_only := false   # headless tests: the road geometry the rules need (corners, walls), no meshes
 
 func build(n: Net, quality_tex := "medium") -> void:
@@ -248,6 +340,7 @@ func build_stage(n: Net, quality_tex: String, st: int) -> void:
 	match st:
 		0:
 			net = n
+			MB.off = _restore != null
 			tex_level = quality_tex
 			rng.seed = 20261203
 			_make_mats()
@@ -257,8 +350,9 @@ func build_stage(n: Net, quality_tex: String, st: int) -> void:
 			open_ground = reserved.duplicate()
 			_B = {"asphalt": MB.new(), "paint": MB.new(), "walk": MB.new()}
 			_B.paint.colored = true
-			for e in net.edges:
-				draw_road(_B, e)
+			if _restore == null:   # roads are only drawing (the cached city has them)
+				for e in net.edges:
+					draw_road(_B, e)
 			for nd in net.nodes:
 				if nd.kind == "junction":
 					draw_junction(_B, nd)
@@ -286,6 +380,10 @@ func build_stage(n: Net, quality_tex: String, st: int) -> void:
 			var poles := MB.new(); poles.colored = true
 			signs.build_meshes(plates, poles)
 			stats.signs = signs.list.size()
+			_static_from = get_child_count()
+			if _restore:
+				signs.make_material()
+				return
 			var roads := Node3D.new(); roads.name = "Roads"; add_child(roads)
 			_B.asphalt.build(roads, mats.asphalt, 0.0, stats)
 			_B.paint.build(roads, mats.paint, 420.0, stats)
@@ -300,7 +398,12 @@ func build_stage(n: Net, quality_tex: String, st: int) -> void:
 		2:
 			if logic_only:
 				return
-			_scenery()
+			if _restore:
+				_cache_restore()
+			else:
+				_scenery()
+				_cache_save()
+			MB.off = false
 		3:
 			if logic_only:
 				return
@@ -419,6 +522,18 @@ func draw_junction(B: Dictionary, nd: Dictionary) -> void:
 		var TA: Vector2 = q - A.f * dd
 		var TB: Vector2 = q - Bn.f * dd
 		var c: Vector2 = q - (A.f + Bn.f).normalized() * (R / sin(th / 2.0))
+		# v0.90: at skewed real-map junctions a fillet could reach into another arm's lanes (an invisible kerb in the right
+		# lane at the mouth — the autopilot was fined there). A corner never overlaps any arm's road strip.
+		var clip := false
+		var ne := net.nearest_edge(c.x, c.y)   # any road (also a neighbouring junction's arm — a far fillet spilled into one)
+		if not ne.is_empty():
+			var room: float = absf(float(ne.d)) - float(ne.e.hw) - 0.05
+			if room < R - 0.1:
+				R = room; clip = true
+		if clip:
+			corners_clipped += 1
+			if R < 1.0:
+				P.append(q); continue
 		var path: Array = [{"p": a0, "a": atan2(A.f.x, A.f.y)}]
 		var ga := (TA - c).angle()
 		var sweep := angle_difference(ga, (TB - c).angle())
@@ -427,7 +542,7 @@ func draw_junction(B: Dictionary, nd: Dictionary) -> void:
 			path.append({"p": pp, "a": 0.0}); P.append(pp)
 		path.append({"p": b0, "a": atan2(-Bn.f.x, -Bn.f.y)})
 		var W := Net.walk_w(nd.type)
-		corners.append({"c": c, "R": R, "W": W})
+		corners.append({"c": c, "R": R, "W": W, "n": str(nd.id)})
 		if Net.urban(nd.type):
 			var rt := G.RT(path[0].a)
 			var side := 1.0 if rt.dot(-Bn.f) > 0 else -1.0
@@ -470,23 +585,70 @@ func draw_ring(B: Dictionary, nd: Dictionary) -> void:
 		B.paint.quad(loc.call(t0, Ri - 0.35), loc.call(t0, Ri), loc.call(t1, Ri), loc.call(t1, Ri - 0.35), 0.2, col)
 		B.paint.vquad(loc.call(t0, Ri), loc.call(t1, Ri), 0.0, 0.2, col)
 		B.paint.tri(C, loc.call(t0, Ri - 0.35), loc.call(t1, Ri - 0.35), 0.18, GREEN)
+	# v0.90 (owner note 15): each road joins the ring from its own end (its width, its line — OSM roads rarely point at the
+	# centre), flared out along the circle like a real roundabout entry, so no sand wedges between road and ring
+	var Rr := Ro - 0.3
+	var hit := func(X: Vector2, d: Vector2) -> Vector2:   # first point of the ray X + d·t on the circle (or the nearest point)
+		var o := X - C
+		var bq := o.dot(d); var cq := o.dot(o) - Rr * Rr
+		var disc := bq * bq - cq
+		if disc >= 0.0:
+			var t := -bq - sqrt(disc)
+			if t < 0.0:
+				t = -bq + sqrt(disc)
+			if t >= 0.0:
+				return X + d * t
+		return C + o.normalized() * Rr
+	var flare := func(P: Vector2, away: Vector2, m: float) -> Vector2:   # slide P along the circle by m metres towards 'away'
+		var th := atan2(P.y - C.y, P.x - C.x)
+		var tg := Vector2(-sin(th), cos(th))
+		var sg := 1.0 if tg.dot(away) > 0.0 else -1.0
+		var th2 := th + sg * m / Rr
+		return C + Vector2(cos(th2), sin(th2)) * Rr
+	var thA := {}   # each arm's angle round the ring (the flare never reaches a neighbouring arm)
 	for e in nd.edges:
-		var da: float = net.edge_end(e, nd).hIn + PI
-		var f := G.F(da)
-		var p0 := C + f * (Ro - 0.5)
-		var p1 := C + f * (Ro + ST + 0.05)
-		ribbon(B.asphalt, p0, p1, da, -nd.hw, nd.hw, 0.021)
-		ribbon(B.paint, C + f * Ro, p1, da, -0.08, 0.08, 0.04, WHITE, [9, 4])
-		if Net.urban(nd.type):
+		var E0 := net.edge_end(e, nd)
+		var mid: Vector2 = hit.call(E0.p, G.F(E0.hIn))
+		thA[int(e.id)] = atan2(mid.y - C.y, mid.x - C.x)
+	var all_urban: bool = nd.edges.all(func(q): return Net.urban(q.type))
+	for e in nd.edges:
+		var E := net.edge_end(e, nd)
+		var hwe: float = e.hw
+		var gap_m := INF
+		for o in nd.edges:
+			if not is_same(o, e):
+				gap_m = minf(gap_m, absf(angle_difference(float(thA[int(e.id)]), float(thA[int(o.id)]))) * Rr - hwe - float(o.hw))
+		var fw := G.F(E.hIn)              # driving into the ring
+		var rv := G.RT(E.hIn)
+		var P0: Vector2 = E.p - fw * 0.6
+		var A := P0 + rv * hwe; var Bq := P0 - rv * hwe
+		var Ac: Vector2 = hit.call(A, fw); var Bc: Vector2 = hit.call(Bq, fw)
+		var fl := clampf(minf(hwe * 0.6, gap_m * 0.4), 0.0, 6.0)
+		var Af: Vector2 = flare.call(Ac, rv, fl); var Bf: Vector2 = flare.call(Bc, -rv, fl)
+		_poly(B.asphalt, [A, Af, Bf, Bq], 0.021, Color.WHITE)
+		var M := (Ac + Bc) / 2.0
+		var da: float = E.hIn + PI
+		if not Net.median(e.type):
+			ribbon(B.paint, M - fw * 0.8, E.p, da, -0.08, 0.08, 0.04, WHITE, [9, 4])
+		if all_urban and Net.urban(e.type):   # pavements only where every arm is a town street (not at highway rings)
 			var W := Net.walk_w(nd.type)
-			var q0 := C + f * (Ro + 1.5)
-			ribbon(B.walk, q0, p1, da, nd.hw + 0.25, nd.hw + W, 0.15)
-			ribbon(B.walk, q0, p1, da, -nd.hw - W, -nd.hw - 0.25, 0.15)
-			kerb(B.paint, q0, p1, da, nd.hw, nd.hw + 0.25, 0.16, true)
-			kerb(B.paint, q0, p1, da, -nd.hw - 0.25, -nd.hw, 0.16, false)
-		var u := 0.3
-		while u < nd.hw:
-			_poly(B.paint, box2(C.x + f.x * (Ro + 0.6), C.y + f.y * (Ro + 0.6), da, -u - 0.55, -u, -0.2, 0.25), 0.045, WHITE)
+			for sd in [1.0, -1.0]:
+				var X0: Vector2 = A if sd > 0 else Bq
+				var X1: Vector2 = Af if sd > 0 else Bf
+				var X1o: Vector2 = X1 + (X1 - C).normalized() * 0.0
+				var hs := atan2((X1o - X0).x, (X1o - X0).y)
+				var out := 1.0 if G.RT(hs).dot(rv * sd) > 0.0 else -1.0
+				if out > 0.0:
+					ribbon(B.walk, X0, X1o, hs, 0.25, W, 0.15)
+					kerb(B.paint, X0, X1o, hs, 0.0, 0.25, 0.16, true)
+				else:
+					ribbon(B.walk, X0, X1o, hs, -W, -0.25, 0.15)
+					kerb(B.paint, X0, X1o, hs, -0.25, 0.0, 0.16, false)
+		# give-way line where the entry meets the ring
+		var GW := M - fw * 1.1
+		var u := float(e.get("med", 0.0)) / 2.0 + 0.3   # across the entering half only (right of the centre / median)
+		while u < hwe - 0.3:
+			_poly(B.paint, box2(GW.x, GW.y, da, -u - 0.55, -u, -0.2, 0.25), 0.045, WHITE)
 			u += 1.0
 
 func draw_lane_arrows(B: Dictionary) -> void:
@@ -624,7 +786,7 @@ func _scenery() -> void:
 	var lamps: Array = []
 	var pal := [Color8(206, 190, 162), Color8(214, 202, 180), Color8(190, 170, 140), Color8(218, 212, 200), Color8(184, 162, 132), Color8(200, 180, 150), Color8(170, 160, 150)]
 	for e in net.edges:
-		if not Net.urban(e.type) or e.get("private", false):
+		if not Net.urban(e.type) or e.get("private", false) or e.get("bare", false):
 			continue
 		var W := Net.walk_w(e.type)
 		var big: bool = e.type != "city"

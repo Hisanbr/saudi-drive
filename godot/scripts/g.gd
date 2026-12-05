@@ -12,7 +12,7 @@ const DEF_SET := {
 	"car": "cls", "color": 0, "ctl": "wheel", "wlock": 0, "steer": 1.0, "ret": 1.0, "side": "left", "tiltInv": false,
 	"cam": "chase", "look": false, "mirror": true, "sidemir": true, "aids": true, "cards": true, "trail": true, "cardLang": "en", "dash": "round", "dashSize": 1.0, "map": "real", "mapv": 1, "traffic": "normal",
 	"snd": true, "chime": true, "good": true, "vib": "light", "quality": "auto", "tex": "auto", "carDetail": "auto",
-	"time": "day", "fps": false, "btnSize": 1.0, "btnAlpha": 0.85, "layout": {}, "ptab": "drive", "pace": "vsync",
+	"time": "day", "fps": false, "btnSize": 1.0, "btnAlpha": 0.85, "layout": {}, "ptab": "drive", "pace": "vsync", "updates": "auto",
 }
 
 static func load_all() -> void:
@@ -41,6 +41,34 @@ static func map_data() -> Dictionary:
 	if SET.get("map", "real") == "real" and data.has("map-real"):
 		return data["map-real"]
 	return data["map-jeddah"]
+
+## v0.90: the version the game is running — the app's BUILD, or the content update loaded over it (res://version.json)
+static func build(app_build: String) -> String:
+	var v := version()
+	return str(v.get("build", app_build)) if not v.is_empty() else app_build
+
+static func version() -> Dictionary:
+	if FileAccess.file_exists("res://version.json"):
+		var v = JSON.parse_string(FileAccess.get_file_as_string("res://version.json"))
+		if v is Dictionary:
+			return v
+	return {}
+
+## v0.90 career save (user://career.json): the open-world fines debt for now; money, rating and cars come later
+static var _career := {}
+static func career() -> Dictionary:
+	if _career.is_empty() and not testing and FileAccess.file_exists("user://career.json"):
+		var c = JSON.parse_string(FileAccess.get_file_as_string("user://career.json"))
+		if c is Dictionary:
+			_career = c
+	return _career
+
+static func save_career() -> void:
+	if testing:
+		return
+	var f := FileAccess.open("user://career.json", FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(_career))
 
 static func save_settings() -> void:
 	if testing:

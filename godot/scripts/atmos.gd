@@ -4,7 +4,7 @@ extends Node3D
 ## The visible sky is a clean gradient (the photo skies are not Jeddah); the sun follows the player for shadows.
 
 var env := Environment.new()
-var sky_mat := ProceduralSkyMaterial.new()
+var sky_mat := ShaderMaterial.new()   # v0.90: the procedural sky's gradient only (no sun disc maths per pixel: cheaper on phones)
 var sun := DirectionalLight3D.new()
 var we := WorldEnvironment.new()
 var time := "day"
@@ -19,9 +19,27 @@ const LOOK := {
 		"elev": 40.0, "az": 200.0, "amb": 0.22, "fog": Color(0.05, 0.06, 0.1)},
 }
 
+## same curves as Godot's ProceduralSkyMaterial (sky_curve 0.15, ground_curve 0.02), without the sun loops
+const SKY := """shader_type sky;
+uniform vec3 top : source_color;
+uniform vec3 hor : source_color;
+uniform vec3 gnd : source_color;
+void sky() {
+	float v = acos(clamp(EYEDIR.y, -1.0, 1.0));
+	float c = 1.0 - v / (PI * 0.5);
+	vec3 s = mix(hor, top, clamp(1.0 - pow(max(1.0 - c, 0.0), 6.6667), 0.0, 1.0));
+	float g = (v - PI * 0.5) / (PI * 0.5);
+	vec3 gr = mix(hor, gnd, clamp(1.0 - pow(max(1.0 - g, 0.0), 50.0), 0.0, 1.0));
+	COLOR = EYEDIR.y >= 0.0 ? s : gr;
+}"""
+
 func _ready() -> void:
 	var sky := Sky.new()
+	var sh := Shader.new()
+	sh.code = SKY
+	sky_mat.shader = sh
 	sky.sky_material = sky_mat
+	sky.process_mode = Sky.PROCESS_MODE_QUALITY   # radiance (fill light) worked out once per change, not every frame
 	sky.radiance_size = Sky.RADIANCE_SIZE_128
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
@@ -47,9 +65,7 @@ func _ready() -> void:
 func set_time(t: String) -> void:
 	time = t if LOOK.has(t) else "day"
 	var L: Dictionary = LOOK[time]
-	sky_mat.sky_top_color = L.top; sky_mat.sky_horizon_color = L.hor
-	sky_mat.ground_horizon_color = L.hor; sky_mat.ground_bottom_color = L.gnd
-	sky_mat.sun_angle_max = 8.0
+	sky_mat.set_shader_parameter("top", L.top); sky_mat.set_shader_parameter("hor", L.hor); sky_mat.set_shader_parameter("gnd", L.gnd)
 	sun.light_color = L.sun; sun.light_energy = L.e
 	sun.rotation_degrees = Vector3(-L.elev, L.az, 0)
 	env.ambient_light_energy = L.amb

@@ -130,6 +130,7 @@ func make_material() -> StandardMaterial3D:
 	G.lite_mat(mat)
 	back_mat = mat.duplicate()
 	back_mat.albedo_color = Color(0.18, 0.18, 0.19)
+	mat.resource_name = "s:plate"; back_mat.resource_name = "s:back"   # v0.90 city cache
 	return mat
 
 # ---------------------------------------------------------------- atlas baking (needs a running scene: one SubViewport frame)
@@ -175,8 +176,17 @@ func svg_of(key: String) -> Dictionary:
 	return {"svg": svg, "texts": texts}
 
 ## bake all used signs into the atlas texture; call with a node in the tree (waits two frames)
-func bake(host: Node, latin: Font, arabic: Font) -> void:
+func bake(host: Node, latin: Font, arabic: Font, cache_key := "") -> void:
 	var n := COLS
+	var cpath := ""
+	if cache_key != "":   # v0.90: the atlas is drawn once and kept in user://cache (saves ~3 s per start)
+		var ks: Array = cells.keys(); ks.sort()
+		cpath = "user://cache/signs-%s-%d.res" % [cache_key, (str(ks) + str(cells.values())).hash()]
+		if FileAccess.file_exists(cpath):
+			var im = ResourceLoader.load(cpath, "", ResourceLoader.CACHE_MODE_IGNORE)
+			if im is Image:
+				_set_atlas(im)
+				return
 	var vp := SubViewport.new()
 	vp.size = Vector2i(CELL * n, CELL * n)
 	vp.transparent_bg = true
@@ -209,12 +219,21 @@ func bake(host: Node, latin: Font, arabic: Font) -> void:
 	await RenderingServer.frame_post_draw
 	var atlas := vp.get_texture().get_image()
 	atlas.generate_mipmaps()
+	_set_atlas(atlas)
+	vp.queue_free()
+	if cpath != "":
+		DirAccess.make_dir_recursive_absolute("user://cache")
+		for f in DirAccess.get_files_at("user://cache"):
+			if f.begins_with("signs-"):
+				DirAccess.remove_absolute("user://cache/" + f)
+		ResourceSaver.save(atlas, cpath, ResourceSaver.FLAG_COMPRESS)
+
+func _set_atlas(atlas: Image) -> void:
 	tex = ImageTexture.create_from_image(atlas)
 	if mat:
 		mat.albedo_texture = tex
 	if back_mat:
 		back_mat.albedo_texture = tex
-	vp.queue_free()
 
 ## a sign picture for the HUD cards (a piece of the atlas)
 func card_tex(key: String) -> Texture2D:

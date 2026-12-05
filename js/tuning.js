@@ -19,6 +19,7 @@ window.TUNING = {
   },
   fines: {
     pulseSar: 1500,       // free drive: total fines (lowest amounts) above this make the screen edges pulse red (owner, Dec 2026)
+    cleanKmSar: 50,       // v0.90: the saved open-world fines shrink by this much per clean km (no fine, no mistake)
     impoundSar: 5000,     // later (progression): the car is impounded above this
     // licence points per fine, by the fine's top amount (SAR): small <= 500, medium <= 2000, big above. Licence suspended at suspendAt.
     points: { small: 2, medium: 4, big: 8, suspendAt: 24 },
@@ -43,6 +44,7 @@ window.TUNING = {
     // v0.85 traffic: the garage's hero cars drive around you (owner: "I'm not jealous")
     max: { pc: 24, phone: 16 },   // cars around you at "Normal" density (setting Traffic: Light ×0.5, Busy ×1.4)
     spawn: [120, 380], despawn: 480, spawnNear: 40,   // metres from you
+    seen: [330, 75],      // v0.90 (owner note 14): ahead of you (within ±75°) and closer than 330 m cars never appear or vanish
     mix: [["sedan", 0.58], ["taxi", 0.08], ["pickup", 0.27], ["cls", 0.07]],   // taxi = white Camry with a roof sign
     colors: ["#f2f2f0", "#f2f2f0", "#c4c9ce", "#9aa1a8", "#2a2e33", "#7a1f1d", "#2b4a7c", "#cbb894", "#5b5f55", "#3b3f45"],
     honkAfter: 3,         // seconds you block a car at a green before it honks

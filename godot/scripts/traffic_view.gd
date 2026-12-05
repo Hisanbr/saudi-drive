@@ -47,7 +47,7 @@ func _make(c) -> Dictionary:
 				r = float(w.r)
 		wheels.append({"pivot": piv, "spin": piv.get_node("S"), "front": k < 2, "r": r})
 	if body:
-		body.visibility_range_end = 430.0
+		body.visibility_range_end = 720.0   # v0.90: kept cars ahead stay drawn into the haze (no pop at 430 m)
 	for w in wheels:
 		var wm: MeshInstance3D = (w.spin as Node3D).get_node_or_null("M")
 		if wm:

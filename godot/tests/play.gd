@@ -18,7 +18,7 @@ func _ready() -> void:
 		await get_tree().process_frame; guard0 += 1
 	await _shot("menu")
 	main._start()
-	print("map ", G.SET.map, " roads ", main.net.edges.size(), " city build ms ", main.city_ms)
+	print("map ", G.SET.map, " roads ", main.net.edges.size(), " city build ms ", main.city_ms, " parts ", main.load_parts)
 	var d: Drive = main.drive
 	d.sim.ready_to_drive(); main.belt = false
 	# an avenue leading into a light junction

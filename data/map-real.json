@@ -1171,46 +1171,56 @@
    "name": "Desert turnaround"
   },
   {
+   "id": "pal_gate",
+   "x": 3877.7,
+   "y": -202.2,
+   "kind": "junction",
+   "name": "Qasr Hisan al-Mamu gate junction",
+   "ctl": {
+    "237": "stop",
+    "243": "stop"
+   }
+  },
+  {
+   "id": "pal_end",
+   "x": 4052.7,
+   "y": -202.2,
+   "kind": "end",
+   "nowall": true,
+   "name": "Qasr Hisan al-Mamu"
+  },
+  {
    "id": "pr0",
-   "x": 2417.7,
+   "x": 3197.7,
    "y": -82.2,
    "kind": "junction"
   },
   {
    "id": "pr1",
-   "x": 2977.7,
+   "x": 3757.7,
    "y": -82.2,
    "kind": "junction"
   },
   {
    "id": "pr2",
-   "x": 2977.7,
-   "y": -442.2,
-   "kind": "junction"
-  },
-  {
-   "id": "pr3",
-   "x": 2417.7,
-   "y": -442.2,
-   "kind": "junction"
-  },
-  {
-   "id": "pal_gate",
-   "x": -1386.8,
-   "y": 1154.6,
+   "x": 3757.7,
+   "y": -202.2,
    "kind": "junction",
-   "name": "Qasr Hisan al-Mamu gate junction",
    "ctl": {
-    "241": "stop"
+    "243": "stop"
    }
   },
   {
-   "id": "pal_end",
-   "x": -1379.8,
-   "y": 1329.5,
-   "kind": "end",
-   "nowall": true,
-   "name": "Qasr Hisan al-Mamu"
+   "id": "pr3",
+   "x": 3757.7,
+   "y": -442.2,
+   "kind": "junction"
+  },
+  {
+   "id": "pr4",
+   "x": 3197.7,
+   "y": -442.2,
+   "kind": "junction"
   }
  ],
  "roads": [
@@ -1492,7 +1502,7 @@
   },
   {
    "from": "o40",
-   "to": "pal_gate",
+   "to": "o30",
    "type": "avenue",
    "name": "Al Kayyal Street",
    "limit": 70,
@@ -1503,6 +1513,9 @@
      "at": 365,
      "len": 22
     }
+   ],
+   "crossings": [
+    225
    ]
   },
   {
@@ -4310,81 +4323,91 @@
    ]
   },
   {
-   "from": "pr0",
-   "to": "pr1",
-   "type": "rural",
-   "name": "Practice loop",
-   "limit": 80,
-   "ar": "حلقة التدريب"
-  },
-  {
-   "from": "pr1",
-   "to": "pr2",
-   "type": "rural",
-   "name": "Practice loop",
-   "limit": 80,
-   "ar": "حلقة التدريب"
-  },
-  {
-   "from": "pr2",
-   "to": "pr3",
-   "type": "rural",
-   "name": "Practice loop",
-   "limit": 80,
-   "ar": "حلقة التدريب"
-  },
-  {
-   "from": "pr3",
-   "to": "pr0",
-   "type": "rural",
-   "name": "Practice loop",
-   "limit": 80,
-   "ar": "حلقة التدريب"
-  },
-  {
-   "from": "pal_gate",
-   "to": "o30",
+   "from": "hw_ring",
+   "to": "pal_gate",
    "type": "avenue",
-   "name": "Al Kayyal Street",
-   "limit": 70,
-   "ar": "شارع الكيال",
-   "zones": [
-    {
-     "z": "uopen",
-     "at": 365,
-     "len": 22
-    }
-   ]
+   "name": "Palace Road",
+   "ar": "طريق القصر",
+   "limit": 60,
+   "bare": true
   },
   {
    "from": "pal_gate",
    "to": "pal_end",
    "type": "city",
    "name": "Palace Drive",
-   "ar": "طريق القصر",
+   "ar": "ممر القصر",
    "limit": 30,
    "private": true
+  },
+  {
+   "from": "pr0",
+   "to": "pr1",
+   "type": "rural",
+   "name": "Practice loop",
+   "ar": "حلقة التدريب",
+   "limit": 80
+  },
+  {
+   "from": "pr1",
+   "to": "pr2",
+   "type": "rural",
+   "name": "Practice loop",
+   "ar": "حلقة التدريب",
+   "limit": 80
+  },
+  {
+   "from": "pr2",
+   "to": "pr3",
+   "type": "rural",
+   "name": "Practice loop",
+   "ar": "حلقة التدريب",
+   "limit": 80
+  },
+  {
+   "from": "pr3",
+   "to": "pr4",
+   "type": "rural",
+   "name": "Practice loop",
+   "ar": "حلقة التدريب",
+   "limit": 80
+  },
+  {
+   "from": "pr4",
+   "to": "pr0",
+   "type": "rural",
+   "name": "Practice loop",
+   "ar": "حلقة التدريب",
+   "limit": 80
+  },
+  {
+   "from": "pal_gate",
+   "to": "pr2",
+   "type": "rural",
+   "name": "Practice access",
+   "ar": "مدخل التدريب",
+   "limit": 40
   }
  ],
  "spawn": {
-  "road": 240,
-  "at": 40,
+  "road": 236,
+  "at": 200,
   "dir": 1
  },
  "reserved": [
   {
    "kind": "practice",
-   "x": 2447.7,
+   "x": 3227.7,
    "y": -412.2,
    "w": 500,
    "h": 300
   },
   {
    "kind": "palace",
-   "x": -1526.8,
-   "y": 1179.6,
-   "w": 280,
-   "h": 585
+   "x": 3902.7,
+   "y": -342.2,
+   "w": 585,
+   "h": 280
   }
  ],
  "places": [
@@ -4404,7 +4427,7 @@
    "name": "Qasr Hisan al-Mamu",
    "ar": "قصر حسان المامو",
    "star": true,
-   "road": 241,
+   "road": 237,
    "at": 110,
    "dir": 1
   },

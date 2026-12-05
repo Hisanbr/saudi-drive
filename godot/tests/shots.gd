@@ -8,9 +8,10 @@ func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(out)
 	var args := OS.get_cmdline_user_args()
 	var curves := args.size() > 0 and args[0] == "curves"   # v0.70: the curved test map from above + along a bend
-	if curves:
+	var rings := args.size() > 0 and args[0] == "rings"     # v0.90: real-map roundabouts from above (entries) + palace area
+	if curves or rings:
 		args = ["day", "medium"]
-	var net := Net.new().build(JSON.parse_string(FileAccess.get_file_as_string("res://tests/curve-map.json")) if curves else G.data["map-jeddah"])
+	var net := Net.new().build(JSON.parse_string(FileAccess.get_file_as_string("res://tests/curve-map.json")) if curves else (G.data["map-real"] if rings else G.data["map-jeddah"]))
 	var t0 := Time.get_ticks_msec()
 	var w := World.new(); add_child(w); w.build(net, args[1] if args.size() > 1 else "medium")
 	print("world built in ", Time.get_ticks_msec() - t0, " ms: ", w.stats)
@@ -19,6 +20,25 @@ func _ready() -> void:
 	at.set_time(tm); w.set_night(tm == "night")
 	var cam := Camera3D.new(); add_child(cam); cam.current = true; cam.fov = 60; cam.far = 900
 	var spots := []
+	if rings:
+		var n_r := 0
+		for n in net.nodes:
+			if n.kind == "ring" and (n_r < 5 or str(n.id) in ["o163", "hw_ring"]):
+				n_r += 1
+				cam.position = G.v3(n.x, n.y - 1.0, 70.0); cam.look_at(G.v3(n.x, n.y, 0.0))
+				at.follow(cam.position)
+				for i in 4:
+					await get_tree().process_frame
+				get_viewport().get_texture().get_image().save_png(out + "ring-%s.png" % n.id)
+		for n in net.nodes:
+			if str(n.id) in ["pal_gate", "pr0"]:
+				cam.position = G.v3(n.x, n.y - 40.0, 260.0); cam.look_at(G.v3(n.x, n.y + 60.0, 0.0))
+				at.follow(cam.position)
+				for i in 4:
+					await get_tree().process_frame
+				get_viewport().get_texture().get_image().save_png(out + "area-%s.png" % n.id)
+		get_tree().quit()
+		return
 	if curves:
 		for v in [["curves-y", Vector2(0, 0), Vector3(0, 95, 0)], ["curves-ring", Vector2(330, 280), Vector3(0, 95, 0)], ["curves-bend", Vector2(-60, -150), Vector3(1, 4, 0)]]:
 			var c: Vector2 = v[1]

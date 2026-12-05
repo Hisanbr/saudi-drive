@@ -258,12 +258,14 @@ func t_touch() -> void:
 	c._move(3, cen + Vector2(3, 3)); c._move(3, cen + Vector2(-3, 3))
 	ok(absf(c.wheel_v - 90.0 / 270.0) < 0.02, "moves near the wheel centre are ignored")
 	c._up(3)
-	var sh: Rect2 = c.rects.shifter.r
+	var sh: Rect2 = c.rects.gears.r
 	var got := []
 	c.tapped.connect(func(w, a): got.append([w, a]))
-	c._down(4, Vector2(sh.get_center().x, sh.position.y + sh.size.y * 0.9)); c._up(4)
-	c._down(5, Vector2(sh.get_center().x, sh.position.y + sh.size.y * 0.1)); c._up(5)
-	ok(got.size() == 2 and got[0][1] == "D" and got[1][1] == "K", "shifter: bottom cell = D, top cell = key (%s)" % [got])
+	c._down(4, Vector2(sh.position.x + sh.size.x * 0.9, sh.get_center().y)); c._up(4)
+	c._down(5, Vector2(sh.position.x + sh.size.x * 0.1, sh.get_center().y)); c._up(5)
+	var kr: Rect2 = c.rects.key.r
+	c._down(8, kr.get_center()); c._up(8)
+	ok(got.size() == 3 and got[0][1] == "D" and got[1][1] == "P" and got[2][1] == "K", "v0.90 gears strip: right cell = D, left cell = P; key button = ignition (%s)" % [got])
 	var hr: Rect2 = c.rects.horn.r
 	c._down(6, hr.get_center()); c._move(6, hr.get_center() + Vector2(0, -120))
 	ok(c.IN.horn > 0.0, "horn stays on while held, even when the finger slides"); c._up(6); ok(c.IN.horn == 0.0, "horn off on lift")
@@ -677,7 +679,7 @@ func t_v075() -> void:
 	var names := []
 	for b in load("res://scripts/main.gd").BENCH:
 		names.append(b[0])
-	ok(names.has("3D off (HUD only)") and names.has("HUD off (3D only)") and names.has("3D at 50 % scale") and names.has("No shadows/fog/sky"), "speed test has the 4 diagnosis phases")
+	ok(names.has("2D only") and names.has("3D only") and names.has("Play view") and names.has("No fog/sky") and names.has("Cockpit + mirrors"), "speed test has the v0.90 diagnosis phases")
 
 # ---------------------------------------------------------------- v0.80: real Jeddah (OpenStreetMap)
 var _RNET: Net = null
@@ -748,7 +750,7 @@ func t_real() -> void:
 	for p in pl:
 		var d := _real()
 		d.start_at_spawn()
-		var res := pilot_to(d, p.t, 700.0)
+		var res := pilot_to(d, p.t, 1100.0)   # v0.90: the palace (start) is out at the Highway roundabout now: longer drives
 		# plan v0.80: every route SAR 0 (no fines). Mistakes (no fine) are listed: a tight real junction can still give one
 		ok(res.ok and res.fines.is_empty(), "real map: autopilot spawn -> %s in %d s: SAR 0 · fines %s · mistakes %s %s" % [p.name, roundi(res.get("t", 0)), res.get("fines", []), res.get("mistakes", []), res.get("why", "")])
 		nmist += res.get("mistakes", []).size()
@@ -1005,4 +1007,95 @@ func t_trafficrules() -> void:
 			break
 	ok(d.rules.RUN.fines.any(func(f): return f.key == "ringway"), "entering the roundabout in front of a car on it = fine ringway %s" % [d.rules.RUN.fines.map(func(f): return f.key)])
 	c.active = false
+
+
+# ---------------------------------------------------------------- v0.90 Engine
+func t_v090() -> void:
+	# owner note 12: every hero car has amber-capable lamp parts at both ends (outer part of the real lamps)
+	for k in ["cls", "sedan", "pickup"]:
+		var c := PlayerCar.new(); root.add_child(c); c.setup(G.car(k), Color.WHITE, "auto")
+		var used := {}
+		var bm: MeshInstance3D = c.body_mi
+		for i in bm.mesh.get_surface_count():
+			for nm in ["head_o_l", "head_o_r", "tail_o_l", "tail_o_r"]:
+				if c.lamp_mats.has(nm) and bm.mesh.surface_get_material(i) == c.lamp_mats[nm]:
+					used[nm] = true
+		ok(used.has("tail_o_l") and used.has("tail_o_r"), "%s: rear indicators on the outer part of both tail lamps (%s)" % [k, used.keys()])
+		ok(used.has("head_o_l") or c.lamp_box.has("ind_F"), "%s: front indicators (own amber glass or outer head lamp)" % k)
+		var sim := CarSim.new(G.car(k))
+		c.update_visual(sim, 0.0, 0, true, false, false)
+		var tl: StandardMaterial3D = c.lamp_mats.tail_o_l
+		ok(tl.emission_energy_multiplier > 1.0 and tl.emission.g > 0.3, "%s: left signal on = rear left lamp part blinks amber" % k)
+		c.update_visual(sim, 0.0, 0, false, false, false)
+		ok((c.lamp_mats.tail_o_l as StandardMaterial3D).emission.g < 0.3, "%s: signal off = the lamp part is a tail lamp again" % k)
+		# owner note 13: wheels spin round their own centre (the pickup's spare wheel used to drag the rear pivots up)
+		for tr in [false, true]:
+			var w := PlayerCar.new(); root.add_child(w); w.setup(G.car(k), Color.WHITE, "auto", tr)
+			var bad: Array = w.wheels.filter(func(q): return (q.pivot as Node3D).position.y > 0.55 or absf((q.pivot as Node3D).position.x) < 0.6 or float(q.r) > 0.5)
+			ok(w.wheels.size() == 4 and bad.is_empty(), "%s%s: 4 wheels, each pivot at its tyre centre" % [k, " (traffic)" if tr else ""])
+			w.free()
+		c.free()
+	# fines stay (owner, 4 Dec): restarting keeps the debt; clean kilometres take 50 SAR off; never below zero
+	var d := _real()
+	d.start_at_spawn()
+	d.rules.persist = true
+	d.rules.fine("seatbelt", {"once": "v090a"})
+	var t1 := d.rules.total_min()
+	d.rules.clear_run()
+	ok(t1 > 0 and d.rules.total_min() == t1, "restart keeps the fines: %d SAR -> %d SAR" % [t1, d.rules.total_min()])
+	d.rules.clean_tick(999.0); d.rules.clean_tick(2.0)
+	ok(d.rules.total_min() == t1 - 50, "one clean km: -50 SAR (%d)" % d.rules.total_min())
+	for i in 40:
+		d.rules.clean_tick(1001.0)
+	ok(d.rules.total_min() == 0 and d.rules.total_max() >= 0, "clean driving never goes below zero")
+	d.rules.fine("seatbelt", {"once": "v090b"}); d.rules.clean_tick(600.0); d.rules.mistake("bump", {"once": "v090c"}); d.rules.clean_tick(600.0)
+	ok(d.rules.total_min() > 0, "a mistake restarts the clean kilometre")
+	d.rules.persist = false
+	# owner note 14: traffic never appears or vanishes in front of you
+	var r := _traffic_setup()
+	var dd: Drive = r[0]; var tf: Traffic = r[1]
+	var was := {}
+	var pops := 0
+	var tt := 0.0
+	var e: Dictionary = dd.NP.e if not dd.NP.get("e", {}).is_empty() else _RNET.edges[0]
+	while tt < 120.0:
+		var fwd := G.F(dd.sim.a)
+		dd.sim.x += fwd.x * 12.0 / 30.0; dd.sim.y += fwd.y * 12.0 / 30.0   # you drive on at ~43 km/h (straight; turns at the map edge don't matter)
+		if tt > 0.0 and int(tt * 30.0) % 300 == 0:
+			dd.start_at_spawn()
+		dd.locate()
+		dd.rules.RUN.t += 1.0 / 30.0
+		tf.update(1.0 / 30.0)
+		for c in tf.cars:
+			var a: bool = c.active
+			if was.has(c.id) and was[c.id] != a and tt > 1.0:
+				var p := Vector2(c.x, c.y)
+				var P := Vector2(dd.sim.x, dd.sim.y)
+				if p.distance_to(P) > 60.0 and p.distance_to(P) < 300.0 and (p - P).normalized().dot(G.F(dd.sim.a)) > 0.5:
+					pops += 1
+			was[c.id] = a
+		tt += 1.0 / 30.0
+	ok(pops == 0, "no traffic car pops in or out ahead of you within 300 m (%d)" % pops)
+	# palace + practice ground at the Highway roundabout (owner note 19 + palace move)
+	var M: Dictionary = G.data["map-real"]
+	var pal: Dictionary = M.reserved.filter(func(q): return q.kind == "palace")[0]
+	var pr: Dictionary = M.reserved.filter(func(q): return q.kind == "practice")[0]
+	var hw: Dictionary = _RNET.nodes.filter(func(n): return n.id == "hw_ring")[0]
+	var gate: Dictionary = _RNET.nodes.filter(func(n): return n.id == "pal_gate")[0]
+	ok(Vector2(gate.x, gate.y).distance_to(Vector2(hw.x, hw.y)) < 400.0, "palace gate on Palace Road, off the Highway roundabout (city gateway)")
+	var prect := Rect2(float(pal.x), float(pal.y), float(pal.w), float(pal.h))
+	var through: Array = _RNET.edges.filter(func(q): return not q.get("private", false) and (q.bb as Rect2).intersects(prect.grow(-2.0)))
+	ok(through.is_empty(), "the palace grounds cover no public road (%s)" % [through.map(func(q): return q.name)])
+	var rt := Route.new(_RNET)
+	var pr_e: Dictionary = _RNET.edges.filter(func(q): return q.name == "Practice loop")[0]
+	var sp: Dictionary = _RNET.edges[int(M.spawn.road)]
+	ok(rt.go({"e": sp, "dir": 1, "s": 50.0}, {"e": pr_e, "dir": 1, "s": float(pr_e.len) / 2.0}, "x"), "the practice loop is reachable by road from the palace (owner note 19)")
+	ok(_RW.in_open_ground(float(pr.x) + 100.0, float(pr.y) + 100.0), "the practice lot is open ground (drive on it, no 'back to the road')")
+	# updater: nothing to do on a desktop / test run (no version.json)
+	var up := Updater.new(); root.add_child(up)
+	var said := []
+	up.info.connect(func(t): said.append(t))
+	up.check(true)
+	ok(said.size() == 1 and not up.busy, "updater: desktop run says updates come to the phone app only (no network call)")
+	up.free()
 

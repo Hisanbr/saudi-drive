@@ -388,6 +388,8 @@ func spawn(near: bool) -> void:
 		var dd := p.distance_to(P)
 		if dd < dmin or dd > dmax:
 			continue
+		if not near and in_view(p):
+			continue   # v0.90: never pop up in front of you
 		if ((float(e.len) - s) if dir > 0 else s) < 70.0:
 			continue   # never appear right before a junction (it might be red and too close to stop)
 		var clash := false
@@ -415,6 +417,21 @@ func spawn(near: bool) -> void:
 		var dr: Array = G.tune("highway.normalDrift", [45, 90])
 		c.drift_t = float(dr[0]) + prng.randf() * (float(dr[1]) - float(dr[0]))
 		return
+
+## v0.90 (owner note 14): is this point where you would see a car appear / vanish? (ahead within ±75°, nearer than 330 m,
+## or anywhere within 60 m). k widens the cone, far = the distance used
+func in_view(p: Vector2, k := 1.0, far := -1.0) -> bool:
+	if d == null:
+		return false
+	var P := Vector2(d.sim.x, d.sim.y)
+	var S: Array = TU.get("seen", [330, 75])
+	var dd := p.distance_to(P)
+	if dd < 60.0:
+		return true
+	if dd > (far if far > 0.0 else float(S[0])):
+		return false
+	var f := G.F(d.sim.a)
+	return (p - P).normalized().dot(f) > cos(deg_to_rad(float(S[1]) * k))
 
 ## test hook: put a traffic car on road e, s metres along, direction dir, lane kr (0 = right), speed km/h
 func put(e: Dictionary, s: float, dir: int, kr := 0, kmh := 30.0, pers := "normal", look := "sedan") -> TCar:
@@ -482,7 +499,7 @@ func _update(dt: float) -> void:
 func _car(c: TCar, dt: float) -> void:
 	# gridlock breaker: stuck inside a junction box -> quietly leaves (the pool respawns it elsewhere)
 	c.box_t = (c.box_t + dt) if (c.mode == "node" and c.v < 0.3) else 0.0
-	if c.box_t > float(TU.get("boxLeave", 20)):
+	if c.box_t > float(TU.get("boxLeave", 20)) and not in_view(Vector2(c.x, c.y)):
 		c.active = false; return
 	var pos := Vector2(c.x, c.y)
 	var h := c.a
@@ -504,7 +521,7 @@ func _car(c: TCar, dt: float) -> void:
 		if c.nx.is_empty() and dn < 70.0:
 			c.nx = plan(c)
 			if c.nx.is_empty():
-				if dn < 4.0:
+				if dn < 4.0 and not in_view(Vector2(c.x, c.y)):
 					c.active = false; return
 				d_stop = dn
 		# pedestrian crossings (own lights + people on the road), bumps
@@ -659,7 +676,7 @@ func _car(c: TCar, dt: float) -> void:
 			c.laps += absf(G.wrapA(th1 - th0)) / TAU
 			max_ring_laps = maxf(max_ring_laps, c.laps)
 	c.x = q.x; c.y = q.y; c.a = qa
-	if d and Vector2(d.sim.x, d.sim.y).distance_to(q) > float(TU.get("despawn", 480)):
+	if d and Vector2(d.sim.x, d.sim.y).distance_to(q) > float(TU.get("despawn", 480)) and not in_view(q, 1.0, 760.0):
 		c.active = false
 
 static func _poly_at(P: PackedVector2Array, cum: PackedFloat32Array, u: float) -> Array:

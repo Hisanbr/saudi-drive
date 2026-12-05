@@ -12,6 +12,8 @@ var lamp_mats := {}             # head, tail, ind_l, ind_r, reverse
 var beam_mi: MeshInstance3D
 var size := Vector3(1.8, 1.45, 4.8)
 var seat := Vector3(-0.37, 1.15, 0.2)   # driver's eye, car-local (left-hand drive)
+var bonnet_eye = null                     # v0.90: cockpit camera position (car-local), from the car's own bonnet
+var lean := true                          # v0.90: body roll / pitch shown (off in the cockpit view: the bonnet must not shake)
 var hero := false
 var lamp_box := {}               # where the model's lamps are: "headL", "tailR", ... -> AABB
 var bonnet: MeshInstance3D
@@ -97,6 +99,11 @@ func _hero(src: Node3D, H: Dictionary, color: Color) -> bool:
 	lamp_mats.ind_l = _lamp_mat(Color(1.0, 0.55, 0.05)); lamp_mats.ind_r = _lamp_mat(Color(1.0, 0.55, 0.05))
 	for k in ["head", "tail", "ind_l", "ind_r"]:
 		(lamp_mats[k] as StandardMaterial3D).albedo_color = Color(0.9, 0.88, 0.85) if k == "head" else (Color(0.55, 0.05, 0.04) if k == "tail" else Color(0.75, 0.42, 0.08))
+	# v0.90 (owner note 12): the outer part of each head / tail lamp is its own material, so it can blink amber on cars whose
+	# model has no amber indicator glass at that end (CLS; US-style red rear lamps): exact shape, nothing floating
+	for k in ["head_o_l", "head_o_r", "tail_o_l", "tail_o_r"]:
+		var base: StandardMaterial3D = lamp_mats["head" if k.begins_with("head") else "tail"]
+		lamp_mats[k] = base.duplicate()
 	var body_parts := {}     # material -> SurfaceTool-like arrays
 	var ws_z := INF          # windscreen bottom (z), see below
 	lamp_box = {}
@@ -149,14 +156,28 @@ func _hero(src: Node3D, H: Dictionary, color: Color) -> bool:
 						k2 = "head" if cen2.z < 0.0 else "tail"
 					elif kind == "ind":
 						k2 = "ind_l" if cen2.x < 0.0 else "ind_r"
-					_add_tri(body_parts, lamp_mats[k2], V, N, uvs, idx, t)
+					var lm: Material = lamp_mats[k2]
+					if (k2 == "head" or k2 == "tail") and absf(cen2.x) > size.x * 0.5 * 0.64:
+						lm = lamp_mats[k2 + ("_o_l" if cen2.x < 0.0 else "_o_r")]
+					_add_tri(body_parts, lm, V, N, uvs, idx, t)
 					var ck := k2 + ("L" if cen2.x < 0.0 else "R")
-					lamp_box[ck] = AABB(cen2, Vector3.ZERO) if not lamp_box.has(ck) else lamp_box[ck].expand(cen2)
+					# v0.90: only the lamp clusters at the very ends count (the same glass is also used for 3rd brake / cab lights)
+					var Lh := float(C.len) / 2.0
+					var at_end: bool = (k2 == "tail" and cen2.z > Lh - 0.55) or (k2 == "head" and cen2.z < -Lh + 0.65) or k2.begins_with("ind")
+					if at_end and absf(cen2.x) > 0.3:
+						lamp_box[ck] = AABB(cen2, Vector3.ZERO) if not lamp_box.has(ck) else lamp_box[ck].expand(cen2)
+					if kind == "ind":   # v0.90: which ends have their own indicator glass (front = -z)
+						lamp_box["ind_" + ("F" if cen2.z < 0.0 else "B")] = true
 				continue
 			if is_wheel:
 				var is_tyre := re_t.search(mname) != null
 				for t in range(0, idx.size(), 3):
 					var cen: Vector3 = (V[idx[t]] + V[idx[t + 1]] + V[idx[t + 2]]) / 3.0
+					if cen.y > 1.0 or absf(cen.x) < size.x * 0.18:
+						# v0.90 (owner note 13): the pickup's spare wheel in the bed / under the middle is not a road wheel:
+						# it stays on the body (it made the rear wheels spin around a point far off their centre)
+						_add_tri(body_parts, mat, V, N, uvs, idx, t)
+						continue
 					var k := (1 if cen.x > 0 else 0) + (2 if cen.z > 0 else 0)   # 0 FL 1 FR 2 RL 3 RR (front = -z)
 					_add_tri(wheel_parts[k], mat, V, N, uvs, idx, t)
 					if is_tyre:
@@ -380,6 +401,7 @@ func _recolor_kenney(mis: Array, color: Color) -> void:
 		return
 
 # ---------------------------------------------------------------- lamps
+const AMBER := Color(1.0, 0.55, 0.05)
 func _lamp_mat(c: Color) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = c.darkened(0.5); m.emission_enabled = true; m.emission = c; m.emission_energy_multiplier = 0.0
@@ -424,22 +446,14 @@ func _lamps() -> void:
 func _hero_extras() -> void:
 	## indicators on the model's own lamp clusters when it has no indicator glass, a reverse lamp, the beam, the shadow
 	lamp_mats.rev = _lamp_mat(Color(1, 1, 1))
-	var dot := func(mat: Material, pos: Vector3, r: float) -> void:
+	var dot_rev := func(pos: Vector3, r: float) -> void:
 		var q := MeshInstance3D.new(); var sm := SphereMesh.new(); sm.radius = r; sm.height = r * 2; sm.radial_segments = 8; sm.rings = 4
-		q.mesh = sm; q.material_override = mat; q.position = pos; q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; body.add_child(q)
-	var has_ind := lamp_box.has("ind_lL") or lamp_box.has("ind_rR")
+		q.mesh = sm; q.material_override = lamp_mats.rev; q.position = pos; q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; body.add_child(q)
 	for side in ["L", "R"]:
-		var sx := -1.0 if side == "L" else 1.0
-		for end in ["head", "tail"]:
-			var b = lamp_box.get(end + side)
-			if b == null:
-				continue
+		var b = lamp_box.get("tail" + side)
+		if b != null and side == "R":
 			var bb: AABB = b
-			if not has_ind:
-				var outer := Vector3(bb.position.x if sx < 0 else bb.end.x, bb.get_center().y, bb.get_center().z + (0.02 if end == "tail" else -0.02))
-				dot.call(lamp_mats["ind_l" if sx < 0 else "ind_r"], outer, 0.045)
-			if end == "tail" and side == "R":
-				dot.call(lamp_mats.rev, Vector3(bb.position.x + 0.03, bb.get_center().y - 0.03, bb.end.z), 0.035)
+			dot_rev.call(Vector3(bb.position.x + 0.03, bb.get_center().y - 0.03, bb.end.z), 0.035)
 	beam_mi = MeshInstance3D.new(); var bm2 := PlaneMesh.new(); bm2.size = Vector2(1, 1); beam_mi.mesh = bm2
 	var bmat := StandardMaterial3D.new(); bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	bmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; bmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
@@ -465,6 +479,9 @@ func _own_bonnet(parts: Dictionary) -> void:
 	bonnet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	bonnet.set_meta("own", true); bonnet.set_meta("tris", tris)
 	body.add_child(bonnet)
+	# v0.90 (owner note 17): the cockpit eye of this car — centred, just behind the windscreen base, a little above the bonnet
+	var ab := am.get_aabb()
+	bonnet_eye = Vector3(0.0, maxf(float(C.get("seat", 1.2)) - 0.1, ab.end.y + 0.3), ab.end.z + 0.3)
 
 ## the bonnet you see from the cockpit view (the body itself is hidden there): a crowned panel in your paint colour
 ## with raised wing edges, from the windscreen to the nose
@@ -525,8 +542,18 @@ func _soft_tex() -> ImageTexture:
 func update_visual(sim: CarSim, dt: float, beam: int, ind_on_l: bool, ind_on_r: bool, night: bool) -> void:
 	lamp_mats.head.emission_energy_multiplier = (2.5 if beam > 0 else 0.0)
 	lamp_mats.tail.emission_energy_multiplier = (4.0 if sim.braking and sim.engine else (1.0 if beam > 0 else 0.0))
-	lamp_mats.ind_l.emission_energy_multiplier = 4.0 if ind_on_l else 0.0
-	lamp_mats.ind_r.emission_energy_multiplier = 4.0 if ind_on_r else 0.0
+	lamp_mats.ind_l.emission_energy_multiplier = 6.0 if ind_on_l else 0.0
+	lamp_mats.ind_r.emission_energy_multiplier = 6.0 if ind_on_r else 0.0
+	for k in ["head_o_l", "head_o_r", "tail_o_l", "tail_o_r"]:
+		if not lamp_mats.has(k):
+			continue
+		var m: StandardMaterial3D = lamp_mats[k]
+		var base: StandardMaterial3D = lamp_mats["head" if k.begins_with("head") else "tail"]
+		var own: bool = lamp_box.has("ind_F") and k.begins_with("head")   # rear: always (model rear amber glass hides inside the red lens)
+		var on: bool = not own and (ind_on_l if k.ends_with("_l") else ind_on_r)
+		m.emission = AMBER if on else base.emission
+		m.albedo_color = AMBER.darkened(0.3) if on else base.albedo_color
+		m.emission_energy_multiplier = 5.0 if on else base.emission_energy_multiplier
 	lamp_mats.rev.emission_energy_multiplier = 3.0 if sim.gear < 0 and sim.engine else 0.0
 	if lamp_mats.has("model"):
 		lamp_mats.model.emission_energy_multiplier = 1.5 if beam > 0 else 0.0
@@ -549,7 +576,7 @@ func update_visual(sim: CarSim, dt: float, beam: int, ind_on_l: bool, ind_on_r: 
 			w.spin.rotation.x = -spin_a
 	var roll := clampf(sim.feel_lat * 0.011 * float(C.get("roll", 1.0)), -0.07, 0.07)
 	var pitch := clampf(sim.feel_lon * 0.006 * float(C.get("roll", 1.0)), -0.05, 0.05)
-	body.rotation = Vector3(-pitch, 0, -roll)
+	body.rotation = Vector3(-pitch, 0, -roll) if lean else Vector3.ZERO
 
 func set_color(c: Color) -> void:
 	for m in paint_mats:

@@ -962,14 +962,28 @@ def extras(nodes, roads, D):
                             {"id": "w_camel", "at": 3200, "dir": 1}, {"id": "w_camel", "at": 3200, "dir": -1}, {"id": "w_dunes", "at": 6800, "dir": 1},
                             {"id": "w_dunes", "at": 6800, "dir": -1}, {"id": "m_minspeed", "at": 2620, "dir": 1}, {"id": "m_minspeed", "at": 7620, "dir": -1},
                             {"id": "i_motorway_end", "at": 11800, "dir": 1}]})
-    # practice loop (menu only), south of Makkah Road
-    px, py = x0 + 540, y0 - 200
-    sq = [(px, py), (px + 560, py), (px + 560, py - 360), (px, py - 360)]
+    # v0.90: Qasr Hisan al-Mamu + the practice ground moved to the Highway roundabout (the city's gateway: Makkah Road comes
+    # in from the west, the Desert Highway leaves east, north stays free for the future Madinah / Tabuk / Al-Qassim highway).
+    # Palace Road runs south from the roundabout to the estate junction: Palace Drive east into the palace (private), the
+    # practice access west to the practice loop. Open desert: no real street or house is covered.
+    X, Y = HW0, y0
+    N("pal_gate", X, Y - 320, name="Qasr Hisan al-Mamu gate junction")
+    N("pal_end", X + 175, Y - 320, kind="end", nowall=True, name="Qasr Hisan al-Mamu")
+    roads.append({"from": "hw_ring", "to": "pal_gate", "type": "avenue", "name": "Palace Road", "ar": "طريق القصر", "limit": 60, "bare": True})   # desert: no town buildings
+    roads.append({"from": "pal_gate", "to": "pal_end", "type": "city", "name": "Palace Drive", "ar": "ممر القصر", "limit": 30, "private": True})
+    PAL_DRIVE = len(roads) - 1
+    px, py = X - 120 - 560, Y - 200
+    sq = [(px, py), (px + 560, py), (px + 560, Y - 320), (px + 560, py - 360), (px, py - 360)]
     for i, (x, y) in enumerate(sq):
         N("pr%d" % i, x, y)
-    for i in range(4):
-        roads.append({"from": "pr%d" % i, "to": "pr%d" % ((i + 1) % 4), "type": "rural", "name": "Practice loop", "limit": 80})
-    RESERVED[:] = [{"kind": "practice", "x": px + 30, "y": py - 330, "w": 500, "h": 300}]
+    for i in range(5):
+        roads.append({"from": "pr%d" % i, "to": "pr%d" % ((i + 1) % 5), "type": "rural", "name": "Practice loop", "ar": "حلقة التدريب", "limit": 80})
+    roads.append({"from": "pal_gate", "to": "pr2", "type": "rural", "name": "Practice access", "ar": "مدخل التدريب", "limit": 40})
+    by["pal_gate"]["_ctl"] = [(roads[PAL_DRIVE], "stop"), (roads[-1], "stop")]
+    by["pr2"]["_ctl"] = [(roads[-1], "stop")]
+    RESERVED[:] = [{"kind": "practice", "x": px + 30, "y": py - 330, "w": 500, "h": 300},
+                   {"kind": "palace", "x": X + 25, "y": Y - 320 - 140, "w": 585, "h": 280}]
+    SPAWN.update({"road": PAL_DRIVE - 1, "at": 200, "dir": 1})   # on Palace Road, facing the palace gate
 
     # ---- per road: U-turn openings, zebra crossings, bumps (Saudi street furniture, deterministic)
     for ri, r in enumerate(roads):
@@ -988,76 +1002,8 @@ def extras(nodes, roads, D):
             if ri % 5 == 2:
                 r["crossings"] = [round(L * 0.6)]
 
-    # ---- Qasr Hisan al-Mamu: a palace plot on a quiet block with Palace Drive from the nearest street
-    cand = [(ri, r) for ri, r in enumerate(roads) if r.get("_len") and r["type"] in ("city", "avenue", "avenue3") and not r.get("oneway") and r["_len"] > 220 and deg[r["from"]] >= 2 and deg[r["to"]] >= 2]
-    # v0.80: the estate plan is 280 m wide (along the street) x 585 m deep (ChatGPT's palace plan); the map reserves the
-    # full plot now (only the front ~200 m is built in v1.1). Plots are axis-aligned (world.gd Rect2): the depth runs
-    # along whichever axis is closest to the street's right-hand side. A plot inside Al-Rawdah wins; if no block is that
-    # big (usual), the plot goes at the city edge, outside the district, on its own Palace Drive.
-    from shapely.geometry import LineString, box
+    from shapely.geometry import LineString
     from shapely.strtree import STRtree
-    lines = [LineString(P_of(r)) for r in roads]
-    tree = STRtree(lines)
-    dpoly_ = Polygon(DISTRICT)
-    PW, PD, GAP = 280.0, 585.0, 25.0
-    best = None
-    for ri, r in cand:
-        P = P_of(r)
-        ln = LineString(P)
-        m = ln.interpolate(ln.length / 2)
-        q = ln.interpolate(ln.length / 2 + 1)
-        t = ((q.x - m.x), (q.y - m.y))
-        rt = (t[1], -t[0])
-        if abs(rt[0]) >= abs(rt[1]):
-            sx = 1 if rt[0] > 0 else -1
-            x0 = m.x + sx * GAP; x1 = m.x + sx * (GAP + PD)
-            plot = box(min(x0, x1), m.y - PW / 2, max(x0, x1), m.y + PW / 2)
-        else:
-            sy = 1 if rt[1] > 0 else -1
-            y0 = m.y + sy * GAP; y1 = m.y + sy * (GAP + PD)
-            plot = box(m.x - PW / 2, min(y0, y1), m.x + PW / 2, max(y0, y1))
-        if abs(rt[0] * (1 if abs(rt[0]) >= abs(rt[1]) else 0) + rt[1] * (1 if abs(rt[1]) > abs(rt[0]) else 0)) < 0.85:
-            continue   # the street must run close to an axis, or the drive would not meet the plot square
-        if any(lines[j].intersects(plot) for j in tree.query(plot)) or any(plot.intersects(box(R["x"], R["y"], R["x"] + R["w"], R["y"] + R["h"])) for R in RESERVED):
-            continue
-        inside = dpoly_.contains(plot)
-        score = (1 if inside else 0, 1 if r["type"] == "city" else 0, -m.distance(Point(0, 0)))
-        if best is None or score > best[0]:
-            c = plot.centroid
-            best = (score, ri, (m.x, m.y), rt, (c.x, c.y), plot.bounds)
-    if best is None:
-        raise SystemExit("no room for the 280 x 585 m palace plot")
-    _, ri, (mx, my), rt, (cx, cy), PB = best
-    r = roads[ri]
-    # split that street at the gate: gate junction + Palace Drive to the palace porch
-    P = P_of(r)
-    ln = LineString(P)
-    s_mid = ln.length / 2
-    gate = ("pal_gate", mx, my)
-    N("pal_gate", mx, my, name="Qasr Hisan al-Mamu gate junction")
-    N("pal_end", mx + rt[0] * 175, my + rt[1] * 175, kind="end", nowall=True, name="Qasr Hisan al-Mamu")
-    from shapely.ops import substring as ss
-    a = list(ss(ln, 0, s_mid).coords)
-    b = list(ss(ln, s_mid, ln.length).coords)
-    r2 = dict(r)
-    r["to"] = "pal_gate"
-    r["via"] = [[round(p[0], 1), round(p[1], 1)] for p in dp(a, 2.5)[1:-1]] or None
-    r2["from"] = "pal_gate"
-    r2["via"] = [[round(p[0], 1), round(p[1], 1)] for p in dp(b, 2.5)[1:-1]] or None
-    for x in (r, r2):
-        if not x["via"]:
-            x.pop("via"); x.pop("r", None)
-        x["_len"] = s_mid
-        x.pop("bumps", None); x.pop("crossings", None)
-    roads.append(r2)
-    roads.append({"from": "pal_gate", "to": "pal_end", "type": "city", "name": "Palace Drive", "ar": "طريق القصر", "limit": 30, "private": True})
-    by["pal_gate"]["_ctl"] = [(roads[-1], "stop")]
-    # the street was split at the gate: its old controls follow the right half
-    for n in nodes:
-        n["_ctl"] = [(r2 if (rr is r and n["id"] == r2["to"]) else rr, v) for rr, v in n.get("_ctl", [])]
-    RESERVED.append({"kind": "palace", "x": round(PB[0], 1), "y": round(PB[1], 1), "w": round(PB[2] - PB[0], 1), "h": round(PB[3] - PB[1], 1)})
-    SPAWN.update({"road": len(roads) - 2, "at": 40, "dir": 1})   # the street outside the palace gate
-
     # ---- places: real names from OSM where there are some, on the nearest street; Al-Habib Press + the palace first
     lines = [LineString(P_of(r)) for r in roads]
     tree = STRtree(lines)
@@ -1077,7 +1023,7 @@ def extras(nodes, roads, D):
             pois.append(((lo - LON0) * KX, (la - LAT0) * KY, t))
     dpoly = Polygon(DISTRICT)
     out = []
-    pal_road = len(roads) - 1
+    pal_road = PAL_DRIVE
     # Al-Habib Press: on a big street near the middle, right-hand side
     av = [(ri2, r2_) for ri2, r2_ in enumerate(roads) if r2_["type"] in ("avenue", "avenue3") and r2_.get("_len", 0) > 300 and dpoly.contains(lines[ri2].interpolate(0.5, normalized=True))]
     hab = min(av, key=lambda x: lines[x[0]].interpolate(0.5, normalized=True).distance(Point(0, 0)))

@@ -40,7 +40,50 @@ func reset() -> void:
 	for k in T:
 		T[k] = 0.0
 
+# ---------------------------------------------------------------- v0.90 fines stay (owner, 4 Dec): the open-world debt is saved
+## carry = fines of earlier drives (restarting the drive or the app keeps them). It shrinks only by clean driving:
+## every clean kilometre (no fine, no mistake) takes 50 SAR off (tuning fines.cleanKmSar). persist is off in tests.
+var persist := false
+var carry := {"min": 0, "max": 0}
+var clean_m := 0.0
+signal cleaned(sar: int)
+
+func load_carry() -> void:
+	var c: Dictionary = G.career()
+	carry = {"min": int(c.get("debtMin", 0)), "max": int(c.get("debtMax", 0))}
+
+func save_carry() -> void:
+	if not persist:
+		return
+	var c: Dictionary = G.career()
+	c.debtMin = total_min(); c.debtMax = total_max()
+	G.save_career()
+
+## main calls this every step while driving in the open world
+func clean_tick(dist: float) -> void:
+	if not persist or god or not free_drive:
+		return
+	clean_m += absf(dist)
+	if clean_m >= 1000.0:
+		clean_m = 0.0
+		var k := int(G.tune("fines.cleanKmSar", 50))
+		var tm := total_min()
+		if tm > 0:
+			var cut := mini(k, tm)
+			carry.min -= cut
+			carry.max = maxi(carry.max - cut, -_run_sum("max"))
+			save_carry()
+			cleaned.emit(cut)
+
+func _run_sum(k: String) -> int:
+	var s := 0
+	for f in RUN.fines:
+		s += int(f[k])
+	return s
+
 func clear_run() -> void:
+	if persist and free_drive:   # the fines of this drive join the debt
+		carry = {"min": total_min(), "max": total_max()}
 	RUN = {"fines": [], "mistakes": [], "good": 0, "goodT": {}, "done": {}, "spd": {}, "t": 0.0, "points": 0}
 	reset()
 
@@ -70,7 +113,9 @@ func fine(key: String, extra := {}) -> void:
 		"sign": extra.get("sign", fz.sign if fz.sign != null else ""), "where": place_name(), "points": points_for(mx), "t": RUN.t}
 	RUN.fines.append(rec)
 	RUN.points += rec.points
+	clean_m = 0.0
 	fined.emit(rec)
+	save_carry()
 
 func mistake(key: String, extra := {}) -> void:
 	var once: String = extra.get("once", key)
@@ -82,6 +127,7 @@ func mistake(key: String, extra := {}) -> void:
 	var m: Dictionary = MIST[key]
 	var rec := {"key": key, "en": extra.get("en", m.en), "tip": m.tip, "ar": m.get("ar", ""), "tipAr": m.get("tipAr", ""), "where": place_name(), "t": RUN.t}
 	RUN.mistakes.append(rec)
+	clean_m = 0.0
 	mistaken.emit(rec)
 
 func good(key: String, text: String, ar := "") -> void:
@@ -99,16 +145,10 @@ func points_for(max_sar: int) -> int:
 
 ## total of the lowest amounts of all fines so far (what you will pay at least)
 func total_min() -> int:
-	var s := 0
-	for f in RUN.fines:
-		s += int(f.min)
-	return s
+	return maxi(0, int(carry.min) + _run_sum("min"))
 
 func total_max() -> int:
-	var s := 0
-	for f in RUN.fines:
-		s += int(f.max)
-	return s
+	return maxi(0, int(carry.max) + _run_sum("max"))
 
 func place_name() -> String:
 	var n: Dictionary = NP.get("node", {})

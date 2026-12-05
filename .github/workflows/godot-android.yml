@@ -33,10 +33,15 @@ jobs:
           unzip -qo templates.tpz -d /tmp/tpl && cp -r /tmp/tpl/templates/* ~/.local/share/godot/export_templates/${GV}.stable/
       - name: Copy shared data + assets into godot/
         run: npm i -g @gltf-transform/cli@4 && sh tools/godot-sync.sh
+      - name: Version file (v0.90 updater; base = app version the content patches are made for)
+        run: |
+          BUILD=$(grep -oP 'const BUILD := "\K[^"]+' godot/scripts/main.gd)
+          printf '{"build": "%s", "base": %s}\n' "$BUILD" "$(cat godot/update-base.txt)" > godot/version.json
+          cat godot/version.json
       - name: Tests (must all pass)
         run: |
           export GODOT=~/godot-dl/Godot_v${GV}-stable_linux.x86_64
-          sh tools/godot-test.sh data net physics ignition world drive touch car rules routes g2 curves v075 real carlook traffic trafficrules trafficdrive | tee test.log
+          sh tools/godot-test.sh data net physics ignition world drive touch car rules routes g2 curves v075 real carlook traffic trafficrules trafficdrive v090 | tee test.log
           grep -q "RESULT: .* 0 failed" test.log
       - name: Android editor settings
         run: |
@@ -69,3 +74,24 @@ jobs:
         run: |
           gh release view godot-test >/dev/null 2>&1 || gh release create godot-test --prerelease --title "Rukhsa — Godot test build" --notes "Godot test build (G1+). Installs next to the current app. Not the final game."
           gh release upload godot-test godot/build/RukhsaGodot.apk --clobber
+      - name: Content update (v0.90) — patch over the base app, published to the "content" release
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          G=~/godot-dl/Godot_v${GV}-stable_linux.x86_64
+          B=$(cat godot/update-base.txt); BUILD=$(grep -oP 'const BUILD := "\K[^"]+' godot/scripts/main.gd)
+          REPO=${{ github.repository }}
+          gh release view content >/dev/null 2>&1 || gh release create content --prerelease --title "Rukhsa — content updates" --notes "Content updates the Godot app downloads by itself (manifest.json + patch .pck files)."
+          cd godot
+          if gh release download content -p "base-$B.pck" -D build >/dev/null 2>&1; then
+            $G --headless --export-patch "Android" build/patch-$BUILD.pck --patches build/base-$B.pck 2>&1 | tail -5
+            SIZE=$(stat -c%s build/patch-$BUILD.pck); MD5=$(md5sum build/patch-$BUILD.pck | cut -d' ' -f1)
+            gh release upload content build/patch-$BUILD.pck --clobber
+            PATCH="https://github.com/$REPO/releases/download/content/patch-$BUILD.pck"
+          else
+            $G --headless --export-pack "Android" build/base-$B.pck 2>&1 | tail -5
+            gh release upload content build/base-$B.pck --clobber
+            PATCH=""; SIZE=0; MD5=""
+          fi
+          printf '{"base": %s, "build": "%s", "patch": "%s", "size": %s, "md5": "%s", "apk": "https://github.com/%s/releases/tag/godot-test"}\n' "$B" "$BUILD" "$PATCH" "$SIZE" "$MD5" "$REPO" > build/manifest.json
+          cat build/manifest.json
+          gh release upload content build/manifest.json --clobber

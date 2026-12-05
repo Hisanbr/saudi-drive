@@ -17,6 +17,7 @@
  },
  "fines": {
   "pulseSar": 1500,
+  "cleanKmSar": 50,
   "impoundSar": 5000,
   "points": {
    "small": 2,
@@ -64,6 +65,10 @@
   ],
   "despawn": 480,
   "spawnNear": 40,
+  "seen": [
+   330,
+   75
+  ],
   "mix": [
    [
     "sedan",

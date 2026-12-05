@@ -12,7 +12,7 @@ const DESIGN_H := 390.0
 # id, kind (hold key / tap action), anchor (lb lt rb rt = corner the offsets count from), x, y, w, h (design units)
 const DEF := [
 	["wheel", "wheel", "lb", 16, 74, 172, 172],
-	["shifter", "tap:shift", "lb", 228, 14, 44, 195],
+	["gears", "tap:shift", "lt", 16, 70, 172, 34],   # v0.90 (owner note 18): P R N D in one slim strip under the top-left panel
 	["bL", "tap:indL", "lb", 16, 24, 66, 40],
 	["haz", "tap:haz", "lb", 94, 24, 44, 40],
 	["bR", "tap:indR", "lb", 150, 24, 66, 40],
@@ -29,6 +29,7 @@ const DEF := [
 	["cam", "tap:cam", "rt", 52, 8, 36, 36],
 	["belt", "tap:belt", "rt", 10, 50, 36, 36],
 	["lights", "tap:lights", "rt", 52, 50, 36, 36],
+	["key", "tap:key", "rt", 94, 8, 36, 36],          # v0.90: ignition next to camera / belt / lights (top right)
 ]
 
 var IN := {"gas": 0.0, "brake": 0.0, "left": 0.0, "right": 0.0, "horn": 0.0, "flash": 0.0, "lookL": 0.0, "lookR": 0.0}
@@ -79,6 +80,8 @@ func visible_ctl(id: String) -> bool:
 		return m == "buttons"
 	return true
 
+var gears_top := -1.0     # v0.90: set by main from the HUD's top-left panel
+var gears_left := 12.0
 const PARTNER := {"bL": "bR", "bR": "bL", "lkL": "lkR", "lkR": "lkL"}
 func ctl_rect(c: Array) -> Rect2:
 	if G.SET.get("side", "left") == "right" and PARTNER.has(c[0]) and not G.SET.get("layout", {}).has(c[0]):
@@ -97,9 +100,11 @@ func ctl_rect(c: Array) -> Rect2:
 	var anc: String = c[2]
 	var x: float = c[3] * k
 	var y: float = c[4] * k
+	if c[0] == "gears" and gears_top > 0.0:   # right under the speed / fines panel (main passes its bottom edge)
+		return Rect2(Vector2(gears_left, gears_top), Vector2(w, h))
 	var left := anc[0] == "l"
 	var bottom := anc[1] == "b"
-	if side_swap and c[0] not in ["pause", "cam", "belt", "lights"]:
+	if side_swap and c[0] not in ["pause", "cam", "belt", "lights", "key", "gears"]:
 		left = not left   # wheel on the right, pedals on the left
 	var px := x if left else size.x - x - w
 	var pyy := size.y - y - h if bottom else y
@@ -189,9 +194,11 @@ func _down(idx: int, p: Vector2) -> void:
 		var act := k.substr(4)
 		if act == "shift":
 			var r2: Rect2 = rects[id].r
-			var cells := ["K", "P", "R", "N", "D"]
-			var ci := clampi(floori((p.y - r2.position.y) / (r2.size.y / cells.size())), 0, cells.size() - 1)
+			var cells := ["P", "R", "N", "D"]
+			var ci := clampi(floori((p.x - r2.position.x) / (r2.size.x / cells.size())), 0, cells.size() - 1)
 			tapped.emit("shift", cells[ci])
+		elif act == "key":
+			tapped.emit("shift", "K")
 		else:
 			tapped.emit(act, null)
 		_flash_t[id] = 0.15
@@ -321,7 +328,7 @@ func _process(dt: float) -> void:
 		pulse = int(Time.get_ticks_msec() / 120)   # the KEY cell pulses while the engine is off
 	var sig := [IN.gas, IN.brake, IN.left, IN.right, IN.horn, IN.flash, IN.lookL, IN.lookR, snappedf(wheel_v, 0.002), lamps.hash(), _flash_t.size(), wheel_id >= 0,
 		sim.engine if sim else false, sim.sel if sim else "", fade, editing, size, G.SET.get("btnSize", 1.0), G.SET.get("btnAlpha", 0.85), G.SET.get("layout", {}).hash(),
-		G.SET.get("ctl", ""), G.SET.get("side", ""), G.SET.get("cam", ""), pulse, show_touch]
+		G.SET.get("ctl", ""), G.SET.get("side", ""), G.SET.get("cam", ""), pulse, show_touch, gears_top]
 	if sig != _sig:
 		_sig = sig
 		queue_redraw()
@@ -340,7 +347,7 @@ func left_top() -> float:
 func right_column_x() -> float:
 	_layout()
 	var x := size.x - 12.0
-	for id in ["pause", "cam", "belt", "lights"]:
+	for id in ["pause", "cam", "belt", "lights", "key"]:
 		if rects.has(id):
 			x = minf(x, rects[id].r.position.x)
 	return x
@@ -349,17 +356,17 @@ func _draw() -> void:
 	_layout()
 	# resting controls are faint (35 % at the default strength; Fainter / Stronger in the editor scale it), full while touched
 	var full := minf(1.0, float(G.SET.get("btnAlpha", 0.85)) / 0.85)
-	var idle := clampf(IDLE_A * float(G.SET.get("btnAlpha", 0.85)) / 0.85, 0.15, 1.0) * fade
+	var idle := full * fade   # v0.90 (owner note 18): no fading when not touched — only the Transparency setting
 	for id in rects:
 		var r: Rect2 = rects[id].r
 		var k: String = rects[id].k
 		var on: bool = (IN.get(k, 0.0) > 0.0) or _flash_t.has(id) or (editing and not _drag.is_empty() and _drag.id == id)
-		var touched: bool = on or (id == "wheel" and wheel_id >= 0) or (id == "shifter" and _flash_t.has(id))
+		var touched: bool = on or (id == "wheel" and wheel_id >= 0) or (id == "gears" and _flash_t.has(id))
 		var alpha := full if (touched or editing) else idle
 		match id:
 			"dash": _draw_dash_box(r)
 			"wheel": _draw_wheel(r, alpha)
-			"shifter": _draw_shifter(r, alpha)
+			"gears": _draw_shifter(r, alpha)
 			"gas", "brake": _draw_pedal(r, id, alpha)
 			_: _draw_button(r, id, on, alpha)
 	if editing:
@@ -414,6 +421,13 @@ func _draw_button(r: Rect2, id: String, on: bool, a: float) -> void:
 		"lights":
 			_btn_base(r, fill, a)
 			_icon("lights", r, col)
+		"key":
+			var off := sim != null and not sim.engine
+			if off:   # engine off: the key pulses red until you start it (as the old KEY cell did)
+				fill = Color(0.85, 0.2, 0.15, (0.6 + 0.4 * sin(Time.get_ticks_msec() / 160.0)) * maxf(a, 0.8))
+				col.a = 1.0
+			_btn_base(r, fill, a)
+			_label(r, "OFF" if (sim and sim.engine) else "KEY", col, int(clampf(r.size.y * 0.3, 9, 14)))
 		_:
 			_btn_base(r, fill, a)
 			_icon(id, r, col)
@@ -515,23 +529,16 @@ func _draw_wheel(r: Rect2, a: float) -> void:
 	draw_line(c - k * hub * 0.34, c + k * hub * 0.34, Color(0.8, 0.82, 0.86, 0.85 * a), maxf(1.5, hub * 0.08), true)
 
 func _draw_shifter(r: Rect2, a: float) -> void:
-	_panel(r, Color(0.05, 0.06, 0.07, 0.6 * a), Color(1, 1, 1, 0.32 * a), minf(r.size.x * 0.3, 14.0))
-	var cells := ["K", "P", "R", "N", "D"]
-	var h := r.size.y / cells.size()
+	_panel(r, Color(0.05, 0.06, 0.07, 0.6 * a), Color(1, 1, 1, 0.32 * a), minf(r.size.y * 0.3, 12.0))
+	var cells := ["P", "R", "N", "D"]
+	var w := r.size.x / cells.size()
 	for i in cells.size():
-		var cr := Rect2(r.position + Vector2(3, h * i + 2), Vector2(r.size.x - 6, h - 4))
+		var cr := Rect2(r.position + Vector2(w * i + 2, 3), Vector2(w - 4, r.size.y - 6))
 		var t: String = cells[i]
-		var active := false
-		if sim:
-			active = (t == "K" and (not sim.engine)) or (sim.engine and sim.sel == t)
-			if t == "K":
-				t = "OFF" if sim.engine else "KEY"
+		var active := sim != null and sim.engine and sim.sel == t
 		if active:
-			var fc := Color(0.95, 0.75, 0.1, 0.95 * a) if cells[i] != "K" else Color(0.85, 0.2, 0.15, 0.9 * a)
-			if cells[i] == "K" and sim and not sim.engine:
-				fc.a *= 0.6 + 0.4 * sin(Time.get_ticks_msec() / 160.0)
-			_panel(cr, fc, Color(0, 0, 0, 0), 9)
-		_label(cr, t, Color(0.1, 0.1, 0.1, a) if active and cells[i] != "K" else Color(1, 1, 1, 0.8 * a), int(clampf(h * 0.36, 9, 16)))
+			_panel(cr, Color(0.95, 0.75, 0.1, 0.95 * a), Color(0, 0, 0, 0), 8)
+		_label(cr, t, Color(0.1, 0.1, 0.1, a) if active else Color(1, 1, 1, (0.85 if sim == null or sim.engine else 0.4) * a), int(clampf(r.size.y * 0.5, 10, 18)))
 
 ## the free strip at the bottom between the left and right control groups (x from, x to) — the cockpit dashboard sits there
 func free_span() -> Vector2:
