@@ -2,6 +2,16 @@
 
 > ## ROAD TO v1.0 (owner approved 4 Dec 2026, **standing approval** for all steps: push to main, Android builds, doc updates, OSM file + Drive sounds when needed)
 > New chat: say **"Continue Rukhsa"** → read this box and AI_HANDOVER.md, then **do NOT start working**: give the owner a short status + the plan for the next step and **wait** — the owner discusses first and then says when to start (owner rule, 4 Dec 2026).
+> **NEXT CHAT START HERE (6 Dec 2026 19:35):** M1 + g7-b DONE and live (g7-b = first content patch from the releases repo).
+> Next step = **M2 Zone A rough build** on the owner's go (discuss first). Open items for the owner: make saudi-drive PRIVATE
+> once g7-b has arrived on his phone (remind him); record the 40 mentor lines (doc linked below, any time).
+> **Owner decision (6 Dec 19:33) — FREE ROAM mode, built in M4 (with missions 1–4):** a main-menu mode "Free Roam" = the open
+> city, NO fines / mistake cards (crashes still stop), NO benefits at all (no money, medals, record or licence credit; drives
+> show on the admin page only as km/time marked "Free Roam"). Locked until **Act I (missions 1–4) is passed** (~1 h; owner:
+> "can't force them to wait too much, gotta keep them connected"); menu shows it from the first start with "Unlocks after
+> Act I · N missions left"; in Free Roam the map marks where the next mission starts (gentle invitation). The admin
+> "Fines off" switch (g7-b) stays as the owner's override and also unlocks Free Roam early for that player.
+> Add this to the planning doc (claude.ai/artifact/YXr2aXc1kBUSPZEWCdMnJk) roadmap row M4 when M4 is planned.
 > **g7-b (content patch over base 10, 6 Dec evening): "Fines off" per player** — owner's request (a nephew doesn't know the rules
 > yet and got bored). Admin page button Fines off / Fines on → `players/{uid}.relaxed`; the phone reads it at each check-in
 > (start, menu, resume) → `rules.relaxed`: no fines, no mistakes; drives still recorded (mode "relaxed"). No rules change needed.
