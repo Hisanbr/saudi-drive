@@ -20,6 +20,8 @@ var bonnet: MeshInstance3D
 var spin_a := 0.0
 var traffic := false            # v0.85: a traffic template (light model, merged into 3 draws, no bonnet / beam)
 var body_mi: MeshInstance3D
+var cabin: PlayerCar = null     # g10: another car's model seen from the driver's seat (cars.js hero cabinFrom), e.g. the
+                                # Family sedan (its model has no inside) uses the Mercedes cabin, seat on seat
 
 func setup(car: Dictionary, color: Color, detail := "auto", for_traffic := false) -> void:
 	C = car
@@ -48,6 +50,21 @@ func setup(car: Dictionary, color: Color, detail := "auto", for_traffic := false
 	if bonnet == null:
 		make_bonnet(color)   # no model: the generic crowned panel
 	seat = Vector3(-size.x * 0.21, float(C.get("seat", 1.2)), -size.z * 0.02)
+	var se: Array = H.get("seatEye", [])   # g10: driver's-eye fine tune (the pickup's eye touched its headliner)
+	if se.size() >= 2:
+		seat += Vector3(0.0, float(se[0]), float(se[1]))
+	var donor: String = H.get("cabinFrom", "")
+	if donor != "" and not traffic and (G.data["cars"]["cars"] as Dictionary).has(donor):
+		cabin = PlayerCar.new(); cabin.name = "Cabin"
+		cabin.setup(G.car(donor), color, detail)
+		add_child(cabin)
+		cabin.position = seat - cabin.seat   # the donor's seat sits exactly on ours
+		for w in cabin.wheels:
+			w.pivot.visible = false
+		for ch in cabin.get_children():   # no second beam / contact shadow
+			if ch is MeshInstance3D:
+				ch.visible = false
+		cabin.visible = false
 
 ## transform of node n in the space of `to` (an ancestor), from the local transforms — works before the car is in the
 ## scene tree too (v0.75: global_transform needs the tree; the headless tests built the models with wrong sizes)
@@ -482,6 +499,10 @@ func _own_bonnet(parts: Dictionary) -> void:
 	# v0.90 (owner note 17): the cockpit eye of this car — centred, just behind the windscreen base, a little above the bonnet
 	var ab := am.get_aabb()
 	bonnet_eye = Vector3(0.0, maxf(float(C.get("seat", 1.2)) - 0.1, ab.end.y + 0.3), ab.end.z + 0.3)
+	# g10: a model whose bonnet drops away steeply (Camry) moves the eye back / down so the bonnet shows (cars.js hero eye)
+	var ey: Array = C.get("hero", {}).get("eye", [])
+	if ey.size() >= 2:
+		bonnet_eye += Vector3(0.0, float(ey[0]), float(ey[1]))
 
 ## the bonnet you see from the cockpit view (the body itself is hidden there): a crowned panel in your paint colour
 ## with raised wing edges, from the windscreen to the nose
@@ -581,6 +602,8 @@ func update_visual(sim: CarSim, dt: float, beam: int, ind_on_l: bool, ind_on_r: 
 	body.rotation = Vector3(-pitch, 0, -roll) if lean else Vector3.ZERO
 
 func set_color(c: Color) -> void:
+	if cabin:
+		cabin.set_color(c)
 	for m in paint_mats:
 		if m is ShaderMaterial or ((m is BaseMaterial3D) and (m as BaseMaterial3D).albedo_texture == null):
 			CarFX.set_paint(m, c)

@@ -430,7 +430,11 @@ func draw_road(B: Dictionary, e: Dictionary) -> void:
 	var city := Net.urban(typ)
 	var ave := Net.median(typ)
 	var hwy := typ == "highway" or ave
-	var rib := func(mb: MB, l: float, r: float, h: float, col := Color.WHITE, dash := []) -> void: ribbon_e(mb, e, 0.0, L, l, r, h, col, dash)
+	# g10: Palace Drive is asphalt only up to the Grand Gate (inside: the palace's sandstone pavers, no road paint)
+	var La := L
+	if palace and e.get("private", false) and e.name == "Palace Drive" and e.straight:
+		La = clampf((palace.O - Net.at(e, 0.0)).dot(G.F(e.a)) - 0.6, 0.0, L)
+	var rib := func(mb: MB, l: float, r: float, h: float, col := Color.WHITE, dash := []) -> void: ribbon_e(mb, e, 0.0, La, l, r, h, col, dash)
 	rib.call(B.asphalt, -hw, hw, 0.02)
 	if ave:
 		# raised planted median, open where a U-turn opening is (uo)
@@ -690,18 +694,25 @@ func _walk_clear_ring(p0: Vector2, p1: Vector2, a: float, l: float, r: float, nd
 				return false
 			for e in net.grid_e.get(Net._cell(x.x, x.y), []):
 				if (is_same(e.n0, nd) or is_same(e.n1, nd)):
-					var ne := _proj_e(e, x)
+					var ne := _proj_e(e, x, 1 if is_same(e.n0, nd) else -1)   # g10: only the end at this ring (fast)
 					if ne.s > 0.3 and ne.s < float(e.len) - 0.3 and absf(ne.d) < float(e.hw) - 0.15:
 						return false
 				elif net.on_carriage(x, null, 0.15):
 					return false
 	return true
 
-func _proj_e(e: Dictionary, X: Vector2) -> Dictionary:
+func _proj_e(e: Dictionary, X: Vector2, end := 0) -> Dictionary:
 	var bd := INF; var best := {"s": -1.0, "d": 0.0}
 	var pts: PackedVector2Array = e.pts
 	var step: float = float(e.len) / e.n
-	for i in e.n:
+	var i0 := 0; var i1: int = e.n
+	if end != 0:   # only the 60 m at one end (end 1 = start, -1 = far end)
+		var k := mini(e.n, ceili(60.0 / maxf(step, 0.01)))
+		if end > 0:
+			i1 = k
+		else:
+			i0 = e.n - k
+	for i in range(i0, i1):
 		var A: Vector2 = pts[i]; var D: Vector2 = pts[i + 1] - A
 		var t := clampf((X - A).dot(D) / maxf(D.length_squared(), 1e-6), 0.0, 1.0)
 		var q := A + D * t
@@ -714,121 +725,267 @@ func _proj_e(e: Dictionary, X: Vector2) -> Dictionary:
 func _poly(mb: MB, q: Array, h: float, col: Color) -> void:
 	mb.quad(q[0], q[1], q[2], q[3], h, col)
 
-func draw_ring(B: Dictionary, nd: Dictionary) -> void:
-	var Ro: float = Net.RING.Ro; var Ri: float = Net.RING.Ri; var ST: float = Net.RING.ST
+## g10 (owner: "roundabouts — properly connected, drawn with intention"): the roundabout is built like a real one.
+##  - raised green centre island with a red-white kerb, a ring of mountable paver APRON round it (trucks), low kerb at Ri
+##  - every arm meets the ring through two kerb FILLETS (circles tangent to the road edge and to the ring), so the road
+##    edge flows into the circle with no wedge, slab or overlap; the asphalt fills exactly the area they bound
+##  - the outer kerb + pavement run as ONE line: road edge -> fillet -> ring -> next arm's fillet -> its road edge
+##  - a raised SPLITTER island at every arm with a median (its nose stops short of the ring), a painted one on the others
+##  - the car's kerb wall (drive.gd) follows the same outline (ring_wall), 4 m outside the asphalt as before
+var ring_merged := 0    # g10: neighbouring ring mouths that overlap (drawn as one mouth)
+var ring_wall := {}     # nid -> PackedVector2Array (asphalt outline grown by 4 m: the car centre stays inside)
+const APRON := 2.2      # truck apron width inside Ri
+const PAVER := Color(0.74, 0.7, 0.62)
+
+func _ring_arms(nd: Dictionary) -> Array:
+	var Ro: float = Net.RING.Ro
 	var C := Vector2(nd.x, nd.y)
-	var N := 56
+	var arms: Array = []
+	for e in nd.edges:
+		var E := net.edge_end(e, nd)
+		var fw := G.F(E.hIn); var rv := G.RT(E.hIn)
+		var o: Vector2 = E.p - C
+		var bq := o.dot(fw); var cq := o.dot(o) - Ro * Ro
+		var disc := bq * bq - cq
+		var hitp: Vector2 = (E.p + fw * (-bq - sqrt(disc))) if disc >= 0.0 else C + o.normalized() * Ro
+		arms.append({"e": e, "E": E, "fw": fw, "rv": rv, "p": E.p, "hw": float(e.hw), "th": (hitp - C).angle(), "sides": {}})
+	arms.sort_custom(func(p, q): return float(p.th) < float(q.th))
+	return arms
+
+## fillet on side s (+1 right of driving in / -1 left) of an arm: circle of radius Rf tangent to the road edge and to the
+## ring (outside both). Returns {} when it does not fit (then the edge runs straight to the ring).
+func _fillet(C: Vector2, A: Dictionary, s: float, Rf: float) -> Dictionary:
+	var Ro: float = Net.RING.Ro
+	var u := -(A.fw as Vector2); var v: Vector2 = A.rv
+	var Cl: Vector2 = C - (A.p as Vector2)
+	var Cu := Cl.dot(u); var Cv := Cl.dot(v)
+	var vF: float = s * (float(A.hw) + Rf)
+	var disc := (Ro + Rf) * (Ro + Rf) - (vF - Cv) * (vF - Cv)
+	if disc < 0.0:
+		return {}
+	var uF := Cu + sqrt(disc)
+	if uF > 0.05:
+		return {}
+	var F: Vector2 = A.p + u * uF + v * vF
+	var Te: Vector2 = A.p + u * uF + v * (s * float(A.hw))
+	var Tc: Vector2 = C + (F - C) * (Ro / (Ro + Rf))
+	return {"F": F, "Te": Te, "Tc": Tc, "R": Rf, "th": (Tc - C).angle()}
+
+func draw_ring(B: Dictionary, nd: Dictionary) -> void:
+	var Ro: float = Net.RING.Ro; var Ri: float = Net.RING.Ri
+	var Rg := Ri - APRON
+	var C := Vector2(nd.x, nd.y)
+	var N := 64
 	var loc := func(th: float, rad: float) -> Vector2: return C + Vector2(cos(th), sin(th)) * rad
+	# circulating carriageway, apron, island
 	for i in N:
 		var t0 := float(i) / N * TAU; var t1 := float(i + 1) / N * TAU
 		B.asphalt.quad(loc.call(t0, Ri), loc.call(t0, Ro), loc.call(t1, Ro), loc.call(t1, Ri), 0.02)
+		B.paint.quad(loc.call(t0, Rg), loc.call(t0, Ri), loc.call(t1, Ri), loc.call(t1, Rg), 0.07, PAVER)
+		B.paint.vquad(loc.call(t0, Ri), loc.call(t1, Ri), 0.0, 0.07, KERB_W)
 		var col := KERB_R if i % 2 == 0 else KERB_W
-		B.paint.quad(loc.call(t0, Ri - 0.35), loc.call(t0, Ri), loc.call(t1, Ri), loc.call(t1, Ri - 0.35), 0.2, col)
-		B.paint.vquad(loc.call(t0, Ri), loc.call(t1, Ri), 0.0, 0.2, col)
-		B.paint.tri(C, loc.call(t0, Ri - 0.35), loc.call(t1, Ri - 0.35), 0.18, GREEN)
-	# v0.90 (owner note 15): each road joins the ring from its own end (its width, its line — OSM roads rarely point at the
-	# centre), flared out along the circle like a real roundabout entry, so no sand wedges between road and ring
-	var Rr := Ro - 0.3
-	var hit := func(X: Vector2, d: Vector2) -> Vector2:   # first point of the ray X + d·t on the circle (or the nearest point)
-		var o := X - C
-		var bq := o.dot(d); var cq := o.dot(o) - Rr * Rr
-		var disc := bq * bq - cq
-		if disc >= 0.0:
-			var t := -bq - sqrt(disc)
-			if t < 0.0:
-				t = -bq + sqrt(disc)
-			if t >= 0.0:
-				return X + d * t
-		return C + o.normalized() * Rr
-	var flare := func(P: Vector2, away: Vector2, m: float) -> Vector2:   # slide P along the circle by m metres towards 'away'
-		var th := atan2(P.y - C.y, P.x - C.x)
-		var tg := Vector2(-sin(th), cos(th))
-		var sg := 1.0 if tg.dot(away) > 0.0 else -1.0
-		var th2 := th + sg * m / Rr
-		return C + Vector2(cos(th2), sin(th2)) * Rr
-	var thA := {}   # each arm's angle round the ring (the flare never reaches a neighbouring arm)
-	for e in nd.edges:
-		var E0 := net.edge_end(e, nd)
-		var mid: Vector2 = hit.call(E0.p, G.F(E0.hIn))
-		thA[int(e.id)] = atan2(mid.y - C.y, mid.x - C.x)
-	var all_urban: bool = nd.edges.all(func(q): return Net.urban(q.type))
+		B.paint.quad(loc.call(t0, Rg - 0.35), loc.call(t0, Rg), loc.call(t1, Rg), loc.call(t1, Rg - 0.35), 0.22, col)
+		B.paint.vquad(loc.call(t0, Rg), loc.call(t1, Rg), 0.07, 0.22, col)
+		B.paint.tri(C, loc.call(t0, Rg - 0.35), loc.call(t1, Rg - 0.35), 0.2, GREEN)
+	var arms := _ring_arms(nd)
+	var n := arms.size()
+	if n == 0:
+		return
+	# fillets: as big as fits (<= 14 m) without passing the half-way angle to the neighbouring arm
+	for i in n:
+		var A: Dictionary = arms[i]
+		var nx: Dictionary = arms[(i + 1) % n]; var pv: Dictionary = arms[(i - 1 + n) % n]
+		var g_ccw := fposmod(float(nx.th) - float(A.th), TAU) if n > 1 else TAU
+		var g_cw := fposmod(float(A.th) - float(pv.th), TAU) if n > 1 else TAU
+		for s in [1.0, -1.0]:
+			var best := {}
+			var Rf := 14.0
+			while Rf >= 2.0:
+				var f := _fillet(C, A, s, Rf)
+				if not f.is_empty():
+					var da := angle_difference(float(A.th), float(f.th))
+					var room := (g_ccw if da > 0.0 else g_cw) / 2.0 - 1.2 / Ro
+					if absf(da) < room:
+						best = f; break
+				Rf -= 1.0
+			if best.is_empty():   # straight: the road edge meets the ring
+				var q: Vector2 = A.p + A.rv * (s * float(A.hw))
+				var o: Vector2 = q - C
+				var bq := o.dot(A.fw); var cq := o.dot(o) - Ro * Ro
+				var disc := bq * bq - cq
+				var Tc: Vector2 = (q + A.fw * (-bq - sqrt(disc))) if disc >= 0.0 else C + o.normalized() * Ro
+				best = {"F": Vector2.INF, "Te": q, "Tc": Tc, "R": 0.0, "th": (Tc - C).angle()}
+			# outline from the road end inwards: [point, outward normal]
+			var pts: Array = []
+			var nrm: Vector2 = A.rv * s
+			var q0: Vector2 = A.p + A.rv * (s * float(A.hw))
+			pts.append([q0, nrm])
+			if float(best.R) > 0.0:
+				if q0.distance_to(best.Te) > 0.1:
+					pts.append([best.Te, nrm])
+				var F: Vector2 = best.F
+				var a1: float = ((best.Te as Vector2) - F).angle(); var a2: float = ((best.Tc as Vector2) - F).angle()
+				var sw: float = angle_difference(a1, a2)
+				var k := maxi(4, ceili(absf(sw) * float(best.R) / 1.0))
+				for j in range(1, k + 1):
+					var pp: Vector2 = F + Vector2.from_angle(a1 + sw * float(j) / k) * float(best.R)
+					pts.append([pp, (F - pp).normalized()])
+			else:
+				pts.append([best.Tc, nrm])
+			best["pts"] = pts
+			A.sides[s] = best
+		# which side faces the next arm counter-clockwise
+		var dp := angle_difference(float(A.th), float(A.sides[1.0].th))
+		A["ccw"] = 1.0 if dp > 0.0 else -1.0
 	var any_urban: bool = nd.edges.any(func(q): return Net.urban(q.type))
-	var spans: Array = []   # g6-b: [centre angle, half width] of each arm's mouth round the ring (no outer kerb there)
-	for e in nd.edges:
-		var E := net.edge_end(e, nd)
-		var hwe: float = e.hw
-		var gap_m := INF
-		for o in nd.edges:
-			if not is_same(o, e):
-				gap_m = minf(gap_m, absf(angle_difference(float(thA[int(e.id)]), float(thA[int(o.id)]))) * Rr - hwe - float(o.hw))
-		var fw := G.F(E.hIn)              # driving into the ring
-		var rv := G.RT(E.hIn)
-		var P0: Vector2 = E.p - fw * 0.6
-		var A := P0 + rv * hwe; var Bq := P0 - rv * hwe
-		var Ac: Vector2 = hit.call(A, fw); var Bc: Vector2 = hit.call(Bq, fw)
-		var fl := clampf(minf(hwe * 0.6, gap_m * 0.4), 0.0, 6.0)
-		var Af: Vector2 = flare.call(Ac, rv, fl); var Bf: Vector2 = flare.call(Bc, -rv, fl)
-		var ta := atan2(Af.y - C.y, Af.x - C.x); var tb := atan2(Bf.y - C.y, Bf.x - C.x)
-		var half := absf(angle_difference(ta, tb)) / 2.0
-		spans.append([ta + angle_difference(ta, tb) / 2.0, half - 0.15 / Rr])
-		_poly(B.asphalt, [A, Af, Bf, Bq], 0.021, Color.WHITE)
-		var M := (Ac + Bc) / 2.0
-		var da: float = E.hIn + PI
-		if not Net.median(e.type):
-			ribbon(B.paint, M - fw * 0.8, E.p, da, -0.08, 0.08, 0.04, WHITE, [9, 4])
-		if any_urban and Net.urban(e.type):   # g6-b: pavements wherever a town street meets the ring (was: every arm)
-			var W := Net.walk_w(nd.type)
-			for sd in [1.0, -1.0]:
-				var X0: Vector2 = A if sd > 0 else Bq
-				var X1: Vector2 = Af if sd > 0 else Bf
-				var X1o: Vector2 = X1 + (X1 - C).normalized() * 0.0
-				var hs := atan2((X1o - X0).x, (X1o - X0).y)
-				var out := 1.0 if G.RT(hs).dot(rv * sd) > 0.0 else -1.0
-				# v0.95: in ~1 m pieces, each only where it is clear of the roads (a road meeting the ring at a slant)
-				var LL := X0.distance_to(X1o)
-				var np := maxi(1, ceili(LL))
-				for k in np:
-					var q0 := X0.lerp(X1o, float(k) / np); var q1 := X0.lerp(X1o, float(k + 1) / np)
-					var l2 := 0.25 if out > 0.0 else -W; var r2 := W if out > 0.0 else -0.25
-					if not _walk_clear_ring(q0, q1, hs, l2, r2, nd):
-						continue
-					ribbon(B.walk, q0, q1, hs, l2, r2, 0.15)
-					kerb(B.paint, q0, q1, hs, 0.0 if out > 0.0 else -0.25, 0.25 if out > 0.0 else 0.0, 0.16, out > 0.0)
-		# give-way line where the entry meets the ring
-		var GW := M - fw * 1.1
-		var u := float(e.get("med", 0.0)) / 2.0 + 0.3   # across the entering half only (right of the centre / median)
+	# asphalt of each mouth: right outline in, ring arc across, left outline out
+	for A in arms:
+		var poly := PackedVector2Array()
+		var R: Dictionary = A.sides[1.0]; var L: Dictionary = A.sides[-1.0]
+		for pq in R.pts:
+			poly.append(pq[0])
+		var ta := float(R.th); var tb := float(L.th)
+		var sp := angle_difference(ta, tb)
+		var k2 := maxi(2, ceili(absf(sp) * Ro / 1.5))
+		for j in range(1, k2):
+			poly.append(loc.call(ta + sp * float(j) / k2, Ro - 0.05))
+		var lp: Array = L.pts.duplicate(); lp.reverse()
+		for pq in lp:
+			poly.append(pq[0])
+		var tri := Geometry2D.triangulate_polygon(poly)
+		if tri.is_empty():
+			var mc := Vector2.ZERO
+			for p in poly: mc += p
+			mc /= poly.size()
+			for j in poly.size():
+				B.asphalt.tri(mc, poly[j], poly[(j + 1) % poly.size()], 0.021)
+		else:
+			for j in range(0, tri.size(), 3):
+				B.asphalt.tri(poly[tri[j]], poly[tri[j + 1]], poly[tri[j + 2]], 0.021)
+		var e: Dictionary = A.e
+		var hwe: float = A.hw
+		var fw: Vector2 = A.fw; var rv: Vector2 = A.rv
+		var da: float = float(A.E.hIn) + PI
+		var med := float(e.get("med", 0.0))
+		# distance from the road end to the ring along the centre line
+		var o: Vector2 = A.p - C
+		var bq := o.dot(fw); var cq := o.dot(o) - Ro * Ro
+		var disc := bq * bq - cq
+		var stub := (-bq - sqrt(disc)) if disc >= 0.0 else 0.0
+		if Net.median(e.type) and med > 0.5:
+			# raised splitter: carries the median on to 1.5 m short of the ring, tapering to a rounded nose
+			var Ls := stub - 1.5
+			if Ls > 1.0:
+				var segs := maxi(2, ceili(Ls))
+				var top := GREEN if e.type != "freeway" else Color(0.76, 0.66, 0.48)
+				var wv := func(t: float) -> float: return lerpf(med / 2.0, maxf(0.55, med * 0.22), smoothstep(0.0, 1.0, t))
+				for j in segs:
+					var t0 := float(j) / segs; var t1 := float(j + 1) / segs
+					var c0: Vector2 = A.p + fw * (Ls * t0); var c1: Vector2 = A.p + fw * (Ls * t1)
+					var w0: float = wv.call(t0); var w1: float = wv.call(t1)
+					B.paint.quad(c0 - rv * (w0 - 0.25), c0 + rv * (w0 - 0.25), c1 + rv * (w1 - 0.25), c1 - rv * (w1 - 0.25), 0.19, top)
+					var colk := KERB_R if j % 2 == 0 else KERB_W
+					for sd in [1.0, -1.0]:
+						B.paint.quad(c0 + rv * (sd * (w0 - 0.25)), c0 + rv * (sd * w0), c1 + rv * (sd * w1), c1 + rv * (sd * (w1 - 0.25)), 0.17, colk)
+						B.paint.vquad(c0 + rv * (sd * w0), c1 + rv * (sd * w1), 0.0, 0.17, colk)
+				var tip: Vector2 = A.p + fw * Ls
+				var wt: float = wv.call(1.0)
+				var hrv := atan2(rv.x, rv.y)
+				for j in 8:   # the rounded nose (half circle from the right edge round the front to the left edge)
+					var b0 := hrv - PI * float(j) / 8.0
+					var b1 := hrv - PI * float(j + 1) / 8.0
+					var e0 := tip + Vector2(sin(b0), cos(b0)) * wt
+					var e1 := tip + Vector2(sin(b1), cos(b1)) * wt
+					B.paint.tri(tip, e0, e1, 0.19, KERB_W)
+					B.paint.vquad(e0, e1, 0.0, 0.19, KERB_R if j % 2 == 0 else KERB_W)
+		elif hwe >= 4.5:
+			# painted splitter: two white lines from the centre line opening to 1.2 m at the ring, hatched between
+			var Ls2 := stub - 0.8
+			if Ls2 > 2.0:
+				var tip2: Vector2 = A.p - fw * 1.0
+				var e2: Vector2 = A.p + fw * Ls2
+				for sd in [1.0, -1.0]:
+					var w: float = 0.6 * sd
+					var p0: Vector2 = tip2; var p1: Vector2 = e2 + rv * w
+					var am := atan2((p1 - p0).x, (p1 - p0).y)
+					ribbon(B.paint, p0, p1, am, -0.07, 0.07, 0.045, WHITE)
+				var hs := 1.6
+				while hs < Ls2 + 1.0 - 0.6:
+					var t := hs / (Ls2 + 1.0)
+					var c := tip2.lerp(e2, t)
+					var ww := 0.6 * t
+					_poly(B.paint, [c - rv * ww, c - rv * ww + fw * 0.25, c + rv * ww + fw * 0.6, c + rv * ww + fw * 0.35], 0.045, WHITE)
+					hs += 1.4
+		# give-way line: across the entering half, following the ring
+		var u := med / 2.0 + 0.3
 		while u < hwe - 0.3:
-			_poly(B.paint, box2(GW.x, GW.y, da, -u - 0.55, -u, -0.2, 0.25), 0.045, WHITE)
+			var q: Vector2 = A.p + rv * (u + 0.275)
+			var oq: Vector2 = q - C
+			var bq2 := oq.dot(fw); var cq2 := oq.dot(oq) - Ro * Ro
+			var d2 := bq2 * bq2 - cq2
+			if d2 >= 0.0:
+				var gp: Vector2 = q + fw * (-bq2 - sqrt(d2) - 0.6)
+				_poly(B.paint, box2(gp.x, gp.y, da, -0.275, 0.275, -0.2, 0.25), 0.045, WHITE)
 			u += 1.0
-
-	# g6-b (owner: "pavements and shoulders not connected to the roundabouts, looks underdeveloped"): the ring's outer
-	# edge gets a red-white kerb all round and — where a town street meets it — a pavement band (Ro + 0.25 … Ro + 3.7,
-	# inside the kerb wall the car hits at Ro + 4), open only where an arm enters or another road passes.
-	var NS := 96
+	# outer kerb + pavement: one line from each arm round to the next
 	var Wr := 3.45
-	for i in NS:
-		var t0 := float(i) / NS * TAU; var t1 := float(i + 1) / NS * TAU
-		var tm := (t0 + t1) / 2.0
-		var open := false
-		for sp in spans:
-			if absf(angle_difference(tm, float(sp[0]))) < float(sp[1]):
-				open = true; break
-		if open:
+	var outline := PackedVector2Array()
+	for i in n:
+		var A: Dictionary = arms[i]
+		var Bn: Dictionary = arms[(i + 1) % n]
+		var sa: Dictionary = A.sides[A.ccw]
+		var sb: Dictionary = Bn.sides[-float(Bn.ccw)]
+		var path: Array = sa.pts.duplicate()
+		var t0 := float(sa.th); var t1 := float(sb.th)
+		var span := fposmod(t1 - t0, TAU)
+		if n == 1 and span < 0.01:
+			span = TAU
+		# two wide arms whose mouths overlap on a small ring (real-map roads meeting at a narrow angle): one shared mouth,
+		# no kerb between them (it would lie on the other arm's lanes)
+		var merged := n > 1 and span > fposmod(float(Bn.th) - float(A.th), TAU) + 0.3
+		if merged:
+			var bp0: Array = sb.pts.duplicate(); bp0.reverse()
+			for pq in path + bp0:
+				outline.append(pq[0])
+			var fa: Vector2 = Bn.p - (Bn.fw as Vector2) * 3.0 + Bn.rv * (-float(Bn.ccw) * float(Bn.hw))
+			var fb: Vector2 = Bn.p - (Bn.fw as Vector2) * 3.0 + Bn.rv * (float(Bn.ccw) * float(Bn.hw))
+			outline.append(fa); outline.append(fb)
+			ring_merged += 1
 			continue
-		var p0: Vector2 = loc.call(t0, Ro); var p1: Vector2 = loc.call(t1, Ro)
-		var am := atan2(p1.x - p0.x, p1.y - p0.y)
-		var out := 1.0 if G.RT(am).dot(((p0 + p1) / 2.0 - C)) > 0.0 else -1.0
-		var clear := true
-		for rad in [Ro + 0.7, Ro + Wr * 0.5 + 0.25, Ro + Wr]:
-			if net.on_carriage(loc.call(tm, rad), null, 0.15) and Vector2(loc.call(tm, rad) - C).length() > Ro + 0.3:
-				clear = false; break
-		if not clear:
-			continue
-		ring_segs += 1
-		var kl := 0.0 if out > 0.0 else -0.25; var kr := 0.25 if out > 0.0 else 0.0
-		kerb(B.paint, p0, p1, am, kl, kr, 0.16, out > 0.0)
-		if any_urban:
-			ribbon(B.walk, p0, p1, am, 0.25 * out if out > 0.0 else -0.25 - Wr, 0.25 + Wr if out > 0.0 else -0.25, 0.15)
+		var kk := maxi(1, ceili(span * Ro / 1.0))
+		for j in range(1, kk):
+			var pp: Vector2 = loc.call(t0 + span * float(j) / kk, Ro)
+			path.append([pp, (pp - C).normalized()])
+		var bp: Array = sb.pts.duplicate(); bp.reverse()
+		path.append_array(bp)
+		for j in path.size():
+			outline.append(path[j][0])
+		# the far end of B's mouth closes the outline (across the road, 3 m out)
+		var far0: Vector2 = Bn.p - (Bn.fw as Vector2) * 3.0 + Bn.rv * (-float(Bn.ccw) * float(Bn.hw))
+		var far1: Vector2 = Bn.p - (Bn.fw as Vector2) * 3.0 + Bn.rv * (float(Bn.ccw) * float(Bn.hw))
+		outline.append(far0); outline.append(far1)
+		for j in path.size() - 1:
+			var p0: Vector2 = path[j][0]; var p1: Vector2 = path[j + 1][0]
+			if p0.distance_to(p1) < 0.05:
+				continue
+			var am := atan2(p1.x - p0.x, p1.y - p0.y)
+			var nn: Vector2 = path[j][1] + path[j + 1][1]
+			var out := 1.0 if G.RT(am).dot(nn) > 0.0 else -1.0
+			var l2 := 0.25 if out > 0.0 else -0.25 - Wr; var r2 := 0.25 + Wr if out > 0.0 else -0.25
+			if not _walk_clear_ring(p0, p1, am, (0.0 if out > 0.0 else -0.25), (0.25 if out > 0.0 else 0.0), nd):
+				continue
+			ring_segs += 1
+			kerb(B.paint, p0, p1, am, 0.0 if out > 0.0 else -0.25, 0.25 if out > 0.0 else 0.0, 0.16, out > 0.0)
+			if any_urban and _walk_clear_ring(p0, p1, am, l2, r2, nd):
+				ribbon(B.walk, p0, p1, am, l2, r2, 0.15)
+	# the kerb wall for the car: the asphalt outline grown by 4 m (was the circle Ro + 4)
+	var grown := Geometry2D.offset_polygon(outline, 4.0, Geometry2D.JOIN_ROUND)
+	if grown.size() >= 1:
+		var big: PackedVector2Array = grown[0]
+		for g in grown:
+			if Geometry2D.is_point_in_polygon(C, g):
+				big = g
+		ring_wall[int(nd.nid)] = big
 
 func draw_lane_arrows(B: Dictionary) -> void:
 	for nd in net.nodes:

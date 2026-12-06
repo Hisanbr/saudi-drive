@@ -2,8 +2,37 @@
 
 > ## ROAD TO v1.0 (owner approved 4 Dec 2026, **standing approval** for all steps: push to main, Android builds, doc updates, OSM file + Drive sounds when needed)
 > New chat: say **"Continue Rukhsa"** → read this box and AI_HANDOVER.md, then **do NOT start working**: give the owner a short status + the plan for the next step and **wait** — the owner discusses first and then says when to start (owner rule, 4 Dec 2026).
-> **NEXT CHAT START HERE (6 Dec 2026 22:45): g10 "Look & finish" — AGREED IN FULL, owner says "go" in the new chat
-> (then build it all in ONE step, no splitting; standing approvals as before). After g10 → M3.**
+> **NEXT CHAT START HERE (7 Dec 2026): g10-a "Look & finish" is BUILT and on main (content patch over base 10). Owner: phone
+> check of g10-a + a fresh Speed test line from Real Jeddah. Next = M3 first playable slice on the owner's go (discuss first).**
+> **g10-a, what was done (408 tests pass; new `g10`, updated `m2` / `g8` / `g9` / `v090` / `m1`):**
+> 1. Speed: controls picture shown in PATCHES (`controls.gd patch_boxes()`, AtlasTexture regions of `_vp`, ~25 % of the
+>    screen instead of a full-screen quad; the layout editor still shows it whole). Sky = vertex-coloured DOME drawn after the
+>    city (`atmos.gd`, transparent pass, `disable_fog`, BG_COLOR; the Sky resource stays for fill light / reflections, worked
+>    out once). Auto quality: a drop that gains < 3 fps is undone and becomes the floor (`main.gd q_floor`) — no more 450p
+>    for nothing. Fog unchanged (same look).
+> 2. Palace gate: opens ONLY when you stop at a stop line (outside lx −6 driving in, inside lx +12 driving out), soft
+>    two-note chime (made in code), leaves HINGED at the pylons swing in over 4.5 s, monogram split across the two leaves
+>    (one mesh per leaf, both faces), closes behind you at 16 m. Gold name (Arabic + English, one Label3D) on the lintel's
+>    outside face; stone marker with the name where Palace Road leaves the Makkah Road roundabout (`palace.gd _marker`).
+>    Signboard monograms (lintel + inner gate) removed. Autopilot stops at the line (`pilot_cap`).
+> 3. Palace Road: no fines (`rules.no_fine_zone`), palm rows outside both pavements, palms in the median, lamps both sides
+>    (own multimeshes PalaceRoad*). The owner's "slab + red kerb across the road" was the SW arm's pavement drawn over the
+>    ring MOUTH (ring → road end was nobody's carriageway): `Net.on_carriage` now counts every mouth. (A re-route of Palace
+>    Road to leave SSE was tried and dropped: with traffic it made a crash at the east arm's entry.) Inside the gate:
+>    sandstone pavers + granite border/bands (drive, turning circle); world.gd draws Palace Drive asphalt only up to the gate.
+> 4. Roundabouts rebuilt (`world.gd draw_ring`): kerb FILLETS tangent to road edge + ring (≤ 14 m, never past half-way to the
+>    next arm), mouth asphalt = exactly the area they bound, one outer kerb + pavement line arm → fillet → ring → next arm,
+>    raised splitter noses on median arms / painted splitters on others, give-way line following the ring, green island +
+>    paver truck apron (Ri−2.2…Ri). Overlapping mouths of two wide arms on a small ring are one shared mouth
+>    (`ring_merged`). The car's kerb wall = that outline grown 4 m (`world.ring_wall`, drive.gd `_in_ring_wall`).
+> 5. Mirrors: tap a mirror = hidden (arrow at its spot, no outline), tap the arrow = back; `SET.mirHide` per mirror; hidden =
+>    its SubViewport not rendered.
+> 6. Driver's eye: Family sedan sits in the Mercedes cabin (cars.js hero `cabinFrom: "cls"`, PlayerCar.cabin, seat on seat);
+>    its cockpit eye moved back (hero `eye`) so the bonnet shows; pickup driver's eye lowered (hero `seatEye`). CLS checked OK.
+> 7. HUD skin (art only, layout/contents unchanged): `tools/hud-skin.py` → textures/hud/*.png (9-slice): solid slate panels,
+>    steel edge, cyan accent (status, GPS, icon buttons, solid toasts), slim bottom strip (50 units) with a raised notch for
+>    the GT speedo (solid gauge disc, cyan rev arc), signal + hazard keys as metal keys in the strip (lit = coloured edge).
+>    Cockpit camera looks ~1.5° lower so the bonnet stays above the strip.
 > **g9-a phone speed test (Real Jeddah):** City 50 (45 ms) · Play 43 (40) · City min 42 · 3D only 53 · 2D only 60 · No fog/sky
 > 59 (25) · Cockpit+mirrors 41 · City+traffic 40 (52; traffic 3.2 ms) · Highway 45 · CPU 10.8 ms · menu 2.6 s · city 33.6 s
 > (one-off rebuild: g9 changed the cache key). HUD now ~1 ms. Still costly: controls picture is FULL-SCREEN (~3 ms fill) and

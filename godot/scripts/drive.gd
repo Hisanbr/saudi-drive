@@ -73,8 +73,8 @@ func step(dt: float, gas: float, brake: float, steer: float) -> void:
 	t += dt
 	sim.step(dt, gas, brake, steer, sand)
 	locate()
-	if world and world.palace:   # M2: the Grand Gate opens as you come near (either side)
-		world.palace.update_gate(dt, Vector2(sim.x, sim.y))
+	if world and world.palace:   # M2 + g10: the Grand Gate opens when you stop at its line
+		world.palace.update_gate(dt, Vector2(sim.x, sim.y), sim.v, sim.a)
 	_track_safe(dt)
 	if _check_bounds(dt):
 		return
@@ -126,7 +126,7 @@ func _kerbs() -> void:
 		var r := Vector2(sim.x - nd.x, sim.y - nd.y).length()
 		if r < Net.RING.Ri + 0.95:
 			_hit("You hit the roundabout island")
-		elif r > Net.RING.Ro + 4.0:
+		elif r > Net.RING.Ro + 1.0 and not _in_ring_wall(nd, r):
 			var e: Dictionary = NP.e
 			var corridor: bool = not e.is_empty() and absf(NP.d) < e.hw + Net.walk_w(e.type) + 0.5
 			if not corridor:
@@ -156,6 +156,12 @@ func _kerbs() -> void:
 			_hit("You hit the kerb on the other side")
 		else:
 			_kerb_prev = {"k": key, "r": out_r, "l": out_l}
+
+## g10: inside the roundabout's kerb wall (the asphalt outline incl. the arm fillets, grown by 4 m)?
+func _in_ring_wall(nd: Dictionary, r: float) -> bool:
+	if world == null or not world.ring_wall.has(int(nd.nid)):
+		return r <= Net.RING.Ro + 4.0
+	return Geometry2D.is_point_in_polygon(Vector2(sim.x, sim.y), world.ring_wall[int(nd.nid)])
 
 ## dead-end walls + (M2) the palace walls, buildings, hedges, fountain, gate — checked everywhere, open ground included
 func _solids(dt: float) -> void:

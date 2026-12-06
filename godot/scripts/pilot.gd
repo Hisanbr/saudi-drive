@@ -378,6 +378,8 @@ func step(dt: float) -> Dictionary:
 						_passed[key] = true; _stop_t = 0.0
 			break
 	vt = minf(vt, _traffic_cap(v))
+	if d.world and d.world.palace:   # g10: the Grand Gate opens only for a car stopped at its line
+		vt = minf(vt, d.world.palace.pilot_cap(Vector2(sim.x, sim.y), sim.a))
 	var gas := 0.0
 	var br := 0.0
 	if vt < 0.05 and v < 0.6:

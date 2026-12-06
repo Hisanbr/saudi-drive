@@ -139,6 +139,11 @@
     "file": "hero/camry06.glb",
     "front": "+z",
     "cabin": false,
+    "cabinFrom": "cls",
+    "eye": [
+     -0.02,
+     0.38
+    ],
     "wheels": "^(tyre|rims)$",
     "tyre": "^tyre$",
     "paint": "^BODY_PAINT$",
@@ -496,6 +501,10 @@
     "file": "hero/colorado-zr2.glb",
     "lo": "hero/colorado-zr2-lo.glb",
     "front": "+z",
+    "seatEye": [
+     -0.14,
+     -0.06
+    ],
     "wheels": "Tire|Rim|RimBadge",
     "tyre": "Tire",
     "paint": "CarPaint_Max1$",

@@ -36,7 +36,7 @@ window.CARS = {
   },
   sedan: {
     name: "Family sedan", note: "Toyota Camry. Smooth and balanced: the everyday Saudi car.", model: "sedan",
-    hero: { file: "hero/camry06.glb", front: "+z", cabin: false, wheels: "^(tyre|rims)$", tyre: "^tyre$", paint: "^BODY_PAINT$", glass: "^glass_window$", lights: "^(light|glass_lamp_front)$",
+    hero: { file: "hero/camry06.glb", front: "+z", cabin: false, cabinFrom: "cls", eye: [-0.02, 0.38], wheels: "^(tyre|rims)$", tyre: "^tyre$", paint: "^BODY_PAINT$", glass: "^glass_window$", lights: "^(light|glass_lamp_front)$",
       lamps: { front: [0.34, 0.48], rear: [0.36, 0.64] }, headLamps: "^(glass_lamp_front|light)$", tailLamps: "^(rear_lamp|light_red|glass_lamp_rear|glass_lamp_red)$", indLamps: "^(light_signal|light_signal_front)$", traffic: "traffic/camry06.glb", credit: "2006 Toyota Camry 2.4G Dignis Edition by tonielpro520 (sketchfab.com/tonielpro520), CC BY 4.0" },
     width: 1.82, len: 4.81, seat: 1.3, wr: 0.33, wheels: [-1.45, 1.32],
     side: [[2.25, 0.32], [2.3, 0.62], [2.18, 0.84], [1.12, 0.97], [0.38, 1.44], [-0.62, 1.47], [-1.38, 1.03], [-2.08, 0.99], [-2.24, 0.66], [-2.2, 0.32]],
@@ -66,7 +66,7 @@ window.CARS = {
   },
   pickup: {
     name: "Chevrolet Colorado ZR2", note: "Off-road pickup with a turbo diesel: slow to pull away, long and wide, a heavy foot on the brake.", model: "truck",
-    hero: { file: "hero/colorado-zr2.glb", lo: "hero/colorado-zr2-lo.glb", front: "+z", wheels: "Tire|Rim|RimBadge", tyre: "Tire", paint: "CarPaint_Max1$", glass: "Glass_Window(Front|Surround)",
+    hero: { file: "hero/colorado-zr2.glb", lo: "hero/colorado-zr2-lo.glb", front: "+z", seatEye: [-0.14, -0.06], wheels: "Tire|Rim|RimBadge", tyre: "Tire", paint: "CarPaint_Max1$", glass: "Glass_Window(Front|Surround)",
       lamps: { front: [0.36, 0.6], rear: [0.3, 0.74] }, headLamps: "LightGlassNormal_Clear", tailLamps: "LightGlassNormal_OuterRed", indLamps: "LightGlassNormal_Orange", traffic: "traffic/colorado-zr2.glb", credit: "Chevrolet Colorado ZR2 by Outlaw Games (sketchfab.com/Outlaw_Games), CC BY-NC 4.0" },
     width: 1.9, len: 5.4, seat: 1.62, wr: 0.377, wheels: [-1.74, 1.51],
     side: [[2.62, 0.46], [2.67, 0.86], [2.52, 1.08], [1.42, 1.16], [0.86, 1.8], [-0.52, 1.84], [-0.62, 1.16], [-2.66, 1.16], [-2.72, 0.86], [-2.66, 0.46]],

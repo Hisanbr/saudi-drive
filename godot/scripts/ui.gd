@@ -124,6 +124,67 @@ func _glass(alpha := 0.62) -> StyleBoxFlat:
 	sb.border_color = Color(1, 1, 1, 0.1); sb.set_border_width_all(1)
 	return sb
 
+# ---------------------------------------------------------------- g10 HUD skin (art only: layout + contents unchanged)
+## Solid, high-contrast panels with a real background, crisp edges, a cyan accent, no glow and nothing live: pre-made
+## textures (tools/hud-skin.py -> textures/hud/) drawn as 9-slice boxes.
+const CYAN := Color(0.13, 0.83, 0.93)
+static var _hud_tex := {}
+static func hud_tex(n: String) -> Texture2D:
+	if not _hud_tex.has(n):
+		var p := "res://textures/hud/%s.png" % n
+		_hud_tex[n] = load(p) if ResourceLoader.exists(p) else null
+	return _hud_tex[n]
+
+## a 9-slice box from a HUD texture (falls back to the old flat glass if the texture is missing)
+static func skin_box(n: String, margin := 16.0) -> StyleBox:
+	var t := hud_tex(n)
+	if t == null:
+		var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.07, 0.09, 0.11); sb.set_corner_radius_all(12)
+		sb.border_color = Color(0.29, 0.34, 0.39); sb.set_border_width_all(1)
+		return sb
+	var st := StyleBoxTexture.new(); st.texture = t
+	st.texture_margin_left = margin; st.texture_margin_right = margin; st.texture_margin_top = margin; st.texture_margin_bottom = margin
+	return st
+
+func _skin_panel() -> StyleBox:
+	var sb := skin_box("panel")
+	sb.content_margin_left = GAP; sb.content_margin_right = GAP; sb.content_margin_top = 5; sb.content_margin_bottom = 7
+	return sb
+
+var strip := Control.new()        # g10: slim solid strip across the bottom, raised notch in the middle for the speedometer
+var strip_bar: NinePatchRect
+var notch: NinePatchRect
+var strip_k := 1.0                # the controls' size factor (set by main)
+func _build_strip(parent: Control) -> void:
+	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE; strip.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	parent.add_child(strip)
+	strip_bar = NinePatchRect.new(); strip_bar.texture = hud_tex("strip"); strip_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	strip_bar.patch_margin_top = 6; strip_bar.patch_margin_bottom = 6
+	strip.add_child(strip_bar)
+	notch = NinePatchRect.new(); notch.texture = hud_tex("notch"); notch.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	notch.patch_margin_left = 48; notch.patch_margin_right = 48
+	strip.add_child(notch)
+
+func place_strip() -> void:
+	if strip_bar == null:
+		return
+	var W := root.size.x; var H := root.size.y
+	var hs := roundf(50.0 * strip_k)
+	strip_bar.position = Vector2(0, H - hs); strip_bar.size = Vector2(W, hs)
+	notch.visible = false
+	if dash.visible and dash.position.y + dash.size.y >= H - 12.0:
+		var r := Rect2(dash.position, dash.size)
+		var c := r.get_center()
+		var nt := r.position.y + 4.0
+		var nw := r.size.x * 0.8
+		if dash_style == "gt":
+			var R := r.size.y * 0.46
+			nt = c.y - R - 7.0; nw = 2.0 * R + 30.0
+		var nh := (H - hs + 2.0) - nt
+		if nh > 8.0:
+			notch.visible = true
+			notch.position = Vector2(c.x - nw / 2.0 - 44.0, nt); notch.size = Vector2(nw + 88.0, nh)
+
 func _lbl(l: Label, fs: int, a := 1.0) -> void:
 	l.add_theme_font_size_override("font_size", fs); l.modulate = Color(1, 1, 1, a); l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
@@ -131,7 +192,7 @@ func _build_hud() -> void:
 	# top-left block
 	# g5-b (owner notes 3 + 11): a slim SOLID strip with only the fines total and the mistakes. The speed moved to the GT
 	# readout at the bottom centre (every view); the limit sign moved into the GPS card (it belongs to the road).
-	var sst := _glass(1.0); sst.content_margin_top = 4; sst.content_margin_bottom = 4; sst.content_margin_left = 12; sst.content_margin_right = 12
+	var sst := _skin_panel(); sst.content_margin_top = 4; sst.content_margin_bottom = 6; sst.content_margin_left = 12; sst.content_margin_right = 12
 	status = PanelContainer.new(); status.add_theme_stylebox_override("panel", sst); status.position = Vector2(M, M - 4)
 	status.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 10); row.alignment = BoxContainer.ALIGNMENT_CENTER; status.add_child(row)
@@ -145,7 +206,7 @@ func _build_hud() -> void:
 	fines_box = status
 	hud.add_child(status)
 	# GPS (top right, left of the buttons)
-	gps = PanelContainer.new(); var gst := _glass(1.0); gst.set_content_margin_all(6); gps.add_theme_stylebox_override("panel", gst)
+	gps = PanelContainer.new(); var gst := _skin_panel(); gst.set_content_margin_all(6); gst.content_margin_bottom = 8; gps.add_theme_stylebox_override("panel", gst)
 	gps.mouse_filter = Control.MOUSE_FILTER_IGNORE; gps.custom_minimum_size = Vector2(GPS_W, 0)
 	var gh := HBoxContainer.new(); gh.add_theme_constant_override("separation", GAP); gps.add_child(gh)
 	gh.add_child(limit_box)   # g5-b: the speed limit of the road you are on, next to its name
@@ -214,7 +275,7 @@ func _build_hud() -> void:
 	# it (quick look) stay visible and usable; it shows and hides with the HUD
 	var dl := CanvasLayer.new(); dl.layer = 3; add_child(dl)
 	var dhold := Control.new(); dhold.mouse_filter = Control.MOUSE_FILTER_IGNORE; dhold.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	dl.add_child(dhold); dhold.add_child(dash)
+	dl.add_child(dhold); _build_strip(dhold); dhold.add_child(dash)
 	# g5-b: reverse camera picture (bottom centre while in R, every view) with parking guide lines
 	rear_cam.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; rear_cam.stretch_mode = TextureRect.STRETCH_SCALE
 	rear_cam.visible = false; rear_cam.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -550,11 +611,15 @@ func set_hud(kmh: float, sel: String, engine: bool, limit: int, road: String) ->
 
 # ---- toasts: one column at the left edge, max 2, slide in from the left and away again
 func _style_for(kind: String) -> StyleBoxFlat:
-	var st := _glass(0.88); st.content_margin_top = 4; st.content_margin_bottom = 4
+	# g10: solid cards with a crisp edge (no see-through); the colour says the kind
+	var st := _glass(1.0); st.content_margin_top = 4; st.content_margin_bottom = 4
+	st.bg_color = Color(0.08, 0.1, 0.12); st.border_color = Color(0.29, 0.34, 0.39); st.set_border_width_all(1)
+	st.border_width_bottom = 2; st.border_color = Color(0.29, 0.34, 0.39)
 	match kind:
-		"fine": st.bg_color = Color(0.42, 0.05, 0.05, 0.9); st.border_color = Color(1, 0.4, 0.35, 0.5)
-		"mistake", "bad": st.bg_color = Color(0.45, 0.25, 0.02, 0.9)
-		"good": st.bg_color = Color(0.06, 0.33, 0.15, 0.9)
+		"fine": st.bg_color = Color(0.45, 0.07, 0.06); st.border_color = Color(1, 0.42, 0.36)
+		"mistake", "bad": st.bg_color = Color(0.46, 0.27, 0.04); st.border_color = Color(1.0, 0.72, 0.3)
+		"good": st.bg_color = Color(0.07, 0.34, 0.17); st.border_color = Color(0.4, 0.95, 0.55)
+		_: st.border_color = CYAN
 	return st
 
 const RANK := {"hint": 0, "sign": 1, "good": 2, "mistake": 3, "bad": 3, "fine": 4}
@@ -771,7 +836,11 @@ func _dash_gt(w: float, h: float) -> void:
 	var f := ThemeDB.fallback_font
 	var R := h * 0.46
 	var c := Vector2(w / 2.0, h * 0.5)
-	dash.draw_circle(c, R, Color(0.02, 0.025, 0.03, 0.72))
+	var gt := hud_tex("gauge")   # g10: a solid disc with a steel bezel (was a see-through black disc)
+	if gt:
+		dash.draw_texture_rect(gt, Rect2(c - Vector2(R, R) * 1.06, Vector2(R, R) * 2.12), false)
+	else:
+		dash.draw_circle(c, R, Color(0.05, 0.06, 0.08))
 	var a0 := deg_to_rad(135.0)
 	var span := deg_to_rad(270.0)
 	var red := clampf(float(d.red) / 8000.0, 0.0, 1.0)
@@ -780,7 +849,7 @@ func _dash_gt(w: float, h: float) -> void:
 	dash.draw_arc(c, rr, a0 + span * red, a0 + span, 10, Color(0.9, 0.15, 0.1, 0.5), 3.0, true)
 	var fr := clampf(float(d.rpm) / 8000.0, 0.0, 1.0)
 	if fr > 0.002:
-		dash.draw_arc(c, rr, a0, a0 + span * fr, maxi(4, int(40 * fr)), Color(1.0, 0.3, 0.15) if fr >= red else Color(1.0, 0.72, 0.2, 0.95), 3.5, true)
+		dash.draw_arc(c, rr, a0, a0 + span * fr, maxi(4, int(40 * fr)), Color(1.0, 0.3, 0.15) if fr >= red else CYAN, 3.5, true)
 	var kmh := roundi(float(d.kmh))
 	var lim := int(d.get("lim", 0))
 	var over := lim > 0 and lim < 999 and kmh > lim
@@ -921,6 +990,7 @@ func set_cockpit(on: bool, data: Dictionary) -> void:
 			_dash_sig = sig
 			dash_data = data
 			dash.queue_redraw()
+	place_strip()
 
 ## g5-b: the reverse camera picture: on while the gear is R. Mirrored like a real one (left on the screen = left of the car).
 func set_rearcam(on: bool, tex: Texture2D, kmh: float) -> void:
@@ -990,14 +1060,38 @@ void fragment() {
 	var m := ShaderMaterial.new(); m.shader = _mirror_shader
 	return m
 
+## g10 (owner: "like Dr. Driving"): tap a mirror = it hides, a small arrow (no outline) marks its spot; tap the arrow =
+## it comes back. A hidden mirror's picture is not rendered at all (main). Spots + hit boxes: mirror_spots.
+var mirror_arrows := {}     # key -> Control (draws the arrow)
+var mirror_spots := {}      # key -> Rect2 to tap (the mirror, or the arrow round its spot)
+func _mirror_arrow(key: String) -> Control:
+	if not mirror_arrows.has(key):
+		var c := Control.new(); c.mouse_filter = Control.MOUSE_FILTER_IGNORE; c.size = Vector2(34, 26); c.visible = false
+		c.draw.connect(func():
+			var ctr := c.size / 2.0
+			var s2 := 9.0
+			var pts: PackedVector2Array
+			match key:
+				"left": pts = PackedVector2Array([ctr + Vector2(-s2, 0), ctr + Vector2(s2 * 0.6, -s2), ctr + Vector2(s2 * 0.6, s2)])
+				"right": pts = PackedVector2Array([ctr + Vector2(s2, 0), ctr + Vector2(-s2 * 0.6, -s2), ctr + Vector2(-s2 * 0.6, s2)])
+				_: pts = PackedVector2Array([ctr + Vector2(0, s2 * 0.8), ctr + Vector2(-s2 * 1.1, -s2 * 0.6), ctr + Vector2(s2 * 1.1, -s2 * 0.6)])
+			var sh := PackedVector2Array()
+			for q in pts:
+				sh.append(q + Vector2(0, 1.5))
+			c.draw_colored_polygon(sh, Color(0, 0, 0, 0.55))
+			c.draw_colored_polygon(pts, Color(0.86, 0.96, 1.0, 0.95)))
+		hud.add_child(c)
+		mirror_arrows[key] = c
+	return mirror_arrows[key]
+
 ## the rear mirror (smaller) with the side mirrors attached to it, centred in the free space of the top row
-func place_mirrors(rear: bool, sides: bool) -> void:
+func place_mirrors(rear: bool, sides: bool, hidden := {}) -> void:
 	var W := root.size.x
 	if mirror_rect.material == null:
 		for m in [mirror_rect, side_l, side_r]:
 			m.material = _mirror_mat(); m.flip_h = false
-	mirror_rect.visible = rear
-	side_l.visible = sides; side_r.visible = sides
+	mirror_rect.visible = rear and not hidden.get("rear", false)
+	side_l.visible = sides and not hidden.get("left", false); side_r.visible = sides and not hidden.get("right", false)
 	var mw := clampf(W * 0.19, 150.0, 260.0); var mh := mw / 3.8
 	var sw := mh * 1.55; var sh := mh * 0.92
 	var gw := mw + (2.0 * (sw + 4.0) if sides else 0.0)
@@ -1014,6 +1108,17 @@ func place_mirrors(rear: bool, sides: bool) -> void:
 	for m in [mirror_rect, side_l, side_r]:
 		(m.material as ShaderMaterial).set_shader_parameter("px_size", m.size)
 		(m.material as ShaderMaterial).set_shader_parameter("radius", minf(m.size.y * 0.3, 12.0))
+	mirror_spots.clear()
+	for it in [["rear", mirror_rect, rear], ["left", side_l, sides], ["right", side_r, sides]]:
+		var key: String = it[0]; var m: TextureRect = it[1]; var on: bool = it[2]
+		var ar := _mirror_arrow(key)
+		var hid: bool = on and hidden.get(key, false)
+		ar.visible = hid and hud.visible
+		if not on:
+			continue
+		var y_arrow := m.position.y + 2.0
+		ar.position = Vector2(m.position.x + m.size.x / 2.0 - ar.size.x / 2.0, y_arrow)
+		mirror_spots[key] = Rect2(ar.position - Vector2(6, 4), ar.size + Vector2(12, 12)) if hid else Rect2(m.position, m.size)
 
 # ---------------------------------------------------------------- main menu
 var menu_locked := ""   # v0.85: silhouette name when the menu shows a locked garage slot

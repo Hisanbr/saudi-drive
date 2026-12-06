@@ -420,8 +420,22 @@ func on_carriage(p: Vector2, skip = null, margin := 0.05) -> bool:
 			if s > 0.3 and s < float(e.len) - 0.3 and p.distance_squared_to(A2 + D2 * t2) < hw2:
 				return true
 	for nd in grid_n.get(_cell(p.x, p.y), []):
-		if nd.kind == "ring" and Vector2(nd.x, nd.y).distance_to(p) < RING.Ro + 0.3:
-			return true
+		if nd.kind == "ring":
+			var rr := Vector2(nd.x, nd.y).distance_to(p)
+			if rr < RING.Ro + 0.3:
+				return true
+			# g10: a roundabout MOUTH (between the ring and the road's trimmed end) is carriageway too — a neighbouring
+			# road's pavement was drawn across it (the owner's "slab and red kerb across Palace Road")
+			if rr < RING.Ro + RING.ST + 0.5:
+				for e in nd.edges:
+					if skip != null and is_same(e, skip):
+						continue
+					var E := edge_end(e, nd)
+					var f := G.F(E.hIn)
+					var q: Vector2 = p - E.p
+					var along := q.dot(f)
+					if along > -0.3 and along < RING.ST + 1.0 and absf(q.dot(G.RT(E.hIn))) < float(e.hw) - margin:
+						return true
 	return false
 
 ## node the point is inside (junction box or roundabout disc incl. entry stubs), or {}

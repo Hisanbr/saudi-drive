@@ -4,7 +4,7 @@ extends Node3D
 ## The loop runs like the web game's v0.35: each frame n = ceil(frameDt / STEP) equal physics steps (each <= 1/90 s),
 ## so every frame shows the true state (no judder).
 
-const BUILD := "g9-a"
+const BUILD := "g10-a"
 const STEP := 1.0 / 90.0
 const QUALITY := [   # 3D picture height in pixels (the screen's own size at most), fog / view distance, sun shadows (PC only)
 	{"name": "high", "h": 1080, "fog": 700.0, "shadow": true, "sd": 90.0},
@@ -38,6 +38,7 @@ var cam_pos := Vector3.ZERO
 var stb := {"t": 0.0, "d": 0}
 var tilt := {"a0": null, "v": 0.0}
 var q_level := 1
+var q_floor := -1            # g10: lowest level worth dropping to (a drop that gained nothing is undone)
 var q_start := 1
 var q_acc := {"t": 0.0, "n": 0, "slow": 0.0, "good": 0}
 var fps_info := {"t": 0.0, "n": 0, "slow": 0.0, "fps": 0, "slowest": 0}
@@ -363,6 +364,7 @@ func _visuals(delta: float) -> void:
 			_over_chime(0.25)
 		world.update_walkers(drive.rules, Vector2(sim.x, sim.y))
 		ui.dash_span = ctl.free_span()
+		ui.strip_k = ctl.scale_k()
 		_rearcam_update()
 		ui.set_cockpit(G.SET.get("cam") == "cockpit", {"kmh": absf(sim.v) * 3.6, "rpm": sim.rpm, "red": float(G.car().sound.redline), "sel": sim.sel if sim.engine else "OFF",
 			"ind": ind, "blink": blink, "beam": eff_beam, "belt": belt, "haz": haz, "park": sim.park and sim.engine,
@@ -416,7 +418,15 @@ func _camera(dt: float) -> void:
 	# g8 (owner: "driver's eye view is messed up, Family sedan"): a model without a cabin inside (cabin: false) shows only
 	# its bonnet from the driver's seat, like the cockpit view — no roof / body panels across the picture
 	var no_cabin: bool = mode == "driver" and not bool(C.get("hero", {}).get("cabin", true))
-	_cockpit_body(mode == "cockpit" or no_cabin)
+	# g10 (owner: "the Family sedan's driver's eye is broken — reuse the Mercedes interior"): such a car sits you in its
+	# donor's cabin (car.cabin, seat on seat): your own body + wheels are hidden there
+	var donor: bool = no_cabin and car.cabin != null
+	_cockpit_body(mode == "cockpit" or (no_cabin and not donor))
+	if donor:
+		for ch in car.body.get_children():
+			ch.visible = false
+	if car.cabin and car.cabin.visible != donor:
+		car.cabin.visible = donor
 	_wheels_visible(mode != "cockpit" and not no_cabin)
 	if mode != "chase":
 		cam_a = null
@@ -437,7 +447,7 @@ func _camera(dt: float) -> void:
 		var cx := sim.x + f.x * (-eye.z) + r.x * eye.x
 		var cy := sim.y + f.y * (-eye.z) + r.y * eye.x
 		cam.position = G.v3(cx, cy, h)
-		cam.look_at(G.v3(cx + fl.x * 20.0, cy + fl.y * 20.0, h - 0.62))
+		cam.look_at(G.v3(cx + fl.x * 20.0, cy + fl.y * 20.0, h - 1.15))   # g10: ~1.5° lower: the bonnet stays in view above the HUD strip
 	elif mode == "driver":
 		cam.near = 0.05
 		var eye := car.global_transform * car.seat
@@ -467,6 +477,7 @@ func _camera(dt: float) -> void:
 	var tt := Time.get_ticks_msec() / 1000.0
 	cam.position.y += sin(tt * 37.0) * rv + sin(tt * 23.7) * rv * 0.6
 	cam.rotate_object_local(Vector3.FORWARD, -clampf(sim.feel_lat * float(G.tune("view.camRoll", 0.0025)) * (1.0 if mode == "chase" else 0.6), -0.03, 0.03))
+	atmos.follow_cam(cam.global_position)
 	var qd: Dictionary = QUALITY[q_level]
 	cam.far = qd.fog + 60.0
 
@@ -502,7 +513,9 @@ func _mirrors_update() -> void:
 	var mode: String = G.SET.get("cam", "chase")
 	var rear_on: bool = mode != "chase" and G.SET.get("mirror", true)
 	var side_on: bool = mode != "chase" and G.SET.get("sidemir", true)
-	ui.place_mirrors(rear_on, side_on)
+	var hid: Dictionary = G.SET.get("mirHide", {})
+	ui.place_mirrors(rear_on, side_on, hid)
+	ctl.mirror_spots = ui.mirror_spots if state == "play" else {}
 	var phone := OS.has_feature("mobile")
 	_mir_frame += 1
 	var sim := drive.sim
@@ -513,7 +526,7 @@ func _mirrors_update() -> void:
 	for k in spec:
 		var m: Dictionary = mirrors[k]
 		var s: Array = spec[k]
-		if not s[0]:
+		if not s[0] or hid.get(k, false):   # g10: a hidden mirror is not rendered
 			m.vp.render_target_update_mode = SubViewport.UPDATE_DISABLED; continue
 		m.n += 1
 		var c: Camera3D = m.cam
@@ -657,7 +670,17 @@ func _quality_auto(dt: float) -> void:
 	q_acc.t += dt; q_acc.n += 1
 	if q_acc.t >= 2.5:
 		var fps: float = q_acc.n / q_acc.t
-		if fps < 50.0 and q_level < QUALITY.size() - 1:
+		# g10 (phone: "minimum 450p" at ~40 fps = the pixels were not the limit): each drop is tried for one window; if fewer
+		# pixels gave less than +3 fps it is undone and that level becomes the floor (sharp picture, same speed)
+		var tried: Dictionary = q_acc.get("tried", {})
+		if not tried.is_empty():
+			q_acc.tried = {}
+			if fps < float(tried.fps) + 3.0:
+				q_floor = int(tried.lvl); q_level = q_floor; q_acc.good = 0; _apply_quality()
+				q_acc.t = 0.0; q_acc.n = 0
+				return
+		if fps < 50.0 and q_level < QUALITY.size() - 1 and (q_floor < 0 or q_level < q_floor):
+			q_acc.tried = {"lvl": q_level, "fps": fps}
 			q_level += 1; q_acc.good = 0; _apply_quality()
 		elif fps > 58.0 and q_level > q_start:
 			q_acc.good += 1
@@ -723,6 +746,11 @@ func _on_tap(what: String, arg) -> void:
 		"indL": ind = 0 if ind == -1 else -1; snd.play("stalk", -6.0)
 		"indR": ind = 0 if ind == 1 else 1; snd.play("stalk", -6.0)
 		"haz": haz = not haz
+		"mirror":   # g10: tap a mirror = hidden (an arrow marks it), tap the arrow = back; saved per mirror
+			var h: Dictionary = G.SET.get("mirHide", {}).duplicate()
+			h[arg] = not h.get(arg, false)
+			G.SET.mirHide = h; G.save_settings()
+			snd.play("stalk", -10.0)
 		"belt":
 			belt = not belt; snd.play("belt_on" if belt else "belt_off", -4.0); ui.toast("Seat belt on ✓" if belt else "Seat belt off", 1.4, "good" if belt else "hint")
 		"lights": beam = (beam + 1) % 3
@@ -952,9 +980,9 @@ func _bench_mode(m: String) -> void:
 	var e0: Dictionary = bench.env0
 	if m == "bare":
 		atmos.env.background_mode = Environment.BG_COLOR; atmos.env.background_color = Color(0.62, 0.72, 0.82)
-		atmos.env.fog_enabled = false; atmos.sun.shadow_enabled = false
+		atmos.env.fog_enabled = false; atmos.sun.shadow_enabled = false; atmos.dome.visible = false
 	else:
-		atmos.env.background_mode = e0.bg; atmos.env.fog_enabled = e0.fog; atmos.sun.shadow_enabled = e0.sh
+		atmos.env.background_mode = e0.bg; atmos.env.fog_enabled = e0.fog; atmos.sun.shadow_enabled = e0.sh; atmos.dome.visible = true; atmos.env.background_color = atmos.LOOK[atmos.time].hor
 
 func _bench_step(delta: float) -> void:
 	var b: Dictionary = bench.cur

@@ -172,6 +172,26 @@ func _ready() -> void:
 				camp.look_at(G.v3(to.x, to.y, vw[6]), Vector3.UP)
 				await get_tree().process_frame
 			await _shot("palace-" + vw[0])
+		# g10: the Grand Gate up close — shut (monogram whole), half open (it parts), open
+		for gf in [0.0, 0.5, 1.0]:
+			P.gate.f = gf; P.gate.target = gf
+			for k in 10:
+				camp.make_current()
+				var cf: Vector2 = P.L(-24, -2.5); var ct: Vector2 = P.L(4, 0)
+				camp.position = G.v3(cf.x, cf.y, 3.2); camp.look_at(G.v3(ct.x, ct.y, 4.2), Vector3.UP)
+				await get_tree().process_frame
+			await _shot("palace-gate-%d" % roundi(gf * 100))
+		P.gate.f = 0.0; P.gate.target = 0.0
+		if P.marker_at != Vector2.INF:
+			var mk: Vector2 = P.marker_at
+			var ring: Dictionary = main.net.nodes.filter(func(n): return n.name == "Makkah Road roundabout")[0]
+			var dv := (Vector2(ring.x, ring.y) - mk).normalized()
+			for k in 10:
+				camp.make_current()
+				var cp: Vector2 = mk + dv * 9.0
+				camp.position = G.v3(cp.x, cp.y, 1.8); camp.look_at(G.v3(mk.x, mk.y, 1.4), Vector3.UP)
+				await get_tree().process_frame
+			await _shot("palace-marker")
 		camp.current = false
 		var p0: Vector2 = P.L(-30, -2.0)
 		d.sim.x = p0.x; d.sim.y = p0.y; d.sim.a = PI / 2; d.sim.v = 0.0; d.locate()

@@ -14,8 +14,13 @@ extends Node3D
 
 const ZONE := 200.0          # Zone A = the front 200 m of the plot
 const GATE_W := 14.0         # Grand Gate opening
-const OPEN_AT := 40.0        # gate opens when your car is this close (either side)
-const CLOSE_AT := 55.0       # ... and closes again once you are this far away
+const OPEN_S := 4.5          # g10 (owner: "a gate with dignity"): the leaves swing open in 4.5 s — only once you stop
+const SWING := 1.68          # open angle of each leaf (~96°, inwards)
+const STOP_OUT := -6.0       # stop line outside the gate (lx), driving in (east)
+const STOP_IN := 12.0        # stop line inside, driving out (west)
+const CLOSE_AT := 16.0       # the gate closes behind you once you are this far from it (and not stopped at a line)
+const NAME_AR := "قصر حسان المامو"
+const NAME_EN := "QASR HISAN AL-MAMU"
 
 const SAND := Color8(232, 214, 182)
 const SAND2 := Color8(224, 203, 168)
@@ -35,7 +40,9 @@ var plot := Rect2()
 var O := Vector2.ZERO        # world point of the Grand Gate centre (west wall, drive centre line)
 var areas := {}              # name -> Rect2 in WORLD coordinates
 var gate := {"f": 0.0, "target": 0.0, "solid": {}}
-var leaves: Array = []       # [Node3D north, Node3D south]
+var leaves: Array = []       # [Node3D north, Node3D south] — each turns round its hinge (north + / south −)
+var chime: AudioStreamPlayer3D
+var opened := 0              # times the gate opened (tests)
 var tris := 0
 var meshes := 0
 var mat: ShaderMaterial
@@ -124,23 +131,54 @@ func _solids() -> void:
 	var fc := L(CIRCLE.x, CIRCLE.y)
 	world.solids.append({"x": fc.x, "y": fc.y, "r": FOUNTAIN_R + 0.2, "pal": true, "draw": false, "what": "You hit the fountain"})
 
-## the gate (game + tests): called from Drive.step with your car's position
-func update_gate(dt: float, p: Vector2) -> void:
-	var gp := L(1.3, 0)
-	var dist := p.distance_to(gp)
-	var in_mouth := absf(p.x - gp.x) < 6.0 and absf(p.y - gp.y) < GATE_W / 2 + 1.0
-	if dist < OPEN_AT or in_mouth:
-		gate.target = 1.0
-	elif dist > CLOSE_AT:
+## g10: stopped at a gate stop line, facing the gate? (outside driving east, or inside driving west)
+func at_line(p: Vector2, a: float) -> String:
+	var lx := p.x - O.x; var ly := p.y - O.y
+	if lx > STOP_OUT - 12.0 and lx < STOP_OUT + 1.5 and absf(ly) < 7.5 and sin(a) > 0.5:
+		return "out"
+	if lx > STOP_IN - 1.5 and lx < STOP_IN + 12.0 and absf(ly) < 9.0 and sin(a) < -0.5:
+		return "in"
+	return ""
+
+func is_open() -> bool:
+	return float(gate.f) >= 0.85
+
+## the gate (game + tests): called from Drive.step with your car. g10: it opens only for a car that STOPS at a stop line
+## (soft chime, 4.5 s), stays open while you are in the gateway, and closes behind you once you are 16 m away.
+func update_gate(dt: float, p: Vector2, v := 99.0, a := 0.0) -> void:
+	var lx := p.x - O.x; var ly := p.y - O.y
+	var in_mouth := lx > -4.5 and lx < 9.0 and absf(ly) < GATE_W / 2 + 1.0
+	var line := at_line(p, a)
+	if float(gate.target) < 0.5:
+		if line != "" and absf(v) < 0.5:
+			gate.target = 1.0; opened += 1
+			if chime and chime.is_inside_tree():
+				chime.play()
+	elif not in_mouth and line == "" and p.distance_to(L(1.3, 0)) > CLOSE_AT:
 		gate.target = 0.0
-	gate.f = move_toward(float(gate.f), float(gate.target), dt / 2.6)   # 2.6 s to open fully
-	(gate.solid as Dictionary)["off"] = float(gate.f) > 0.8
+	gate.f = move_toward(float(gate.f), float(gate.target), dt / OPEN_S)
+	(gate.solid as Dictionary)["off"] = float(gate.f) > 0.85
+
+## autopilot (tests): speed cap that stops the car at the stop line while the gate is shut
+func pilot_cap(p: Vector2, a: float) -> float:
+	if is_open():
+		return 99.0
+	var lx := p.x - O.x; var ly := p.y - O.y
+	if absf(ly) > 9.0:
+		return 99.0
+	var ds := 99.0
+	if sin(a) > 0.7 and lx < STOP_OUT and lx > STOP_OUT - 60.0:
+		ds = (STOP_OUT - 2.6) - lx
+	elif sin(a) < -0.7 and lx > STOP_IN and lx < STOP_IN + 60.0:
+		ds = lx - (STOP_IN + 2.6)
+	if ds > 60.0:
+		return 99.0
+	return sqrt(2.0 * 2.0 * maxf(ds, 0.0))
 
 func _process(_dt: float) -> void:
 	if leaves.size() == 2:
-		var sl := ease(float(gate.f), -1.8) * (GATE_W / 2 + 0.2)
-		var pn := L(2.8, GATE_W / 4 + sl); var ps := L(2.8, -GATE_W / 4 - sl)
-		leaves[0].position = G.v3(pn.x, pn.y); leaves[1].position = G.v3(ps.x, ps.y)
+		var k := smoothstep(0.0, 1.0, float(gate.f)) * SWING
+		leaves[0].rotation.y = k; leaves[1].rotation.y = -k
 
 func set_night(on: bool) -> void:
 	if mat:
@@ -228,14 +266,17 @@ func build_meshes() -> void:
 	var V := PB.new()       # grass, hedges, paint (vertex colour)
 	var A := PB.new()       # asphalt
 	var W := PB.new()       # paving
-	_ground(V, A, W)
+	var PV := PB.new()      # g10: warm sandstone pavers (Palace Drive inside the gate, the forecourt)
+	_ground(V, A, W, PV)
 	_walls(S)
 	_gates(S)
 	_buildings(S)
 	_garden(S, V, W)
 	_arena(V, A)
 	_beyond(S)
-	var parts := [[S, mat, true], [V, world.mats.veg, false], [A, world.mats.asphalt, false], [W, world.mats.walk, false]]
+	var pav: StandardMaterial3D = (world.mats.walk as StandardMaterial3D).duplicate()
+	pav.albedo_color = Color(pav.albedo_color.r * 1.0, pav.albedo_color.g * 0.86, pav.albedo_color.b * 0.66)
+	var parts := [[S, mat, true], [V, world.mats.veg, false], [A, world.mats.asphalt, false], [W, world.mats.walk, false], [PV, pav, false]]
 	for pt in parts:
 		var mi: MeshInstance3D = (pt[0] as PB).mesh(pt[1])
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if pt[2] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -243,23 +284,43 @@ func build_meshes() -> void:
 		add_child(mi)
 		tris += (pt[0] as PB).tris; meshes += 1
 	_leaves()
-	_monograms()
+	_gate_names()
+	_marker()
 	_palms_lamps()
 
-func _ground(V: PB, A: PB, W: PB) -> void:
+const GRANITE := Color8(84, 74, 66)
+func _ground(V: PB, A: PB, W: PB, PV: PB) -> void:
 	var H := plot.size.y / 2.0 - 0.4
+	# g10: Palace Drive inside the gate + the forecourt are warm sandstone pavers with a darker granite border (not
+	# asphalt; world.gd draws the drive's asphalt only up to the gate). Stop lines in front of the gate, both ways.
+	var dh := 5.9
+	var pd: Array = world.net.edges.filter(func(e): return e.name == "Palace Drive")
+	if not pd.is_empty():
+		dh = float(pd[0].hw)
+	PV.rect(LR(Rect2(-0.6, -dh, 146.6, 2 * dh)), 0.025, Color.WHITE)
+	for sd in [1.0, -1.0]:
+		V.rect(LR(Rect2(-0.6, (dh - 0.55) if sd > 0 else -dh, 146.6, 0.55)), 0.03, GRANITE)
+	for i in 7:   # granite bands across the drive every 20 m
+		V.rect(LR(Rect2(14.0 + i * 20.0, -dh, 0.45, 2 * dh)), 0.03, GRANITE)
+	V.rect(LR(Rect2(STOP_OUT - 0.5, -dh + 0.3, 0.5, dh - 0.45)), 0.06, WHITE)     # stop line outside (entering half)
+	V.rect(LR(Rect2(STOP_IN, 0.15, 0.5, dh - 0.45)), 0.06, WHITE)              # stop line inside (leaving half)
 	# lawns on both sides of the drive (the drive + its pavements are the road mesh)
 	V.rect(LR(Rect2(0.4, 9.4, ZONE - 0.8, H - 9.4)), 0.02, GRASS)
 	V.rect(LR(Rect2(0.4, -H, ZONE - 0.8, H - 9.4)), 0.02, GRASS)
 	V.rect(LR(Rect2(146, -9.4, ZONE - 146.6, 18.8)), 0.02, GRASS)
-	# forecourt paving + the turning circle (asphalt) with the drive's last metres
+	# forecourt paving + the turning circle (pavers, g10) with the drive's last metres
 	W.rect(LR(L_PLAZA), 0.03, Color.WHITE)
-	A.rect(LR(Rect2(146, -5.9, CIRCLE.x - 146, 11.8)), 0.04, Color.WHITE)
+	PV.rect(LR(Rect2(146, -5.9, CIRCLE.x - 146, 11.8)), 0.04, Color.WHITE)
 	var ring := []
 	for i in 28:
 		var a := TAU * i / 28.0
 		ring.append(L(CIRCLE.x + cos(a) * CIRCLE_R, CIRCLE.y + sin(a) * CIRCLE_R))
-	A.flat(ring, 0.04, Color.WHITE)
+	PV.flat(ring, 0.04, Color.WHITE)
+	for i in 28:   # granite ring round the turning circle
+		var a0 := TAU * i / 28.0; var a1 := TAU * (i + 1) / 28.0
+		var q := [L(CIRCLE.x + cos(a0) * CIRCLE_R, CIRCLE.y + sin(a0) * CIRCLE_R), L(CIRCLE.x + cos(a1) * CIRCLE_R, CIRCLE.y + sin(a1) * CIRCLE_R),
+			L(CIRCLE.x + cos(a1) * (CIRCLE_R - 0.55), CIRCLE.y + sin(a1) * (CIRCLE_R - 0.55)), L(CIRCLE.x + cos(a0) * (CIRCLE_R - 0.55), CIRCLE.y + sin(a0) * (CIRCLE_R - 0.55))]
+		V.flat(q, 0.05, GRANITE)
 	# the short paved way from the circle to the (closed) inner gate
 	W.rect(LR(Rect2(CIRCLE.x + CIRCLE_R - 1, -6, ZONE - CIRCLE.x - CIRCLE_R + 0.4, 12)), 0.035, Color.WHITE)
 	# guest parking (10 bays off the drive)
@@ -331,38 +392,137 @@ func _gates(S: PB) -> void:
 	S.box(LR(Rect2(ZONE + 0.9, -GATE_W / 2, 0.3, GATE_W)), 0.0, 5.2, st(BRONZE, 0.2))
 
 func _leaves() -> void:
+	## g10: two bronze leaves hinged at the pylons, gold frame; each carries HALF of the owner's monogram (both faces), so
+	## the monogram parts in the middle as the gate swings open
+	var hl := GATE_W / 2.0
+	var tex_path := "res://textures/palace/monogram.png"
+	var mono: StandardMaterial3D = null
+	if ResourceLoader.exists(tex_path):
+		mono = StandardMaterial3D.new()
+		mono.albedo_texture = load(tex_path)
+		mono.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR; mono.alpha_scissor_threshold = 0.45
+		mono.metallic = 0.75; mono.roughness = 0.3
+		mono.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC; mono.cull_mode = BaseMaterial3D.CULL_DISABLED
+		G.lite_mat(mono)
 	for sd in [1.0, -1.0]:
 		var P := PB.new()
-		P.box(Rect2(-0.15, -GATE_W / 4 - 0.05, 0.3, GATE_W / 2 + 0.1), 0.05, 4.6, st(BRONZE, 0.2))
-		P.box(Rect2(-0.2, -GATE_W / 4 - 0.05, 0.4, GATE_W / 2 + 0.1), 4.6, 4.85, st(GOLD, 0.6))
+		# local: hinge at (0, 0); the leaf runs towards the gate centre (−y for the north leaf, +y for the south one)
+		var y0: float = -hl + 0.05 if sd > 0 else 0.05
+		P.box(Rect2(-0.15, y0, 0.3, hl - 0.1), 0.05, 5.2, st(BRONZE, 0.2))
+		P.box(Rect2(-0.2, y0, 0.4, hl - 0.1), 5.2, 5.45, st(GOLD, 0.6))                 # top rail
+		P.box(Rect2(-0.19, y0, 0.38, hl - 0.1), 0.45, 0.65, st(GOLD, 0.6))              # kick rail
+		for yy in [y0, y0 + hl - 0.1 - 0.22]:                                            # stiles at both edges
+			P.box(Rect2(-0.19, yy, 0.38, 0.22), 0.05, 5.2, st(GOLD, 0.6))
 		var mi := P.mesh(mat)
 		var nd := Node3D.new(); nd.name = "GateLeaf%s" % ("N" if sd > 0 else "S")
 		nd.add_child(mi)
+		var hp := L(2.8, sd * hl)
+		nd.position = G.v3(hp.x, hp.y)
 		add_child(nd)
 		leaves.append(nd)
 		tris += P.tris; meshes += 1
+		if mono:
+			# one mesh per leaf: its half of the monogram on both faces, next to the meeting edge (local map y y_in..y_out).
+			# Outside (west face) the texture runs north -> south (north leaf = left half); inside (east face) south -> north.
+			var y_in: float = -hl + 0.05 if sd > 0 else hl - 0.05     # meeting edge
+			var y_out: float = y_in + (2.3 if sd > 0 else -2.3)
+			var st2 := SurfaceTool.new(); st2.begin(Mesh.PRIMITIVE_TRIANGLES)
+			for face in [-1.0, 1.0]:
+				var x: float = face * 0.205
+				var u_in: float = 0.5                                     # the meeting edge is the middle of the monogram
+				var u_out: float = (0.0 if sd > 0 else 1.0) if face < 0 else (1.0 if sd > 0 else 0.0)
+				var nrm := Vector3(face, 0, 0)
+				var A := [Vector3(x, 5.15, -y_in), Vector3(x, 5.15, -y_out), Vector3(x, 0.55, -y_out), Vector3(x, 0.55, -y_in)]
+				var U := [Vector2(u_in, 0), Vector2(u_out, 0), Vector2(u_out, 1), Vector2(u_in, 1)]
+				var order := [0, 1, 2, 0, 2, 3]
+				# front-facing towards +normal: wind so the visible side looks along -nrm
+				var front_ccw: bool = (A[1] - A[0]).cross(A[2] - A[0]).dot(nrm) > 0.0
+				if not front_ccw:
+					order = [0, 2, 1, 0, 3, 2]
+				for i in order:
+					st2.set_normal(nrm); st2.set_uv(U[i]); st2.add_vertex(A[i])
+			var qm := MeshInstance3D.new(); qm.mesh = st2.commit(); qm.material_override = mono
+			qm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			nd.add_child(qm)
+			tris += 4; meshes += 1
 	_process(0.0)
+	# the chime (made here: two soft bell notes)
+	chime = AudioStreamPlayer3D.new(); chime.stream = _chime_wav(); chime.volume_db = -6.0; chime.unit_size = 18.0
+	var cp := L(1.3, 0)
+	chime.position = G.v3(cp.x, cp.y, 6.0)
+	add_child(chime)
 
-func _monograms() -> void:
-	## the owner's monogram (ح + م, ChatGPT art, 6 Dec 2026) on both faces of the Grand Gate and on the inner gate
-	var tex_path := "res://textures/palace/monogram.png"
-	if not ResourceLoader.exists(tex_path):
+static func _chime_wav() -> AudioStreamWAV:
+	var rate := 22050
+	var dur := 2.2
+	var n := int(rate * dur)
+	var data := PackedByteArray(); data.resize(n * 2)
+	var notes := [[784.0, 0.0], [1046.5, 0.32]]   # G5 then C6
+	for i in n:
+		var t := float(i) / rate
+		var y := 0.0
+		for nt in notes:
+			var tt: float = t - float(nt[1])
+			if tt < 0.0:
+				continue
+			var env := exp(-tt * 2.6) * minf(1.0, tt * 200.0)
+			var f: float = nt[0]
+			y += env * (sin(TAU * f * tt) * 0.6 + sin(TAU * f * 2.0 * tt) * 0.22 + sin(TAU * f * 3.01 * tt) * 0.1)
+		data.encode_s16(i * 2, int(clampf(y * 0.45, -1.0, 1.0) * 32000.0))
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS; w.mix_rate = rate; w.stereo = false; w.data = data
+	return w
+
+func _name_labels(parent: Node3D, pos: Vector3, face: float, ar_size: int, en_size: int, gap: float) -> void:
+	## gold letters (Arabic over English, one Label3D = one draw) on a face looking along −x (face −1) or +x (+1)
+	var l := Label3D.new()
+	if ResourceLoader.exists("res://fonts/NotoSansArabic-Bold.woff2"):
+		var fa: FontFile = load("res://fonts/NotoSansArabic-Bold.woff2")
+		var fv := FontVariation.new(); fv.base_font = fa; fv.fallbacks = [ThemeDB.fallback_font]
+		l.font = fv
+	l.text = NAME_AR + "\n" + NAME_EN
+	l.font_size = ar_size; l.pixel_size = 0.01; l.line_spacing = -0.25 * ar_size
+	l.modulate = Color(0.98, 0.8, 0.38); l.outline_modulate = Color(0.32, 0.22, 0.1); l.outline_size = 6
+	l.shaded = true; l.double_sided = false
+	l.position = pos
+	l.rotation.y = PI / 2 * face
+	parent.add_child(l)
+	tris += 2; meshes += 1
+
+func _gate_names() -> void:
+	## g10: the palace name in gold on the Grand Gate lintel (both faces)
+	var p := L(-1.37, 0.0)   # the outside face (you read it as you stop at the line)
+	_name_labels(self, G.v3(p.x, p.y, 8.85), -1.0, 92, 58, 1.25)
+
+func _marker() -> void:
+	## g10: a stone marker with the gold name where Palace Road leaves the Makkah Road roundabout, facing the ring
+	var pr: Array = world.net.edges.filter(func(e): return e.name == "Palace Road")
+	if pr.is_empty():
 		return
-	var m := StandardMaterial3D.new()
-	m.albedo_texture = load(tex_path)
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR; m.alpha_scissor_threshold = 0.45
-	m.metallic = 0.75; m.roughness = 0.3
-	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	G.lite_mat(m)
-	for it in [[0.0, -1.0, 9.15, 3.0], [0.0, 1.0, 9.15, 3.0], [ZONE, -1.0, 9.9, 3.6]]:
-		var q := QuadMesh.new(); q.size = Vector2(it[3], it[3])
-		var mi := MeshInstance3D.new(); mi.mesh = q; mi.material_override = m
-		var p := L(float(it[0]) + float(it[1]) * 1.32, 0.0)
-		mi.position = G.v3(p.x, p.y, float(it[2]))
-		mi.rotation.y = PI / 2 * float(it[1])   # faces -x (outside, west) or +x (inside)
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(mi)
-		tris += 2; meshes += 1
+	var e: Dictionary = pr[0]
+	var ring: Dictionary = e.n0 if e.n0.kind == "ring" else e.n1
+	var s0: float = 9.0 if is_same(ring, e.n0) else float(e.len) - 9.0
+	var side := -1.0 if is_same(ring, e.n0) else 1.0   # east of the road
+	var p: Vector2 = Net.at(e, s0, side * (float(e.hw) + Net.walk_w(e.type) + 2.6))
+	var C := Vector2(ring.x, ring.y)
+	var dv := (C - p).normalized()
+	var nd := Node3D.new(); nd.name = "PalaceMarker"
+	nd.position = G.v3(p.x, p.y)
+	nd.rotation.y = atan2(-dv.y, -dv.x)
+	add_child(nd)
+	var P := PB.new()
+	P.box(Rect2(-0.9, -3.4, 1.8, 6.8), 0.0, 0.35, st(TRIM, 1.0))
+	P.box(Rect2(-0.55, -3.1, 1.1, 6.2), 0.35, 2.5, st(SAND2, 1.0), st(TRIM, 1.0))   # plain stone (style 0.8 drew windows)
+	P.box(Rect2(-0.62, -3.17, 1.24, 6.34), 2.5, 2.7, st(GOLD, 0.6))
+	P.box(Rect2(-0.6, -3.15, 1.2, 6.3), 2.7, 2.95, st(TRIM, 1.0))
+	var mi := P.mesh(mat)
+	mi.visibility_range_end = 700.0
+	nd.add_child(mi)
+	tris += P.tris; meshes += 1
+	marker_at = p
+	_name_labels(nd, Vector3(-0.57, 1.45, 0.0), -1.0, 40, 28, 0.62)
+
+var marker_at := Vector2.INF
 
 func _building(S: PB, r: Rect2, h: float, col: Color) -> void:
 	S.box(LR(r), 0.0, h, st(col, 0.8), st(col.darkened(0.12), 1.0))
@@ -540,10 +700,38 @@ func _palms_lamps() -> void:
 	for c in [[a2.position.x + 1, a2.position.y + 1, PI / 4 * 1], [a2.end.x - 1, a2.position.y + 1, -PI / 4],
 			[a2.position.x + 1, a2.end.y - 1, PI * 3 / 4], [a2.end.x - 1, a2.end.y - 1, -PI * 3 / 4]]:
 		lamps.append({"p": L(c[0], c[1]), "a": c[2] + PI})
+	# g10 (owner: "Palace Road should be decorated to change the atmosphere"): a ceremonial avenue from the Makkah Road
+	# roundabout to the gate — palm rows outside both pavements, palms in the planted median, lamps on both sides
+	var rp := []; var rl := []
+	var pr: Array = world.net.edges.filter(func(e): return e.name == "Palace Road")
+	if not pr.is_empty():
+		var e: Dictionary = pr[0]
+		var hw: float = e.hw
+		var out := hw + Net.walk_w(e.type) + 1.4
+		var sx := 26.0
+		while sx < float(e.len) - 16.0:
+			for sd in [1.0, -1.0]:
+				rp.append({"p": Net.at(e, sx, sd * out), "a": randf() * TAU, "s": 1.2})
+			var ui := clampi(roundi((sx + 8.0) / float(e.len) * e.n), 0, e.n)
+			if int(sx) % 32 < 16 and int(e.uo[ui]) != 1:
+				rp.append({"p": Net.at(e, sx + 8.0, 0.0), "a": randf() * TAU, "s": 0.85})
+			sx += 16.0
+		var lx := 30.0
+		while lx < float(e.len) - 16.0:
+			var hd2 := Net.hd(e, lx)
+			rl.append({"p": Net.at(e, lx, hw + 0.9), "a": hd2 - PI / 2.0})
+			rl.append({"p": Net.at(e, lx, -hw - 0.9), "a": hd2 + PI / 2.0})
+			lx += 32.0
+	world._multi("PalaceRoadPalms", world._palm_mesh(), rp, 900.0, true)
+	world._multi("PalaceRoadLamps", world._lamp_mesh(), rl, 600.0, false)
+	world._multi("PalaceRoadPools", world._pool_mesh(), rl, 400.0, false, true)
+	road_palms = rp.size(); road_lamps = rl.size()
 	world._multi("PalacePalms", world._palm_mesh(), palms, 900.0, true)
 	world._multi("PalaceLamps", world._lamp_mesh(), lamps, 600.0, false)
 	world._multi("PalaceLampPools", world._pool_mesh(), lamps, 400.0, false, true)
 	stats_palms = palms.size(); stats_lamps = lamps.size()
 
 var stats_palms := 0
+var road_palms := 0
+var road_lamps := 0
 var stats_lamps := 0

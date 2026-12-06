@@ -13,9 +13,9 @@ const DESIGN_H := 390.0
 const DEF := [
 	["wheel", "wheel", "lb", 16, 74, 172, 172],
 	["gears", "tap:shift", "lt", 16, 70, 172, 34],   # v0.90 (owner note 18): P R N D in one slim strip under the top-left panel
-	["bL", "tap:indL", "lb", 16, 24, 66, 40],
-	["haz", "tap:haz", "lb", 94, 24, 44, 40],
-	["bR", "tap:indR", "lb", 150, 24, 66, 40],
+	["bL", "tap:indL", "lb", 16, 5, 66, 40],          # g10: the signal + hazard keys sit in the HUD's bottom strip
+	["haz", "tap:haz", "lb", 94, 5, 44, 40],
+	["bR", "tap:indR", "lb", 150, 5, 66, 40],
 	["horn", "horn", "rb", 222, 14, 56, 56],
 	["flash", "flash", "rb", 222, 80, 46, 46],
 	["lkL", "lookL", "rb", 167, 152, 43, 40],
@@ -54,6 +54,7 @@ var font: Font
 var fade := 1.0            # (kept for callers) extra fade factor
 const IDLE_A := 0.35       # v0.70: controls rest at ~35 % opacity and come up to full while a finger is on them
 var rects := {}
+var mirror_spots := {}     # g10: set by main (UI.mirror_spots): mirror key -> Rect2 to tap
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -187,6 +188,9 @@ func _down(idx: int, p: Vector2) -> void:
 		if c != "":
 			_drag = {"id": c, "idx": idx}
 		return
+	for mk in mirror_spots:   # g10: tap a mirror to hide it, tap its arrow to bring it back
+		if (mirror_spots[mk] as Rect2).has_point(p) and hit(p) == "":
+			tapped.emit("mirror", mk); return
 	var id := hit(p)
 	if id == "":
 		_look_id = idx; _look_x0 = p.x; _look_base = look_target; return
@@ -331,6 +335,7 @@ func _process(dt: float) -> void:
 	if _vp and Vector2(_vp.size) != size.floor():
 		_vp.size = Vector2i(maxi(int(size.x), 2), maxi(int(size.y), 2)); _painter.size = Vector2(_vp.size); _shown.size = Vector2(_vp.size)
 		_repaint()
+	_patch_update()
 	_wheel_frame()
 	for k in _flash_t.keys():
 		_flash_t[k] -= dt
@@ -423,6 +428,56 @@ func _cache_setup() -> void:
 	_wheel_view.material = _premult(); _wheel_view.visible = false
 	add_child(_wheel_view)
 
+## g10 speed: the cached picture is shown only in PATCHES round the control groups (AtlasTexture regions of it), not as
+## one full-screen quad (~3 ms of fill on the phone). The layout editor still shows the whole picture.
+var _patches: Array = []
+var _patch_sig := []
+var _pmat: CanvasItemMaterial
+func patch_boxes() -> Array:
+	var full := Rect2(Vector2.ZERO, size)
+	var boxes: Array = []
+	for id in rects:
+		if id == "wheel" and _wheel_view != null:
+			continue   # the wheel is its own picture
+		var b: Rect2 = (rects[id].r as Rect2).grow(5.0).intersection(full)
+		if b.size.x > 1.0 and b.size.y > 1.0:
+			boxes.append(b)
+	var merged := true
+	while merged:   # neighbouring controls share one patch
+		merged = false
+		for i in boxes.size():
+			for j in range(i + 1, boxes.size()):
+				if (boxes[i] as Rect2).grow(8.0).intersects(boxes[j]):
+					boxes[i] = (boxes[i] as Rect2).merge(boxes[j]); boxes.remove_at(j); merged = true; break
+			if merged:
+				break
+	return boxes
+
+func _patch_update() -> void:
+	if _vp == null:
+		return
+	var boxes: Array = [] if editing else patch_boxes()
+	var sig := [editing, boxes, _vp.size]
+	if sig == _patch_sig:
+		return
+	_patch_sig = sig
+	_shown.visible = editing
+	if _pmat == null:
+		_pmat = _premult()
+	while _patches.size() < boxes.size():
+		var tr := TextureRect.new(); tr.mouse_filter = Control.MOUSE_FILTER_IGNORE; tr.material = _pmat
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; tr.stretch_mode = TextureRect.STRETCH_SCALE
+		var at := AtlasTexture.new(); at.atlas = _vp.get_texture(); tr.texture = at
+		add_child(tr); move_child(tr, _shown.get_index())
+		_patches.append(tr)
+	for i in _patches.size():
+		var tr: TextureRect = _patches[i]
+		tr.visible = i < boxes.size()
+		if tr.visible:
+			var b: Rect2 = boxes[i]
+			(tr.texture as AtlasTexture).region = b
+			tr.position = b.position; tr.size = b.size
+
 func _repaint() -> void:
 	if _vp:
 		_painter.queue_redraw(); _vp.render_target_update_mode = SubViewport.UPDATE_ONCE
@@ -480,9 +535,31 @@ func _label(r: Rect2, t: String, col := Color.WHITE, fs := 0) -> void:
 	var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, s).x
 	cv.draw_string(font, r.get_center() + Vector2(-w / 2, s * 0.36), t, HORIZONTAL_ALIGNMENT_LEFT, -1, s, col)
 
-## one style for every button: dark glass, rounded corners (30 % of the short side), white vector icon
+## one style for every button (g10 skin): a solid slate key with a steel edge (pre-made 9-slice texture), cyan when
+## pressed; a coloured warning fill (belt, lit signal) sits inside it. White vector icon on top.
 func _btn_base(r: Rect2, fill: Color, a: float) -> void:
-	_panel(r, fill, Color(1, 1, 1, 0.32 * a), minf(r.size.x, r.size.y) * 0.3)
+	var on := fill.s < 0.08 and fill.v > 0.9          # pressed (white-ish fill)
+	var sb: StyleBox = UI.skin_box("btn_on" if on else "btn", minf(16.0, minf(r.size.x, r.size.y) * 0.34))
+	if sb is StyleBoxTexture:
+		(sb as StyleBoxTexture).modulate_color = Color(1, 1, 1, maxf(a, fill.a if fill.s > 0.3 else 0.0))
+		cv.draw_style_box(sb, r)
+		if fill.s > 0.3:   # coloured warning / lit fill inside the key
+			_panel(r.grow(-3.0), Color(fill.r, fill.g, fill.b, maxf(fill.a, 0.85)), Color(0, 0, 0, 0), minf(r.size.x, r.size.y) * 0.24)
+	else:
+		_panel(r, fill, Color(1, 1, 1, 0.32 * a), minf(r.size.x, r.size.y) * 0.3)
+
+## g10: the signal / hazard keys: solid metal keys matching the pedals; lit = coloured edge + arrow / triangle
+func _metal_key(r: Rect2, lit_col: Color, lit: bool, a: float) -> void:
+	var sb: StyleBox = UI.skin_box("key", minf(14.0, minf(r.size.x, r.size.y) * 0.3))
+	if sb is StyleBoxTexture:
+		(sb as StyleBoxTexture).modulate_color = Color(1, 1, 1, maxf(a, 0.9 if lit else 0.0))
+		cv.draw_style_box(sb, r)
+	else:
+		_panel(r, Color(0.5, 0.52, 0.55, a), Color(0.1, 0.1, 0.1, a), 10.0)
+	if lit:
+		var e := StyleBoxFlat.new(); e.draw_center = false; e.border_color = lit_col; e.set_border_width_all(2)
+		e.set_corner_radius_all(int(minf(r.size.x, r.size.y) * 0.24))
+		cv.draw_style_box(e, r.grow(-1.0))
 
 func _draw_button(r: Rect2, id: String, on: bool, a: float) -> void:
 	var fill := Color(0.05, 0.06, 0.07, 0.6 * a)
@@ -492,20 +569,18 @@ func _draw_button(r: Rect2, id: String, on: bool, a: float) -> void:
 	match id:
 		"bL", "bR":
 			var mine: bool = (lamps.ind == -1 and id == "bL") or (lamps.ind == 1 and id == "bR") or lamps.haz
-			if mine and lamps.blink:
-				fill = Color(0.2, 0.85, 0.35, maxf(0.8, a))   # a lit signal is always clear, even when the button rests
-				col.a = 1.0
-			_btn_base(r, fill, a)
-			_arrow(r.get_center(), -1.0 if id == "bL" else 1.0, r.size.y * 0.26, col)
+			var lit: bool = mine and lamps.blink
+			_metal_key(r, Color(0.3, 1.0, 0.45), lit, a)
+			var ac := Color(0.25, 0.95, 0.4, 1.0) if lit else Color(0.13, 0.14, 0.16, a)
+			_arrow(r.get_center(), -1.0 if id == "bL" else 1.0, r.size.y * 0.26, ac)
 		"left", "right":
 			_btn_base(r, fill, a)
 			_arrow(r.get_center(), -1.0 if id == "left" else 1.0, r.size.y * 0.22, col)
 		"haz":
-			if lamps.haz and lamps.blink:
-				fill = Color(0.9, 0.2, 0.15, maxf(0.8, a))
-			_btn_base(r, fill, a)
+			var hl: bool = lamps.haz and lamps.blink
+			_metal_key(r, Color(1.0, 0.3, 0.25), hl, a)
 			var c2 := r.get_center(); var s2 := r.size.y * 0.28
-			var rc := Color(1, 1, 1, maxf(a, 0.9)) if lamps.haz and lamps.blink else Color(0.95, 0.3, 0.25, a)
+			var rc := Color(1.0, 0.22, 0.16, 1.0) if hl else Color(0.72, 0.12, 0.1, a)
 			cv.draw_polyline(PackedVector2Array([c2 + Vector2(0, -s2), c2 + Vector2(s2 * 1.1, s2 * 0.8), c2 + Vector2(-s2 * 1.1, s2 * 0.8), c2 + Vector2(0, -s2)]), rc, maxf(2.0, s2 * 0.18), true)
 			var s3 := s2 * 0.45
 			cv.draw_polyline(PackedVector2Array([c2 + Vector2(0, -s3 * 0.6), c2 + Vector2(s3 * 1.1, s3 * 1.3), c2 + Vector2(-s3 * 1.1, s3 * 1.3), c2 + Vector2(0, -s3 * 0.6)]), rc, maxf(1.5, s2 * 0.12), true)

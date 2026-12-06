@@ -1041,6 +1041,7 @@ func t_v090() -> void:
 	# fines stay (owner, 4 Dec): restarting keeps the debt; clean kilometres take 50 SAR off; never below zero
 	var d := _real()
 	d.start_at_spawn()
+	_off_palace_road(d)   # g10: Palace Road (the spawn) has no fines
 	d.rules.persist = true
 	d.rules.fine("seatbelt", {"once": "v090a"})
 	var t1 := d.rules.total_min()
@@ -1514,6 +1515,7 @@ func t_m1() -> void:
 	ok(src.contains('"menu": _drive_end()') and src.contains("_drive_end()\n\t\t\tui.show_summary"), "End drive and Main menu put the drive into the record")
 	var dr := _real()
 	dr.start_at_spawn()
+	_off_palace_road(dr)
 	dr.rules.relaxed = true
 	dr.rules.fine("seatbelt", {"once": "rx1"}); dr.rules.mistake("bump", {"once": "rx2"})
 	ok(dr.rules.RUN.fines.is_empty() and dr.rules.RUN.mistakes.is_empty(), "Fines off (owner's switch): no fines and no mistakes")
@@ -1600,6 +1602,11 @@ func t_cloud() -> void:
 	c.queue_free(); c2.queue_free()
 
 ## M2: Zone A of Qasr al-Hisan (walls, Grand Gate, buildings, arena, garden, inner wall) — layout, gate, solids, budget
+## g10: the spawn is on Palace Road, which has no fines — fine tests move to a town avenue first
+func _off_palace_road(d: Drive) -> void:
+	var e: Dictionary = d.net.edges.filter(func(q): return q.type == "avenue" and q.name != "Palace Road" and float(q.len) > 120.0)[0]
+	d.place(e, 60.0, float(e.off), 1, 0.0)
+
 func _put(d: Drive, p: Vector2, a: float, v: float) -> void:
 	d.sim.x = p.x; d.sim.y = p.y; d.sim.a = a; d.sim.v = v
 	d._safe_q.clear(); d.safe = {"x": p.x, "y": p.y, "a": a}
@@ -1640,13 +1647,34 @@ func t_m2() -> void:
 	ok(is_equal_approx((A.arena as Rect2).size.x, 120.0) and (A.arena as Rect2).size.y > 95.0, "courtyard arena about 120 x 100 m (%.0f x %.0f)" % [(A.arena as Rect2).size.x, (A.arena as Rect2).size.y])
 	var pd: Dictionary = d.net.edges.filter(func(e): return e.name == "Palace Drive")[0]
 	ok(pd.get("private", false), "Palace Drive is private (no traffic)")
-	# the Grand Gate opens for you and lets you through, then closes behind
-	var rd: Dictionary = d.net.edges.filter(func(e): return e.name == "Palace Drive")[0]
-	_put(d, P.L(-24, -2.0), PI / 2, 20.0 / 3.6)   # leaving the gate junction east, 20 km/h
-	print("  start lx %.1f ly %.1f a %.2f v %.1f gate %.2f" % [d.sim.x - P.O.x, d.sim.y - P.O.y, d.sim.a, d.sim.v, P.gate.f])
+	# g10: the Grand Gate opens only for a car that STOPS at its line (4.5 s, chime), lets you through, closes behind you
+	P.gate.f = 0.0; P.gate.target = 0.0; P.opened = 0; P.gate.solid["off"] = false   # (the shared test world drove here before)
+	_put(d, P.L(-24, -2.0), PI / 2, 20.0 / 3.6)   # leaving the gate junction east, 20 km/h, not stopping
 	var hits := _drive_until(d, 6.0, 0.25)
+	ok(hits.size() == 1 and str(hits[0]).contains("gate") and P.opened == 0, "g10: driving up without stopping: the gate stays shut and stops you (%s)" % [hits])
+	_put(d, P.L(P.STOP_OUT - 3.0, -2.0), PI / 2, 0.0)   # stopped just before the stop line
+	for i in roundi(0.3 / STEP):
+		d.step(STEP, 0.0, 1.0, 0.0)
+	ok(P.opened == 1 and float(P.gate.target) == 1.0, "g10: stopped at the stop line: the gate starts to open")
+	for i in roundi(2.0 / STEP):
+		d.step(STEP, 0.0, 1.0, 0.0)
+	ok(not P.is_open() and not P.gate.solid.get("off", false), "g10: it swings slowly (after 2.3 s still closed to cars, f %.2f)" % P.gate.f)
+	for i in roundi(2.4 / STEP):
+		d.step(STEP, 0.0, 1.0, 0.0)
+	ok(P.is_open() and P.gate.solid.get("off", false), "g10: open after 4.5 s (f %.2f)" % P.gate.f)
+	hits = _drive_until(d, 7.0, 0.25)
 	var lx := d.sim.x - P.O.x
-	ok(hits.is_empty() and lx > 10.0, "drive in through the Grand Gate: it opens in time, no wall (now %.0f m inside, gate %.2f)" % [lx, P.gate.f])
+	ok(hits.is_empty() and lx > 5.0, "drive in through the Grand Gate, no wall (now %.0f m inside, gate %.2f)" % [lx, P.gate.f])
+	for i in roundi(3.0 / STEP):
+		d.step(STEP, 0.25, 0.0, 0.0)
+	for i in roundi(4.6 / STEP):
+		d.step(STEP, 0.0, 0.5, 0.0)
+	ok(float(P.gate.target) == 0.0 and float(P.gate.f) < 0.1, "g10: the gate closes behind you (%.0f m inside, f %.2f)" % [d.sim.x - P.O.x, P.gate.f])
+	# leaving: stop at the inner line facing out, it opens again
+	_put(d, P.L(P.STOP_IN + 3.0, 2.0), -PI / 2, 0.0)
+	for i in roundi(5.0 / STEP):
+		d.step(STEP, 0.0, 1.0, 0.0)
+	ok(P.is_open() and P.opened == 2, "g10: stopped at the inner line facing out: the gate opens for you to leave")
 	# the fountain in the turning circle stops you, the reception, the inner wall, the outer wall from outside
 	_put(d, P.L(150, -2.0), PI / 2, 6.0)
 	hits = _drive_until(d, 8.0, 0.2)
@@ -1722,9 +1750,9 @@ func t_g8() -> void:
 	r.NP.lz = "c"
 	ok(_spd_run(r, 12.0, 100.0, 112.0, 80) == 1, "100 -> 80 sign and you speed up: no grace")
 	var C: Dictionary = G.car("sedan")
-	ok(C.get("hero", {}).get("cabin", true) == false, "Family sedan model has no cabin: driver's eye shows only its bonnet")
+	ok(C.get("hero", {}).get("cabin", true) == false and C.hero.get("cabinFrom", "") == "cls", "Family sedan model has no cabin: g10 driver's eye sits in the Mercedes cabin")
 	var ms := FileAccess.get_file_as_string("res://scripts/main.gd")
-	ok(ms.contains("_cockpit_body(mode == \"cockpit\" or no_cabin)"), "driver's eye hides a cabin-less body")
+	ok(ms.contains("car.cabin.visible = donor"), "driver's eye hides a cabin-less body and shows the donor cabin")
 	var us := FileAccess.get_file_as_string("res://scripts/ui.gd")
 	ok(us.contains("pause.move_to_front()"), "Settings from the main menu are drawn over the menu")
 
@@ -1734,7 +1762,7 @@ func t_g9() -> void:
 	var ctl := Controls.new(); ctl.size = Vector2(844, 390); ctl.show_touch = true; root.add_child(ctl)
 	for i in 3:
 		await process_frame
-	ok(ctl._vp != null and ctl._shown != null and ctl._shown.texture == ctl._vp.get_texture(), "controls shown as one cached picture")
+	ok(ctl._vp != null and ctl._shown != null and ctl._shown.texture == ctl._vp.get_texture() and not ctl._shown.visible and ctl._patches.size() > 0, "controls shown from one cached picture (g10: in patches)")
 	ok(ctl._wheel_view != null and ctl._wheel_view.visible, "the wheel is its own picture")
 	var paints := [0]
 	ctl._painter.draw.connect(func(): paints[0] += 1)
@@ -1750,7 +1778,7 @@ func t_g9() -> void:
 	await process_frame; await process_frame
 	ok(paints[0] > p0, "pressing the gas repaints the picture (pedal glow)")
 	ctl.IN.gas = 0.0
-	ok(ctl._shown.material is CanvasItemMaterial and (ctl._shown.material as CanvasItemMaterial).blend_mode == CanvasItemMaterial.BLEND_MODE_PREMULT_ALPHA, "the picture blends without dark edges (premultiplied)")
+	ok(ctl._patches.all(func(t): return t.material is CanvasItemMaterial and (t.material as CanvasItemMaterial).blend_mode == CanvasItemMaterial.BLEND_MODE_PREMULT_ALPHA), "the picture blends without dark edges (premultiplied)")
 	ctl.free()
 	# (2) mini-map: roads drawn once, then only moved; the route redraws only when it changes
 	var net := Net.new().build(G.data["map-real"])
@@ -1811,3 +1839,86 @@ func t_g9() -> void:
 	# (6) city cache: kept across updates that do not change how the city is built
 	ok(not ms.contains('[G.build(BUILD), G.SET.get("map", "real")'), "cached city no longer thrown away by every update (key = city scripts + data)")
 	ok(ms.contains("_mir_frame % 2 == 0") and ms.contains("_mir_frame % 4 =="), "mirrors take turns: never two mirror pictures in one frame")
+
+# ---------------------------------------------------------------- g10 "Look & finish"
+func t_g10() -> void:
+	# (1) speed: the controls picture is shown only in patches round the controls (no full-screen quad)
+	var ctl := Controls.new(); ctl.size = Vector2(844, 390); ctl.show_touch = true; root.add_child(ctl)
+	for i in 3:
+		await process_frame
+	var boxes: Array = ctl.patch_boxes()
+	var area := 0.0
+	for b in boxes:
+		area += (b as Rect2).get_area()
+	var covered := true
+	for id in ctl.rects:
+		if id == "wheel":
+			continue
+		var r: Rect2 = ctl.rects[id].r
+		if not boxes.any(func(b): return (b as Rect2).encloses(r.intersection(Rect2(Vector2.ZERO, ctl.size)))):
+			covered = false
+	ok(covered and not ctl._shown.visible, "controls: every control lies in a patch, the full-screen picture is off")
+	ok(area < ctl.size.x * ctl.size.y * 0.4, "controls: patches cover %d %% of the screen (was 100 %%)" % roundi(area / (ctl.size.x * ctl.size.y) * 100.0))
+	# (7) HUD skin: the signal + hazard keys sit inside the bottom strip (50 units), metal keys
+	for k in ["bL", "haz", "bR"]:
+		var r2: Rect2 = ctl.rects[k].r
+		ok(r2.position.y >= ctl.size.y - 50.0 * ctl.scale_k() - 0.5, "%s key sits in the bottom strip" % k)
+	ctl.free()
+	ok(ResourceLoader.exists("res://textures/hud/panel.png") and ResourceLoader.exists("res://textures/hud/key.png") and ResourceLoader.exists("res://textures/hud/notch.png"), "HUD skin textures are in the game (tools/hud-skin.py)")
+	var ui := UI.new(); root.add_child(ui)
+	ui.show_play()
+	await process_frame
+	ok((ui.status.get_theme_stylebox("panel") is StyleBoxTexture) and (ui.gps.get_theme_stylebox("panel") is StyleBoxTexture), "status + GPS panels: solid skin (not see-through glass)")
+	ui.dash_span = Vector2(240, 600)
+	ui.set_cockpit(false, {"kmh": 40.0, "rpm": 2000.0, "red": 6500.0, "sel": "D", "ind": 0, "blink": false, "beam": 0, "belt": true, "haz": false, "park": false, "lim": 50})
+	ok(ui.strip_bar.visible and ui.notch.visible and ui.notch.position.y < ui.strip_bar.position.y, "bottom strip with a raised notch for the speedometer")
+	# (5) mirrors: a hidden mirror leaves only an arrow at its spot, tap target stays
+	ui.place_mirrors(true, true, {"rear": true})
+	ok(not ui.mirror_rect.visible and ui.side_l.visible and ui.mirror_arrows.rear.visible and ui.mirror_spots.has("rear"), "tap-hidden rear mirror: picture gone, arrow at its spot")
+	ui.place_mirrors(true, true, {})
+	ok(ui.mirror_rect.visible and not ui.mirror_arrows.rear.visible, "tap the arrow: the mirror is back")
+	ui.queue_free()
+	var ms := FileAccess.get_file_as_string("res://scripts/main.gd")
+	ok(ms.contains('not s[0] or hid.get(k, false)'), "a hidden mirror's picture is not rendered")
+	# (1) sky: drawn by a dome after the city (no full-screen sky pass), same gradient
+	var at := Atmos.new(); root.add_child(at)
+	await process_frame
+	ok(at.env.background_mode == Environment.BG_COLOR and at.dome.mesh != null and at.dome_mat.disable_fog, "sky = late-drawn dome, not a full-screen sky shader pass")
+	var L: Dictionary = Atmos.LOOK.day
+	ok(Atmos.sky_col(L, 1.0).is_equal_approx(L.top) and Atmos.sky_col(L, 0.0).is_equal_approx(L.hor), "dome colours = the old sky gradient")
+	at.queue_free()
+	ok(ms.contains("q_floor = int(tried.lvl)"), "auto quality: a drop that gains nothing is undone (sharp picture, same speed)")
+	# (4) roundabouts: one kerb outline per ring incl. the arm fillets; the car's kerb wall follows it
+	var d := _real()
+	var rings: Array = d.net.nodes.filter(func(n): return n.kind == "ring")
+	var walls_ok := rings.all(func(n): return d.world.ring_wall.has(int(n.nid)) and Geometry2D.is_point_in_polygon(Vector2(n.x, n.y), d.world.ring_wall[int(n.nid)]))
+	ok(walls_ok, "every roundabout has its kerb wall outline (%d rings, %d merged mouths)" % [rings.size(), d.world.ring_merged])
+	var ends_in := true
+	for n in rings:
+		for e in n.edges:
+			var E := d.net.edge_end(e, n)
+			if not Geometry2D.is_point_in_polygon(E.p - G.F(E.hIn) * 2.0, d.world.ring_wall[int(n.nid)]):
+				ends_in = false
+	ok(ends_in, "every arm's mouth lies inside its ring's wall (you never hit a wall driving in)")
+	var pr: Dictionary = d.net.edges.filter(func(e): return e.name == "Palace Road")[0]
+	var bad := 0
+	for k in d.world._B.walk.cells:
+		var V: PackedVector3Array = d.world._B.walk.cells[k][0]
+		for i in range(0, V.size(), 3):
+			var c := (V[i] + V[i + 1] + V[i + 2]) / 3.0
+			var p := Vector2(c.x, -c.z)
+			for n in rings:
+				if Vector2(n.x, n.y).distance_to(p) < Net.RING.Ro + Net.RING.ST + 0.5 and d.net.on_carriage(p, null, 0.4):
+					bad += 1
+	ok(bad == 0, "no pavement drawn across a roundabout mouth (the slab + red kerb across Palace Road): %d pieces" % bad)
+	# (3) Palace Road: ceremonial, no fines
+	d.place(pr, float(pr.len) / 2.0, float(pr.off), 1, 100.0 / 3.6)
+	d.rules.RUN.fines.clear()
+	for i in roundi(3.0 / STEP):
+		d.step(STEP, 0.4, 0.0, 0.0)
+	ok(d.rules.RUN.fines.is_empty(), "100 km/h on Palace Road, no belt: no fine there (%s)" % [d.rules.RUN.fines])
+	# (6) driver's eye: the Family sedan sits in the Mercedes cabin, seat on seat
+	var pc := PlayerCar.new(); root.add_child(pc)
+	pc.setup(G.car("sedan"), Color.WHITE, "light")
+	ok(pc.cabin != null and not pc.cabin.visible and (pc.cabin.position + pc.cabin.seat).is_equal_approx(pc.seat), "Family sedan: the Mercedes cabin is placed seat on seat (shown in the driver's eye only)")
+	pc.queue_free()

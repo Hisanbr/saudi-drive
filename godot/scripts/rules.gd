@@ -100,7 +100,8 @@ func no_fine_zone() -> bool:
 		return true
 	var e: Dictionary = NP.get("e", {})
 	# g5-b (owner note 1): the practice loop + its access road are for practice — no fines, no mistakes there
-	return not e.is_empty() and (e.get("private", false) or e.get("practice", false))
+	# g10 (owner): Palace Road (Makkah Road roundabout -> the Grand Gate) is ceremonial — no fines on it either
+	return not e.is_empty() and (e.get("private", false) or e.get("practice", false) or str(e.get("name", "")) == "Palace Road")
 
 func fine(key: String, extra := {}) -> void:
 	var once: String = extra.get("once", key)

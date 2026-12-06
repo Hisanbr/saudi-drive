@@ -52,12 +52,15 @@ Coordinates are x = east and y = north, in metres. Heading 0 = north, turning cl
   Next chat: owner picks the extended game's name → rewrite the doc (original only, extended in one last section) → open
   questions A–H → M1 on his go. g6-a phone check still pending (road spots, steering 450°, traffic blink, start near town, menu).
 
+- **7 Dec 2026: g10-a "Look & finish" (content patch over base 10)** — speed (control patches, sky dome, quality floor),
+  palace gate with dignity + Palace Road, roundabout geometry rebuild, tap-to-hide mirrors, sedan driver's eye, HUD skin.
+  See `docs/HANDOVER.md` top box. Next: M3 on the owner's go.
 - **6 Dec 2026 night: M1 (g7-a, base 10)** — Firebase accounts (password per phone), learner record sync, admin page, releases
   repo. `godot/scripts/cloud.gd`, `firebase/`, `admin/`. See `docs/HANDOVER.md` top box.
 
 ## 4. Design decisions and restrictions (do not change without the owner)
 - **Numbers live in data, never in GDScript.** Add tuning to `js/tuning.js` and run `node tools/build.js`.
-- Being responsive matters more than being realistic. Pop-ups never cover the road. The HUD style is fixed: dark glass panels, an 8 px grid and 12 px corners.
+- Being responsive matters more than being realistic. Pop-ups never cover the road. The HUD style is fixed: solid slate skin panels (textures/hud, g10), cyan accent, an 8 px grid and 12 px corners.
 - No artificial speed limiter: keeping to the limit is the player's job. No fines inside the palace grounds.
 - Fines show no SAR amount on the card. Card language is a setting, English by default.
 - The web version is frozen, and the shared js data files may change only for Godot.
