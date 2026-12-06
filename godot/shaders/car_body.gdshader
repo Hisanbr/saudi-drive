@@ -1,10 +1,10 @@
 // Traffic cars: the whole body in one draw. Vertex colour = the part's own colour, its alpha = 1 on paint (the car's
-// colour is a per-car instance uniform, so every traffic car shares this one material).
+// colour). g6-b: paint / lamps are plain uniforms — each traffic car has its own copy of this material (the phone's GL
+// driver lost or swapped instance uniforms = cars flashing / changing colour). Wheels use the shared copy (alpha 0).
 shader_type spatial;
 render_mode cull_disabled;
 #include "res://shaders/car_sheen.gdshaderinc"
-instance uniform vec4 paint : source_color, instance_index(0) = vec4(0.9, 0.9, 0.9, 1.0);
-instance uniform vec4 lamps : instance_index(1) = vec4(0.0);
+uniform vec4 paint : source_color = vec4(0.9, 0.9, 0.9, 1.0);
 uniform float rough = 0.42;
 uniform float metal = 0.12;
 void fragment() {

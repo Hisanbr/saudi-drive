@@ -7,6 +7,8 @@ func _ready() -> void:
 	G.load_all()
 	G.SET.time = args[0] if args.size() > 0 else "day"
 	G.SET.quality = "high"; G.SET.fps = true
+	if not args.has("disclaimer"):
+		G.SET.disc = 99   # g6-b: screenshots skip the first-start disclaimer (shot on its own with "disclaimer")
 	if args.has("district"):
 		G.SET.map = "district"
 	var main: Node = load("res://main.tscn").instantiate()
@@ -17,6 +19,24 @@ func _ready() -> void:
 	while not main._ready_done and guard0 < 3000:
 		await get_tree().process_frame; guard0 += 1
 	await _shot("menu")
+	if args.has("disclaimer"):
+		for i in 30:
+			await get_tree().process_frame
+		await _shot("disclaimer-en")
+		main.ui.show_disclaimer(true, "ar")
+		for i in 30:
+			await get_tree().process_frame
+		await _shot("disclaimer-ar")
+		main.ui.show_disclaimer(false)
+		main._on_action("menu-settings", null)
+		for i in 20:
+			await get_tree().process_frame
+		await _shot("menu-settings")
+		main._on_action("resume", null)
+		for i in 30:
+			await get_tree().process_frame
+		await _shot("menu-back")
+		get_tree().quit(); return
 	main._start()
 	print("map ", G.SET.map, " roads ", main.net.edges.size(), " city build ms ", main.city_ms, " parts ", main.load_parts)
 	var d: Drive = main.drive
@@ -47,6 +67,26 @@ func _ready() -> void:
 		for i in 40:
 			await get_tree().process_frame
 		await _shot("g5b-look-side")
+		get_tree().quit(); return
+	if args.has("nodes"):
+		# g6-b pavement audit: aerial pictures of every roundabout and a spread of junctions ("nodes [rings|junctions] [max]")
+		var kind: String = "ring" if args.has("rings") else "junction"
+		var mx := 40
+		var cam2 := Camera3D.new(); cam2.fov = 60.0; cam2.far = 600.0
+		main.add_child(cam2)
+		var list: Array = main.net.nodes.filter(func(n): return n.kind == kind and (kind == "ring" or n.edges.size() >= 3))
+		var stride := maxi(1, list.size() / mx)
+		print("nodes: %d %s, shooting every %d" % [list.size(), kind, stride])
+		for j in range(0, list.size(), stride):
+			var nd: Dictionary = list[j]
+			var ne2: Dictionary = main.net.nearest_edge(nd.x, nd.y, 200.0)
+			if not ne2.is_empty():
+				d.place(ne2.e, ne2.s, float(ne2.e.off), 1, 0.0)
+			for k in 12:
+				cam2.make_current()
+				cam2.position = Vector3(nd.x, 62.0, -nd.y); cam2.rotation = Vector3(-PI / 2, 0, 0)
+				await get_tree().process_frame
+			await _shot("%s_%03d_%d_%d" % [kind, j, roundi(nd.x), roundi(nd.y)])
 		get_tree().quit(); return
 	if args.has("spots"):
 		# v0.95 map check: aerial pictures of given spots (x,y pairs after "spots")

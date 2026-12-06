@@ -4,7 +4,7 @@ extends Node3D
 ## The loop runs like the web game's v0.35: each frame n = ceil(frameDt / STEP) equal physics steps (each <= 1/90 s),
 ## so every frame shows the true state (no judder).
 
-const BUILD := "g6-a"
+const BUILD := "g6-b"
 const STEP := 1.0 / 90.0
 const QUALITY := [   # 3D picture height in pixels (the screen's own size at most), fog / view distance, sun shadows (PC only)
 	{"name": "high", "h": 1080, "fog": 700.0, "shadow": true, "sd": 90.0},
@@ -89,6 +89,8 @@ func _ready() -> void:
 	state = "menu"
 	ctl.visible = false
 	ui.show_menu(str(G.car().get("name", "")), int(G.SET.get("color", 0)), G.SET.get("time", "day"))
+	if ui.disclaimer_needed() and not G.testing:   # g6-b: first start (or new text): read and acknowledge
+		ui.show_disclaimer(true)
 	ui.set_loading(0.05)
 	load_ms = Time.get_ticks_msec()
 	_load()
@@ -750,7 +752,15 @@ func _on_action(name: String, arg) -> void:
 		"time-cycle":
 			var T := ["day", "sunset", "night"]
 			G.SET.time = T[(T.find(G.SET.get("time", "day")) + 1) % 3]; G.save_settings(); _apply_time(); _menu()
-		"resume": _toggle_pause()
+		"resume":
+			if state == "menu-opts":   # g6-b: options opened from the main menu: Back returns to the menu
+				ui.pause.visible = false; ui.from_menu = false; G.save_settings(); _menu()
+			else:
+				_toggle_pause()
+		"menu-settings":
+			state = "menu-opts"; ui.show_pause(G.build(BUILD), true)
+		"about":
+			ui.show_disclaimer(false)
 		"reset": _toggle_pause(); _on_tap("reset", null)
 		"restart": _start()
 		"speedtest": _bench_start()

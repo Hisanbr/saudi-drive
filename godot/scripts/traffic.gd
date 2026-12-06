@@ -646,9 +646,12 @@ func _car(c: TCar, dt: float) -> void:
 	if c.block_t > float(TU.get("honkAfter", 3)):
 		c.block_t = -6.0
 		honk.emit(c.x, c.y, "block")
-	# after you crash into it: stops with its hazards on, honks once, then drives on
+	# after you crash into it: stops dead with its hazards on, honks once, waits while you are close (g6-b: you back
+	# out), then drives on ~2 s after you are clear
 	if c.crash_t > 0.0:
-		c.crash_t -= dt; d_stop = 0.1
+		c.crash_t -= dt; d_stop = 0.0; c.v = 0.0
+		if d and Vector2(d.sim.x, d.sim.y).distance_to(Vector2(c.x, c.y)) < (c.len + 4.8) * 0.5 + 1.5:
+			c.crash_t = maxf(c.crash_t, 2.0)
 		if not c.honked and c.crash_t < 5.2:
 			c.honked = true; honk.emit(c.x, c.y, "crash")
 	var gap := minf(g, d_stop)

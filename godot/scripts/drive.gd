@@ -195,9 +195,10 @@ func _hit(what: String) -> void:
 		vib.emit(200)
 
 # ---------------------------------------------------------------- v0.85 crashes with traffic (P11, web crash())
-## real collisions, no teleport: you are pushed out of the other car, bounce (restitution 0.25), slide sideways and
-## spin if the hit is off-centre; the other car stops with its hazards on and honks once. Under 10 km/h = mistake
-## "tap", harder = an accident (a mistake, not a fine).
+## g6-b (owner: "a crash is a crash, nobody goes anywhere, someone backs out and we go our own way"): on impact both
+## cars stop dead where they are — no bounce, no slide, no spin. You are only moved out of the overlap. The other car
+## puts its hazards on, honks once and waits while you are close; you reverse away and ~2 s after you are clear it
+## drives on. Under 10 km/h = mistake "tap", harder = an accident (a mistake, not a fine).
 var _last_crash := -99.0
 func _traffic_hits() -> void:
 	var L := float(sim.C.get("len", 4.8)); var W := float(sim.C.get("width", 1.85))
@@ -227,15 +228,11 @@ func _crash(o, hit: Dictionary) -> void:
 	sim.x += nrm.x * (float(hit.pen) + 0.02); sim.y += nrm.y * (float(hit.pen) + 0.02)
 	if vn >= -0.05:
 		return   # already separating: just resting against it
-	var J := -(1.0 + 0.25) * vn * 0.65
-	var nv := vm + nrm * J
-	sim.v = nv.dot(f)
-	sim.push = r * nv.dot(r)
-	var cp: Vector2 = hit.A - Vector2(sim.x, sim.y)
-	var torque := cp.x * (J * nrm.y) - cp.y * (J * nrm.x)
-	sim.spin = clampf(sim.spin - torque * 0.35, -2.2, 2.2)
+	sim.v = 0.0
+	sim.push = Vector2.ZERO
+	sim.spin = 0.0
 	var kmh := absf(vn) * 3.6
-	o.v *= 0.3; o.crash_t = 6.0; o.honked = false
+	o.v = 0.0; o.crash_t = 6.0; o.honked = false
 	shake = clampf(kmh / 40.0, 0.15, 0.7)
 	if t - _last_crash < 2.0:
 		return

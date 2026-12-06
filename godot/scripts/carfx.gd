@@ -35,12 +35,24 @@ static func set_paint(m: Material, c: Color) -> void:
 	elif m is BaseMaterial3D:
 		(m as BaseMaterial3D).albedo_color = c
 
-## traffic: one body material shared by all traffic cars (colour per car: instance uniform "paint")
+## traffic: the shared body material (template + wheels); each traffic car draws its body with car_body() (own copy)
 static func body() -> ShaderMaterial:
 	if _body == null:
 		_body = ShaderMaterial.new(); _body.shader = load("res://shaders/car_body.gdshader")
 		_apply(_body); _mats.append(_body)
 	return _body
+
+## g6-b: one body + one lamp material per traffic car (plain uniforms "paint" / "lamps"; set only when they change)
+static func car_body() -> ShaderMaterial:
+	var m: ShaderMaterial = body().duplicate()
+	_mats.append(m)
+	return m
+
+static func car_lamp() -> ShaderMaterial:
+	return lamp().duplicate()
+
+static func forget(m: Material) -> void:
+	_mats.erase(m)
 
 static func lamp() -> ShaderMaterial:
 	if _lamp == null:

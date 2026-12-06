@@ -198,9 +198,13 @@ func _down(idx: int, p: Vector2) -> void:
 		var act := k.substr(4)
 		if act == "shift":
 			var r2: Rect2 = rects[id].r
-			var cells := ["P", "R", "N", "D"]
-			var ci := clampi(floori((p.x - r2.position.x) / (r2.size.x / cells.size())), 0, cells.size() - 1)
-			tapped.emit("shift", cells[ci])
+			var gc := gear_cells(r2)
+			var best := "D"; var bd := INF
+			for g in gc:   # g6-b: the nearest position (P button or R / N / D on the track)
+				var dd: float = absf(p.x - (gc[g] as Rect2).get_center().x)
+				if dd < bd:
+					bd = dd; best = g
+			tapped.emit("shift", best)
 		elif act == "key":
 			tapped.emit("shift", "K")
 		else:
@@ -326,6 +330,14 @@ func _process(dt: float) -> void:
 		_flash_t[k] -= dt
 		if _flash_t[k] <= 0:
 			_flash_t.erase(k)
+	# g6-b: the shift knob slides to its gear (~0.12 s)
+	if sim and rects.has("gears"):
+		var gr: Rect2 = rects["gears"].r
+		var gcs := gear_cells(gr)
+		var tgt: float = (gcs[sim.sel] as Rect2).get_center().x if sim.sel in ["R", "N", "D"] else (gcs.R as Rect2).get_center().x
+		if _knob_x >= 0.0 and absf(_knob_x - tgt) > 0.5:
+			_knob_x = lerpf(_knob_x, tgt, clampf(dt * 22.0, 0.0, 1.0))
+			queue_redraw()
 	# redraw only when something you can see changed (v0.60: the full-screen redraw every frame cost ~25 ms on the owner's phone)
 	var pulse := 0
 	if sim and not sim.engine:
@@ -549,17 +561,63 @@ func _draw_wheel(r: Rect2, a: float) -> void:
 	var k := Vector2(cos(ang - PI / 2.0), sin(ang - PI / 2.0))
 	draw_line(c - k * hub * 0.34, c + k * hub * 0.34, Color(0.8, 0.82, 0.86, 0.85 * a), maxf(1.5, hub * 0.08), true)
 
+## g6-b (owner: "a more modern, solid and realistic gearbox"): an electronic shift-by-wire selector, same slim strip.
+## A round P button at the left end; a recessed track R · N · D with a solid knob (chrome rim, lit letter) that slides
+## to the selected position. Tap a position (or the P button). Engine off = the knob is dark.
+func gear_cells(r: Rect2) -> Dictionary:
+	var h := r.size.y
+	var pb := Rect2(r.position, Vector2(h, h))
+	var tx := r.position.x + h + h * 0.22
+	var tw := r.end.x - tx
+	var w := tw / 3.0
+	return {"P": pb, "R": Rect2(Vector2(tx, r.position.y), Vector2(w, h)), "N": Rect2(Vector2(tx + w, r.position.y), Vector2(w, h)),
+		"D": Rect2(Vector2(tx + 2.0 * w, r.position.y), Vector2(w, h))}
+
+var _knob_x := -1.0          # g6-b: the knob's drawn centre (slides towards the selected gear)
 func _draw_shifter(r: Rect2, a: float) -> void:
-	_panel(r, Color(0.05, 0.06, 0.07, 0.6 * a), Color(1, 1, 1, 0.32 * a), minf(r.size.y * 0.3, 12.0))
-	var cells := ["P", "R", "N", "D"]
-	var w := r.size.x / cells.size()
-	for i in cells.size():
-		var cr := Rect2(r.position + Vector2(w * i + 2, 3), Vector2(w - 4, r.size.y - 6))
-		var t: String = cells[i]
-		var active := sim != null and sim.engine and sim.sel == t
-		if active:
-			_panel(cr, Color(0.95, 0.75, 0.1, 0.95 * a), Color(0, 0, 0, 0), 8)
-		_label(cr, t, Color(0.1, 0.1, 0.1, a) if active else Color(1, 1, 1, (0.85 if sim == null or sim.engine else 0.4) * a), int(clampf(r.size.y * 0.5, 10, 18)))
+	var gc := gear_cells(r)
+	var h := r.size.y
+	var on := sim != null and sim.engine
+	var sel: String = sim.sel if sim else "P"
+	var fs := int(clampf(h * 0.42, 10, 18))
+	# P button: a raised round button, red ring + lit P when parked
+	var pr: Rect2 = gc.P
+	var pc := pr.get_center(); var pR := h * 0.5 - 1.0
+	draw_circle(pc + Vector2(0, 1.5), pR, Color(0, 0, 0, 0.35 * a))
+	draw_circle(pc, pR, Color(0.09, 0.09, 0.1, 0.92 * a))
+	draw_circle(pc, pR * 0.86, Color(0.16, 0.16, 0.18, 0.95 * a))
+	draw_arc(pc, pR - 1.0, 0, TAU, 32, Color(0.78, 0.8, 0.84, 0.55 * a), 1.5, true)
+	var p_on := on and sel == "P"
+	draw_arc(pc, pR * 0.86, 0, TAU, 32, Color(0.95, 0.25, 0.2, (0.95 if p_on else 0.25) * a), maxf(1.5, h * 0.06), true)
+	_label(pr, "P", Color(1, 0.35, 0.3, a) if p_on else Color(1, 1, 1, (0.7 if on else 0.35) * a), fs)
+	# the track: a recessed groove from R to D
+	var t0: Rect2 = gc.R; var t2: Rect2 = gc.D
+	var tr := Rect2(Vector2(t0.position.x, r.position.y), Vector2(t2.end.x - t0.position.x, h))
+	_panel(tr, Color(0.07, 0.07, 0.08, 0.88 * a), Color(1, 1, 1, 0.14 * a), h * 0.5)
+	var gy := tr.get_center().y
+	draw_line(Vector2(t0.get_center().x, gy), Vector2(t2.get_center().x, gy), Color(0, 0, 0, 0.6 * a), maxf(3.0, h * 0.16), true)
+	# the knob: slides to R / N / D; parked = it rests on N's side, dark
+	var target: float = (gc[sel] as Rect2).get_center().x if sel in ["R", "N", "D"] else (gc.R as Rect2).get_center().x
+	if _knob_x < 0.0 or absf(_knob_x - target) > tr.size.x:
+		_knob_x = target
+	var kw := (t0.size.x) * 0.92; var kh := h - 4.0
+	var kr := Rect2(Vector2(_knob_x - kw / 2.0, r.position.y + 2.0), Vector2(kw, kh))
+	var knob_on := on and sel in ["R", "N", "D"]
+	_panel(Rect2(kr.position + Vector2(0, 1.5), kr.size), Color(0, 0, 0, 0.35 * a), Color(0, 0, 0, 0), kh * 0.42)
+	_panel(kr, Color(0.2, 0.21, 0.23, 0.97 * a) if knob_on else Color(0.13, 0.13, 0.14, 0.95 * a), Color(0.82, 0.84, 0.88, (0.7 if knob_on else 0.3) * a), kh * 0.42)
+	draw_line(kr.position + Vector2(kh * 0.4, 3.0), Vector2(kr.end.x - kh * 0.4, kr.position.y + 3.0), Color(1, 1, 1, 0.16 * a), 1.5, true)
+	# letters: the selected one lit in its colour (R white-red, N amber, D green), the others dim on the track
+	for g in ["R", "N", "D"]:
+		var cr: Rect2 = gc[g]
+		var lit: bool = knob_on and sel == g
+		var col := Color(1, 1, 1, (0.55 if on else 0.3) * a)
+		if lit:
+			col = {"R": Color(1, 0.55, 0.5), "N": Color(1, 0.8, 0.3), "D": Color(0.45, 1, 0.6)}[g]
+			col.a = a
+		_label(cr, g, col, fs + (2 if lit else 0))
+	if knob_on:
+		var lc: Color = {"R": Color(1, 0.4, 0.35), "N": Color(1, 0.75, 0.25), "D": Color(0.35, 0.95, 0.55)}[sel]
+		draw_line(Vector2(kr.position.x + kw * 0.3, kr.end.y - 3.0), Vector2(kr.end.x - kw * 0.3, kr.end.y - 3.0), Color(lc, 0.9 * a), 2.0, true)
 
 ## the free strip at the bottom between the left and right control groups (x from, x to) — the cockpit dashboard sits there
 func free_span() -> Vector2:

@@ -68,18 +68,32 @@ func _ready() -> void:
 	_build_pause()
 	pause.visible = false
 
+## g6-b: one look for every screen (menu, options, questions, disclaimer): deep green, gold accent, calm flat buttons
+const GOLD := Color(0.88, 0.75, 0.42)
+const INK := Color(0.95, 0.95, 0.92)
+func _sbox(bg: Color, border: Color, rad := 10, bw := 1) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new(); sb.bg_color = bg; sb.set_corner_radius_all(rad); sb.set_content_margin_all(10)
+	sb.border_color = border; sb.set_border_width_all(bw); sb.anti_aliasing = true
+	return sb
+
 func _theme() -> void:
 	theme_.default_font_size = 17
-	var sb := StyleBoxFlat.new(); sb.bg_color = Color(1, 1, 1, 0.08); sb.set_corner_radius_all(10); sb.set_content_margin_all(10)
-	sb.border_color = Color(1, 1, 1, 0.18); sb.set_border_width_all(1)
-	var sbh := sb.duplicate(); sbh.bg_color = Color(1, 1, 1, 0.16)
-	var sbp := sb.duplicate(); sbp.bg_color = Color(0.85, 0.7, 0.25, 0.35)
-	theme_.set_stylebox("normal", "Button", sb)
-	theme_.set_stylebox("hover", "Button", sbh)
-	theme_.set_stylebox("pressed", "Button", sbp)
+	theme_.set_stylebox("normal", "Button", _sbox(Color(0.05, 0.11, 0.08, 0.82), Color(1, 1, 1, 0.14)))
+	theme_.set_stylebox("hover", "Button", _sbox(Color(0.08, 0.16, 0.11, 0.9), Color(GOLD, 0.55)))
+	theme_.set_stylebox("pressed", "Button", _sbox(Color(GOLD, 0.3), Color(GOLD, 0.9)))
+	theme_.set_stylebox("disabled", "Button", _sbox(Color(0.05, 0.08, 0.06, 0.5), Color(1, 1, 1, 0.06)))
 	theme_.set_stylebox("focus", "Button", StyleBoxEmpty.new())
-	theme_.set_color("font_color", "Button", Color(0.95, 0.95, 0.92))
-	theme_.set_color("font_color", "Label", Color(0.95, 0.95, 0.92))
+	theme_.set_color("font_color", "Button", INK)
+	theme_.set_color("font_pressed_color", "Button", Color(1, 0.95, 0.8))
+	theme_.set_color("font_hover_color", "Button", Color(1, 1, 0.97))
+	theme_.set_color("font_disabled_color", "Button", Color(INK, 0.4))
+	theme_.set_color("font_color", "Label", INK)
+	theme_.set_color("font_color", "CheckBox", INK)
+	theme_.set_stylebox("normal", "CheckBox", StyleBoxEmpty.new())
+	theme_.set_stylebox("pressed", "CheckBox", StyleBoxEmpty.new())
+	theme_.set_stylebox("hover", "CheckBox", StyleBoxEmpty.new())
+	theme_.set_stylebox("hover_pressed", "CheckBox", StyleBoxEmpty.new())
+	theme_.set_stylebox("focus", "CheckBox", StyleBoxEmpty.new())
 
 func _panel_style(alpha := 0.72) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.05, 0.06, 0.07, alpha); sb.set_corner_radius_all(12); sb.set_content_margin_all(8)
@@ -911,13 +925,21 @@ func place_mirrors(rear: bool, sides: bool) -> void:
 
 # ---------------------------------------------------------------- main menu
 var menu_locked := ""   # v0.85: silhouette name when the menu shows a locked garage slot
+var _menu_tw: Tween = null
+var disc_box: Control = null
+## g6-b menu (owner: "the menu looks cheap, noob dev vibe"): the art with its dark side for the text; on it, in order:
+## the name in Arabic (gold) + MINHAJUR RUKHSAH + slogan, one big gold Drive button, then calm text rows (Garage with
+## the car and its colours, Time of day) with thin dividers; Settings / About small in the top-right corner; version and
+## map credit small at the bottom. The column slides in when the menu opens; pressed buttons give a little.
 func show_menu(car: String, color_i: int, time: String) -> void:
 	map_btn.visible = false; mini_hide.visible = false   # v0.95: the mini-map "–" showed on the menu
+	var fresh := not menu.visible
+	if _menu_tw and _menu_tw.is_valid():
+		_menu_tw.kill()
+	menu.modulate.a = 1.0
 	for c in menu.get_children():
 		c.queue_free()
 	menu.visible = true; hud.visible = false; pause.visible = false
-	# v0.95 menu (owner direction): the menu art (Jeddah street at dusk) with its dark side on the left for the text,
-	# one calm column of buttons there. The art fills the screen (covered), the column keeps to the phone's safe area.
 	var bg := ColorRect.new(); bg.color = GREEN; bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); menu.add_child(bg)
 	var art := _menu_art()
 	if art:
@@ -926,77 +948,154 @@ func show_menu(car: String, color_i: int, time: String) -> void:
 		tr0.mouse_filter = Control.MOUSE_FILTER_IGNORE; menu.add_child(tr0)
 	var shade := TextureRect.new(); shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var gt := GradientTexture2D.new(); var gr := Gradient.new()
-	gr.set_color(0, Color(GREEN, 0.92)); gr.set_color(1, Color(GREEN, 0.0)); gr.add_point(0.42, Color(GREEN, 0.75))
-	gt.gradient = gr; gt.fill_from = Vector2(0, 0); gt.fill_to = Vector2(0.75, 0); gt.width = 256; gt.height = 4
+	gr.set_color(0, Color(GREEN, 0.95)); gr.set_color(1, Color(GREEN, 0.0)); gr.add_point(0.45, Color(GREEN, 0.82))
+	gt.gradient = gr; gt.fill_from = Vector2(0, 0); gt.fill_to = Vector2(0.7, 0); gt.width = 256; gt.height = 4
 	shade.texture = gt; shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; shade.stretch_mode = TextureRect.STRETCH_SCALE
 	menu.add_child(shade)
-	var cc := MarginContainer.new(); cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var vw := get_viewport().get_visible_rect().size if get_viewport() else Vector2(844, 390)
 	var kk := clampf(minf(vw.y / 390.0, vw.x / 844.0), 0.7, 2.2)
-	cc.add_theme_constant_override("margin_left", int(vw.x * 0.07)); cc.add_theme_constant_override("margin_top", int(18 * kk))
-	cc.add_theme_constant_override("margin_bottom", int(12 * kk))
+	var cc := MarginContainer.new(); cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	cc.add_theme_constant_override("margin_left", int(vw.x * 0.065)); cc.add_theme_constant_override("margin_top", int(16 * kk))
+	cc.add_theme_constant_override("margin_bottom", int(10 * kk))
 	menu.add_child(cc)
-	var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", int(7 * kk)); vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	vb.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; cc.add_child(vb)
-	var t := Label.new(); t.text = "Road to KSA: Rukhsa"; t.add_theme_font_size_override("font_size", int(30 * kk))
-	var by := Label.new(); by.text = "By Hisan Enterprises"; by.add_theme_font_size_override("font_size", int(12 * kk)); by.modulate = Color(0.85, 0.75, 0.45, 0.85)
-	vb.add_child(t); vb.add_child(by)
-	var sp := Control.new(); sp.custom_minimum_size = Vector2(0, 6 * kk); vb.add_child(sp)
-	var BW := 300.0 * kk; var BH := 40.0 * kk
-	var bst := func(alpha: float, border: Color) -> StyleBoxFlat:
-		var st0 := StyleBoxFlat.new(); st0.bg_color = Color(0.03, 0.1, 0.06, alpha); st0.set_corner_radius_all(int(12 * kk))
-		st0.border_color = border; st0.set_border_width_all(1); st0.set_content_margin_all(4); return st0
-	var style_btn := func(b: Button, main_b := false) -> void:
-		b.add_theme_stylebox_override("normal", bst.call(0.82 if main_b else 0.62, Color(0.85, 0.72, 0.38, 0.9) if main_b else Color(1, 1, 1, 0.18)))
-		b.add_theme_stylebox_override("hover", bst.call(0.9, Color(0.9, 0.78, 0.42)))
-		b.add_theme_stylebox_override("pressed", bst.call(0.95, Color(0.95, 0.82, 0.45)))
-		b.add_theme_stylebox_override("disabled", bst.call(0.5, Color(1, 1, 1, 0.1)))
-		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-		b.add_theme_font_size_override("font_size", int((17 if main_b else 14) * kk))
-	var mk := func(txt: String, key: String, arg = null) -> Button:
-		var b := Button.new(); b.text = txt; b.custom_minimum_size = Vector2(BW, BH * (1.15 if key == "drive" else 1.0))
-		style_btn.call(b, key == "drive")
-		b.pressed.connect(func(): action.emit(key, arg))
-		vb.add_child(b); return b
-	drive_btn = mk.call("Free drive · Jeddah", "drive")
+	var col := VBoxContainer.new(); col.add_theme_constant_override("separation", 0); col.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	cc.add_child(col)
+	var CW := 300.0 * kk
+	# --- the name
+	var ar := Label.new(); ar.text = "منهاج الرخصة"; ar.add_theme_font_size_override("font_size", int(30 * kk))
+	ar.add_theme_color_override("font_color", GOLD)
+	var arb: Font = load("res://fonts/NotoSansArabic-Bold.woff2")
+	if arb:
+		ar.add_theme_font_override("font", arb)
+	col.add_child(ar)
+	var lat := Label.new(); lat.text = "MINHAJUR RUKHSAH"; lat.add_theme_font_size_override("font_size", int(15 * kk))
+	var fv := FontVariation.new(); fv.base_font = ThemeDB.fallback_font; fv.spacing_glyph = int(3 * kk); fv.variation_embolden = 0.6
+	lat.add_theme_font_override("font", fv); col.add_child(lat)
+	var rule := ColorRect.new(); rule.color = Color(GOLD, 0.85); rule.custom_minimum_size = Vector2(48 * kk, maxf(2.0, 2.0 * kk))
+	rule.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	var rr := MarginContainer.new(); rr.add_theme_constant_override("margin_top", int(7 * kk)); rr.add_theme_constant_override("margin_bottom", int(6 * kk))
+	rr.add_child(rule); col.add_child(rr)
+	var slog := Label.new(); slog.text = "The licence is the beginning, the road is a story."
+	slog.add_theme_font_size_override("font_size", int(11.5 * kk)); slog.modulate = Color(1, 1, 1, 0.62); col.add_child(slog)
+	var sp := Control.new(); sp.custom_minimum_size = Vector2(0, 16 * kk); sp.size_flags_vertical = Control.SIZE_EXPAND_FILL; col.add_child(sp)
+	# --- the Drive button (gold)
+	drive_btn = Button.new(); drive_btn.custom_minimum_size = Vector2(CW, 46 * kk)
+	var gold_n := _sbox(Color(GOLD, 0.96), Color(1, 0.92, 0.7, 0.9), int(11 * kk))
+	var gold_h := _sbox(Color(0.93, 0.81, 0.5), Color(1, 0.95, 0.8), int(11 * kk))
+	var gold_p := _sbox(Color(0.78, 0.64, 0.32), Color(1, 0.9, 0.6), int(11 * kk))
+	var gold_d := _sbox(Color(0.1, 0.16, 0.12, 0.85), Color(GOLD, 0.35), int(11 * kk))
+	for pr in [["normal", gold_n], ["hover", gold_h], ["pressed", gold_p], ["disabled", gold_d]]:
+		drive_btn.add_theme_stylebox_override(pr[0], pr[1])
+	for k in ["font_color", "font_hover_color", "font_pressed_color"]:
+		drive_btn.add_theme_color_override(k, Color(0.07, 0.12, 0.08))
+	drive_btn.add_theme_color_override("font_disabled_color", Color(GOLD, 0.9))
+	var fvb := FontVariation.new(); fvb.base_font = ThemeDB.fallback_font; fvb.variation_embolden = 0.7; fvb.spacing_glyph = int(1 * kk)
+	drive_btn.add_theme_font_override("font", fvb)
+	drive_btn.add_theme_font_size_override("font_size", int(17 * kk))
+	drive_btn.pressed.connect(func(): action.emit("drive", null))
+	_give(drive_btn)
+	col.add_child(drive_btn)
 	if menu_locked != "":
-		# v0.85: a garage slot that is not ready yet: its silhouette, "coming soon", no driving it
 		drive_btn.disabled = true
-		var tr := TextureRect.new(); tr.custom_minimum_size = Vector2(360, 120)
+	var sp2 := Control.new(); sp2.custom_minimum_size = Vector2(0, 8 * kk); col.add_child(sp2)
+	# --- text rows: Garage (car ‹ name › + colours), Time of day
+	var flat := func(b: Button, fs: int) -> void:
+		var e := StyleBoxEmpty.new()
+		for k in ["normal", "hover", "pressed", "disabled", "focus"]:
+			b.add_theme_stylebox_override(k, e)
+		b.add_theme_font_size_override("font_size", fs)
+		b.add_theme_color_override("font_hover_color", GOLD); b.add_theme_color_override("font_pressed_color", GOLD)
+	var divider := func() -> void:
+		var d := ColorRect.new(); d.color = Color(1, 1, 1, 0.12); d.custom_minimum_size = Vector2(CW, 1); col.add_child(d)
+	var row_h := 34.0 * kk
+	var cap := func(txt: String) -> Label:
+		var l := Label.new(); l.text = txt; l.add_theme_font_size_override("font_size", int(10.5 * kk)); l.modulate = Color(GOLD, 0.85)
+		var f2 := FontVariation.new(); f2.base_font = ThemeDB.fallback_font; f2.spacing_glyph = int(2 * kk); l.add_theme_font_override("font", f2)
+		l.custom_minimum_size = Vector2(92 * kk, 0); l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		return l
+	divider.call()
+	var g_row := HBoxContainer.new(); g_row.custom_minimum_size = Vector2(CW, row_h); g_row.add_theme_constant_override("separation", int(4 * kk))
+	g_row.add_child(cap.call("GARAGE"))
+	var prv := Button.new(); prv.text = "‹"; flat.call(prv, int(22 * kk)); prv.custom_minimum_size = Vector2(26 * kk, row_h)
+	prv.pressed.connect(func(): action.emit("car", -1)); g_row.add_child(prv)
+	var cn := Label.new(); cn.text = car; cn.add_theme_font_size_override("font_size", int(14 * kk)); cn.clip_text = true
+	cn.size_flags_horizontal = Control.SIZE_EXPAND_FILL; cn.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; cn.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	g_row.add_child(cn)
+	var nxt := Button.new(); nxt.text = "›"; flat.call(nxt, int(22 * kk)); nxt.custom_minimum_size = Vector2(26 * kk, row_h)
+	nxt.pressed.connect(func(): action.emit("car", 1)); g_row.add_child(nxt)
+	col.add_child(g_row)
+	if menu_locked != "":
+		var tr := TextureRect.new(); tr.custom_minimum_size = Vector2(CW, 70 * kk)
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		var tp := "res://textures/ui/%s.png" % menu_locked
 		if ResourceLoader.exists(tp):
 			tr.texture = load(tp)
 		elif FileAccess.file_exists(tp):
 			tr.texture = ImageTexture.create_from_image(Image.load_from_file(tp))
-		tr.modulate = Color(1, 1, 1, 0.85)
-		vb.add_child(tr)
-	var row := HBoxContainer.new(); row.alignment = BoxContainer.ALIGNMENT_BEGIN; row.add_theme_constant_override("separation", int(6 * kk)); vb.add_child(row)
-	for pr in [["◀", -1], [car, 0], ["▶", 1]]:
-		var b2 := Button.new(); b2.text = pr[0]; var d: int = pr[1]
-		b2.custom_minimum_size = Vector2(BH if d != 0 else BW - 2 * BH - 12 * kk, BH)
-		style_btn.call(b2)
-		if d != 0:
-			b2.pressed.connect(func(): action.emit("car", d))
-		row.add_child(b2)
-	var crow := HBoxContainer.new(); crow.alignment = BoxContainer.ALIGNMENT_BEGIN; crow.add_theme_constant_override("separation", int(6 * kk)); vb.add_child(crow)
-	if menu_locked != "":
-		var cs := Label.new(); cs.text = "Coming soon · after v1.0"; cs.modulate = Color(1, 1, 1, 0.6); cs.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		vb.add_child(cs); crow.visible = false
-	var cols: Array = G.data["cars"]["colors"]
-	for i in cols.size():
-		var b3 := Button.new(); b3.custom_minimum_size = Vector2((BW - 6 * kk * (cols.size() - 1)) / cols.size(), 26 * kk)
-		var st := StyleBoxFlat.new(); st.bg_color = Color.html(cols[i]); st.set_corner_radius_all(int(8 * kk))
-		st.border_color = Color(1, 0.85, 0.3) if i == color_i else Color(1, 1, 1, 0.3); st.set_border_width_all(3 if i == color_i else 1)
-		b3.add_theme_stylebox_override("normal", st); b3.add_theme_stylebox_override("hover", st); b3.add_theme_stylebox_override("pressed", st)
-		var ii := i
-		b3.pressed.connect(func(): action.emit("color", ii))
-		crow.add_child(b3)
-	mk.call("Time of day: " + time.capitalize(), "time-cycle")
+		tr.modulate = Color(1, 1, 1, 0.8)
+		col.add_child(tr)
+		var cs := Label.new(); cs.text = "Coming soon · after v1.0"; cs.modulate = Color(1, 1, 1, 0.55); cs.custom_minimum_size = Vector2(CW, 0)
+		cs.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; cs.add_theme_font_size_override("font_size", int(11 * kk)); col.add_child(cs)
+	else:
+		var c_row := HBoxContainer.new(); c_row.custom_minimum_size = Vector2(CW, 24 * kk); c_row.add_theme_constant_override("separation", int(8 * kk))
+		var pad := Control.new(); pad.custom_minimum_size = Vector2(92 * kk, 0); c_row.add_child(pad)
+		var cols: Array = G.data["cars"]["colors"]
+		var dot := 18.0 * kk
+		for i in cols.size():
+			var b3 := Button.new(); b3.custom_minimum_size = Vector2(dot, dot); b3.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			var st := _sbox(Color.html(cols[i]), GOLD if i == color_i else Color(1, 1, 1, 0.35), int(dot), 2 if i == color_i else 1)
+			st.set_content_margin_all(0)
+			for k in ["normal", "hover", "pressed"]:
+				b3.add_theme_stylebox_override(k, st)
+			b3.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+			var ii := i
+			b3.pressed.connect(func(): action.emit("color", ii))
+			c_row.add_child(b3)
+		col.add_child(c_row)
+		var sp3 := Control.new(); sp3.custom_minimum_size = Vector2(0, 6 * kk); col.add_child(sp3)
+	divider.call()
+	var t_row := HBoxContainer.new(); t_row.custom_minimum_size = Vector2(CW, row_h)
+	t_row.add_child(cap.call("TIME OF DAY"))
+	var tb := Button.new(); tb.text = time.capitalize() + "  ›"; flat.call(tb, int(14 * kk)); tb.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL; tb.pressed.connect(func(): action.emit("time-cycle", null)); t_row.add_child(tb)
+	col.add_child(t_row)
+	divider.call()
+	var sp4 := Control.new(); sp4.custom_minimum_size = Vector2(0, 8 * kk); sp4.size_flags_vertical = Control.SIZE_EXPAND_FILL; col.add_child(sp4)
+	var foot := Label.new(); foot.text = "Test build " + build_label + "   ·   By Hisan Enterprises   ·   Map data © OpenStreetMap contributors"
+	foot.add_theme_font_size_override("font_size", int(9.5 * kk)); foot.modulate = Color(1, 1, 1, 0.4)
+	col.add_child(foot)
+	# --- corner: Settings · About
+	var corner := HBoxContainer.new(); corner.add_theme_constant_override("separation", int(4 * kk))
+	corner.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	for pr in [["SETTINGS", "menu-settings"], ["ABOUT", "about"]]:
+		var b4 := Button.new(); b4.text = pr[0]; var key: String = pr[1]
+		var cst := _sbox(Color(0.02, 0.06, 0.04, 0.55), Color(1, 1, 1, 0.16), int(14 * kk)); cst.content_margin_left = 12 * kk; cst.content_margin_right = 12 * kk
+		cst.content_margin_top = 5 * kk; cst.content_margin_bottom = 5 * kk
+		b4.add_theme_stylebox_override("normal", cst)
+		var csh := cst.duplicate(); csh.border_color = Color(GOLD, 0.8); b4.add_theme_stylebox_override("hover", csh); b4.add_theme_stylebox_override("pressed", csh)
+		b4.add_theme_font_size_override("font_size", int(10.5 * kk))
+		var f3 := FontVariation.new(); f3.base_font = ThemeDB.fallback_font; f3.spacing_glyph = int(1.5 * kk); b4.add_theme_font_override("font", f3)
+		b4.pressed.connect(func(): action.emit(key, null))
+		_give(b4)
+		corner.add_child(b4)
+	menu.add_child(corner)
+	corner.position = Vector2(vw.x - 196 * kk - 14 * kk, 14 * kk)
 	set_loading(load_frac)
-	var foot := Label.new(); foot.text = "Test build " + build_label + "  ·  Map data © OpenStreetMap contributors"; foot.add_theme_font_size_override("font_size", int(10 * kk))
-	foot.modulate = Color(1, 1, 1, 0.45)
-	vb.add_child(foot)
+	if fresh:
+		col.modulate.a = 0.0
+		cc.add_theme_constant_override("margin_left", int(vw.x * 0.065 - 24 * kk))
+		_menu_tw = create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_menu_tw.tween_property(col, "modulate:a", 1.0, 0.38)
+		_menu_tw.tween_method(func(v: float): if is_instance_valid(cc): cc.add_theme_constant_override("margin_left", int(v)),
+			vw.x * 0.065 - 24 * kk, vw.x * 0.065, 0.38)
+
+## g6-b: a pressed button gives a little (scales to 96 %) and springs back
+func _give(b: Button) -> void:
+	b.button_down.connect(func():
+		b.pivot_offset = b.size / 2.0
+		var tw := b.create_tween(); tw.tween_property(b, "scale", Vector2(0.96, 0.96), 0.06))
+	b.button_up.connect(func():
+		var tw := b.create_tween(); tw.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT); tw.tween_property(b, "scale", Vector2.ONE, 0.16))
 
 ## v0.95: the menu art (textures/ui/menu-bg.jpg, approved art pack); null if missing
 var _menu_tex: Texture2D = null
@@ -1010,7 +1109,16 @@ func _menu_art() -> Texture2D:
 	return _menu_tex
 
 func show_play() -> void:
-	menu.visible = false; pause.visible = false; hud.visible = true; map_btn.visible = true
+	pause.visible = false; hud.visible = true; map_btn.visible = true
+	if disc_box and is_instance_valid(disc_box):
+		disc_box.queue_free(); disc_box = null
+	if menu.visible and not G.testing:   # g6-b: the menu fades away (0.25 s) instead of vanishing
+		if _menu_tw and _menu_tw.is_valid():
+			_menu_tw.kill()
+		_menu_tw = create_tween(); _menu_tw.tween_property(menu, "modulate:a", 0.0, 0.25)
+		_menu_tw.tween_callback(func(): menu.visible = false; menu.modulate.a = 1.0)
+	else:
+		menu.visible = false
 
 # ---------------------------------------------------------------- pause menu with tabs
 func _build_pause() -> void:
@@ -1021,7 +1129,7 @@ func _build_pause() -> void:
 	pause.add_child(mc)
 	var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", 10); mc.add_child(vb)
 	var top := HBoxContainer.new(); top.add_theme_constant_override("separation", 10); vb.add_child(top)
-	var res := Button.new(); res.text = "▶  Resume"; res.custom_minimum_size = Vector2(180, 44); res.pressed.connect(func(): action.emit("resume", null))
+	var res := Button.new(); res.name = "res"; res.text = "▶  Resume"; res.custom_minimum_size = Vector2(180, 44); res.pressed.connect(func(): action.emit("resume", null))
 	top.add_child(res)
 	var ver := Label.new(); ver.name = "ver"; ver.modulate = Color(1, 1, 1, 0.5); ver.add_theme_font_size_override("font_size", 12)
 	ver.size_flags_horizontal = Control.SIZE_EXPAND_FILL; ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -1035,9 +1143,12 @@ func _build_pause() -> void:
 	var sc := ScrollContainer.new(); sc.size_flags_vertical = Control.SIZE_EXPAND_FILL; vb.add_child(sc)
 	tab_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL; sc.add_child(tab_box)
 
-func show_pause(ver: String) -> void:
+var from_menu := false   # g6-b: the options opened from the main menu (Back returns there; no drive buttons)
+func show_pause(ver: String, menu_mode := false) -> void:
+	from_menu = menu_mode
 	pause.visible = true
-	(pause.find_child("ver", true, false) as Label).text = "Road to KSA: Rukhsa · Godot " + ver + " · " + car_name
+	(pause.find_child("res", true, false) as Button).text = "◀  Back" if menu_mode else "▶  Resume"
+	(pause.find_child("ver", true, false) as Label).text = "Minhajur Rukhsah · " + ver + " · " + car_name
 	show_tab(G.SET.get("ptab", "drive"))
 
 const OPTS := {
@@ -1086,6 +1197,8 @@ func _opt_row(label: String, key: String) -> void:
 func _btn_row(items: Array) -> void:
 	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 10)
 	for it in items:
+		if from_menu and it[1] == "edit":   # g6-b: moving the controls needs the drive screen
+			continue
 		var b := Button.new(); b.text = it[0]; b.custom_minimum_size = Vector2(220, 42); var k: String = it[1]
 		b.pressed.connect(func(): action.emit(k, null))
 		h.add_child(b)
@@ -1100,9 +1213,12 @@ func show_tab(t: String) -> void:
 		c.queue_free()
 	match t:
 		"drive":
-			_btn_row([["Back on the road", "reset"], ["Restart", "restart"]])
-			_btn_row([["End drive · see my fines", "end-drive"], ["Speed test (80 s)", "speedtest"]])
-			_btn_row([["Main menu", "menu"], ["Clear my saved fines", "fines-clear"]])
+			if not from_menu:
+				_btn_row([["Back on the road", "reset"], ["Restart", "restart"]])
+				_btn_row([["End drive · see my fines", "end-drive"], ["Speed test (80 s)", "speedtest"]])
+				_btn_row([["Main menu", "menu"], ["Clear my saved fines", "fines-clear"]])
+			else:
+				_btn_row([["About this game", "about"]])
 			_opt_row("Map (restarts)", "map")
 			_opt_row("Traffic", "traffic")
 			_opt_row("Updates", "updates")
@@ -1197,11 +1313,162 @@ func show_summary(run: Dictionary, tmin: int, tmax: int) -> void:
 func set_loading(f: float) -> void:
 	load_frac = f
 	if drive_btn and is_instance_valid(drive_btn):
-		drive_btn.disabled = f < 1.0
-		drive_btn.text = "Free drive · Jeddah" if f >= 1.0 else "Building the city… %d %%" % roundi(f * 100.0)
+		drive_btn.disabled = f < 1.0 or menu_locked != ""
+		drive_btn.text = "DRIVE   ·   JEDDAH" if f >= 1.0 else "Building the city…  %d %%" % roundi(f * 100.0)
 
 func setup_map(net: Net, route: Route) -> void:
 	mapper = MapView.new()
 	root.add_child(mapper)
 	mapper.setup(net, route)
 	mapper.visible = false
+
+# ---------------------------------------------------------------- g6-b disclaimer
+## Owner (6 Dec 2026): players must read and acknowledge what the game is and what it is for. Shown on the first start
+## and again whenever DISC_V goes up (the text changed); "I have read and understand" must be ticked to continue.
+## Also opened any time from the menu (About) or Settings → Drive. English / Arabic switch.
+const DISC_V := 1
+const DISC := {
+	"en": {"title": "Before you drive", "lines": [
+		"Minhajur Rukhsah is a practice game. It helps you build good habits for Saudi roads: signs, lanes, roundabouts and right of way.",
+		"It is not a driving school. It does not replace official driving lessons or the official Saudi driving test.",
+		"The rules in the game are simplified and may differ from the regulations in force. Always follow the official traffic rules, the road signs and the traffic police.",
+		"Fines, money and the licence in this game are not real.",
+		"This game is not connected to the General Department of Traffic (Muroor), Najm or any government body.",
+		"Never play while driving."],
+		"tick": "I have read and understand this.", "go": "Continue", "close": "Close", "switch": "العربية"},
+	"ar": {"title": "قبل أن تبدأ القيادة", "lines": [
+		"منهاج الرخصة لعبة للتدريب، تساعدك على اكتساب عادات صحيحة للقيادة في طرق المملكة: الإشارات والمسارات والدوارات وحق الأولوية.",
+		"هذه اللعبة ليست مدرسة لتعليم القيادة، ولا تغني عن دروس القيادة الرسمية أو اختبار القيادة الرسمي في المملكة العربية السعودية.",
+		"القواعد في اللعبة مبسطة وقد تختلف عن الأنظمة المعمول بها. التزم دائماً بأنظمة المرور الرسمية وإشارات الطريق وتعليمات رجال المرور.",
+		"المخالفات والأموال والرخصة في هذه اللعبة ليست حقيقية.",
+		"هذه اللعبة غير مرتبطة بالإدارة العامة للمرور أو نجم أو أي جهة حكومية.",
+		"لا تلعب أبداً أثناء القيادة."],
+		"tick": "قرأت ذلك وفهمته.", "go": "متابعة", "close": "إغلاق", "switch": "English"},
+}
+## a clear tick box (the default one is nearly invisible on the dark panel): gold frame, gold fill + dark tick when on
+func _tick_icon(on: bool, n: int) -> ImageTexture:
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	for y in n:
+		for x in n:
+			var edge := x < 2 or y < 2 or x >= n - 2 or y >= n - 2
+			if edge:
+				img.set_pixel(x, y, GOLD)
+			elif on:
+				img.set_pixel(x, y, GOLD)
+	if on:   # the tick: two strokes
+		var pts := [[0.22, 0.52], [0.42, 0.72], [0.8, 0.3]]
+		for k in 2:
+			var a: Array = pts[k]; var b: Array = pts[k + 1]
+			for i in 40:
+				var t := i / 39.0
+				var cx: float = (float(a[0]) + (float(b[0]) - float(a[0])) * t) * n; var cy: float = (float(a[1]) + (float(b[1]) - float(a[1])) * t) * n
+				for dy in range(-1, 2):
+					for dx in range(-1, 2):
+						var px := clampi(int(cx) + dx, 0, n - 1); var py := clampi(int(cy) + dy, 0, n - 1)
+						img.set_pixel(px, py, Color(0.07, 0.12, 0.08))
+	return ImageTexture.create_from_image(img)
+
+func disclaimer_needed() -> bool:
+	return int(G.SET.get("disc", 0)) < DISC_V
+
+func show_disclaimer(required: bool, lang := "") -> void:
+	if disc_box and is_instance_valid(disc_box):
+		disc_box.queue_free()
+	if lang == "":
+		lang = "ar" if G.SET.get("cardLang", "en") == "ar" else "en"
+	var T: Dictionary = DISC[lang]
+	var rtl := lang == "ar"
+	var vw := get_viewport().get_visible_rect().size if get_viewport() else Vector2(844, 390)
+	var kk := clampf(minf(vw.y / 390.0, vw.x / 844.0), 0.7, 2.2)
+	var box := Control.new(); box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); box.mouse_filter = Control.MOUSE_FILTER_STOP
+	disc_box = box
+	var dim := ColorRect.new(); dim.color = Color(0.01, 0.04, 0.02, 0.82); dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); box.add_child(dim)
+	var pc := PanelContainer.new()
+	var st := _sbox(Color(0.035, 0.1, 0.065, 0.98), Color(GOLD, 0.45), int(14 * kk)); st.set_content_margin_all(18 * kk)
+	st.content_margin_top = 14 * kk; st.content_margin_bottom = 14 * kk
+	pc.add_theme_stylebox_override("panel", st)
+	var W := minf(vw.x * 0.78, 700 * kk)
+	pc.custom_minimum_size = Vector2(W, 0)
+	box.add_child(pc)
+	var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", int(3 * kk)); pc.add_child(vb)
+	var arf: Font = load("res://fonts/NotoSansArabic-Regular.woff2")
+	var arb: Font = load("res://fonts/NotoSansArabic-Bold.woff2")
+	var head := HBoxContainer.new(); vb.add_child(head)
+	var t := Label.new(); t.text = T.title; t.add_theme_font_size_override("font_size", int(19 * kk)); t.add_theme_color_override("font_color", GOLD)
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if rtl:
+		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; t.text_direction = Control.TEXT_DIRECTION_RTL
+		if arb:
+			t.add_theme_font_override("font", arb)
+	var sw := Button.new(); sw.text = T.switch; sw.add_theme_font_size_override("font_size", int(12 * kk))
+	if lang == "en" and arf:
+		sw.add_theme_font_override("font", arf)
+	sw.pressed.connect(func(): show_disclaimer(required, "en" if rtl else "ar"))
+	if rtl:
+		head.add_child(sw); head.add_child(t)
+	else:
+		head.add_child(t); head.add_child(sw)
+	var rule := ColorRect.new(); rule.color = Color(GOLD, 0.5); rule.custom_minimum_size = Vector2(0, 1); vb.add_child(rule)
+	for ln in T.lines:
+		var l := Label.new(); l.text = "•  " + ln
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.custom_minimum_size = Vector2(W - 40 * kk, 0)
+		l.add_theme_font_size_override("font_size", int(12 * kk))
+		l.add_theme_constant_override("line_spacing", int(-5 * kk))   # the Arabic fallback font makes lines tall
+		if rtl:
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; l.text_direction = Control.TEXT_DIRECTION_RTL
+			if arf:
+				l.add_theme_font_override("font", arf)
+		if ln == T.lines[T.lines.size() - 1]:
+			l.add_theme_color_override("font_color", Color(1, 0.78, 0.55))
+		vb.add_child(l)
+	var foot := HBoxContainer.new(); foot.add_theme_constant_override("separation", int(10 * kk)); vb.add_child(foot)
+	var go := Button.new(); go.custom_minimum_size = Vector2(150 * kk, 38 * kk)
+	go.add_theme_stylebox_override("normal", _sbox(Color(GOLD, 0.95), Color(1, 0.92, 0.7), int(10 * kk)))
+	go.add_theme_stylebox_override("hover", _sbox(Color(0.93, 0.81, 0.5), Color(1, 0.95, 0.8), int(10 * kk)))
+	go.add_theme_stylebox_override("pressed", _sbox(Color(0.78, 0.64, 0.32), Color(1, 0.9, 0.6), int(10 * kk)))
+	go.add_theme_stylebox_override("disabled", _sbox(Color(0.1, 0.16, 0.12, 0.85), Color(GOLD, 0.25), int(10 * kk)))
+	for k in ["font_color", "font_hover_color", "font_pressed_color"]:
+		go.add_theme_color_override(k, Color(0.07, 0.12, 0.08))
+	go.add_theme_color_override("font_disabled_color", Color(GOLD, 0.5))
+	go.text = T.go if required else T.close
+	if rtl and arb:
+		go.add_theme_font_override("font", arb)
+	_give(go)
+	var tick: CheckBox = null
+	if required:
+		tick = CheckBox.new(); tick.text = T.tick; tick.add_theme_font_size_override("font_size", int(13 * kk))
+		tick.add_theme_icon_override("unchecked", _tick_icon(false, int(18 * kk)))
+		tick.add_theme_icon_override("checked", _tick_icon(true, int(18 * kk)))
+		tick.add_theme_constant_override("h_separation", int(8 * kk))
+		tick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if rtl:
+			tick.text_direction = Control.TEXT_DIRECTION_RTL
+			if arf:
+				tick.add_theme_font_override("font", arf)
+		go.disabled = true
+		tick.toggled.connect(func(on: bool): go.disabled = not on)
+	else:
+		var gap := Control.new(); gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tick = null
+		if rtl:
+			foot.add_child(go); foot.add_child(gap)
+		else:
+			foot.add_child(gap); foot.add_child(go)
+	if tick:
+		if rtl:
+			foot.add_child(go); foot.add_child(tick)
+		else:
+			foot.add_child(tick); foot.add_child(go)
+	go.pressed.connect(func():
+		if required:
+			G.SET.disc = DISC_V; G.save_settings()
+		var tw := box.create_tween(); tw.tween_property(box, "modulate:a", 0.0, 0.2); tw.tween_callback(box.queue_free)
+		disc_box = null)
+	root.add_child(box)
+	# centre the panel once its height is known
+	await get_tree().process_frame
+	if is_instance_valid(pc):
+		pc.position = (vw - pc.size) / 2.0
+		box.modulate.a = 0.0
+		var tw2 := box.create_tween(); tw2.tween_property(box, "modulate:a", 1.0, 0.25)

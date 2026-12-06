@@ -3,7 +3,7 @@ config_version=5
 
 [application]
 config/name="Rukhsa (Godot test)"
-config/description="Road to KSA: Rukhsa · By Hisan Enterprises"
+config/description="Minhajur Rukhsah · By Hisan Enterprises"
 run/main_scene="res://boot.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://icon.png"

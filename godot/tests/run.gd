@@ -913,7 +913,7 @@ func t_trafficrules() -> void:
 	c = tf.put(ave, 75.0, 1, 0, 0.0); c.v0 = 0.0
 	_hold(d, tf, 3.0, 45.0, 0.0, false)
 	ok("accident" in _mk(d), "crash at 45 km/h = accident %s" % [_mk(d)])
-	ok(absf(d.sim.v) < 45.0 / 3.6 * 0.7 and Vector2(d.sim.x - c.x, d.sim.y - c.y).length() > 3.5, "bounced back (%.0f km/h after the hit)" % (d.sim.v * 3.6))
+	ok(Vector2(d.sim.x - c.x, d.sim.y - c.y).length() > 3.5, "never inside the other car (%.1f m apart; g6-b: no bounce, see t_g6b)" % Vector2(d.sim.x - c.x, d.sim.y - c.y).length())
 	c.active = false; d.rules.clear_run()
 	# R12 high beam at an oncoming car at night
 	d.place(ave, 40.0, Traffic.lane_off(ave, 0), 1, 0.0)
@@ -1328,8 +1328,10 @@ func mapcheck_report(net: Net, w: World, verbose: bool) -> Dictionary:
 				# go on past an end only where a road carries straight on (a T end / dead end / roundabout has a kerb ahead)
 				var n_in: Dictionary = e.n0 if dir > 0 else e.n1
 				var n_out: Dictionary = e.n1 if dir > 0 else e.n0
-				var ext0 := 25.0 if _straight_on(net, n_in, e, Net.hd_dir(e, 0.0 if dir > 0 else L, dir) + PI) else 0.0
-				var ext1 := 25.0 if _straight_on(net, n_out, e, Net.hd_dir(e, L if dir > 0 else 0.0, dir)) else 0.0
+				# g6-b: a road carrying on at a slant (10–25°) is followed only 12 m straight — further on, a straight line leaves
+				# the bend's lanes and meets the junction side's kerb (now drawn: the side of a big junction)
+				var ext0 := _straight_ext(net, n_in, e, Net.hd_dir(e, 0.0 if dir > 0 else L, dir) + PI)
+				var ext1 := _straight_ext(net, n_out, e, Net.hd_dir(e, L if dir > 0 else 0.0, dir))
 				var s := -ext0
 				while s <= L + ext1:
 					var ss: float = s if dir > 0 else L - s
@@ -1352,6 +1354,14 @@ func mapcheck_report(net: Net, w: World, verbose: bool) -> Dictionary:
 		for k in walk_bad: print("  pavement on road: ", k, " x", walk_bad[k])
 		for k in hits: print("  kerb/wall on a lane: ", k)
 	return {"walk": walk_bad, "hits": hits}
+
+func _straight_ext(net: Net, n: Dictionary, e: Dictionary, h: float) -> float:
+	if not _straight_on(net, n, e, h):
+		return 0.0
+	for o in n.edges:
+		if not is_same(o, e) and absf(angle_difference(float(net.edge_end(o, n).hIn) + PI, h)) < deg_to_rad(10.0):
+			return 25.0
+	return 12.0
 
 ## does a road leave node n within 25° of heading h (not e itself)?
 func _straight_on(net: Net, n: Dictionary, e: Dictionary, h: float) -> bool:
@@ -1401,6 +1411,77 @@ func t_v095() -> void:
 	ok(Vector2(gate.x, gate.y).distance_to(Vector2(se.x, se.y)) < 400.0, "palace gate ~300 m from the city's edge (Makkah Road roundabout)")
 	d.start_at_spawn()
 	ok(Vector2(d.sim.x, d.sim.y).distance_to(Vector2(se.x, se.y)) < 250.0, "start: under 250 m from town")
-	# traffic colour is set every frame (instance uniform could be dropped by the phone's driver)
-	var src := FileAccess.get_file_as_string("res://scripts/traffic_view.gd")
-	ok(src.contains("set_instance_shader_parameter(\"paint\", c.color)") and not src.contains("if vw.color != c.color"), "traffic paint is re-applied every frame (owner: cars blink / change colour)")
+	# (g6-b replaced the every-frame instance-uniform paint with a material per traffic car: see t_g6b)
+
+# ---------------------------------------------------------------- g6-b: owner's g6-a notes
+func t_g6b() -> void:
+	# (1) flashing traffic: no instance uniforms; every traffic car its own body + lamp material, colour = its paint
+	for sh in ["res://shaders/car_body.gdshader", "res://shaders/car_lamp.gdshader"]:
+		ok(not FileAccess.get_file_as_string(sh).contains("\ninstance uniform"), "%s: no instance uniforms (the phone's driver lost them = flashing cars)" % sh.get_file())
+	var r := _td(); var d: Drive = r[0]; var tf: Traffic = r[1]
+	var ave := _edge(d, func(e): return e.type == "avenue" and e.len > 300 and e.oneway == 0)
+	var tv := TrafficView.new(); root.add_child(tv); tv.setup(tf)
+	var c1 := tf.put(ave, 120.0, 1, 0, 8.0); c1.color = Color(0.8, 0.1, 0.1)
+	var c2 := tf.put(ave, 160.0, 1, 1, 8.0); c2.color = Color(0.1, 0.3, 0.9)
+	tv.update(0.016)
+	var v1: Dictionary = tv.views[c1.id]; var v2: Dictionary = tv.views[c2.id]
+	ok(v1.bmat != null and v2.bmat != null and v1.bmat != v2.bmat and v1.lmat != v2.lmat, "each traffic car has its own body and lamp material")
+	ok((v1.bmat as ShaderMaterial).get_shader_parameter("paint") == c1.color and (v2.bmat as ShaderMaterial).get_shader_parameter("paint") == c2.color, "each car's material carries its own colour")
+	ok((v1.body as MeshInstance3D).get_surface_override_material(0) == v1.bmat, "the car's body draws with its own material")
+	c1.color = Color(0.2, 0.7, 0.2); tv.update(0.016)
+	ok((v1.bmat as ShaderMaterial).get_shader_parameter("paint") == c1.color, "a new colour reaches the material")
+	tv.free(); c1.active = false; c2.active = false
+	# (3) crash: both stop dead, no bounce; the other car waits while you are close; reverse away and it drives on
+	d.place(ave, 40.0, Traffic.lane_off(ave, 0), 1, 0.0)
+	var c := tf.put(ave, 75.0, 1, 0, 0.0); c.v0 = 0.0
+	var hits := [0]
+	d.crashed.connect(func(_k): hits[0] += 1)
+	d.sim.v = 40.0 / 3.6
+	var guard := 0
+	while hits[0] == 0 and guard < 400:
+		d.step(STEP, 0.0, 0.0, 0.0); guard += 1
+	ok(hits[0] == 1 and absf(d.sim.v) < 0.01 and d.sim.push.length() < 0.01 and absf(d.sim.spin) < 0.01, "crash at 40 km/h: you stop dead — no bounce, no slide, no spin (%.1f km/h)" % (d.sim.v * 3.6))
+	ok(c.v == 0.0 and c.crash_t > 0.0, "the other car stops dead with its hazards on")
+	var gap0 := Vector2(d.sim.x - c.x, d.sim.y - c.y).length()
+	for i in roundi(10.0 / STEP):
+		d.step(STEP, 0.0, 1.0, 0.0)
+		if i % 3 == 0:
+			tf.update(STEP * 3.0)
+	ok(c.crash_t > 0.0 and c.v < 0.05 and Vector2(d.sim.x - c.x, d.sim.y - c.y).length() < gap0 + 0.5, "10 s later: nobody has moved, it still waits for you (%.1f m)" % Vector2(d.sim.x - c.x, d.sim.y - c.y).length())
+	d.place(ave, 40.0, Traffic.lane_off(ave, 0), 1, 0.0)   # you backed out (30 m back)
+	c.v0 = 1.0   # (it was parked for the test: let it want to drive)
+	for i in roundi(6.0 / STEP):
+		if i % 3 == 0:
+			tf.update(STEP * 3.0)
+	ok(c.crash_t <= 0.0 and c.v > 0.5, "once you are clear it drives on (%.1f km/h)" % (c.v * 3.6))
+	c.active = false
+	# (4) pavements: roundabouts get their outer kerb + pavement, junction sides without a corner get theirs
+	_real()
+	ok(_RW.ring_segs > 400, "roundabouts: outer kerb all round (%d pieces)" % _RW.ring_segs)
+	ok(_RW.sides_walked > 200 and _RW.sides.size() > 20, "junctions: straight sides have kerb + pavement (%d pieces, %d with kerb physics)" % [_RW.sides_walked, _RW.sides.size()])
+	var mr := mapcheck_report(_RNET, _RW, false)
+	ok(mr.walk.is_empty() and mr.hits.is_empty(), "still no pavement on any lane, no kerb hit driving any lane (%d / %d)" % [mr.walk.size(), mr.hits.size()])
+	# (5) creep: an automatic in D with no gas rolls at walking pace (real cars 5–10 km/h)
+	var d2 := _rd(); d2.sim.ready_to_drive(); d2.sim.sel = "D"; d2.sim.gear = 1
+	d2.place(ave, 60.0, Traffic.lane_off(ave, 0), 1, 0.0)
+	for i in roundi(8.0 / STEP):
+		d2.step(STEP, 0.0, 0.0, 0.0)
+	ok(absf(d2.sim.v * 3.6 - 7.0) < 1.0, "creep in D, no gas: %.1f km/h (≈7, not mph)" % (d2.sim.v * 3.6))
+	# (6) shift-by-wire selector: P button at the left, R N D along the track; a tap picks the nearest position
+	var ctl := Controls.new(); ctl.size = Vector2(844, 390); root.add_child(ctl)
+	var gc := ctl.gear_cells(Rect2(12, 70, 172, 34))
+	ok((gc.P as Rect2).position.x <= 12.1 and (gc.P as Rect2).end.x < (gc.R as Rect2).position.x and (gc.D as Rect2).end.x <= 184.1 and (gc.R as Rect2).get_center().x < (gc.N as Rect2).get_center().x, "selector: P button, then R · N · D on the track, inside the same strip")
+	ctl.free()
+	# (2) disclaimer: needed on the first start and when the text changes; both languages complete
+	var ui := UI.new(); root.add_child(ui)
+	G.SET.disc = 0
+	ok(ui.disclaimer_needed(), "first start: the disclaimer must be read and acknowledged")
+	G.SET.disc = UI.DISC_V
+	ok(not ui.disclaimer_needed(), "acknowledged: not shown again (until its text changes)")
+	ok((UI.DISC.en.lines as Array).size() == 6 and (UI.DISC.ar.lines as Array).size() == 6 and UI.DISC.ar.tick != "", "disclaimer in English and Arabic, 6 points each")
+	var src := FileAccess.get_file_as_string("res://scripts/ui.gd")
+	ok(src.contains("go.disabled = true") and src.contains("tick.toggled.connect"), "Continue only after ticking 'I have read and understand'")
+	ui.show_menu("Mercedes CLS 63", 0, "day")
+	ok(ui.drive_btn != null and ui.menu.find_children("*", "Button", true, false).size() >= 6, "new menu: Drive, garage arrows, colours, time, Settings, About")
+	ui.queue_free()
+

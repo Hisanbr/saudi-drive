@@ -8,6 +8,9 @@ extends Node3D
 const CHUNK := 250.0
 var net: Net
 var corners_clipped := 0   # v0.90: fillets shrunk so they stay off every arm's lanes
+var sides: Array = []      # g6-b: straight junction sides with a kerb {a, b, n outward, W}
+var ring_segs := 0         # g6-b: outer ring kerb pieces drawn
+var sides_walked := 0      # g6-b: straight junction-side pavement pieces drawn
 var corners: Array = []      # rounded junction corners {c: Vector2, R, W} (the kerb physics uses them)
 var solids: Array = []       # walls at dead ends {x, y, a, w, d}
 var reserved: Array = []     # Rect2 areas kept free of ordinary buildings (palace grounds, practice lot)
@@ -530,13 +533,14 @@ func draw_junction(B: Dictionary, nd: Dictionary) -> void:
 	arms.sort_custom(func(p, q): return G.wrapA(p.a) < G.wrapA(q.a))
 	for A in arms:
 		P.append(Vector2(A.x, A.y) - A.r * A.hw); P.append(Vector2(A.x, A.y) + A.r * A.hw)
+	var side_reqs: Array = []   # g6-b: junction sides with no rounded corner (drawn once the asphalt outline is known)
 	for i in arms.size():
 		var A: Dictionary = arms[i]
 		var Bn: Dictionary = arms[(i + 1) % arms.size()]
 		# the corner between two neighbouring arms: the gap between them (arms sorted by heading); a straight-through
 		# pair (gap near 180°) or a reflex side has no corner. A pure 90° junction keeps the web's exact corners.
 		var gap := fposmod(float(Bn.a) - float(A.a), TAU)
-		if Bn == A or gap < 0.3 or gap > 2.7:
+		if Bn == A or gap < 0.3:
 			continue
 		var kerbf := func(X: Dictionary, Y: Dictionary) -> Vector2:
 			var px: Vector2 = Vector2(X.x, X.y) + X.r * X.hw
@@ -544,19 +548,23 @@ func draw_junction(B: Dictionary, nd: Dictionary) -> void:
 			return px if px.distance_to(Vector2(Y.x, Y.y)) < mx.distance_to(Vector2(Y.x, Y.y)) else mx
 		var a0: Vector2 = kerbf.call(A, Bn)
 		var b0: Vector2 = kerbf.call(Bn, A)
+		# g6-b (owner: "pavements not connected at junctions"): a side with no rounded corner (the straight side of a T,
+		# a near-straight bend, a corner too tight to round) still gets its kerb + pavement, straight from arm to arm
+		if gap > 2.7:
+			side_reqs.append([A, Bn]); continue
 		var den: float = A.f.x * Bn.f.y - A.f.y * Bn.f.x
 		if absf(den) < 0.2:
-			continue
+			side_reqs.append([A, Bn]); continue
 		var t: float = ((b0.x - a0.x) * Bn.f.y - (b0.y - a0.y) * Bn.f.x) / den
 		var q: Vector2 = a0 + A.f * t
 		if q.distance_to(Vector2(nd.x, nd.y)) >= 2 * nd.B:
-			continue
+			side_reqs.append([A, Bn]); continue
 		# fillet of radius R tangent to both kerb lines (any angle): th = angle between the two arms
 		var th: float = acos(clampf(A.f.dot(Bn.f), -1.0, 1.0))
 		var ht := tan(th / 2.0)
 		var R := minf(Net.corner_r(nd.hw), (t - 0.5) * ht)
 		if R < 1.0:
-			P.append(q); continue
+			P.append(q); side_reqs.append([a0, q, b0]); continue
 		var dd := R / ht
 		var TA: Vector2 = q - A.f * dd
 		var TB: Vector2 = q - Bn.f * dd
@@ -572,7 +580,7 @@ func draw_junction(B: Dictionary, nd: Dictionary) -> void:
 		if clip:
 			corners_clipped += 1
 			if R < 1.0:
-				P.append(q); continue
+				P.append(q); side_reqs.append([a0, q, b0]); continue
 		var path: Array = [{"p": a0, "a": atan2(A.f.x, A.f.y)}]
 		var ga := (TA - c).angle()
 		var sweep := angle_difference(ga, (TB - c).angle())
@@ -599,6 +607,12 @@ func draw_junction(B: Dictionary, nd: Dictionary) -> void:
 	P.sort_custom(func(p, q): return atan2(p.x - C.x, p.y - C.y) < atan2(q.x - C.x, q.y - C.y))
 	for i in P.size():
 		B.asphalt.tri(C, P[i], P[(i + 1) % P.size()], 0.02)
+	var poly := PackedVector2Array(P)
+	for rq in side_reqs:
+		if rq[0] is Vector2:
+			_side_walk(B, nd, rq, poly)
+		else:
+			_side_walk(B, nd, _side_pts(C, rq[0], rq[1]), poly)
 	for e in nd.edges:
 		var ctl: String = nd.ctl.get(e.id, "")
 		var A := _approach(nd, e)
@@ -611,13 +625,61 @@ func draw_junction(B: Dictionary, nd: Dictionary) -> void:
 				_poly(B.paint, box2(A.x, A.y, A.a, u, u + 0.55, -0.45, -0.1), 0.045, WHITE)
 				u += 1.0
 
+## g6-b: the kerb points a side joins: the one of arm A that comes next going round towards Bn, and the one of Bn that
+## comes just after A — the same two points the asphalt outline joins (points sorted by angle round the centre)
+static func _side_pts(C: Vector2, A: Dictionary, Bn: Dictionary) -> Array:
+	var ang := func(p: Vector2) -> float: return atan2(p.x - C.x, p.y - C.y)
+	var pa := [Vector2(A.x, A.y) + A.r * A.hw, Vector2(A.x, A.y) - A.r * A.hw]
+	var pb := [Vector2(Bn.x, Bn.y) + Bn.r * Bn.hw, Vector2(Bn.x, Bn.y) - Bn.r * Bn.hw]
+	var bm: float = ang.call(Vector2(Bn.x, Bn.y)); var am: float = ang.call(Vector2(A.x, A.y))
+	var a0: Vector2 = pa[0] if fposmod(bm - float(ang.call(pa[0])), TAU) < fposmod(bm - float(ang.call(pa[1])), TAU) else pa[1]
+	var b0: Vector2 = pb[0] if fposmod(float(ang.call(pb[0])) - am, TAU) < fposmod(float(ang.call(pb[1])) - am, TAU) else pb[1]
+	return [a0, b0]
+
+## g6-b: straight kerb + pavement along a junction side without a rounded corner (points pts, outward = away from the
+## junction centre), in ~1 m pieces, each only where it is clear of every road
+func _side_walk(B: Dictionary, nd: Dictionary, pts: Array, poly := PackedVector2Array()) -> void:
+	if not Net.urban(nd.type):
+		return
+	var W := Net.walk_w(nd.type)
+	var C := Vector2(nd.x, nd.y)
+	for j in pts.size() - 1:
+		var X0: Vector2 = pts[j]; var X1: Vector2 = pts[j + 1]
+		var LL := X0.distance_to(X1)
+		if LL < 0.3:
+			continue
+		var am := atan2(X1.x - X0.x, X1.y - X0.y)
+		var out := 1.0 if G.RT(am).dot((X0 + X1) / 2.0 - C) > 0.0 else -1.0
+		var l2 := 0.25 if out > 0.0 else -W; var r2 := W if out > 0.0 else -0.25
+		var np := maxi(1, ceili(LL))
+		var drawn := 0
+		for k in np:
+			var q0 := X0.lerp(X1, float(k) / np); var q1 := X0.lerp(X1, float(k + 1) / np)
+			if not _walk_clear(q0, q1, am, l2, r2) or _in_poly(poly, q0, q1, am, l2, r2):
+				continue
+			sides_walked += 1; drawn += 1
+			ribbon(B.walk, q0, q1, am, l2, r2, 0.15)
+			kerb(B.paint, q0, q1, am, 0.0 if out > 0.0 else -0.25, 0.25 if out > 0.0 else 0.0, 0.16, out > 0.0)
+		if drawn == np:   # the kerb physics (corner_depth) only where the whole side is drawn
+			sides.append({"a": X0, "b": X1, "n": G.RT(am) * out, "W": W, "m": (X0 + X1) / 2.0})
+
+## g6-b: does a pavement piece reach into the junction's own asphalt outline?
+func _in_poly(poly: PackedVector2Array, p0: Vector2, p1: Vector2, a: float, l: float, r: float) -> bool:
+	if poly.size() < 3:
+		return false
+	for o in [l, (l + r) / 2.0, r]:
+		for q in [p0, (p0 + p1) / 2.0, p1]:
+			if Geometry2D.is_point_in_polygon(off2(q, a, o * 0.9), poly):
+				return true
+	return false
+
 ## ring-mouth pavement piece: clear of every road strip (the ring's own asphalt is where it starts: not counted)
 func _walk_clear_ring(p0: Vector2, p1: Vector2, a: float, l: float, r: float, nd: Dictionary) -> bool:
 	var C := Vector2(nd.x, nd.y)
 	for o in [l, (l + r) / 2.0, r]:
 		for q in [p0, (p0 + p1) / 2.0, p1]:
 			var x: Vector2 = off2(q, a, o * 0.92)
-			if x.distance_to(C) < Net.RING.Ro - 0.2:
+			if x.distance_to(C) < Net.RING.Ro - 0.6:   # g6-b: was −0.2 (the last piece at the ring was dropped: a sand gap)
 				return false
 			for e in net.grid_e.get(Net._cell(x.x, x.y), []):
 				if (is_same(e.n0, nd) or is_same(e.n1, nd)):
@@ -683,6 +745,8 @@ func draw_ring(B: Dictionary, nd: Dictionary) -> void:
 		var mid: Vector2 = hit.call(E0.p, G.F(E0.hIn))
 		thA[int(e.id)] = atan2(mid.y - C.y, mid.x - C.x)
 	var all_urban: bool = nd.edges.all(func(q): return Net.urban(q.type))
+	var any_urban: bool = nd.edges.any(func(q): return Net.urban(q.type))
+	var spans: Array = []   # g6-b: [centre angle, half width] of each arm's mouth round the ring (no outer kerb there)
 	for e in nd.edges:
 		var E := net.edge_end(e, nd)
 		var hwe: float = e.hw
@@ -697,12 +761,15 @@ func draw_ring(B: Dictionary, nd: Dictionary) -> void:
 		var Ac: Vector2 = hit.call(A, fw); var Bc: Vector2 = hit.call(Bq, fw)
 		var fl := clampf(minf(hwe * 0.6, gap_m * 0.4), 0.0, 6.0)
 		var Af: Vector2 = flare.call(Ac, rv, fl); var Bf: Vector2 = flare.call(Bc, -rv, fl)
+		var ta := atan2(Af.y - C.y, Af.x - C.x); var tb := atan2(Bf.y - C.y, Bf.x - C.x)
+		var half := absf(angle_difference(ta, tb)) / 2.0
+		spans.append([ta + angle_difference(ta, tb) / 2.0, half - 0.15 / Rr])
 		_poly(B.asphalt, [A, Af, Bf, Bq], 0.021, Color.WHITE)
 		var M := (Ac + Bc) / 2.0
 		var da: float = E.hIn + PI
 		if not Net.median(e.type):
 			ribbon(B.paint, M - fw * 0.8, E.p, da, -0.08, 0.08, 0.04, WHITE, [9, 4])
-		if all_urban and Net.urban(e.type):   # pavements only where every arm is a town street (not at highway rings)
+		if any_urban and Net.urban(e.type):   # g6-b: pavements wherever a town street meets the ring (was: every arm)
 			var W := Net.walk_w(nd.type)
 			for sd in [1.0, -1.0]:
 				var X0: Vector2 = A if sd > 0 else Bq
@@ -726,6 +793,35 @@ func draw_ring(B: Dictionary, nd: Dictionary) -> void:
 		while u < hwe - 0.3:
 			_poly(B.paint, box2(GW.x, GW.y, da, -u - 0.55, -u, -0.2, 0.25), 0.045, WHITE)
 			u += 1.0
+
+	# g6-b (owner: "pavements and shoulders not connected to the roundabouts, looks underdeveloped"): the ring's outer
+	# edge gets a red-white kerb all round and — where a town street meets it — a pavement band (Ro + 0.25 … Ro + 3.7,
+	# inside the kerb wall the car hits at Ro + 4), open only where an arm enters or another road passes.
+	var NS := 96
+	var Wr := 3.45
+	for i in NS:
+		var t0 := float(i) / NS * TAU; var t1 := float(i + 1) / NS * TAU
+		var tm := (t0 + t1) / 2.0
+		var open := false
+		for sp in spans:
+			if absf(angle_difference(tm, float(sp[0]))) < float(sp[1]):
+				open = true; break
+		if open:
+			continue
+		var p0: Vector2 = loc.call(t0, Ro); var p1: Vector2 = loc.call(t1, Ro)
+		var am := atan2(p1.x - p0.x, p1.y - p0.y)
+		var out := 1.0 if G.RT(am).dot(((p0 + p1) / 2.0 - C)) > 0.0 else -1.0
+		var clear := true
+		for rad in [Ro + 0.7, Ro + Wr * 0.5 + 0.25, Ro + Wr]:
+			if net.on_carriage(loc.call(tm, rad), null, 0.15) and Vector2(loc.call(tm, rad) - C).length() > Ro + 0.3:
+				clear = false; break
+		if not clear:
+			continue
+		ring_segs += 1
+		var kl := 0.0 if out > 0.0 else -0.25; var kr := 0.25 if out > 0.0 else 0.0
+		kerb(B.paint, p0, p1, am, kl, kr, 0.16, out > 0.0)
+		if any_urban:
+			ribbon(B.walk, p0, p1, am, 0.25 * out if out > 0.0 else -0.25 - Wr, 0.25 + Wr if out > 0.0 else -0.25, 0.15)
 
 func draw_lane_arrows(B: Dictionary) -> void:
 	for nd in net.nodes:
@@ -1051,6 +1147,17 @@ func corner_depth(x: float, y: float) -> Vector2:
 		var k: float = c.R - Vector2(x, y).distance_to(c.c)
 		if k > d:
 			d = k; W = c.W
+	for sd in sides:   # g6-b: straight junction sides: how far past the kerb line (into the pavement) you are
+		if absf(sd.m.x - x) > 30.0 or absf(sd.m.y - y) > 30.0:
+			continue
+		var sa: Vector2 = sd.a
+		var ab: Vector2 = sd.b - sa
+		var tt: float = (Vector2(x, y) - sa).dot(ab) / maxf(ab.length_squared(), 1e-6)
+		if tt < 0.0 or tt > 1.0:
+			continue
+		var k2: float = (Vector2(x, y) - sa).dot(sd.n)
+		if k2 > d:
+			d = k2; W = sd.W
 	return Vector2(d, W)
 
 const OPEN := [Rect2(500, 195, 280, 585), Rect2(2030, -1330, 500, 300)]   # palace grounds (PAL), practice lot (PRACT_LOT)

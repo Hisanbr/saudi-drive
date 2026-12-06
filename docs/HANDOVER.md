@@ -2,7 +2,25 @@
 
 > ## ROAD TO v1.0 (owner approved 4 Dec 2026, **standing approval** for all steps: push to main, Android builds, doc updates, OSM file + Drive sounds when needed)
 > New chat: say **"Continue Rukhsa"** → read this box and AI_HANDOVER.md, then **do NOT start working**: give the owner a short status + the plan for the next step and **wait** — the owner discusses first and then says when to start (owner rule, 4 Dec 2026).
-> **STATUS 6 Dec 2026 14:40 — NEXT CHAT START HERE (owner's new direction, overrides the "slim v1.0" plan below):**
+> **STATUS 6 Dec 2026 (afternoon) — g6-b is on main (content patch over base 9). NEXT CHAT START HERE.**
+> - Extended game name chosen by the owner: **Minhajur Rihlah** (منهاج الرحلة). Planning doc rewritten: every section =
+>   Minhajur Rukhsah only; extended-game items in one last section "Later: Minhajur Rihlah". Open questions A–H still to answer.
+> - Owner agreed: car choice moves to the palace learner garage (v1.0; menu Garage row goes then), colour to the painting
+>   area (after v1.0; until then a simple colour picker stays). Steering (450°) is fine; more steering options after 1.0.
+> - g6-b = owner's g6-a notes: (1) flashing traffic: instance uniforms dropped entirely (phone GL driver lost / mixed them —
+>   wheels + bodies used 5 slots per car); each traffic car has its own body + lamp ShaderMaterial (CarFX.car_body/car_lamp),
+>   set only on change. (2) first-start disclaimer EN/AR (ui.gd DISC, DISC_V; tick to continue; About in menu + options).
+>   (3) crashes: both cars stop dead (no bounce/slide/spin), traffic car waits with hazards while you are within ~6 m, drives
+>   on 2 s after you back out. (4) pavements: every roundabout has an outer kerb (+ pavement band where a town street meets
+>   it, Ro+0.25..Ro+3.7, matches the Ro+4 wall); junction sides without a rounded corner (T straight side, skew, tight corner)
+>   get straight kerb + pavement (world.gd _side_pts/_side_walk, outline-matched, never inside the junction asphalt) with
+>   kerb physics (corner_depth `sides`). (5) creep 7 km/h kept (owner read it as mph). (6) new shift-by-wire selector
+>   (controls.gd gear_cells/_draw_shifter: round P button + R·N·D track with sliding knob). Plus the new professional menu
+>   (Arabic name in gold, MINHAJUR RUKHSAH, slogan, gold DRIVE button, Garage / Time rows, Settings + About corner, slide-in,
+>   button press give, fade to play) and one theme for all screens; options can open from the menu (state "menu-opts").
+>   Screenshot modes: `godot-play.sh day nobench 640x640 nocache nodes rings|junctions` (aerial audit), `... disclaimer`.
+>   323 tests (+g6b). Phone check wanted: traffic flashing gone? menu/disclaimer look; new selector; crash feel.
+> **STATUS 6 Dec 2026 14:40 — (earlier) (owner's new direction, overrides the "slim v1.0" plan below):**
 > - The game is now **Minhajur Rukhsah** (منهاج الرخصة; slogan "The licence is the beginning, the road is a story.").
 > - **v1.0 = the complete Minhajur Rukhsah**: everything in the planning doc that belongs to the original game (Zone A,
 >   walking, reception, learner garage + keys, courtyard arena, 16 missions, learner record, Fine Relief Office, licence

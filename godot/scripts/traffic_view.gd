@@ -2,7 +2,7 @@ class_name TrafficView
 extends Node3D
 ## v0.85: draws the traffic (Traffic is logic only). One template per car model (PlayerCar in traffic mode: light model,
 ## merged into body + lamps + glass draws, wheels one draw each); each traffic car is a copy that shares the meshes and
-## materials — its colour and lamps are instance uniforms. Taxis get a roof sign.
+## materials — g6-b: except its own body + lamp material (colour / lamps), set only when they change. Taxis get a roof sign.
 
 var tf: Traffic
 var tpl := {}            # look key -> template PlayerCar (hidden)
@@ -46,6 +46,15 @@ func _make(c) -> Dictionary:
 			if (w.pivot as Node3D).name == piv.name:
 				r = float(w.r)
 		wheels.append({"pivot": piv, "spin": piv.get_node("S"), "front": k < 2, "r": r})
+	var bm_mat: ShaderMaterial = null
+	var lm_mat: ShaderMaterial = null
+	if body and body.mesh:
+		for si in body.mesh.get_surface_count():
+			var sm := body.mesh.surface_get_material(si)
+			if sm == CarFX.body():
+				bm_mat = CarFX.car_body(); body.set_surface_override_material(si, bm_mat)
+			elif sm == CarFX.lamp():
+				lm_mat = CarFX.car_lamp(); body.set_surface_override_material(si, lm_mat)
 	if body:
 		body.visibility_range_end = 720.0   # v0.90: kept cars ahead stay drawn into the haze (no pop at 430 m)
 	for w in wheels:
@@ -57,7 +66,13 @@ func _make(c) -> Dictionary:
 		sg.material_override = sign_mat
 		sg.position = Vector3(0, src.size.y + 0.06, 0.15)
 		root.get_node("Body").add_child(sg)
-	return {"root": root, "body": body, "wheels": wheels, "look": c.look, "spin": 0.0, "color": Color(0, 0, 0, 0)}
+	return {"root": root, "body": body, "wheels": wheels, "look": c.look, "spin": 0.0, "color": Color(0, 0, 0, 0),
+		"bmat": bm_mat, "lmat": lm_mat, "lamps": Vector4(-1, -1, -1, -1)}
+
+func _drop(vw: Dictionary) -> void:
+	if vw.bmat:
+		CarFX.forget(vw.bmat)
+	vw.root.queue_free()
 
 func update(delta: float) -> void:
 	if tf == null:
@@ -71,7 +86,7 @@ func update(delta: float) -> void:
 			continue
 		if vw.is_empty() or vw.look != c.look:
 			if not vw.is_empty():
-				vw.root.queue_free()
+				_drop(vw)
 			vw = _make(c)
 			views[c.id] = vw
 		var root: Node3D = vw.root
@@ -80,14 +95,14 @@ func update(delta: float) -> void:
 		root.rotation.y = -c.a
 		var body: MeshInstance3D = vw.body
 		if body:
-			# v0.95 (owner, g5-b: "the whole car blinks and changes colour"): the phone's GL driver can drop an instance
-			# uniform when the view is hidden / shown or re-batched — the paint is set again every frame (one call per car)
-			vw.color = c.color
-			body.set_instance_shader_parameter("paint", c.color)
+			# g6-b (owner: "most cars still flashing"): own materials per car, plain uniforms, set only on a change
+			if vw.color != c.color and vw.bmat:
+				vw.color = c.color
+				(vw.bmat as ShaderMaterial).set_shader_parameter("paint", c.color)
 			var sig: int = tf.signal_of(c)
 			var il := 0.0; var ir := 0.0
 			if blink_on:
-				if sig == 2:
+				if sig == 2 or c.crash_t > 0.0:
 					il = 4.0; ir = 4.0
 				elif sig == -1:
 					il = 4.0
@@ -95,7 +110,10 @@ func update(delta: float) -> void:
 					ir = 4.0
 			var head := 2.2 if (night or dusk) else 0.0
 			var tail := 3.5 if (c.acc < -0.8 or c.v < 0.3) else (1.0 if (night or dusk) else 0.0)
-			body.set_instance_shader_parameter("lamps", Vector4(head, tail, il, ir))
+			var L := Vector4(head, tail, il, ir)
+			if L != vw.lamps and vw.lmat:
+				vw.lamps = L
+				(vw.lmat as ShaderMaterial).set_shader_parameter("lamps", L)
 		vw.spin = float(vw.spin) + c.v * delta
 		for w in vw.wheels:
 			(w.spin as Node3D).rotation.x = -float(vw.spin) / maxf(float(w.r), 0.2)
