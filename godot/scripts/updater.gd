@@ -8,7 +8,7 @@ signal ready_to_apply(build: String)
 signal info(text: String)
 signal new_app(url: String, build: String)
 
-const URL := "https://github.com/Hisanbr/saudi-drive/releases/download/content/manifest.json"
+const URL := "https://github.com/Hisanbr/minhajur-rukhsah-releases/releases/download/content/manifest.json"
 const DIR := "user://update/"
 var busy := false
 var app_build := ""

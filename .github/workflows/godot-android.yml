@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['godot/**', 'data/**', 'models/**', 'audio/**', 'textures/**', 'tools/godot-*.sh', '.github/workflows/godot-android.yml']
+    paths: ['godot/**', 'admin/**', 'data/**', 'models/**', 'audio/**', 'textures/**', 'tools/godot-*.sh', '.github/workflows/godot-android.yml']
 permissions:
   contents: write
 jobs:
@@ -41,7 +41,7 @@ jobs:
       - name: Tests (must all pass)
         run: |
           export GODOT=~/godot-dl/Godot_v${GV}-stable_linux.x86_64
-          sh tools/godot-test.sh data net physics ignition world drive touch car rules routes g2 curves v075 real carlook traffic trafficrules trafficdrive v090 v095sound g5b mapcheck v095 g6b | tee test.log
+          sh tools/godot-test.sh data net physics ignition world drive touch car rules routes g2 curves v075 real carlook traffic trafficrules trafficdrive v090 v095sound g5b mapcheck v095 g6b m1 | tee test.log
           grep -q "RESULT: .* 0 failed" test.log
       - name: Android editor settings
         run: |
@@ -69,29 +69,54 @@ jobs:
           $G --headless --import >/dev/null 2>&1 || true
           $G --headless --export-release "Android" build/RukhsaGodot.apk 2>&1 | tail -30
           ls -la build/RukhsaGodot.apk
-      - name: Publish to the "godot-test" release
-        env: { GH_TOKEN: '${{ github.token }}' }
+      # M1 (7 Dec 2026): everything players download lives in the PUBLIC repo Hisanbr/minhajur-rukhsah-releases (this source
+      # repo goes private). Token: secret RELEASES_TOKEN (fine-grained, that repo only, Contents read+write).
+      - name: Releases repo — admin page + readme (also gives an empty repo its first commit)
+        env: { RT: '${{ secrets.RELEASES_TOKEN }}' }
         run: |
-          gh release view godot-test >/dev/null 2>&1 || gh release create godot-test --prerelease --title "Rukhsa — Godot test build" --notes "Godot test build (G1+). Installs next to the current app. Not the final game."
-          gh release upload godot-test godot/build/RukhsaGodot.apk --clobber
-      - name: Content update (v0.90) — patch over the base app, published to the "content" release
-        env: { GH_TOKEN: '${{ github.token }}' }
+          [ -n "$RT" ] || { echo "::error::secret RELEASES_TOKEN is missing"; exit 1; }
+          git clone -q "https://x-access-token:$RT@github.com/Hisanbr/minhajur-rukhsah-releases.git" /tmp/rel
+          cd /tmp/rel
+          git checkout -q -B main
+          mkdir -p admin && cp $GITHUB_WORKSPACE/admin/index.html admin/index.html
+          touch .nojekyll
+          printf '# Minhajur Rukhsah — downloads\n\nThe game app and its updates (see Releases). Private game: you need a password from the owner.\n' > README.md
+          git add -A
+          if ! git diff --cached --quiet; then
+            git -c user.name="rukhsah-ci" -c user.email="ci@users.noreply.github.com" commit -qm "Admin page + readme ($(grep -oP 'const BUILD := "\K[^"]+' $GITHUB_WORKSPACE/godot/scripts/main.gd))"
+            git push -q origin main
+          fi
+      - name: Publish the app to the releases repo ("app" release)
+        env: { GH_TOKEN: '${{ secrets.RELEASES_TOKEN }}' }
+        run: |
+          REL=Hisanbr/minhajur-rukhsah-releases
+          cp godot/build/RukhsaGodot.apk godot/build/MinhajurRukhsah.apk
+          gh release view app -R $REL >/dev/null 2>&1 || gh release create app -R $REL --target main --title "Minhajur Rukhsah — app" --notes "Install MinhajurRukhsah.apk. After that the game updates itself (small content updates); a new APK is only needed when the game says so."
+          gh release upload app -R $REL godot/build/MinhajurRukhsah.apk --clobber
+      - name: Content update (v0.90) — patch over the base app, published to the releases repo ("content")
+        env: { GH_TOKEN: '${{ secrets.RELEASES_TOKEN }}' }
         run: |
           G=~/godot-dl/Godot_v${GV}-stable_linux.x86_64
           B=$(cat godot/update-base.txt); BUILD=$(grep -oP 'const BUILD := "\K[^"]+' godot/scripts/main.gd)
-          REPO=${{ github.repository }}
-          gh release view content >/dev/null 2>&1 || gh release create content --prerelease --title "Rukhsa — content updates" --notes "Content updates the Godot app downloads by itself (manifest.json + patch .pck files)."
+          REL=Hisanbr/minhajur-rukhsah-releases
+          gh release view content -R $REL >/dev/null 2>&1 || gh release create content -R $REL --target main --prerelease --title "Content updates" --notes "Content updates the app downloads by itself (manifest.json + patch .pck files)."
           cd godot
-          if gh release download content -p "base-$B.pck" -D build >/dev/null 2>&1; then
+          if gh release download content -R $REL -p "base-$B.pck" -D build >/dev/null 2>&1; then
             $G --headless --export-patch "Android" build/patch-$BUILD.pck --patches build/base-$B.pck 2>&1 | tail -5
             SIZE=$(stat -c%s build/patch-$BUILD.pck); MD5=$(md5sum build/patch-$BUILD.pck | cut -d' ' -f1)
-            gh release upload content build/patch-$BUILD.pck --clobber
-            PATCH="https://github.com/$REPO/releases/download/content/patch-$BUILD.pck"
+            gh release upload content -R $REL build/patch-$BUILD.pck --clobber
+            PATCH="https://github.com/$REL/releases/download/content/patch-$BUILD.pck"
           else
             $G --headless --export-pack "Android" build/base-$B.pck 2>&1 | tail -5
-            gh release upload content build/base-$B.pck --clobber
+            gh release upload content -R $REL build/base-$B.pck --clobber
             PATCH=""; SIZE=0; MD5=""
           fi
-          printf '{"base": %s, "build": "%s", "patch": "%s", "size": %s, "md5": "%s", "apk": "https://github.com/%s/releases/tag/godot-test"}\n' "$B" "$BUILD" "$PATCH" "$SIZE" "$MD5" "$REPO" > build/manifest.json
+          printf '{"base": %s, "build": "%s", "patch": "%s", "size": %s, "md5": "%s", "apk": "https://github.com/%s/releases/tag/app"}\n' "$B" "$BUILD" "$PATCH" "$SIZE" "$MD5" "$REL" > build/manifest.json
           cat build/manifest.json
-          gh release upload content build/manifest.json --clobber
+          gh release upload content -R $REL build/manifest.json --clobber
+      - name: Bridge for apps from before M1 (they read this repo's manifest; only until this repo goes private)
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          B=$(cat godot/update-base.txt); BUILD=$(grep -oP 'const BUILD := "\K[^"]+' godot/scripts/main.gd)
+          printf '{"base": %s, "build": "%s", "patch": "", "size": 0, "md5": "", "apk": "https://github.com/Hisanbr/minhajur-rukhsah-releases/releases/tag/app"}\n' "$B" "$BUILD" > /tmp/manifest.json
+          gh release upload content /tmp/manifest.json --clobber || true

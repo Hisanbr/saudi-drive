@@ -4,7 +4,7 @@ extends Node3D
 ## The loop runs like the web game's v0.35: each frame n = ceil(frameDt / STEP) equal physics steps (each <= 1/90 s),
 ## so every frame shows the true state (no judder).
 
-const BUILD := "g6-b"
+const BUILD := "g7-a"
 const STEP := 1.0 / 90.0
 const QUALITY := [   # 3D picture height in pixels (the screen's own size at most), fog / view distance, sun shadows (PC only)
 	{"name": "high", "h": 1080, "fog": 700.0, "shadow": true, "sd": 90.0},
@@ -81,6 +81,7 @@ func _ready() -> void:
 	ctl.tapped.connect(_on_tap)
 	ui = UI.new(); ui.build_label = BUILD; add_child(ui)
 	ui.action.connect(_on_action)
+	_cloud_setup()
 	aids = MeshInstance3D.new(); aids.mesh = aids_mesh
 	var am := StandardMaterial3D.new(); am.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; am.vertex_color_use_as_albedo = true
 	am.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; am.no_depth_test = false
@@ -89,6 +90,8 @@ func _ready() -> void:
 	state = "menu"
 	ctl.visible = false
 	ui.show_menu(str(G.car().get("name", "")), int(G.SET.get("color", 0)), G.SET.get("time", "day"))
+	if gate_on() and not cloud.unlocked() or cloud.status() == "off":   # M1: password per phone (shown under the disclaimer)
+		ui.show_access(cloud)
 	if ui.disclaimer_needed() and not G.testing:   # g6-b: first start (or new text): read and acknowledge
 		ui.show_disclaimer(true)
 	ui.set_loading(0.05)
@@ -183,6 +186,8 @@ func _make_car() -> void:
 	snd.queue_free(); snd = EngineAudio.new(); add_child(snd); snd.setup(cdata); snd.on = G.SET.get("snd", true)
 	ctl.sim = drive.sim
 	drive.crashed.connect(func(kmh):
+		if not drv.is_empty():
+			drv.crashes += 1
 		snd.play("thump", clampf(-8.0 + kmh / 4.0, -8.0, 2.0)); snd.play("impact", clampf(-14.0 + kmh / 3.0, -14.0, -2.0))
 		_vibrate(120 if kmh > 8.0 else 40))
 	if traffic:
@@ -224,6 +229,9 @@ func _menu(locked_name := "", silhouette := "") -> void:
 	ui.show_menu(("Locked · " + locked_name) if locked_name != "" else str(G.car().get("name", "")), int(G.SET.get("color", 0)), G.SET.get("time", "day"))
 
 func _start() -> void:
+	if gate_on() and not cloud.unlocked():
+		ui.show_access(cloud); return
+	_drive_end()
 	state = "play"
 	ui.show_play()
 	ctl.visible = true
@@ -278,6 +286,8 @@ func _step(dt: float) -> void:
 	ctl.step_keys(dt)
 	var sim := drive.sim
 	drive.rules.clean_tick(sim.v * dt)
+	if state == "play" and not pilot_on and not drv.is_empty():
+		drv.secs += dt; drv.m += absf(sim.v) * dt
 	# steering (web physics(): wheel return, tilt, buttons that build up)
 	if G.SET.get("ctl", "wheel") == "tilt":
 		_tilt_read()
@@ -711,6 +721,10 @@ func _on_tap(what: String, arg) -> void:
 func _notification(what: int) -> void:
 	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_GO_BACK_REQUEST] and drive:
 		drive.rules.save_carry()
+	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED] and drive and not drv.is_empty():
+		_drive_end(); _drive_begin()   # the phone may close the app in the background: keep what was driven so far
+	if what == NOTIFICATION_APPLICATION_RESUMED and cloud:
+		cloud.check_in()
 
 func _toggle_pause() -> void:
 	if state == "play":
@@ -769,6 +783,7 @@ func _on_action(name: String, arg) -> void:
 			state = "summary"; ui.pause.visible = false; ctl.visible = false; ctl.release_all()
 			drive.sim.v = 0.0; drive.sim.engine = false; drive.sim.park = true; drive.sim.sel = "P"; drive.sim.gear = 0
 			drive.rules.save_carry()
+			_drive_end()
 			ui.show_summary(drive.rules.RUN, drive.rules.total_min(), drive.rules.total_max())
 		"fines-clear":
 			# g5-b: until the economy (paying fines) arrives, the saved fines can be cleared by hand
@@ -784,7 +799,7 @@ func _on_action(name: String, arg) -> void:
 			if state == "play":
 				state = "map"; ctl.release_all()
 				ui.mapper.open_at(Vector2(drive.sim.x, drive.sim.y), drive.sim.a, route_pts)
-		"menu": _menu(); _offer_update()
+		"menu": _drive_end(); _menu(); _offer_update(); cloud.check_in()
 		"update-check":
 			if upd:
 				upd.check(true)
@@ -1144,3 +1159,62 @@ func _round_d(d: float) -> int:
 
 func _km(m: float) -> String:
 	return "%.1f km to go" % (m / 1000.0) if m >= 1000.0 else "%d m to go" % roundi(m)
+
+# ---------------------------------------------------------------- M1 access + learner record (scripts/cloud.gd)
+var cloud: Cloud
+var drv := {}   # the drive going on now: start time, seconds, metres, crashes
+
+## the password screen is for the phone app (and a desktop run with "-- cloud"); tests and dev runs skip it
+func gate_on() -> bool:
+	return not G.testing and (not G.version().is_empty() or OS.get_cmdline_user_args().has("cloud"))
+
+func _cloud_setup() -> void:
+	cloud = Cloud.new(); cloud.build = G.build(BUILD); add_child(cloud)
+	if OS.get_cmdline_user_args().has("emu"):
+		cloud.emu = "127.0.0.1"
+	cloud.status_changed.connect(func(st: String):
+		if st == "ok":
+			ui.hide_access()
+			_fresh_record_note()
+		elif gate_on() or st == "off":
+			if state == "play":
+				_drive_end(); _menu()
+			ui.show_access(cloud))
+	if not G.testing:
+		cloud.check_in()
+
+## M1: the learner record starts fresh with the accounts — old saved fines are cleared once, with a message
+func _fresh_record_note() -> void:
+	var c: Dictionary = G.career()
+	if G.testing or c.get("m1", false):
+		return
+	var had := int(c.get("debtMin", 0))
+	c.m1 = true; c.debtMin = 0; c.debtMax = 0; G.save_career()
+	if drive:
+		drive.rules.carry = {"min": 0, "max": 0}
+	if had > 0:
+		ui.show_result("A fresh start", "Your learner record starts today, with your account. The old saved fines (SAR %s) are cleared." % UI.sar(had))
+
+func _drive_begin() -> void:
+	drv = {"at": int(Time.get_unix_time_from_system()), "secs": 0.0, "m": 0.0, "crashes": 0}
+
+## the drive ends (End drive, Main menu, Drive again, the app closing): it goes into the diary and uploads when online
+func _drive_end() -> void:
+	if drv.is_empty():
+		_drive_begin(); return
+	var d := drv
+	_drive_begin()
+	if d.secs < 20.0 and d.m < 50.0:   # sat in the car, nothing driven
+		return
+	var R := drive.rules.RUN
+	var fines := []
+	var sar := 0
+	for f in R.fines:
+		fines.append({"k": str(f.get("key", "")), "sar": int(f.get("min", 0))}); sar += int(f.get("min", 0))
+	var mistakes := []
+	for m in R.mistakes:
+		mistakes.append(str(m.get("key", "")))
+	cloud.add_drive({"at": d.at, "secs": int(d.secs), "km": snappedf(d.m / 1000.0, 0.01), "sar": sar, "fines": fines.slice(0, 150),
+		"mistakes": mistakes.slice(0, 300), "good": int(R.get("good", 0)), "crashes": int(d.crashes), "map": str(G.SET.get("map", "real")),
+		"mode": "free", "build": G.build(BUILD)})
+	cloud.sync()

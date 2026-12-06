@@ -1,0 +1,75 @@
+rules_version = '2';
+// Minhajur Rukhsah — Firestore security rules (M1). Free Spark plan: no server code, so every check lives here.
+// Paste into Firebase console → Databases & Storage → Firestore Database → Rules → Publish.
+// Tests: firebase/test/rules.test.mjs (run against the emulator, see firebase/README.md).
+//
+//   phones/{pid}                 a phone's ID (6 letters/digits) → its anonymous uid. Made by the game on first start.
+//   invites/{sha256(password)}   a password the owner made for ONE phone (uid). Only that phone can read it.
+//   players/{uid}                an account: made by the phone once it has a valid password; the owner can switch it off.
+//   players/{uid}/drives/{id}    the learner record, one document per drive; create-only, so a double upload counts once.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function admin() {
+      return signedIn() && request.auth.token.email == 'OWNER_EMAIL'
+        && request.auth.token.email_verified == true
+        && request.auth.token.firebase.sign_in_provider == 'google.com';
+    }
+    function me(uid) { return signedIn() && request.auth.uid == uid; }
+    function str(v, n) { return v is string && v.size() > 0 && v.size() <= n; }
+    function num(v, lo, hi) { return (v is int || v is float) && v >= lo && v <= hi; }
+
+    match /phones/{pid} {
+      allow get: if admin() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow list, update, delete: if admin();
+      allow create: if signedIn() && pid.matches('^[A-Z2-9]{6}$')
+        && request.resource.data.keys().hasOnly(['uid', 'at', 'build'])
+        && request.resource.data.uid == request.auth.uid
+        && num(request.resource.data.at, 0, 4102444800)
+        && str(request.resource.data.build, 20);
+    }
+
+    match /invites/{hash} {
+      allow get: if admin() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow list, create, update, delete: if admin();
+    }
+
+    match /players/{uid} {
+      allow get: if admin() || me(uid);
+      allow list, delete: if admin();
+      // the owner can change anything (switch off, name, licence later)
+      allow update: if admin()
+        // the player may only touch "last seen" and the build it runs
+        || (me(uid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seen', 'build'])
+            && num(request.resource.data.seen, 0, 4102444800) && str(request.resource.data.build, 20));
+      allow create: if admin() || (me(uid)
+        && request.resource.data.keys().hasOnly(['name', 'pid', 'invite', 'active', 'joined', 'seen', 'build'])
+        && request.resource.data.active == true
+        && exists(/databases/$(database)/documents/invites/$(request.resource.data.invite))
+        && get(/databases/$(database)/documents/invites/$(request.resource.data.invite)).data.uid == uid
+        && get(/databases/$(database)/documents/invites/$(request.resource.data.invite)).data.name == request.resource.data.name
+        && get(/databases/$(database)/documents/invites/$(request.resource.data.invite)).data.pid == request.resource.data.pid
+        && num(request.resource.data.joined, 0, 4102444800)
+        && num(request.resource.data.seen, 0, 4102444800) && str(request.resource.data.build, 20));
+
+      match /drives/{did} {
+        allow read: if admin() || me(uid);
+        allow update, delete: if admin();
+        // caps: one drive is at most 6 h and 600 km; lists are capped so nobody can fill the free quota
+        allow create: if me(uid) && did.matches('^[A-Za-z0-9_-]{8,40}$')
+          && get(/databases/$(database)/documents/players/$(uid)).data.active == true
+          && request.resource.data.keys().hasOnly(['at', 'secs', 'km', 'sar', 'fines', 'mistakes', 'good', 'crashes', 'map', 'mode', 'build'])
+          && num(request.resource.data.at, 0, 4102444800)
+          && num(request.resource.data.secs, 0, 21600)
+          && num(request.resource.data.km, 0, 600)
+          && num(request.resource.data.sar, 0, 2000000)
+          && request.resource.data.fines is list && request.resource.data.fines.size() <= 150
+          && request.resource.data.mistakes is list && request.resource.data.mistakes.size() <= 300
+          && num(request.resource.data.good, 0, 5000)
+          && num(request.resource.data.crashes, 0, 1000)
+          && str(request.resource.data.map, 20) && str(request.resource.data.mode, 20) && str(request.resource.data.build, 20);
+      }
+    }
+  }
+}

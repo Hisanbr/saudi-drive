@@ -19,6 +19,22 @@ func _ready() -> void:
 	while not main._ready_done and guard0 < 3000:
 		await get_tree().process_frame; guard0 += 1
 	await _shot("menu")
+	if args.has("access"):   # M1: the password screen (waiting, switched off, no internet)
+		DirAccess.make_dir_recursive_absolute("user://shot/")
+		var c := Cloud.new("user://shot/"); c.st = {"pid": "K7Q2M9", "uid": "u", "pid_ok": true}; add_child(c)
+		main.ui.show_access(c)
+		for i in 20:
+			await get_tree().process_frame
+		await _shot("access-wait")
+		c.st.ok = true; c.st.off = true; c._access_test_emit()
+		for i in 20:
+			await get_tree().process_frame
+		await _shot("access-off")
+		main.ui._access_redraw("new", "No connection. Connect to the internet once to get your Phone ID.")
+		for i in 20:
+			await get_tree().process_frame
+		await _shot("access-offline")
+		get_tree().quit(); return
 	if args.has("disclaimer"):
 		for i in 30:
 			await get_tree().process_frame

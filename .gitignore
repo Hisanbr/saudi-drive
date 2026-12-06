@@ -14,3 +14,5 @@ __pycache__/
 node_modules
 godot/version.json
 godot/tests/_timing*.gd
+firebase/node_modules
+firebase/*.log

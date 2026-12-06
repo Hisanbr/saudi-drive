@@ -20,7 +20,7 @@ func _initialize() -> void:
 		names = ["data", "net"]
 	for n in names:
 		print("== ", n)
-		call("t_" + n)
+		await call("t_" + n)
 	print("RESULT: %d passed, %d failed" % [passed, failed])
 	quit(1 if failed else 0)
 
@@ -1485,3 +1485,100 @@ func t_g6b() -> void:
 	ok(ui.drive_btn != null and ui.menu.find_children("*", "Button", true, false).size() >= 6, "new menu: Drive, garage arrows, colours, time, Settings, About")
 	ui.queue_free()
 
+
+# ---------------------------------------------------------------- M1 access + learner record
+## offline parts (CI): password normalising, Firestore value encoding, the diary, the gate, the access screen
+func t_m1() -> void:
+	ok(Cloud.norm_password(" abcd-efgh ") == "ABCDEFGH" and Cloud.pw_hash("ABCD EFGH") == Cloud.pw_hash("abcd-efgh"), "password: case, spaces and dashes don't matter")
+	ok(Cloud.pw_hash("ABCDEFGH") == "ABCDEFGH".sha256_text(), "password stored only as its SHA-256")
+	var rec := {"at": 1765000000, "km": 4.25, "fines": [{"k": "speed", "sar": 300}], "mistakes": ["signal"], "ok": true, "map": "real"}
+	var back := Cloud.unfields(JSON.parse_string(JSON.stringify(Cloud.fields(rec))))
+	ok(back.at == 1765000000 and is_equal_approx(back.km, 4.25) and back.fines[0].k == "speed" and back.fines[0].sar == 300 and back.mistakes == ["signal"] and back.ok == true, "Firestore values: ints, floats, lists, maps round-trip")
+	var d := "user://t_m1/"
+	DirAccess.make_dir_recursive_absolute(d)
+	for f in ["cloud.json", "journal.json"]:
+		DirAccess.remove_absolute(d + f)
+	var c := Cloud.new(d); root.add_child(c)
+	ok(c.status() == "new" and not c.unlocked(), "a new phone starts locked, without a Phone ID")
+	c.add_drive({"at": 1, "secs": 60, "km": 1.0})
+	c.add_drive({"at": 2, "secs": 60, "km": 1.0})
+	ok(c.journal.size() == 2 and str(c.journal[0].id) != str(c.journal[1].id), "drives go into the diary, each with its own id")
+	var c2 := Cloud.new(d)
+	ok(c2.journal.size() == 2, "the diary survives a restart (offline drives wait for the internet)")
+	c2.free(); c.queue_free()
+	var m: Node = load("res://scripts/main.gd").new()
+	ok(not m.gate_on(), "tests and desktop dev runs skip the password screen; the phone app (version.json) shows it")
+	m.free()
+	var src := FileAccess.get_file_as_string("res://scripts/main.gd")
+	ok(src.contains("if gate_on() and not cloud.unlocked():\n\t\tui.show_access(cloud); return"), "DRIVE is blocked until this phone has its password")
+	ok(src.contains('"menu": _drive_end()') and src.contains("_drive_end()\n\t\t\tui.show_summary"), "End drive and Main menu put the drive into the record")
+	var ui := UI.new(); root.add_child(ui)
+	await process_frame
+	var c3 := Cloud.new(d); c3.st = {"pid": "K7Q2M9", "uid": "u", "pid_ok": true}; root.add_child(c3)
+	ui.show_access(c3)
+	await process_frame
+	ok(ui.access_box != null and ui.access_box.find_child("pid", true, false).text == "K7Q 2M9" and ui.access_box.find_child("pw", true, false) != null, "access screen: Phone ID 'K7Q 2M9' + password box")
+	c3.st.ok = true; c3.st.off = true; c3._access_test_emit()
+	await process_frame
+	ok(ui.access_box != null and ui.access_box.find_child("pw", true, false) == null, "switched off: no password box, 'Check again'")
+	c3.st.off = false; c3._access_test_emit()
+	await process_frame
+	ok(ui.access_box == null, "unlocked: the access screen goes away")
+	ui.queue_free(); c3.queue_free()
+
+## against the local Firebase emulators (firebase/README.md): the whole flow the owner and a nephew go through
+func _emu(method: int, path: String, body = null) -> Dictionary:   # the owner's admin page, as the emulator's "owner"
+	var h := HTTPRequest.new(); root.add_child(h)
+	h.request("http://127.0.0.1:8080/v1/projects/%s/databases/(default)/documents/%s" % [Cloud.PROJECT, path], ["Content-Type: application/json", "Authorization: Bearer owner"], method, JSON.stringify(body) if body != null else "")
+	var r: Array = await h.request_completed
+	h.queue_free()
+	var dd = JSON.parse_string((r[3] as PackedByteArray).get_string_from_utf8())
+	return {"code": int(r[1]), "data": dd if dd is Dictionary else {}}
+
+func t_cloud() -> void:
+	var d := "user://t_cloud/"
+	DirAccess.make_dir_recursive_absolute(d)
+	for f in ["cloud.json", "journal.json"]:
+		DirAccess.remove_absolute(d + f)
+	var c := Cloud.new(d); c.emu = "127.0.0.1"; c.build = "g7-a"; root.add_child(c)
+	ok(await c.ensure_phone() and c.status() == "wait" and str(c.st.pid).length() == 6, "first start online: signed in, Phone ID %s registered" % c.phone_id())
+	var ph := await _emu(HTTPClient.METHOD_GET, "phones/" + c.st.pid)
+	ok(ph.code == 200 and Cloud.unfields(ph.data.fields).uid == c.st.uid, "the admin page finds the phone's uid by its Phone ID")
+	ok(await c.redeem("ZZZZ-ZZZZ") != "" and not c.unlocked(), "a wrong password is refused")
+	var pw := "HK7P-Q2MX"
+	var inv := await _emu(HTTPClient.METHOD_POST, "invites?documentId=" + Cloud.pw_hash(pw), {"fields": Cloud.fields({"uid": c.st.uid, "name": "Ahmad", "pid": c.st.pid, "at": 1765000000})})
+	ok(inv.code == 200, "owner makes a password for this phone")
+	ok(await c.redeem(" hk7p q2mx ") == "" and c.unlocked() and c.st.name == "Ahmad", "the player types it once → unlocked as Ahmad")
+	# offline drive, synced later
+	c.fs_port = 1
+	c.add_drive({"at": 1765000100, "secs": 300, "km": 2.5, "sar": 0, "fines": [], "mistakes": [], "good": 2, "crashes": 0, "map": "real", "mode": "free", "build": "g7-a"})
+	ok(await c.sync() == 0 and c.journal.size() == 1, "offline: the drive waits in the diary")
+	c.fs_port = 8080
+	var keep: Dictionary = c.journal[0].duplicate()
+	ok(await c.sync() == 1 and c.journal.is_empty(), "back online: the drive uploads")
+	c.add_drive(keep)   # the same drive again (an answer lost on the way, then sent twice)
+	ok(await c.sync() == 1 and c.journal.is_empty(), "a double upload leaves the diary")
+	var lst := await _emu(HTTPClient.METHOD_GET, "players/%s/drives" % c.st.uid)
+	ok(lst.data.get("documents", []).size() == 1, "…and counts once on the server (%d drive)" % lst.data.get("documents", []).size())
+	c.add_drive({"at": 1765000200, "secs": 99999, "km": 9999.0, "sar": 0, "fines": [], "mistakes": [], "good": 0, "crashes": 0, "map": "real", "mode": "free", "build": "g7-a"})
+	await c.sync()
+	ok(c.journal.is_empty(), "an impossible record (9999 km) is refused by the rules and dropped, not stuck forever")
+	# the owner switches the player off
+	await _emu(HTTPClient.METHOD_PATCH, "players/%s?updateMask.fieldPaths=active" % c.st.uid, {"fields": Cloud.fields({"active": false})})
+	await c.check_in()
+	ok(c.status() == "off" and not c.unlocked(), "switched off by the owner → locked at the next check")
+	c.add_drive(keep.merged({"id": "dkeptwhileoff1"}, true))
+	await c.sync()
+	ok(c.journal.size() == 1, "switched off: drives stay on the phone")
+	await _emu(HTTPClient.METHOD_PATCH, "players/%s?updateMask.fieldPaths=active" % c.st.uid, {"fields": Cloud.fields({"active": true})})
+	await c.check_in()
+	ok(c.unlocked() and c.journal.is_empty(), "switched on again → unlocked, waiting drives upload")
+	var c2 := Cloud.new(d); c2.emu = "127.0.0.1"; root.add_child(c2)
+	ok(c2.unlocked() and c2.st.pid == c.st.pid, "after a restart: still unlocked, same Phone ID (also offline)")
+	ok(await c2._auth(), "the saved sign-in refreshes")
+	# deleted by the owner → back to the Phone ID screen
+	await _emu(HTTPClient.METHOD_DELETE, "players/" + c.st.uid)
+	await c2.check_in()
+	ok(c2.status() == "wait", "account deleted by the owner → asks for a password again")
+	ok((await _emu(HTTPClient.METHOD_GET, "phones/" + c.st.pid)).code == 200, "…and its Phone ID is back on the admin page's waiting list")
+	c.queue_free(); c2.queue_free()

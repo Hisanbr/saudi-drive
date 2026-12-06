@@ -1472,3 +1472,108 @@ func show_disclaimer(required: bool, lang := "") -> void:
 		pc.position = (vw - pc.size) / 2.0
 		box.modulate.a = 0.0
 		var tw2 := box.create_tween(); tw2.tween_property(box, "modulate:a", 1.0, 0.25)
+
+# ---------------------------------------------------------------- M1 access (password per phone, scripts/cloud.gd)
+## Full-screen box over the menu until this phone has its password. Shows the Phone ID to send to the owner, a box for the
+## password, and "switched off" when the owner has paused the account. Sits high on the screen (the keyboard comes up).
+var access_box: Control = null
+var _access_cloud: Cloud = null
+
+func hide_access() -> void:
+	if access_box and is_instance_valid(access_box):
+		var b := access_box
+		var tw := b.create_tween(); tw.tween_property(b, "modulate:a", 0.0, 0.2); tw.tween_callback(b.queue_free)
+	access_box = null
+
+func show_access(cloud: Cloud) -> void:
+	_access_cloud = cloud
+	if not cloud.status_changed.is_connected(_access_redraw):
+		cloud.status_changed.connect(_access_redraw)
+	_access_redraw(cloud.status())
+	if cloud.status() == "new":
+		_access_fetch()
+
+func _access_fetch() -> void:
+	var ok := await _access_cloud.ensure_phone()
+	if not ok and access_box and is_instance_valid(access_box):
+		_access_redraw("new", "No connection. Connect to the internet once to get your Phone ID." if not _access_cloud.online else "The server did not answer (%s)." % _access_cloud.last_error)
+
+func _access_redraw(st: String, note := "") -> void:
+	if st == "ok":
+		hide_access(); return
+	var cloud := _access_cloud
+	if access_box and is_instance_valid(access_box):
+		access_box.queue_free()
+	var vw := get_viewport().get_visible_rect().size if get_viewport() else Vector2(844, 390)
+	var kk := clampf(minf(vw.y / 390.0, vw.x / 844.0), 0.7, 2.2)
+	var box := Control.new(); box.name = "access"; box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); box.mouse_filter = Control.MOUSE_FILTER_STOP
+	access_box = box
+	var dim := ColorRect.new(); dim.color = Color(0.01, 0.04, 0.02, 0.9); dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); box.add_child(dim)
+	var pc := PanelContainer.new()
+	var sb := _sbox(Color(0.035, 0.1, 0.065, 0.98), Color(GOLD, 0.45), int(14 * kk)); sb.set_content_margin_all(18 * kk)
+	pc.add_theme_stylebox_override("panel", sb)
+	var W := minf(vw.x * 0.7, 620 * kk)
+	pc.custom_minimum_size = Vector2(W, 0)
+	box.add_child(pc)
+	var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", int(8 * kk)); pc.add_child(vb)
+	var t := Label.new(); t.add_theme_font_size_override("font_size", int(19 * kk)); t.add_theme_color_override("font_color", GOLD)
+	t.text = "Access paused" if st == "off" else "Player access"
+	vb.add_child(t)
+	var rule := ColorRect.new(); rule.color = Color(GOLD, 0.5); rule.custom_minimum_size = Vector2(0, 1); vb.add_child(rule)
+	var txt := Label.new(); txt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; txt.custom_minimum_size = Vector2(W - 40 * kk, 0)
+	txt.add_theme_font_size_override("font_size", int(13 * kk)); vb.add_child(txt)
+	var msg := Label.new(); msg.name = "msg"; msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; msg.custom_minimum_size = Vector2(W - 40 * kk, 0)
+	msg.add_theme_font_size_override("font_size", int(12 * kk)); msg.add_theme_color_override("font_color", Color(1.0, 0.62, 0.55)); msg.text = note
+	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", int(10 * kk))
+	var gold_btn := func(label: String) -> Button:
+		var b := Button.new(); b.text = label; b.custom_minimum_size = Vector2(130 * kk, 38 * kk)
+		b.add_theme_stylebox_override("normal", _sbox(Color(GOLD, 0.95), Color(1, 0.92, 0.7), int(10 * kk)))
+		b.add_theme_stylebox_override("hover", _sbox(Color(0.93, 0.81, 0.5), Color(1, 0.95, 0.8), int(10 * kk)))
+		b.add_theme_stylebox_override("pressed", _sbox(Color(0.78, 0.64, 0.32), Color(1, 0.9, 0.6), int(10 * kk)))
+		b.add_theme_stylebox_override("disabled", _sbox(Color(0.1, 0.16, 0.12, 0.85), Color(GOLD, 0.25), int(10 * kk)))
+		for k in ["font_color", "font_hover_color", "font_pressed_color"]:
+			b.add_theme_color_override(k, Color(0.07, 0.12, 0.08))
+		_give(b)
+		return b
+	if st == "new":
+		txt.text = "Minhajur Rukhsah is played by invitation. This phone first gets its own Phone ID…" if note == "" else "Minhajur Rukhsah is played by invitation. This phone needs its own Phone ID."
+		if note != "":
+			var rb: Button = gold_btn.call("Try again")
+			rb.pressed.connect(func(): msg.text = "Connecting…"; _access_fetch())
+			row.add_child(rb)
+	else:
+		var idl := HBoxContainer.new(); idl.add_theme_constant_override("separation", int(12 * kk))
+		var cap := Label.new(); cap.text = "Phone ID"; cap.add_theme_font_size_override("font_size", int(13 * kk)); cap.modulate.a = 0.7
+		var pid := Label.new(); pid.name = "pid"; pid.text = cloud.phone_id(); pid.add_theme_font_size_override("font_size", int(30 * kk)); pid.add_theme_color_override("font_color", GOLD)
+		var cp := Button.new(); cp.text = "Copy"; cp.pressed.connect(func(): DisplayServer.clipboard_set(cloud.phone_id().replace(" ", "")); cp.text = "Copied ✓")
+		cp.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		idl.add_child(cap); idl.add_child(pid); idl.add_child(cp)
+		if st == "off":
+			txt.text = "Mamu has paused the game on this phone. Ask him, then tap Check again."
+			vb.add_child(idl)
+			var cb: Button = gold_btn.call("Check again")
+			cb.pressed.connect(func(): msg.text = "Checking…"; await cloud.check_in(); if is_instance_valid(msg): msg.text = "Still paused." if cloud.status() == "off" else "")
+			row.add_child(cb)
+		else:
+			txt.text = "Send this Phone ID to Mamu. He makes a password for this phone only. Type it here once:"
+			vb.add_child(idl)
+			var le := LineEdit.new(); le.name = "pw"; le.placeholder_text = "Password (like ABCD-EFGH)"; le.custom_minimum_size = Vector2(230 * kk, 38 * kk)
+			le.add_theme_font_size_override("font_size", int(16 * kk)); le.max_length = 20
+			le.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_DEFAULT
+			var ub: Button = gold_btn.call("Unlock")
+			var go := func():
+				ub.disabled = true; msg.add_theme_color_override("font_color", Color(1, 1, 1, 0.8)); msg.text = "Checking…"
+				var err: String = await cloud.redeem(le.text)
+				if is_instance_valid(msg):
+					ub.disabled = false; msg.add_theme_color_override("font_color", Color(1.0, 0.62, 0.55)); msg.text = err
+			ub.pressed.connect(go)
+			le.text_submitted.connect(func(_t): go.call())
+			row.add_child(le); row.add_child(ub)
+	vb.add_child(row)
+	vb.add_child(msg)
+	root.add_child(box)
+	if disc_box and is_instance_valid(disc_box):   # the disclaimer stays on top until it is acknowledged
+		root.move_child(box, disc_box.get_index())
+	await get_tree().process_frame
+	if is_instance_valid(pc):
+		pc.position = Vector2((vw.x - pc.size.x) / 2.0, maxf(12.0, vw.y * 0.06))

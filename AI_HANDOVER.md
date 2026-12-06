@@ -52,6 +52,9 @@ Coordinates are x = east and y = north, in metres. Heading 0 = north, turning cl
   Next chat: owner picks the extended game's name → rewrite the doc (original only, extended in one last section) → open
   questions A–H → M1 on his go. g6-a phone check still pending (road spots, steering 450°, traffic blink, start near town, menu).
 
+- **6 Dec 2026 night: M1 (g7-a, base 10)** — Firebase accounts (password per phone), learner record sync, admin page, releases
+  repo. `godot/scripts/cloud.gd`, `firebase/`, `admin/`. See `docs/HANDOVER.md` top box.
+
 ## 4. Design decisions and restrictions (do not change without the owner)
 - **Numbers live in data, never in GDScript.** Add tuning to `js/tuning.js` and run `node tools/build.js`.
 - Being responsive matters more than being realistic. Pop-ups never cover the road. The HUD style is fixed: dark glass panels, an 8 px grid and 12 px corners.

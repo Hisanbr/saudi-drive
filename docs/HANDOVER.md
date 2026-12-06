@@ -2,7 +2,22 @@
 
 > ## ROAD TO v1.0 (owner approved 4 Dec 2026, **standing approval** for all steps: push to main, Android builds, doc updates, OSM file + Drive sounds when needed)
 > New chat: say **"Continue Rukhsa"** → read this box and AI_HANDOVER.md, then **do NOT start working**: give the owner a short status + the plan for the next step and **wait** — the owner discusses first and then says when to start (owner rule, 4 Dec 2026).
-> **STATUS 6 Dec 2026 (evening) — NEXT CHAT START HERE: M1 "Access + admin" (≈1.5 steps). Owner gave the go.**
+> **STATUS 6 Dec 2026 (night) — M1 "Access + admin" built (build g7-a, base 10 = one new APK).**
+> - Game: `scripts/cloud.gd` (Firebase REST, no plugin): anonymous sign-in, Phone ID (6 chars) → owner's password per phone
+>   (`invites/{sha256}`) → `players/{uid}`; password screen `ui.show_access` (gate only in the phone app: `main.gate_on()`);
+>   every drive → diary `user://journal.json` → `players/{uid}/drives/{id}` (create-only = double upload counts once; caps
+>   in rules); owner's switch-off checked at each online start; old saved fines cleared once ("A fresh start").
+> - Rules `firebase/firestore.rules` (owner email in `admin()`; the OWNER pastes them in the console — Claude has no key),
+>   tests: `firebase/test/rules.test.mjs` (45), `admin.test.mjs` (page end to end, Chrome), Godot `cloud` (emulator,
+>   local only) + `m1` (CI). See `firebase/README.md`. 336 Godot tests.
+> - Admin page `admin/index.html` → CI copies it to the releases repo → https://hisanbr.github.io/minhajur-rukhsah-releases/admin/
+>   (owner: Pages on that repo + `hisanbr.github.io` in Firebase authorized domains). Passwords, waiting phones, players
+>   with record (drives, km, h, fines, mistakes, crashes, last drives), switch off/on, delete.
+> - CI publishes the APK (`app` release: MinhajurRukhsah.apk) and content patches/manifest to **Hisanbr/minhajur-rukhsah-releases**
+>   with secret RELEASES_TOKEN; updater URL changed there; a bridge manifest in this repo's `content` release tells old apps
+>   to install the new APK. **Make this repo private only after the new APK is installed and a patch arrived from the new repo.**
+> - Mentor lines (40, EN, file names): https://claude.ai/artifact/Jn8NZvwJj5fpqXP7RN3fny
+> **(earlier) STATUS 6 Dec 2026 (evening) — M1 "Access + admin" (≈1.5 steps). Owner gave the go.**
 > Planning doc (claude.ai/artifact/YXr2aXc1kBUSPZEWCdMnJk) is current: B–H answered, decisions, roadmap. Phone check of
 > g6-b not done yet and NOT needed before M1 (fix whatever it finds in a later step).
 > Owner decisions (6 Dec evening):

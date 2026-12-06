@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Minhajur Rukhsah · Admin</title>
+<style>
+  :root { --bg:#0b2216; --panel:#10301f; --line:#2a4a36; --gold:#e0bf6b; --txt:#eef3ee; --dim:#9fb5a6; --red:#ff8a7a; --ok:#8fe0a6; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--txt); font:15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display:flex; align-items:center; gap:10px; padding:14px 16px; border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--bg); z-index:2; }
+  header h1 { font-size:17px; margin:0; color:var(--gold); font-weight:600; flex:1; }
+  header .who { color:var(--dim); font-size:12px; text-align:right; }
+  main { max-width:860px; margin:0 auto; padding:14px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:14px; }
+  .card h2 { font-size:15px; margin:0 0 10px; color:var(--gold); font-weight:600; }
+  label { display:block; font-size:12px; color:var(--dim); margin:8px 0 4px; }
+  input { width:100%; padding:10px 12px; border-radius:8px; border:1px solid var(--line); background:#081a10; color:var(--txt); font-size:16px; }
+  input.pid { text-transform:uppercase; letter-spacing:3px; font-weight:600; }
+  button { padding:10px 14px; border-radius:8px; border:1px solid var(--line); background:#173826; color:var(--txt); font-size:14px; cursor:pointer; }
+  button.gold { background:var(--gold); color:#10200f; border-color:#f3dc9c; font-weight:600; }
+  button.danger { color:var(--red); }
+  button:disabled { opacity:.5; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:10px; }
+  .pw { font:700 30px/1.2 ui-monospace, Menlo, monospace; color:var(--gold); letter-spacing:3px; margin:8px 0; }
+  .msg { font-size:13px; margin-top:8px; min-height:18px; }
+  .err { color:var(--red); } .good { color:var(--ok); }
+  .muted { color:var(--dim); font-size:12px; }
+  .player { border-top:1px solid var(--line); padding:12px 0; }
+  .player:first-of-type { border-top:none; }
+  .pname { font-size:16px; font-weight:600; }
+  .tag { display:inline-block; padding:1px 8px; border-radius:20px; font-size:11px; margin-left:6px; vertical-align:2px; }
+  .on { background:#1f5a34; color:var(--ok); } .off { background:#5a2a22; color:var(--red); }
+  .stats { display:grid; grid-template-columns:repeat(auto-fill,minmax(110px,1fr)); gap:6px; margin:8px 0; }
+  .stat { background:#0b2216; border-radius:8px; padding:6px 8px; }
+  .stat b { display:block; font-size:16px; }
+  .stat span { font-size:11px; color:var(--dim); }
+  table { width:100%; border-collapse:collapse; font-size:12px; margin-top:6px; }
+  td, th { text-align:left; padding:5px 4px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--dim); font-weight:500; }
+  details summary { cursor:pointer; color:var(--gold); font-size:13px; margin-top:4px; }
+  .center { text-align:center; padding:40px 10px; }
+  .hidden { display:none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Minhajur Rukhsah · Admin</h1>
+  <div class="who"><div id="who"></div><button id="out" class="hidden" style="padding:4px 10px;font-size:12px;margin-top:4px">Sign out</button></div>
+</header>
+<main>
+  <div id="signin" class="card center hidden">
+    <p>Only the owner can use this page.</p>
+    <button id="google" class="gold">Sign in with Google</button>
+    <div id="signmsg" class="msg err"></div>
+  </div>
+
+  <div id="app" class="hidden">
+    <div class="card">
+      <h2>New player password</h2>
+      <div class="muted">The player opens the game, sends you the Phone ID shown there, and types the password once. A password works on that phone only.</div>
+      <label for="pid">Phone ID</label>
+      <input id="pid" class="pid" maxlength="9" placeholder="K7Q 2M9" autocomplete="off">
+      <label for="pname">Player's name (shown in the game)</label>
+      <input id="pname" maxlength="30" placeholder="Ahmad" autocomplete="off">
+      <div class="row"><button id="make" class="gold">Make password</button></div>
+      <div id="makemsg" class="msg"></div>
+      <div id="result" class="hidden">
+        <div class="pw" id="pw"></div>
+        <div class="muted">Shown only now — the server keeps just a fingerprint of it. Lost? Make a new one (the old one stops working).</div>
+        <div class="row"><button id="copy">Copy</button><a id="wa" target="_blank" rel="noopener"><button>Send on WhatsApp</button></a></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Phones waiting for a password</h2>
+      <div id="waiting" class="muted">Loading…</div>
+    </div>
+
+    <div class="card">
+      <h2>Players</h2>
+      <div class="row" style="margin-top:0"><button id="reload">Refresh</button></div>
+      <div id="players" class="muted">Loading…</div>
+    </div>
+    <div class="muted" style="text-align:center;margin:20px 0">Licence applications appear here in a later update.</div>
+  </div>
+</main>
+
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
+import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut, signInWithCredential, connectAuthEmulator } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
+import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, query, where, connectFirestoreEmulator } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
+
+// same project as the game (godot/scripts/cloud.gd). Not secret: the security rules decide who may do what.
+const app = initializeApp({
+  apiKey: 'AIzaSyDlCRhPCLSBH0kNp3iYRIdg2N6e-cl8-N0',
+  authDomain: 'minhajur-rukhsah.firebaseapp.com',
+  projectId: 'minhajur-rukhsah',
+  storageBucket: 'minhajur-rukhsah.firebasestorage.app',
+  messagingSenderId: '280360006972',
+  appId: '1:280360006972:web:2c95b6646cb3fcc2e91a39',
+});
+const auth = getAuth(app), db = getFirestore(app);
+// tests only (firebase/test/admin.test.mjs): ?emu=<owner email> talks to the local emulators with a made-up Google sign-in
+const EMU = new URLSearchParams(location.search).get('emu');
+if (EMU) { connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true }); connectFirestoreEmulator(db, '127.0.0.1', 8080); }
+const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // as in the game: no 0/O, 1/I
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const when = (t) => t ? new Date(t * 1000).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
+const sar = (n) => 'SAR ' + Math.round(n).toLocaleString('en');
+const norm = (s) => [...String(s).toUpperCase()].filter(c => ALPHA.includes(c)).join('');
+async function sha256(s) {
+  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
+  return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+}
+function newPassword() {
+  const r = crypto.getRandomValues(new Uint32Array(8));
+  const p = [...r].map(x => ALPHA[x % ALPHA.length]).join('');
+  return p.slice(0, 4) + '-' + p.slice(4);
+}
+
+// ---- sign-in
+$('google').onclick = async () => {
+  $('signmsg').textContent = '';
+  const prov = new GoogleAuthProvider();
+  if (EMU) { await signInWithCredential(auth, GoogleAuthProvider.credential(JSON.stringify({ sub: 'owner-' + EMU, email: EMU, email_verified: true }))); return; }
+  try { await signInWithPopup(auth, prov); }
+  catch (e) {
+    if (['auth/popup-blocked', 'auth/operation-not-supported-in-this-environment', 'auth/cancelled-popup-request'].includes(e.code)) await signInWithRedirect(auth, prov);
+    else if (e.code === 'auth/unauthorized-domain') $('signmsg').textContent = 'Firebase does not allow this web address yet: add ' + location.hostname + ' under Authentication → Settings → Authorized domains.';
+    else if (e.code !== 'auth/popup-closed-by-user') $('signmsg').textContent = e.message;
+  }
+};
+getRedirectResult(auth).catch(e => $('signmsg').textContent = e.message);
+$('out').onclick = () => signOut(auth);
+
+onAuthStateChanged(auth, async (u) => {
+  $('who').textContent = u ? u.email : '';
+  $('out').classList.toggle('hidden', !u);
+  $('signin').classList.toggle('hidden', !!u);
+  $('app').classList.add('hidden');
+  if (!u) return;
+  try { await getDocs(collection(db, 'phones')); }   // only the owner may list phones
+  catch (e) {
+    $('signin').classList.remove('hidden');
+    $('signmsg').textContent = e.code === 'permission-denied' ? u.email + ' is not the admin of this game. Sign out and use the owner\'s account.' : 'Could not reach the database: ' + e.message;
+    return;
+  }
+  $('app').classList.remove('hidden');
+  load();
+});
+
+// ---- new password
+$('make').onclick = async () => {
+  const pid = norm($('pid').value), name = $('pname').value.trim();
+  const m = $('makemsg'); m.className = 'msg err'; $('result').classList.add('hidden');
+  if (pid.length !== 6) { m.textContent = 'A Phone ID has 6 letters/digits (like K7Q 2M9).'; return; }
+  if (!name) { m.textContent = 'Type the player\'s name.'; return; }
+  $('make').disabled = true; m.className = 'msg'; m.textContent = 'Working…';
+  try {
+    const ph = await getDoc(doc(db, 'phones', pid));
+    if (!ph.exists()) { m.className = 'msg err'; m.textContent = 'No phone with ID ' + pid + '. Check it (the game must be opened online once).'; return; }
+    const uid = ph.data().uid;
+    for (const old of (await getDocs(query(collection(db, 'invites'), where('uid', '==', uid)))).docs) await deleteDoc(old.ref);
+    const pw = newPassword();
+    await setDoc(doc(db, 'invites', await sha256(norm(pw))), { uid, name, pid, at: Math.floor(Date.now() / 1000) });
+    const pl = await getDoc(doc(db, 'players', uid));
+    if (pl.exists()) await updateDoc(pl.ref, { name, pid });
+    $('pw').textContent = pw;
+    const text = `Assalamu alaikum ${name}! Your Minhajur Rukhsah password: ${pw}\n(It works on your phone only — Phone ID ${pid.slice(0, 3)} ${pid.slice(3)}.)`;
+    $('wa').href = 'https://wa.me/?text=' + encodeURIComponent(text);
+    $('copy').onclick = () => navigator.clipboard.writeText(pw).then(() => $('copy').textContent = 'Copied ✓');
+    $('copy').textContent = 'Copy';
+    $('result').classList.remove('hidden');
+    m.className = 'msg good'; m.textContent = 'Password made for ' + name + '.';
+    load();
+  } catch (e) { m.className = 'msg err'; m.textContent = e.message; }
+  finally { $('make').disabled = false; }
+};
+
+// ---- lists
+async function load() {
+  const [phones, players] = await Promise.all([getDocs(collection(db, 'phones')), getDocs(collection(db, 'players'))]);
+  const byUid = {};
+  players.forEach(p => byUid[p.id] = p.data());
+  const waiting = phones.docs.filter(p => !byUid[p.data().uid]).sort((a, b) => b.data().at - a.data().at);
+  $('waiting').innerHTML = waiting.length ? waiting.map(p => `<div class="row" style="margin-top:6px"><b style="letter-spacing:2px">${esc(p.id.slice(0, 3) + ' ' + p.id.slice(3))}</b>
+      <span class="muted">first opened ${when(p.data().at)} · ${esc(p.data().build)}</span>
+      <button data-pid="${esc(p.id)}" class="pick">Make password</button></div>`).join('') : 'None.';
+  document.querySelectorAll('.pick').forEach(b => b.onclick = () => { $('pid').value = b.dataset.pid; $('pname').focus(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+
+  const list = players.docs.sort((a, b) => (b.data().seen || 0) - (a.data().seen || 0));
+  if (!list.length) { $('players').className = 'muted'; $('players').innerHTML = 'No players yet.'; return; }
+  $('players').innerHTML = ''; $('players').className = '';
+  for (const p of list) {
+    const d = p.data(), el = document.createElement('div');
+    el.className = 'player';
+    $('players').appendChild(el);
+    const drives = (await getDocs(collection(db, 'players', p.id, 'drives'))).docs.map(x => x.data()).sort((a, b) => b.at - a.at);
+    const tot = drives.reduce((s, r) => ({ km: s.km + (r.km || 0), secs: s.secs + (r.secs || 0), sar: s.sar + (r.sar || 0), fines: s.fines + (r.fines || []).length,
+      mis: s.mis + (r.mistakes || []).length, crash: s.crash + (r.crashes || 0) }), { km: 0, secs: 0, sar: 0, fines: 0, mis: 0, crash: 0 });
+    const per100 = (n) => tot.km > 0.5 ? (n / tot.km * 100).toFixed(1) : '—';
+    el.innerHTML = `<div><span class="pname">${esc(d.name)}</span><span class="tag ${d.active ? 'on' : 'off'}">${d.active ? 'playing' : 'switched off'}</span></div>
+      <div class="muted">Phone ${esc(d.pid.slice(0, 3) + ' ' + d.pid.slice(3))} · joined ${when(d.joined)} · last seen ${when(d.seen)} · ${esc(d.build)}</div>
+      <div class="stats">
+        <div class="stat"><b>${drives.length}</b><span>drives</span></div>
+        <div class="stat"><b>${tot.km.toFixed(1)} km</b><span>${(tot.secs / 3600).toFixed(1)} h driven</span></div>
+        <div class="stat"><b>${tot.fines}</b><span>fines · ${sar(tot.sar)}</span></div>
+        <div class="stat"><b>${per100(tot.fines)}</b><span>fines / 100 km</span></div>
+        <div class="stat"><b>${tot.mis}</b><span>mistakes</span></div>
+        <div class="stat"><b>${tot.crash}</b><span>crashes</span></div>
+      </div>
+      <details><summary>Last drives</summary>${drives.length ? `<table><tr><th>When</th><th>Time</th><th>km</th><th>Fines</th><th>Mistakes</th></tr>${drives.slice(0, 15).map(r => `<tr>
+        <td>${when(r.at)}</td><td>${Math.round(r.secs / 60)} min</td><td>${(r.km || 0).toFixed(1)}</td>
+        <td>${(r.fines || []).length ? esc(r.fines.map(f => f.k).join(', ')) + '<br>' + sar(r.sar) : '—'}</td>
+        <td>${(r.mistakes || []).length ? esc([...new Set(r.mistakes)].join(', ')) : '—'}</td></tr>`).join('')}</table>` : '<div class="muted">No drives yet.</div>'}</details>
+      <div class="row"><button class="tog">${d.active ? 'Switch off' : 'Switch on'}</button><button class="danger del">Delete player</button></div>`;
+    el.querySelector('.tog').onclick = async () => { await updateDoc(p.ref, { active: !d.active }); load(); };
+    el.querySelector('.del').onclick = async () => {
+      if (!confirm(`Delete ${d.name} completely? Their record, password and Phone ID are removed. They can join again with a new password.`)) return;
+      for (const r of (await getDocs(collection(db, 'players', p.id, 'drives'))).docs) await deleteDoc(r.ref);
+      for (const r of (await getDocs(query(collection(db, 'invites'), where('uid', '==', p.id)))).docs) await deleteDoc(r.ref);
+      for (const r of phones.docs.filter(x => x.data().uid === p.id)) await deleteDoc(r.ref);
+      await deleteDoc(p.ref);
+      load();
+    };
+  }
+}
+$('reload').onclick = load;
+</script>
+</body>
+</html>
