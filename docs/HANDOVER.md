@@ -2,7 +2,33 @@
 
 > ## ROAD TO v1.0 (owner approved 4 Dec 2026, **standing approval** for all steps: push to main, Android builds, doc updates, OSM file + Drive sounds when needed)
 > New chat: say **"Continue Rukhsa"** → read this box and AI_HANDOVER.md, then **do NOT start working**: give the owner a short status + the plan for the next step and **wait** — the owner discusses first and then says when to start (owner rule, 4 Dec 2026).
-> **STATUS 6 Dec 2026 (afternoon) — g6-b is on main (content patch over base 9). NEXT CHAT START HERE.**
+> **STATUS 6 Dec 2026 (evening) — NEXT CHAT START HERE: M1 "Access + admin" (≈1.5 steps). Owner gave the go.**
+> Planning doc (claude.ai/artifact/YXr2aXc1kBUSPZEWCdMnJk) is current: B–H answered, decisions, roadmap. Phone check of
+> g6-b not done yet and NOT needed before M1 (fix whatever it finds in a later step).
+> Owner decisions (6 Dec evening):
+> - Server YES (owner wants supervision, accepts a little hassle): **Google Firebase, free Spark plan** — Firestore +
+>   Firebase Auth (Anonymous for players, Google sign-in for the owner's admin page). Spark = NO Cloud Functions, so all
+>   checks live in Firestore security rules (write them carefully; tests for them). Owner makes the project himself
+>   (instructions given in chat 6 Dec) and brings to the new chat: the web `firebaseConfig` (apiKey, authDomain, projectId,
+>   storageBucket, messagingSenderId, appId) — not secret, goes in the app; protection = rules.
+> - Access: password per phone. Game shows a short phone ID on first start → owner enters ID + name in the admin page →
+>   page makes a password valid only for that phone (invites/{hash} doc, claimed once by that phone's uid). Entered once.
+>   Admin page (owner only, Google sign-in, owner uid hard-wired in rules): make passwords, see each player's record/money,
+>   approve licences, switch a player off. Build it as a private Claude artifact page or a page in the downloads repo.
+> - Records + money sync to Firestore (offline journal on the phone, uploads when online; caps in rules).
+> - Repo: source becomes PRIVATE; a new PUBLIC repo **Hisanbr/minhajur-rukhsah-releases** (owner creates it, empty) holds
+>   only the APK + content patches + manifest.json. Workflow publishes there with secret **RELEASES_TOKEN** (owner makes a
+>   fine-grained PAT: only that repo, Contents read+write, and adds it as an Actions secret in saudi-drive). The app's
+>   updater URL changes to the new repo → this needs the one new APK (owner approved). Flip saudi-drive to private ONLY
+>   after the new APK is installed and a patch has arrived from the new repo. Web version (GitHub Pages) goes offline —
+>   approved; owner plans to revive a much lighter web version later (in the doc's "Later").
+> - Mentor voice: English first (Arabic later); text only until clips exist. Write the ~40 English lines as a doc with
+>   file names (one file per line). Mentor avatar of the owner: ChatGPT art (prompt given in chat).
+> - Fund SAR 30,000 max / 6,000 min. Rukhsah gets gentle spending (garage wish list, palace café, start ~SAR 300 short).
+>   Fine Relief easier: one 2-min lesson = half of that fine back, no limit on fines, each fine relieved once.
+> - Google Play later: closed test for the nephews after v1.0 ($25 once; 12 testers × 14 days for a new personal
+>   account). Selling needs the non-commercial art/sounds replaced first.
+> **STATUS 6 Dec 2026 (afternoon) — g6-b is on main (content patch over base 9). (g6-b notes)**
 > - Extended game name chosen by the owner: **Minhajur Rihlah** (منهاج الرحلة). Planning doc rewritten: every section =
 >   Minhajur Rukhsah only; extended-game items in one last section "Later: Minhajur Rihlah". Open questions A–H still to answer.
 > - Owner agreed: car choice moves to the palace learner garage (v1.0; menu Garage row goes then), colour to the painting
