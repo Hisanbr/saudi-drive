@@ -2,7 +2,7 @@
 
 > ## ROAD TO v1.0 (owner approved 4 Dec 2026, **standing approval** for all steps: push to main, Android builds, doc updates, OSM file + Drive sounds when needed)
 > New chat: say **"Continue Rukhsa"** → read this box and AI_HANDOVER.md, then **do NOT start working**: give the owner a short status + the plan for the next step and **wait** — the owner discusses first and then says when to start (owner rule, 4 Dec 2026).
-> **NEXT CHAT START HERE (6 Dec 2026 ~20:15): M2 DONE = build g8-a (content patch over base 10, first patch from the
+> **NEXT CHAT START HERE (6 Dec 2026 ~20:15): M2 DONE = build g8-b (g8-a + loading note; content patch over base 10, first patch from the
 > releases repo).** Next = **M3 first playable slice** on the owner's go (discuss first). Remind the owner: once g8-a has
 > arrived on his phone, make saudi-drive PRIVATE; record the 40 mentor lines any time.
 > **g8-a / M2 Zone A rough build** — `scripts/palace.gd` (class Palace, made by world.gd stage 0 from map `reserved`
@@ -20,7 +20,7 @@
 > centre; `Palace.areas` has world rects for M3/M5/M7. Solids: world.solids with "pal": true (box vs car box, round ones
 > have "r"), gate solid "off" while open; drive.gd `_solids()` now runs everywhere (open ground too). Budget: ~4.2k tris
 > + 120 palms, 9 meshes + 12 multimeshes. Tests `m2` (20). Screens: `godot-play.sh day touch 844x390 palace`.
-> **Owner notes fixed in g8-a (tests `g8`):** (1) main-menu SETTINGS opened under the menu → `pause.move_to_front()`;
+> **Owner notes fixed in g8-a/b (tests `g8`):** (4) slow start (city built once per update, cached after) → note under DRIVE while building; (1) main-menu SETTINGS opened under the menu → `pause.move_to_front()`;
 > (2) Family sedan (Camry) driver's eye looked through body panels (model has no cabin) → cars.js hero `cabin: false`:
 > driver's eye shows only the bonnet, wheels hidden; (3) limit drops: grace after a lower limit starts = 2.5 s + braking
 > at 2 m/s² while you slow (speeding up = no grace). Screens: `drivercam car=sedan`, `menuset`.

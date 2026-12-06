@@ -50,6 +50,7 @@ var pulse_on := false
 var mapper: Control          # full-screen map (MapView)
 var mini_data := {}          # set by main: {net, x, y, a, route_pts}
 var drive_btn: Button
+var load_note: Label
 var load_frac := 0.0
 var car_name := ""
 
@@ -995,6 +996,12 @@ func show_menu(car: String, color_i: int, time: String) -> void:
 	drive_btn.pressed.connect(func(): action.emit("drive", null))
 	_give(drive_btn)
 	col.add_child(drive_btn)
+	# g8 (owner: "g7-b is slow to load"): while the city is being built, say why it takes a while
+	load_note = Label.new(); load_note.text = "The first start after an update builds the whole city — this takes a while. Later starts are quicker."
+	load_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; load_note.custom_minimum_size = Vector2(CW, 0)
+	load_note.add_theme_font_size_override("font_size", int(10.5 * kk)); load_note.modulate = Color(1, 1, 1, 0.6)
+	load_note.visible = load_frac < 1.0
+	col.add_child(load_note)
 	if menu_locked != "":
 		drive_btn.disabled = true
 	var sp2 := Control.new(); sp2.custom_minimum_size = Vector2(0, 8 * kk); col.add_child(sp2)
@@ -1316,6 +1323,8 @@ func set_loading(f: float) -> void:
 	if drive_btn and is_instance_valid(drive_btn):
 		drive_btn.disabled = f < 1.0 or menu_locked != ""
 		drive_btn.text = "DRIVE   ·   JEDDAH" if f >= 1.0 else "Building the city…  %d %%" % roundi(f * 100.0)
+	if load_note and is_instance_valid(load_note):
+		load_note.visible = f < 1.0
 
 func setup_map(net: Net, route: Route) -> void:
 	mapper = MapView.new()
