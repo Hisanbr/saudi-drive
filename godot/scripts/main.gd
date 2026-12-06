@@ -4,7 +4,7 @@ extends Node3D
 ## The loop runs like the web game's v0.35: each frame n = ceil(frameDt / STEP) equal physics steps (each <= 1/90 s),
 ## so every frame shows the true state (no judder).
 
-const BUILD := "g7-a"
+const BUILD := "g7-b"
 const STEP := 1.0 / 90.0
 const QUALITY := [   # 3D picture height in pixels (the screen's own size at most), fog / view distance, sun shadows (PC only)
 	{"name": "high", "h": 1080, "fog": 700.0, "shadow": true, "sd": 90.0},
@@ -237,6 +237,7 @@ func _start() -> void:
 	ctl.visible = true
 	drive.start_at_spawn()
 	drive.rules.clear_run()
+	drive.rules.relaxed = cloud.relaxed()
 	if traffic and traffic.on:
 		traffic.reset_all()
 	_route_clear()
@@ -248,6 +249,8 @@ func _start() -> void:
 	cam_a = null; cam_b = null; cam_pos = Vector3.ZERO
 	_tilt_zero()
 	ui.toast("Seat belt on, hold the brake and press START.", 4.0, "hint")
+	if drive.rules.relaxed:
+		ui.toast("Free driving: Mamu switched fines off for you.", 4.0, "good")
 	snd.play("door", -5.0)
 
 # ---------------------------------------------------------------- loop
@@ -1172,6 +1175,11 @@ func _cloud_setup() -> void:
 	cloud = Cloud.new(); cloud.build = G.build(BUILD); add_child(cloud)
 	if OS.get_cmdline_user_args().has("emu"):
 		cloud.emu = "127.0.0.1"
+	cloud.relaxed_changed.connect(func(on: bool):
+		if drive:
+			drive.rules.relaxed = on
+		if state in ["play", "pause"]:
+			ui.toast("Mamu switched fines %s for you." % ("off" if on else "back on"), 4.0, "good" if on else "hint"))
 	cloud.status_changed.connect(func(st: String):
 		if st == "ok":
 			ui.hide_access()
@@ -1216,5 +1224,5 @@ func _drive_end() -> void:
 		mistakes.append(str(m.get("key", "")))
 	cloud.add_drive({"at": d.at, "secs": int(d.secs), "km": snappedf(d.m / 1000.0, 0.01), "sar": sar, "fines": fines.slice(0, 150),
 		"mistakes": mistakes.slice(0, 300), "good": int(R.get("good", 0)), "crashes": int(d.crashes), "map": str(G.SET.get("map", "real")),
-		"mode": "free", "build": G.build(BUILD)})
+		"mode": "relaxed" if drive.rules.relaxed else "free", "build": G.build(BUILD)})
 	cloud.sync()

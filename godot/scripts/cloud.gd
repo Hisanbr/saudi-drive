@@ -9,6 +9,7 @@ extends Node
 ##  • The owner can switch a player off (players/{uid}.active = false): checked at every online start.
 ##  • Learner record: every drive goes into a diary (user://journal.json) and uploads when online, one document per
 ##    drive (players/{uid}/drives/{id}); the server refuses a second copy of the same id, so a double upload counts once.
+signal relaxed_changed(on: bool)   # the owner switched fines off/on for this player
 signal status_changed(st: String)   # "new" no Phone ID yet · "wait" waiting for a password · "ok" · "off" switched off
 
 const PROJECT := "minhajur-rukhsah"
@@ -64,6 +65,10 @@ func status() -> String:
 	if st.get("ok", false):
 		return "ok"
 	return "wait" if str(st.get("pid", "")) != "" else "new"
+
+## owner's switch "Fines off" for this player (no fines, no mistakes; the drive is still recorded)
+func relaxed() -> bool:
+	return unlocked() and bool(st.get("relaxed", false))
 
 func unlocked() -> bool:
 	return status() == "ok"
@@ -233,7 +238,12 @@ func _apply_player(d: Dictionary) -> void:
 	st.ok = true
 	st.off = not bool(d.get("active", false))
 	st.name = str(d.get("name", ""))
+	var rx := bool(d.get("relaxed", false))
+	var rx_changed := rx != bool(st.get("relaxed", false))
+	st.relaxed = rx
 	_save()
+	if rx_changed:
+		relaxed_changed.emit(rx)
 	if status() != was:
 		status_changed.emit(status())
 

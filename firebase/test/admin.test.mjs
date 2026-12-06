@@ -70,6 +70,12 @@ ok((await pg.textContent('#waiting')).includes('None'), 'the phone left the wait
 await pg.click('details summary');
 await pg.screenshot({ path: '/tmp/admin-2.png', fullPage: true });
 ok((await pg.textContent('#players')).includes('redlight'), 'Last drives lists the fine');
+// fines off → the phone sees it
+await pg.click('.rxb');
+await pg.waitForFunction(() => document.querySelector('#players').textContent.includes('fines off'), null, { timeout: 15000 });
+const rx = await fetch(FS + 'players/' + su.localId, { headers: H }).then(j);
+ok(rx.fields.relaxed?.booleanValue === true, 'Fines off → the phone reads relaxed = true');
+await pg.screenshot({ path: '/tmp/admin-3.png', fullPage: true });
 // switch off → the phone sees it
 await pg.click('.tog');
 await pg.waitForFunction(() => document.querySelector('#players').textContent.includes('switched off'), null, { timeout: 15000 });

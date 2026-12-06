@@ -31,7 +31,7 @@
   .player:first-of-type { border-top:none; }
   .pname { font-size:16px; font-weight:600; }
   .tag { display:inline-block; padding:1px 8px; border-radius:20px; font-size:11px; margin-left:6px; vertical-align:2px; }
-  .on { background:#1f5a34; color:var(--ok); } .off { background:#5a2a22; color:var(--red); }
+  .on { background:#1f5a34; color:var(--ok); } .rx { background:#4a3f1a; color:var(--gold); } .off { background:#5a2a22; color:var(--red); }
   .stats { display:grid; grid-template-columns:repeat(auto-fill,minmax(110px,1fr)); gap:6px; margin:8px 0; }
   .stat { background:#0b2216; border-radius:8px; padding:6px 8px; }
   .stat b { display:block; font-size:16px; }
@@ -202,7 +202,7 @@ async function load() {
     const tot = drives.reduce((s, r) => ({ km: s.km + (r.km || 0), secs: s.secs + (r.secs || 0), sar: s.sar + (r.sar || 0), fines: s.fines + (r.fines || []).length,
       mis: s.mis + (r.mistakes || []).length, crash: s.crash + (r.crashes || 0) }), { km: 0, secs: 0, sar: 0, fines: 0, mis: 0, crash: 0 });
     const per100 = (n) => tot.km > 0.5 ? (n / tot.km * 100).toFixed(1) : '—';
-    el.innerHTML = `<div><span class="pname">${esc(d.name)}</span><span class="tag ${d.active ? 'on' : 'off'}">${d.active ? 'playing' : 'switched off'}</span></div>
+    el.innerHTML = `<div><span class="pname">${esc(d.name)}</span><span class="tag ${d.active ? 'on' : 'off'}">${d.active ? 'playing' : 'switched off'}</span>${d.relaxed ? '<span class="tag rx">fines off</span>' : ''}</div>
       <div class="muted">Phone ${esc(d.pid.slice(0, 3) + ' ' + d.pid.slice(3))} · joined ${when(d.joined)} · last seen ${when(d.seen)} · ${esc(d.build)}</div>
       <div class="stats">
         <div class="stat"><b>${drives.length}</b><span>drives</span></div>
@@ -213,10 +213,11 @@ async function load() {
         <div class="stat"><b>${tot.crash}</b><span>crashes</span></div>
       </div>
       <details><summary>Last drives</summary>${drives.length ? `<table><tr><th>When</th><th>Time</th><th>km</th><th>Fines</th><th>Mistakes</th></tr>${drives.slice(0, 15).map(r => `<tr>
-        <td>${when(r.at)}</td><td>${Math.round(r.secs / 60)} min</td><td>${(r.km || 0).toFixed(1)}</td>
+        <td>${when(r.at)}${r.mode === 'relaxed' ? '<br><span class="muted">fines off</span>' : ''}</td><td>${Math.round(r.secs / 60)} min</td><td>${(r.km || 0).toFixed(1)}</td>
         <td>${(r.fines || []).length ? esc(r.fines.map(f => f.k).join(', ')) + '<br>' + sar(r.sar) : '—'}</td>
         <td>${(r.mistakes || []).length ? esc([...new Set(r.mistakes)].join(', ')) : '—'}</td></tr>`).join('')}</table>` : '<div class="muted">No drives yet.</div>'}</details>
-      <div class="row"><button class="tog">${d.active ? 'Switch off' : 'Switch on'}</button><button class="danger del">Delete player</button></div>`;
+      <div class="row"><button class="tog">${d.active ? 'Switch off' : 'Switch on'}</button><button class="rxb">${d.relaxed ? 'Fines on' : 'Fines off'}</button><button class="danger del">Delete player</button></div>`;
+    el.querySelector('.rxb').onclick = async () => { await updateDoc(p.ref, { relaxed: !d.relaxed }); load(); };
     el.querySelector('.tog').onclick = async () => { await updateDoc(p.ref, { active: !d.active }); load(); };
     el.querySelector('.del').onclick = async () => {
       if (!confirm(`Delete ${d.name} completely? Their record, password and Phone ID are removed. They can join again with a new password.`)) return;

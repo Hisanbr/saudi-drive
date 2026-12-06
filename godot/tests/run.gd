@@ -1512,6 +1512,14 @@ func t_m1() -> void:
 	var src := FileAccess.get_file_as_string("res://scripts/main.gd")
 	ok(src.contains("if gate_on() and not cloud.unlocked():\n\t\tui.show_access(cloud); return"), "DRIVE is blocked until this phone has its password")
 	ok(src.contains('"menu": _drive_end()') and src.contains("_drive_end()\n\t\t\tui.show_summary"), "End drive and Main menu put the drive into the record")
+	var dr := _real()
+	dr.start_at_spawn()
+	dr.rules.relaxed = true
+	dr.rules.fine("seatbelt", {"once": "rx1"}); dr.rules.mistake("bump", {"once": "rx2"})
+	ok(dr.rules.RUN.fines.is_empty() and dr.rules.RUN.mistakes.is_empty(), "Fines off (owner's switch): no fines and no mistakes")
+	dr.rules.relaxed = false
+	dr.rules.fine("seatbelt", {"once": "rx3"})
+	ok(dr.rules.RUN.fines.size() == 1, "Fines on again: fined as before")
 	var ui := UI.new(); root.add_child(ui)
 	await process_frame
 	var c3 := Cloud.new(d); c3.st = {"pid": "K7Q2M9", "uid": "u", "pid_ok": true}; root.add_child(c3)
@@ -1567,6 +1575,14 @@ func t_cloud() -> void:
 	await _emu(HTTPClient.METHOD_PATCH, "players/%s?updateMask.fieldPaths=active" % c.st.uid, {"fields": Cloud.fields({"active": false})})
 	await c.check_in()
 	ok(c.status() == "off" and not c.unlocked(), "switched off by the owner → locked at the next check")
+	await _emu(HTTPClient.METHOD_PATCH, "players/%s?updateMask.fieldPaths=active&updateMask.fieldPaths=relaxed" % c.st.uid, {"fields": Cloud.fields({"active": true, "relaxed": true})})
+	var got := []
+	c.relaxed_changed.connect(func(on): got.append(on))
+	await c.check_in()
+	ok(c.relaxed() and got == [true], "owner switches Fines off → the phone gets it at the next check")
+	await _emu(HTTPClient.METHOD_PATCH, "players/%s?updateMask.fieldPaths=active&updateMask.fieldPaths=relaxed" % c.st.uid, {"fields": Cloud.fields({"active": false, "relaxed": false})})
+	await c.check_in()
+	ok(not c.relaxed() and got == [true, false], "…and back on")
 	c.add_drive(keep.merged({"id": "dkeptwhileoff1"}, true))
 	await c.sync()
 	ok(c.journal.size() == 1, "switched off: drives stay on the phone")

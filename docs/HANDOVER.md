@@ -2,6 +2,9 @@
 
 > ## ROAD TO v1.0 (owner approved 4 Dec 2026, **standing approval** for all steps: push to main, Android builds, doc updates, OSM file + Drive sounds when needed)
 > New chat: say **"Continue Rukhsa"** → read this box and AI_HANDOVER.md, then **do NOT start working**: give the owner a short status + the plan for the next step and **wait** — the owner discusses first and then says when to start (owner rule, 4 Dec 2026).
+> **g7-b (content patch over base 10, 6 Dec evening): "Fines off" per player** — owner's request (a nephew doesn't know the rules
+> yet and got bored). Admin page button Fines off / Fines on → `players/{uid}.relaxed`; the phone reads it at each check-in
+> (start, menu, resume) → `rules.relaxed`: no fines, no mistakes; drives still recorded (mode "relaxed"). No rules change needed.
 > **STATUS 6 Dec 2026 19:20 — M1 DONE + phone-checked by the owner (rules published, Pages on, admin page used, password
 > unlocked, drive recorded, "no new bug yet"). NEXT: M2 (Zone A rough build) on the owner's go. Its push is the first content
 > patch from the releases repo → once it arrives on the phone, the owner makes saudi-drive PRIVATE.**
