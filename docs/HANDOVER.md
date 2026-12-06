@@ -2,6 +2,9 @@
 
 > ## ROAD TO v1.0 (owner approved 4 Dec 2026, **standing approval** for all steps: push to main, Android builds, doc updates, OSM file + Drive sounds when needed)
 > New chat: say **"Continue Rukhsa"** → read this box and AI_HANDOVER.md, then **do NOT start working**: give the owner a short status + the plan for the next step and **wait** — the owner discusses first and then says when to start (owner rule, 4 Dec 2026).
+> **STATUS 6 Dec 2026 19:20 — M1 DONE + phone-checked by the owner (rules published, Pages on, admin page used, password
+> unlocked, drive recorded, "no new bug yet"). NEXT: M2 (Zone A rough build) on the owner's go. Its push is the first content
+> patch from the releases repo → once it arrives on the phone, the owner makes saudi-drive PRIVATE.**
 > **STATUS 6 Dec 2026 (night) — M1 "Access + admin" built (build g7-a, base 10 = one new APK).**
 > - Game: `scripts/cloud.gd` (Firebase REST, no plugin): anonymous sign-in, Phone ID (6 chars) → owner's password per phone
 >   (`invites/{sha256}`) → `players/{uid}`; password screen `ui.show_access` (gate only in the phone app: `main.gate_on()`);
