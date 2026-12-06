@@ -1336,10 +1336,12 @@ func setup_map(net: Net, route: Route) -> void:
 ## Owner (6 Dec 2026): players must read and acknowledge what the game is and what it is for. Shown on the first start
 ## and again whenever DISC_V goes up (the text changed); "I have read and understand" must be ticked to continue.
 ## Also opened any time from the menu (About) or Settings → Drive. English / Arabic switch.
-const DISC_V := 1
+const DISC_V := 2   # g8-c: owner's patience lines added (everyone reads it once more)
 const DISC := {
 	"en": {"title": "Before you drive", "lines": [
-		"Minhajur Rukhsah is a practice game. It helps you build good habits for Saudi roads: signs, lanes, roundabouts and right of way.",
+		"Minhajur Rukhsah is a practice game for the rules of Saudi roads: signs, lanes, roundabouts and right of way.",
+		"This game is boring, and it is made to be boring. Rules are boring, and this game trains your patience. Unless you are here to learn the rules of the Saudi road authorities, you will find it boring — on purpose.",
+		"You can drive freely later: Free Roam is the reward for your patience. First, have patience.",
 		"It is not a driving school. It does not replace official driving lessons or the official Saudi driving test.",
 		"The rules in the game are simplified and may differ from the regulations in force. Always follow the official traffic rules, the road signs and the traffic police.",
 		"Fines, money and the licence in this game are not real.",
@@ -1347,7 +1349,9 @@ const DISC := {
 		"Never play while driving."],
 		"tick": "I have read and understand this.", "go": "Continue", "close": "Close", "switch": "العربية"},
 	"ar": {"title": "قبل أن تبدأ القيادة", "lines": [
-		"منهاج الرخصة لعبة للتدريب، تساعدك على اكتساب عادات صحيحة للقيادة في طرق المملكة: الإشارات والمسارات والدوارات وحق الأولوية.",
+		"منهاج الرخصة لعبة للتدريب على أنظمة الطرق في المملكة: الإشارات والمسارات والدوارات وحق الأولوية.",
+		"هذه اللعبة مملة، وقد صُنعت لتكون مملة. القواعد مملة، وهذه اللعبة تدرّب صبرك. إن لم تكن هنا لتتعلم أنظمة المرور في المملكة فستجدها مملة، وهذا مقصود.",
+		"يمكنك أن تقود بحرية لاحقاً، فالقيادة الحرة مكافأة على صبرك. فاصبر أولاً.",
 		"هذه اللعبة ليست مدرسة لتعليم القيادة، ولا تغني عن دروس القيادة الرسمية أو اختبار القيادة الرسمي في المملكة العربية السعودية.",
 		"القواعد في اللعبة مبسطة وقد تختلف عن الأنظمة المعمول بها. التزم دائماً بأنظمة المرور الرسمية وإشارات الطريق وتعليمات رجال المرور.",
 		"المخالفات والأموال والرخصة في هذه اللعبة ليست حقيقية.",

@@ -1478,7 +1478,7 @@ func t_g6b() -> void:
 	ok(ui.disclaimer_needed(), "first start: the disclaimer must be read and acknowledged")
 	G.SET.disc = UI.DISC_V
 	ok(not ui.disclaimer_needed(), "acknowledged: not shown again (until its text changes)")
-	ok((UI.DISC.en.lines as Array).size() == 6 and (UI.DISC.ar.lines as Array).size() == 6 and UI.DISC.ar.tick != "", "disclaimer in English and Arabic, 6 points each")
+	ok((UI.DISC.en.lines as Array).size() == 8 and (UI.DISC.ar.lines as Array).size() == 8 and UI.DISC.ar.tick != "" and str(UI.DISC.en.lines[1]).contains("boring"), "disclaimer in English and Arabic, 8 points each, with the owner's patience lines")
 	var src := FileAccess.get_file_as_string("res://scripts/ui.gd")
 	ok(src.contains("go.disabled = true") and src.contains("tick.toggled.connect"), "Continue only after ticking 'I have read and understand'")
 	ui.show_menu("Mercedes CLS 63", 0, "day")

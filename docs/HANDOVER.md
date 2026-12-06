@@ -2,7 +2,7 @@
 
 > ## ROAD TO v1.0 (owner approved 4 Dec 2026, **standing approval** for all steps: push to main, Android builds, doc updates, OSM file + Drive sounds when needed)
 > New chat: say **"Continue Rukhsa"** → read this box and AI_HANDOVER.md, then **do NOT start working**: give the owner a short status + the plan for the next step and **wait** — the owner discusses first and then says when to start (owner rule, 4 Dec 2026).
-> **NEXT CHAT START HERE (6 Dec 2026 ~20:15): M2 DONE = build g8-b (g8-a + loading note; content patch over base 10, first patch from the
+> **NEXT CHAT START HERE (6 Dec 2026 ~20:15): M2 DONE = build g8-c (g8-a + loading note + owner's patience lines in the disclaimer, DISC_V 2; content patch over base 10, first patch from the
 > releases repo).** Next = **M3 first playable slice** on the owner's go (discuss first). Remind the owner: once g8-a has
 > arrived on his phone, make saudi-drive PRIVATE; record the 40 mentor lines any time.
 > **g8-a / M2 Zone A rough build** — `scripts/palace.gd` (class Palace, made by world.gd stage 0 from map `reserved`
