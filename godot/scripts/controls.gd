@@ -158,7 +158,7 @@ func refresh_held() -> void:
 			IN[k] = maxf(IN[k], pedal_amt(id, py[idx]))
 		elif IN.has(k):
 			IN[k] = 1.0
-	queue_redraw()
+	_repaint()
 
 # ---------------------------------------------------------------- touch
 func _gui_input(ev: InputEvent) -> void:
@@ -210,7 +210,7 @@ func _down(idx: int, p: Vector2) -> void:
 		else:
 			tapped.emit(act, null)
 		_flash_t[id] = 0.15
-		queue_redraw(); return
+		_repaint(); return
 	ptrs[idx] = id; py[idx] = p.y
 	refresh_held()
 
@@ -220,7 +220,7 @@ func _move(idx: int, p: Vector2) -> void:
 			var lay: Dictionary = G.SET.get("layout", {})
 			lay[_drag.id] = [clampf(p.x / size.x, 0.03, 0.97), clampf(p.y / size.y, 0.05, 0.97)]
 			G.SET.layout = lay
-			_layout(); queue_redraw()
+			_layout(); _repaint()
 		return
 	if idx == _look_id:
 		look_target = clampf(_look_base + (p.x - _look_x0) / size.x * 3.4, -LOOK_MAX, LOOK_MAX); return
@@ -231,7 +231,7 @@ func _move(idx: int, p: Vector2) -> void:
 		var st := 0.0 if d.length() < r.size.x / 2 * 0.22 else G.wrapA(a - wheel_la) / lock_rad()
 		wheel_la = a
 		wheel_v = clampf(wheel_v + st, -1.0, 1.0)
-		queue_redraw(); return
+		_repaint(); return
 	if not ptrs.has(idx):
 		return
 	var cur: String = ptrs[idx]
@@ -326,6 +326,12 @@ func _process(dt: float) -> void:
 	var vs := get_viewport_rect().size
 	if size != vs:
 		position = Vector2.ZERO; size = vs
+	if _vp == null and not G.SET.get("ctlDirect", false) and size.x > 2.0:
+		_cache_setup()
+	if _vp and Vector2(_vp.size) != size.floor():
+		_vp.size = Vector2i(maxi(int(size.x), 2), maxi(int(size.y), 2)); _painter.size = Vector2(_vp.size); _shown.size = Vector2(_vp.size)
+		_repaint()
+	_wheel_frame()
 	for k in _flash_t.keys():
 		_flash_t[k] -= dt
 		if _flash_t[k] <= 0:
@@ -337,17 +343,17 @@ func _process(dt: float) -> void:
 		var tgt: float = (gcs[sim.sel] as Rect2).get_center().x if sim.sel in ["R", "N", "D"] else (gcs.R as Rect2).get_center().x
 		if _knob_x >= 0.0 and absf(_knob_x - tgt) > 0.5:
 			_knob_x = lerpf(_knob_x, tgt, clampf(dt * 22.0, 0.0, 1.0))
-			queue_redraw()
+			_repaint()
 	# redraw only when something you can see changed (v0.60: the full-screen redraw every frame cost ~25 ms on the owner's phone)
 	var pulse := 0
 	if sim and not sim.engine:
 		pulse = int(Time.get_ticks_msec() / 120)   # the KEY cell pulses while the engine is off
-	var sig := [IN.gas, IN.brake, IN.left, IN.right, IN.horn, IN.flash, IN.lookL, IN.lookR, snappedf(wheel_v, 0.002), lamps.hash(), _flash_t.size(), wheel_id >= 0,
+	var sig := [IN.gas, IN.brake, IN.left, IN.right, IN.horn, IN.flash, IN.lookL, IN.lookR, (snappedf(wheel_v, 0.002) if _wheel_view == null or editing else 0.0), lamps.hash(), _flash_t.size(), wheel_id >= 0,
 		sim.engine if sim else false, sim.sel if sim else "", fade, editing, size, G.SET.get("btnSize", 1.0), G.SET.get("btnAlpha", 0.85), G.SET.get("layout", {}).hash(),
 		G.SET.get("ctl", ""), G.SET.get("side", ""), G.SET.get("cam", ""), pulse, show_touch, gears_top]
 	if sig != _sig:
 		_sig = sig
-		queue_redraw()
+		_repaint()
 
 ## top of the lower-left control group (the toast column must end above it)
 func left_top() -> float:
@@ -369,6 +375,79 @@ func right_column_x() -> float:
 	return x
 
 func _draw() -> void:
+	if _vp == null:   # no picture cache (not set up yet): draw straight onto the screen
+		_paint()
+
+## g9 speed: the controls are painted into a picture (_vp) only when something you can see changes; each frame the
+## screen just shows that picture (2 draw calls instead of ~170). The wheel is its own picture, turned by rotation.
+var cv: CanvasItem = self    # what the draw_* calls paint on (the cache painter, or the control itself)
+var _vp: SubViewport
+var _painter: Control
+var _shown: TextureRect
+var _wvp: SubViewport
+var _wpainter: Control
+var _wheel_view: TextureRect
+var _wheel_static := false
+var _wheel_size := Vector2.ZERO
+var _wheel_a := 1.0
+
+func _premult() -> CanvasItemMaterial:
+	var m := CanvasItemMaterial.new(); m.blend_mode = CanvasItemMaterial.BLEND_MODE_PREMULT_ALPHA
+	return m
+
+func _cache_setup() -> void:
+	_vp = SubViewport.new(); _vp.transparent_bg = true; _vp.disable_3d = true
+	_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_vp.size = Vector2i(maxi(int(size.x), 2), maxi(int(size.y), 2))
+	add_child(_vp)
+	_painter = Control.new(); _painter.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_painter.size = Vector2(_vp.size)
+	_painter.draw.connect(func():
+		cv = _painter; _paint(); cv = self)
+	_vp.add_child(_painter)
+	_shown = TextureRect.new(); _shown.mouse_filter = Control.MOUSE_FILTER_IGNORE; _shown.texture = _vp.get_texture()
+	_shown.material = _premult(); _shown.position = Vector2.ZERO; _shown.size = Vector2(_vp.size)
+	add_child(_shown)
+	_wvp = SubViewport.new(); _wvp.transparent_bg = true; _wvp.disable_3d = true
+	_wvp.render_target_update_mode = SubViewport.UPDATE_ONCE; _wvp.size = Vector2i(8, 8)
+	add_child(_wvp)
+	_wpainter = Control.new(); _wpainter.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_wpainter.draw.connect(func():
+		if _wheel_size.x < 4.0:
+			return
+		cv = _wpainter; _wheel_static = true
+		_draw_wheel(Rect2(Vector2.ZERO, _wheel_size), 1.0)
+		_wheel_static = false; cv = self)
+	_wvp.add_child(_wpainter)
+	_wheel_view = TextureRect.new(); _wheel_view.mouse_filter = Control.MOUSE_FILTER_IGNORE; _wheel_view.texture = _wvp.get_texture()
+	_wheel_view.material = _premult(); _wheel_view.visible = false
+	add_child(_wheel_view)
+
+func _repaint() -> void:
+	if _vp:
+		_painter.queue_redraw(); _vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	else:
+		queue_redraw()
+
+## the wheel picture: placed, turned and faded every frame (no repaint while you steer)
+func _wheel_frame() -> void:
+	if _wheel_view == null:
+		return
+	var on := rects.has("wheel") and not editing
+	_wheel_view.visible = on
+	if not on:
+		return
+	var r: Rect2 = rects["wheel"].r
+	if r.size != _wheel_size:
+		_wheel_size = r.size
+		_wvp.size = Vector2i(ceili(r.size.x), ceili(r.size.y)); _wpainter.size = r.size
+		_wpainter.queue_redraw(); _wvp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_wheel_view.size = r.size; _wheel_view.position = r.position; _wheel_view.pivot_offset = r.size / 2.0
+	_wheel_view.rotation = wheel_v * lock_rad()
+	var full := minf(1.0, float(G.SET.get("btnAlpha", 0.85)) / 0.85)
+	_wheel_view.modulate.a = full if wheel_id >= 0 else full * fade
+
+func _paint() -> void:
 	_layout()
 	# resting controls are faint (35 % at the default strength; Fainter / Stronger in the editor scale it), full while touched
 	var full := minf(1.0, float(G.SET.get("btnAlpha", 0.85)) / 0.85)
@@ -381,23 +460,25 @@ func _draw() -> void:
 		var alpha := full if (touched or editing) else idle
 		match id:
 			"dash": _draw_dash_box(r)
-			"wheel": _draw_wheel(r, alpha)
+			"wheel":
+				if _wheel_view == null or editing:
+					_draw_wheel(r, alpha)
 			"gears": _draw_shifter(r, alpha)
 			"gas", "brake": _draw_pedal(r, id, alpha)
 			_: _draw_button(r, id, on, alpha)
 	if editing:
-		draw_string(font, Vector2(size.x / 2 - 220, 40), "Drag the controls. Tap Done in the menu when finished.", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 1, 1, 0.95))
+		cv.draw_string(font, Vector2(size.x / 2 - 220, 40), "Drag the controls. Tap Done in the menu when finished.", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 1, 1, 0.95))
 
 func _panel(r: Rect2, fill: Color, edge: Color, rad := 10.0) -> void:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = fill; sb.border_color = edge
 	sb.set_border_width_all(2); sb.set_corner_radius_all(int(rad))
-	draw_style_box(sb, r)
+	cv.draw_style_box(sb, r)
 
 func _label(r: Rect2, t: String, col := Color.WHITE, fs := 0) -> void:
 	var s := fs if fs > 0 else int(clampf(r.size.y * 0.36, 10, 22))
 	var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, s).x
-	draw_string(font, r.get_center() + Vector2(-w / 2, s * 0.36), t, HORIZONTAL_ALIGNMENT_LEFT, -1, s, col)
+	cv.draw_string(font, r.get_center() + Vector2(-w / 2, s * 0.36), t, HORIZONTAL_ALIGNMENT_LEFT, -1, s, col)
 
 ## one style for every button: dark glass, rounded corners (30 % of the short side), white vector icon
 func _btn_base(r: Rect2, fill: Color, a: float) -> void:
@@ -425,9 +506,9 @@ func _draw_button(r: Rect2, id: String, on: bool, a: float) -> void:
 			_btn_base(r, fill, a)
 			var c2 := r.get_center(); var s2 := r.size.y * 0.28
 			var rc := Color(1, 1, 1, maxf(a, 0.9)) if lamps.haz and lamps.blink else Color(0.95, 0.3, 0.25, a)
-			draw_polyline(PackedVector2Array([c2 + Vector2(0, -s2), c2 + Vector2(s2 * 1.1, s2 * 0.8), c2 + Vector2(-s2 * 1.1, s2 * 0.8), c2 + Vector2(0, -s2)]), rc, maxf(2.0, s2 * 0.18), true)
+			cv.draw_polyline(PackedVector2Array([c2 + Vector2(0, -s2), c2 + Vector2(s2 * 1.1, s2 * 0.8), c2 + Vector2(-s2 * 1.1, s2 * 0.8), c2 + Vector2(0, -s2)]), rc, maxf(2.0, s2 * 0.18), true)
 			var s3 := s2 * 0.45
-			draw_polyline(PackedVector2Array([c2 + Vector2(0, -s3 * 0.6), c2 + Vector2(s3 * 1.1, s3 * 1.3), c2 + Vector2(-s3 * 1.1, s3 * 1.3), c2 + Vector2(0, -s3 * 0.6)]), rc, maxf(1.5, s2 * 0.12), true)
+			cv.draw_polyline(PackedVector2Array([c2 + Vector2(0, -s3 * 0.6), c2 + Vector2(s3 * 1.1, s3 * 1.3), c2 + Vector2(-s3 * 1.1, s3 * 1.3), c2 + Vector2(0, -s3 * 0.6)]), rc, maxf(1.5, s2 * 0.12), true)
 		"belt":
 			if not lamps.belt:
 				fill = Color(0.85, 0.12, 0.12, maxf(0.85, a))   # warning: always clear
@@ -450,20 +531,20 @@ func _draw_start(r: Rect2, a: float) -> void:
 	var R := minf(r.size.x, r.size.y) / 2.0
 	var off := sim != null and not sim.engine
 	var pulse_k := 0.6 + 0.4 * sin(Time.get_ticks_msec() / 160.0)
-	draw_circle(c, R, Color(0.55, 0.57, 0.6, maxf(a, 0.7)))                 # brushed metal bezel
-	draw_circle(c, R * 0.86, Color(0.06, 0.07, 0.08, maxf(a, 0.85)))         # black button face
+	cv.draw_circle(c, R, Color(0.55, 0.57, 0.6, maxf(a, 0.7)))                 # brushed metal bezel
+	cv.draw_circle(c, R * 0.86, Color(0.06, 0.07, 0.08, maxf(a, 0.85)))         # black button face
 	var ring := Color(0.95, 0.2, 0.15, pulse_k) if off else Color(0.25, 0.9, 0.4, 0.85 * maxf(a, 0.7))
-	draw_arc(c, R * 0.93, 0, TAU, 40, ring, maxf(2.0, R * 0.09), true)
+	cv.draw_arc(c, R * 0.93, 0, TAU, 40, ring, maxf(2.0, R * 0.09), true)
 	# power symbol
 	var pc := Color(1, 1, 1, maxf(a, 0.9))
 	var pr := R * 0.3
 	var py0 := c + Vector2(0, -R * 0.16)
-	draw_arc(py0, pr, deg_to_rad(-55), deg_to_rad(235), 20, pc, maxf(1.5, R * 0.07), true)
-	draw_line(py0 + Vector2(0, -pr * 1.25), py0 + Vector2(0, -pr * 0.15), pc, maxf(1.5, R * 0.07))
+	cv.draw_arc(py0, pr, deg_to_rad(-55), deg_to_rad(235), 20, pc, maxf(1.5, R * 0.07), true)
+	cv.draw_line(py0 + Vector2(0, -pr * 1.25), py0 + Vector2(0, -pr * 0.15), pc, maxf(1.5, R * 0.07))
 	var fs := int(clampf(R * 0.22, 7, 12))
 	var t := "START" if off else "STOP"
 	var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	draw_string(font, c + Vector2(-w / 2, R * 0.52), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, maxf(a, 0.85)))
+	cv.draw_string(font, c + Vector2(-w / 2, R * 0.52), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, maxf(a, 0.85)))
 
 ## the dash's place in the layout editor: a dashed outline with its name
 func _draw_dash_box(r: Rect2) -> void:
@@ -476,7 +557,7 @@ func _draw_dash_box(r: Rect2) -> void:
 ## a signal-style arrow (stem + head)
 func _arrow(c: Vector2, dir: float, s: float, col: Color) -> void:
 	var tip := c + Vector2(dir * s * 1.3, 0)
-	draw_colored_polygon(PackedVector2Array([tip, c + Vector2(dir * s * 0.1, -s), c + Vector2(dir * s * 0.1, -s * 0.42), c + Vector2(-dir * s * 1.2, -s * 0.42),
+	cv.draw_colored_polygon(PackedVector2Array([tip, c + Vector2(dir * s * 0.1, -s), c + Vector2(dir * s * 0.1, -s * 0.42), c + Vector2(-dir * s * 1.2, -s * 0.42),
 		c + Vector2(-dir * s * 1.2, s * 0.42), c + Vector2(dir * s * 0.1, s * 0.42), c + Vector2(dir * s * 0.1, s)]), col)
 
 ## v0.75 pedal art: a brushed-metal pedal on a dark base, rubber ridges with rounded ends, a coloured glow rising with
@@ -493,10 +574,10 @@ func _draw_pedal(r: Rect2, id: String, a: float) -> void:
 		var u := float(i) / steps
 		var band := Rect2(Vector2(pr.position.x, pr.position.y + pr.size.y * u), Vector2(pr.size.x, pr.size.y / steps + 1.0))
 		var g := lerpf(0.62, 0.34, u)
-		draw_rect(band, Color(g, g * 1.01, g * 1.04, 0.55 * a))
+		cv.draw_rect(band, Color(g, g * 1.01, g * 1.04, 0.55 * a))
 	var sb := StyleBoxFlat.new(); sb.bg_color = Color(0, 0, 0, 0); sb.border_color = Color(0.85, 0.88, 0.92, 0.55 * a)
 	sb.set_border_width_all(2); sb.set_corner_radius_all(int(rad * 0.7)); sb.draw_center = false
-	draw_style_box(sb, pr)
+	cv.draw_style_box(sb, pr)
 	# pressure glow from the bottom
 	var amt: float = IN.get(id, 0.0)
 	if amt > 0.0:
@@ -511,10 +592,10 @@ func _draw_pedal(r: Rect2, id: String, a: float) -> void:
 	var th := maxf(3.0, span / n * 0.42)
 	for i in n:
 		var yy := top + span * (float(i) + 0.5) / n
-		draw_line(Vector2(x0, yy), Vector2(x1, yy), Color(0.06, 0.06, 0.07, 0.85 * a), th, true)
-		draw_circle(Vector2(x0, yy), th / 2.0, Color(0.06, 0.06, 0.07, 0.85 * a))
-		draw_circle(Vector2(x1, yy), th / 2.0, Color(0.06, 0.06, 0.07, 0.85 * a))
-		draw_line(Vector2(x0, yy + th * 0.55), Vector2(x1, yy + th * 0.55), Color(1, 1, 1, 0.22 * a), 1.0, true)
+		cv.draw_line(Vector2(x0, yy), Vector2(x1, yy), Color(0.06, 0.06, 0.07, 0.85 * a), th, true)
+		cv.draw_circle(Vector2(x0, yy), th / 2.0, Color(0.06, 0.06, 0.07, 0.85 * a))
+		cv.draw_circle(Vector2(x1, yy), th / 2.0, Color(0.06, 0.06, 0.07, 0.85 * a))
+		cv.draw_line(Vector2(x0, yy + th * 0.55), Vector2(x1, yy + th * 0.55), Color(1, 1, 1, 0.22 * a), 1.0, true)
 	_label(Rect2(Vector2(r.position.x, r.end.y - 28 * scale_k()), Vector2(r.size.x, 24 * scale_k())), "GAS" if gas else "BRAKE",
 		Color(tint.r, tint.g, tint.b, a), int(11 * scale_k()))
 
@@ -523,22 +604,22 @@ func _draw_pedal(r: Rect2, id: String, a: float) -> void:
 func _draw_wheel(r: Rect2, a: float) -> void:
 	var c := r.get_center()
 	var R := r.size.x / 2
-	var ang := wheel_v * lock_rad()
+	var ang := 0.0 if _wheel_static else wheel_v * lock_rad()
 	var rim := maxf(10.0, R * 0.17)
 	var rc := R - rim / 2.0 - 1.0
 	# leather rim
-	draw_arc(c, rc, 0, TAU, 72, Color(0.07, 0.07, 0.075, 0.9 * a), rim, true)
-	draw_arc(c, rc + rim * 0.36, 0, TAU, 72, Color(0.32, 0.32, 0.34, 0.75 * a), rim * 0.22, true)    # light outer edge
-	draw_arc(c, rc - rim * 0.4, 0, TAU, 72, Color(0, 0, 0, 0.55 * a), rim * 0.18, true)              # inner shade
+	cv.draw_arc(c, rc, 0, TAU, 72, Color(0.07, 0.07, 0.075, 0.9 * a), rim, true)
+	cv.draw_arc(c, rc + rim * 0.36, 0, TAU, 72, Color(0.32, 0.32, 0.34, 0.75 * a), rim * 0.22, true)    # light outer edge
+	cv.draw_arc(c, rc - rim * 0.4, 0, TAU, 72, Color(0, 0, 0, 0.55 * a), rim * 0.18, true)              # inner shade
 	# stitching: short light dashes along the middle of the rim, turning with the wheel
 	var nst := 36
 	for i in nst:
 		var u := ang + TAU * float(i) / nst
 		var u2 := u + TAU / nst * 0.45
-		draw_line(c + Vector2(cos(u), sin(u)) * (rc - rim * 0.05), c + Vector2(cos(u2), sin(u2)) * (rc - rim * 0.05), Color(0.78, 0.66, 0.48, 0.7 * a), 1.2, true)
+		cv.draw_line(c + Vector2(cos(u), sin(u)) * (rc - rim * 0.05), c + Vector2(cos(u2), sin(u2)) * (rc - rim * 0.05), Color(0.78, 0.66, 0.48, 0.7 * a), 1.2, true)
 	# top marker (12 o'clock of the wheel)
 	var up := ang - PI / 2.0
-	draw_arc(c, rc, up - 0.13, up + 0.13, 8, Color(0.85, 0.62, 0.28, a), rim * 0.92, true)
+	cv.draw_arc(c, rc, up - 0.13, up + 0.13, 8, Color(0.85, 0.62, 0.28, a), rim * 0.92, true)
 	# spokes: tapered, brushed metal with a dark edge (left, right, bottom)
 	var hub := R * 0.27
 	for sp in [PI, 0.0, PI / 2.0]:
@@ -549,17 +630,17 @@ func _draw_wheel(r: Rect2, a: float) -> void:
 		var p0 := c + d * hub * 0.8
 		var p1 := c + d * (rc - rim * 0.45)
 		var poly := PackedVector2Array([p0 + nrm * w0, p1 + nrm * w1, p1 - nrm * w1, p0 - nrm * w0])
-		draw_colored_polygon(poly, Color(0.2, 0.21, 0.23, 0.92 * a))
-		draw_line(p0 + nrm * w0 * 0.45, p1 + nrm * w1 * 0.45, Color(0.7, 0.72, 0.76, 0.6 * a), maxf(1.5, w1 * 0.35), true)
+		cv.draw_colored_polygon(poly, Color(0.2, 0.21, 0.23, 0.92 * a))
+		cv.draw_line(p0 + nrm * w0 * 0.45, p1 + nrm * w1 * 0.45, Color(0.7, 0.72, 0.76, 0.6 * a), maxf(1.5, w1 * 0.35), true)
 		poly.append(poly[0])
-		draw_polyline(poly, Color(0, 0, 0, 0.6 * a), 1.2, true)
+		cv.draw_polyline(poly, Color(0, 0, 0, 0.6 * a), 1.2, true)
 	# hub + horn pad + centre ring
-	draw_circle(c, hub, Color(0.1, 0.1, 0.11, 0.95 * a))
-	draw_arc(c, hub, 0, TAU, 40, Color(0.55, 0.56, 0.6, 0.7 * a), 2.0, true)
-	draw_circle(c, hub * 0.62, Color(0.16, 0.16, 0.18, 0.95 * a))
-	draw_arc(c, hub * 0.34, 0, TAU, 28, Color(0.8, 0.82, 0.86, 0.85 * a), maxf(1.5, hub * 0.08), true)
+	cv.draw_circle(c, hub, Color(0.1, 0.1, 0.11, 0.95 * a))
+	cv.draw_arc(c, hub, 0, TAU, 40, Color(0.55, 0.56, 0.6, 0.7 * a), 2.0, true)
+	cv.draw_circle(c, hub * 0.62, Color(0.16, 0.16, 0.18, 0.95 * a))
+	cv.draw_arc(c, hub * 0.34, 0, TAU, 28, Color(0.8, 0.82, 0.86, 0.85 * a), maxf(1.5, hub * 0.08), true)
 	var k := Vector2(cos(ang - PI / 2.0), sin(ang - PI / 2.0))
-	draw_line(c - k * hub * 0.34, c + k * hub * 0.34, Color(0.8, 0.82, 0.86, 0.85 * a), maxf(1.5, hub * 0.08), true)
+	cv.draw_line(c - k * hub * 0.34, c + k * hub * 0.34, Color(0.8, 0.82, 0.86, 0.85 * a), maxf(1.5, hub * 0.08), true)
 
 ## g6-b (owner: "a more modern, solid and realistic gearbox"): an electronic shift-by-wire selector, same slim strip.
 ## A round P button at the left end; a recessed track R · N · D with a solid knob (chrome rim, lit letter) that slides
@@ -583,19 +664,19 @@ func _draw_shifter(r: Rect2, a: float) -> void:
 	# P button: a raised round button, red ring + lit P when parked
 	var pr: Rect2 = gc.P
 	var pc := pr.get_center(); var pR := h * 0.5 - 1.0
-	draw_circle(pc + Vector2(0, 1.5), pR, Color(0, 0, 0, 0.35 * a))
-	draw_circle(pc, pR, Color(0.09, 0.09, 0.1, 0.92 * a))
-	draw_circle(pc, pR * 0.86, Color(0.16, 0.16, 0.18, 0.95 * a))
-	draw_arc(pc, pR - 1.0, 0, TAU, 32, Color(0.78, 0.8, 0.84, 0.55 * a), 1.5, true)
+	cv.draw_circle(pc + Vector2(0, 1.5), pR, Color(0, 0, 0, 0.35 * a))
+	cv.draw_circle(pc, pR, Color(0.09, 0.09, 0.1, 0.92 * a))
+	cv.draw_circle(pc, pR * 0.86, Color(0.16, 0.16, 0.18, 0.95 * a))
+	cv.draw_arc(pc, pR - 1.0, 0, TAU, 32, Color(0.78, 0.8, 0.84, 0.55 * a), 1.5, true)
 	var p_on := on and sel == "P"
-	draw_arc(pc, pR * 0.86, 0, TAU, 32, Color(0.95, 0.25, 0.2, (0.95 if p_on else 0.25) * a), maxf(1.5, h * 0.06), true)
+	cv.draw_arc(pc, pR * 0.86, 0, TAU, 32, Color(0.95, 0.25, 0.2, (0.95 if p_on else 0.25) * a), maxf(1.5, h * 0.06), true)
 	_label(pr, "P", Color(1, 0.35, 0.3, a) if p_on else Color(1, 1, 1, (0.7 if on else 0.35) * a), fs)
 	# the track: a recessed groove from R to D
 	var t0: Rect2 = gc.R; var t2: Rect2 = gc.D
 	var tr := Rect2(Vector2(t0.position.x, r.position.y), Vector2(t2.end.x - t0.position.x, h))
 	_panel(tr, Color(0.07, 0.07, 0.08, 0.88 * a), Color(1, 1, 1, 0.14 * a), h * 0.5)
 	var gy := tr.get_center().y
-	draw_line(Vector2(t0.get_center().x, gy), Vector2(t2.get_center().x, gy), Color(0, 0, 0, 0.6 * a), maxf(3.0, h * 0.16), true)
+	cv.draw_line(Vector2(t0.get_center().x, gy), Vector2(t2.get_center().x, gy), Color(0, 0, 0, 0.6 * a), maxf(3.0, h * 0.16), true)
 	# the knob: slides to R / N / D; parked = it rests on N's side, dark
 	var target: float = (gc[sel] as Rect2).get_center().x if sel in ["R", "N", "D"] else (gc.R as Rect2).get_center().x
 	if _knob_x < 0.0 or absf(_knob_x - target) > tr.size.x:
@@ -605,7 +686,7 @@ func _draw_shifter(r: Rect2, a: float) -> void:
 	var knob_on := on and sel in ["R", "N", "D"]
 	_panel(Rect2(kr.position + Vector2(0, 1.5), kr.size), Color(0, 0, 0, 0.35 * a), Color(0, 0, 0, 0), kh * 0.42)
 	_panel(kr, Color(0.2, 0.21, 0.23, 0.97 * a) if knob_on else Color(0.13, 0.13, 0.14, 0.95 * a), Color(0.82, 0.84, 0.88, (0.7 if knob_on else 0.3) * a), kh * 0.42)
-	draw_line(kr.position + Vector2(kh * 0.4, 3.0), Vector2(kr.end.x - kh * 0.4, kr.position.y + 3.0), Color(1, 1, 1, 0.16 * a), 1.5, true)
+	cv.draw_line(kr.position + Vector2(kh * 0.4, 3.0), Vector2(kr.end.x - kh * 0.4, kr.position.y + 3.0), Color(1, 1, 1, 0.16 * a), 1.5, true)
 	# letters: the selected one lit in its colour (R white-red, N amber, D green), the others dim on the track
 	for g in ["R", "N", "D"]:
 		var cr: Rect2 = gc[g]
@@ -617,7 +698,7 @@ func _draw_shifter(r: Rect2, a: float) -> void:
 		_label(cr, g, col, fs + (2 if lit else 0))
 	if knob_on:
 		var lc: Color = {"R": Color(1, 0.4, 0.35), "N": Color(1, 0.75, 0.25), "D": Color(0.35, 0.95, 0.55)}[sel]
-		draw_line(Vector2(kr.position.x + kw * 0.3, kr.end.y - 3.0), Vector2(kr.end.x - kw * 0.3, kr.end.y - 3.0), Color(lc, 0.9 * a), 2.0, true)
+		cv.draw_line(Vector2(kr.position.x + kw * 0.3, kr.end.y - 3.0), Vector2(kr.end.x - kw * 0.3, kr.end.y - 3.0), Color(lc, 0.9 * a), 2.0, true)
 
 ## the free strip at the bottom between the left and right control groups (x from, x to) — the cockpit dashboard sits there
 func free_span() -> Vector2:
@@ -645,53 +726,53 @@ func _icon(id: String, r: Rect2, col: Color) -> void:
 			# trumpet: mouthpiece tube widening into a bell, plus sound waves
 			var tube := PackedVector2Array([c + Vector2(-s * 1.1, -s * 0.15), c + Vector2(s * 0.2, -s * 0.35), c + Vector2(s * 0.75, -s * 0.85),
 				c + Vector2(s * 0.75, s * 0.85), c + Vector2(s * 0.2, s * 0.35), c + Vector2(-s * 1.1, s * 0.15)])
-			draw_colored_polygon(tube, Color(0.95, 0.72, 0.2, col.a))
-			draw_line(c + Vector2(-s * 1.25, -s * 0.3), c + Vector2(-s * 1.25, s * 0.3), Color(0.95, 0.72, 0.2, col.a), lw)
+			cv.draw_colored_polygon(tube, Color(0.95, 0.72, 0.2, col.a))
+			cv.draw_line(c + Vector2(-s * 1.25, -s * 0.3), c + Vector2(-s * 1.25, s * 0.3), Color(0.95, 0.72, 0.2, col.a), lw)
 			for k in 2:
-				draw_arc(c + Vector2(s * 0.75, 0), s * (0.55 + 0.4 * k), -0.7, 0.7, 10, col, lw * 0.8, true)
+				cv.draw_arc(c + Vector2(s * 0.75, 0), s * (0.55 + 0.4 * k), -0.7, 0.7, 10, col, lw * 0.8, true)
 		"flash":
 			# torch: handle, head, light rays
 			var h := PackedVector2Array([c + Vector2(-s * 1.1, -s * 0.22), c + Vector2(-s * 0.1, -s * 0.22), c + Vector2(-s * 0.1, s * 0.22), c + Vector2(-s * 1.1, s * 0.22)])
-			draw_colored_polygon(h, Color(0.35, 0.55, 0.95, col.a))
-			draw_colored_polygon(PackedVector2Array([c + Vector2(-s * 0.1, -s * 0.22), c + Vector2(s * 0.35, -s * 0.5), c + Vector2(s * 0.35, s * 0.5), c + Vector2(-s * 0.1, s * 0.22)]), Color(0.55, 0.75, 1.0, col.a))
+			cv.draw_colored_polygon(h, Color(0.35, 0.55, 0.95, col.a))
+			cv.draw_colored_polygon(PackedVector2Array([c + Vector2(-s * 0.1, -s * 0.22), c + Vector2(s * 0.35, -s * 0.5), c + Vector2(s * 0.35, s * 0.5), c + Vector2(-s * 0.1, s * 0.22)]), Color(0.55, 0.75, 1.0, col.a))
 			for k in [-1, 0, 1]:
 				var d := Vector2(cos(k * 0.45), sin(k * 0.45))
-				draw_line(c + Vector2(s * 0.5, 0) + d * s * 0.2, c + Vector2(s * 0.5, 0) + d * s * 0.85, Color(1.0, 0.92, 0.5, col.a), lw * 0.8, true)
+				cv.draw_line(c + Vector2(s * 0.5, 0) + d * s * 0.2, c + Vector2(s * 0.5, 0) + d * s * 0.85, Color(1.0, 0.92, 0.5, col.a), lw * 0.8, true)
 		"pause":
 			for ex in [-s * 0.38, s * 0.38]:
-				draw_rect(Rect2(c + Vector2(ex - s * 0.17, -s * 0.62), Vector2(s * 0.34, s * 1.24)), col)
+				cv.draw_rect(Rect2(c + Vector2(ex - s * 0.17, -s * 0.62), Vector2(s * 0.34, s * 1.24)), col)
 		"cam":
 			# camera body + lens; a small letter says the view you are in (C = chase, D = cockpit dash, E = driver's eye)
 			var body := Rect2(c + Vector2(-s * 0.95, -s * 0.55), Vector2(s * 1.9, s * 1.2))
 			_panel(body, Color(0, 0, 0, 0), col, s * 0.25)
-			draw_rect(Rect2(c + Vector2(-s * 0.35, -s * 0.78), Vector2(s * 0.7, s * 0.24)), col)
-			draw_arc(c + Vector2(0, s * 0.05), s * 0.36, 0, TAU, 18, col, lw * 0.8, true)
+			cv.draw_rect(Rect2(c + Vector2(-s * 0.35, -s * 0.78), Vector2(s * 0.7, s * 0.24)), col)
+			cv.draw_arc(c + Vector2(0, s * 0.05), s * 0.36, 0, TAU, 18, col, lw * 0.8, true)
 			var v: String = G.SET.get("cam", "chase")
 			var lt: String = "C" if v == "chase" else ("D" if v == "cockpit" else "E")
 			var fs := int(s * 0.62)
-			draw_string(font, c + Vector2(s * 0.62, s * 1.05), lt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+			cv.draw_string(font, c + Vector2(s * 0.62, s * 1.05), lt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
 		"belt":
 			# seated figure with the belt across
-			draw_circle(c + Vector2(-s * 0.1, -s * 0.72), s * 0.24, col)
-			draw_line(c + Vector2(-s * 0.15, -s * 0.42), c + Vector2(-s * 0.3, s * 0.35), col, lw * 1.3, true)
-			draw_line(c + Vector2(-s * 0.3, s * 0.35), c + Vector2(s * 0.55, s * 0.42), col, lw * 1.3, true)
-			draw_line(c + Vector2(s * 0.55, s * 0.42), c + Vector2(s * 0.6, s * 0.95), col, lw * 1.3, true)
-			draw_line(c + Vector2(-s * 0.7, -s * 0.5), c + Vector2(s * 0.45, s * 0.2), Color(col.r, col.g, col.b, col.a * 0.85), lw, true)
+			cv.draw_circle(c + Vector2(-s * 0.1, -s * 0.72), s * 0.24, col)
+			cv.draw_line(c + Vector2(-s * 0.15, -s * 0.42), c + Vector2(-s * 0.3, s * 0.35), col, lw * 1.3, true)
+			cv.draw_line(c + Vector2(-s * 0.3, s * 0.35), c + Vector2(s * 0.55, s * 0.42), col, lw * 1.3, true)
+			cv.draw_line(c + Vector2(s * 0.55, s * 0.42), c + Vector2(s * 0.6, s * 0.95), col, lw * 1.3, true)
+			cv.draw_line(c + Vector2(-s * 0.7, -s * 0.5), c + Vector2(s * 0.45, s * 0.2), Color(col.r, col.g, col.b, col.a * 0.85), lw, true)
 		"lights":
 			# headlamp: a "D" with rays — off = dim, low beam = green rays pointing down, high beam = blue straight rays
 			var bm := int(lamps.beam)
 			var lc := col if bm == 0 else (Color(0.35, 1.0, 0.45, maxf(col.a, 0.9)) if bm == 1 else Color(0.4, 0.65, 1.0, maxf(col.a, 0.9)))
 			var lx := c + Vector2(s * 0.35, 0)
-			draw_arc(lx, s * 0.6, -PI / 2, PI / 2, 14, lc, lw, true)
-			draw_line(lx + Vector2(0, -s * 0.6), lx + Vector2(0, s * 0.6), lc, lw)
+			cv.draw_arc(lx, s * 0.6, -PI / 2, PI / 2, 14, lc, lw, true)
+			cv.draw_line(lx + Vector2(0, -s * 0.6), lx + Vector2(0, s * 0.6), lc, lw)
 			for k in 3:
 				var yy := -s * 0.45 + k * s * 0.45
-				draw_line(c + Vector2(-s * 0.95, yy + (s * 0.22 if bm == 1 else 0.0)), c + Vector2(-s * 0.1, yy), lc, lw * 0.9, true)
+				cv.draw_line(c + Vector2(-s * 0.95, yy + (s * 0.22 if bm == 1 else 0.0)), c + Vector2(-s * 0.1, yy), lc, lw * 0.9, true)
 		"lkL", "lkR":
 			var dir := -1.0 if id == "lkL" else 1.0
 			var ec := c + Vector2(-dir * s * 0.35, 0)
 			for ex in [-s * 0.42, s * 0.42]:
-				draw_circle(ec + Vector2(ex, 0), s * 0.36, col)
-				draw_circle(ec + Vector2(ex + dir * s * 0.14, 0), s * 0.17, Color(0.08, 0.08, 0.1, col.a))
+				cv.draw_circle(ec + Vector2(ex, 0), s * 0.36, col)
+				cv.draw_circle(ec + Vector2(ex + dir * s * 0.14, 0), s * 0.17, Color(0.08, 0.08, 0.1, col.a))
 			var tip := c + Vector2(dir * s * 1.25, 0)
-			draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-dir * s * 0.45, -s * 0.38), tip + Vector2(-dir * s * 0.45, s * 0.38)]), col)
+			cv.draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-dir * s * 0.45, -s * 0.38), tip + Vector2(-dir * s * 0.45, s * 0.38)]), col)

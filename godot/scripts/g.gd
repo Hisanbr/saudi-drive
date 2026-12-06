@@ -10,7 +10,7 @@ static var testing := false    # headless tests never write the real settings fi
 
 const DEF_SET := {
 	"car": "cls", "color": 0, "ctl": "wheel", "wlock": 0, "steer": 1.0, "ret": 1.0, "side": "left", "tiltInv": false,
-	"cam": "chase", "look": false, "mirror": true, "sidemir": true, "aids": true, "cards": true, "trail": true, "cardLang": "en", "dash": "gt", "dashv": 1, "dashSize": 1.0, "chase": 0.85, "mini": true, "map": "real", "mapv": 1, "traffic": "normal",
+	"cam": "chase", "look": false, "mirror": true, "sidemir": true, "aids": true, "cards": true, "trail": true, "cardLang": "en", "dash": "gt", "dashv": 1, "dashSize": 1.0, "chase": 0.85, "mini": true, "map": "real", "mapv": 2, "traffic": "normal",
 	"snd": true, "chime": true, "good": true, "vib": "light", "quality": "auto", "tex": "auto", "carDetail": "auto",
 	"time": "day", "fps": false, "btnSize": 1.0, "btnAlpha": 0.85, "layout": {}, "ptab": "drive", "pace": "vsync", "updates": "auto",
 }
@@ -33,8 +33,8 @@ static func load_all() -> void:
 				SET["car"] = "cls"   # v0.85: the Kenney hatchback / SUV are locked slots now: back to your CLS
 			if not s.has("dashv"):   # g5-b (owner note 3): everyone moves once to the new GT speed readout (bonnet fully visible)
 				SET["dash"] = "gt"; SET["dashv"] = 1
-			if not s.has("mapv"):   # v0.80: settings saved before Real Jeddah became the default move to it once
-				SET["map"] = "real"; SET["mapv"] = 1
+			if int(s.get("mapv", 0)) < 2:   # v0.80 / g9: everyone back on Real Jeddah once (the old map left Settings; it
+				SET["map"] = "real"; SET["mapv"] = 2   # returns as "Old Town" in Free Roam, M4)
 	loaded = true
 
 ## v0.80: which city map the game drives on — "real" = Al-Rawdah from OpenStreetMap (default), "district" = the old

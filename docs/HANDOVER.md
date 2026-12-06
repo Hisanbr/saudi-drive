@@ -2,7 +2,28 @@
 
 > ## ROAD TO v1.0 (owner approved 4 Dec 2026, **standing approval** for all steps: push to main, Android builds, doc updates, OSM file + Drive sounds when needed)
 > New chat: say **"Continue Rukhsa"** → read this box and AI_HANDOVER.md, then **do NOT start working**: give the owner a short status + the plan for the next step and **wait** — the owner discusses first and then says when to start (owner rule, 4 Dec 2026).
-> **NEXT CHAT START HERE (6 Dec 2026 ~20:15): M2 DONE = build g8-c (g8-a + loading note + owner's patience lines in the disclaimer, DISC_V 2; content patch over base 10, first patch from the
+> **NEXT CHAT START HERE (6 Dec 2026 ~22:00): g9-a = speed + owner notes (content patch over base 10). Next = M3 first
+> playable slice on the owner's go (discuss first). Owner should send a fresh Speed test line from Real Jeddah after g9-a.**
+> Owner's "old update rolled back" (6 Dec 20:37) was NOT a rollback: his Map setting had switched to the old Practice district
+> (old palace spot, old sign/kerb problems). g9 moves everyone back to Real Jeddah once (`mapv` 2) and takes Map out of
+> Settings. **Owner decision: the old map stays, frozen (no fixes, no features) — "the bone for the dog": it returns in M4 as
+> an "Old Town" choice inside Free Roam.**
+> g8-c phone speed test (Real Jeddah): City 44 (34 ms) · Play 39 (47) · City min 40 (53) · 3D only 56 · 2D only 60 · No fog/sky
+> 50 · Cockpit+mirrors 39 (45) · City+traffic 39 (59) · Highway 42 · CPU 12.7 ms · city build 29 s (w0 19.7 s). → 3D alone
+> 56 fps, the HUD + controls cost ~8 ms. **g9-a fixes:** (1) controls painted into a cached picture (SubViewport, premultiplied
+> blend) only when something visible changes — ~170 draw calls → 2; the wheel is its own picture turned by rotation (steering
+> never repaints; `ctlDirect` setting = old direct drawing); (2) mini-map roads drawn ONCE in 300 m cells (world metres) and
+> only moved/turned every frame, near cells visible, route redrawn on change (was: every road redrawn 10×/s = the stutter);
+> clip shader in canvas space; (3) the full-screen parking-warning layer `prox` hidden unless lit; (4) mirrors staggered
+> (rear even frames, sides alternate odd frames: never 2 in one frame); (5) GT readout redraw rpm/100; (6) city cache key =
+> md5 of world/net/signs scripts + data files (no build number) → updates that don't touch the city keep the cache (fast
+> start). Owner notes: disclaimer pops up AFTER loading, centred by a CenterContainer (was placed a frame late = off-centre);
+> Settings: tap = list of choices, marked gold "changed", SAVE (n) button, reload options (map/tex/carDetail) ask "Save and
+> reload?", Back with unsaved changes asks Save/Discard; `ask()` box centred at its real height; full map: place labels
+> placed without overlap (stars first; street names only where free). Tests `g9` (20), CI 383/383. Diagnosis harness:
+> `godot --headless res://tests/prof.tscn` (frame / mini / drive.step timings; headless caps at 144 fps).
+> First city build is still ~9 s on PC (roads 3.5 s, junctions 2.8 s in GDScript) — only after updates that change the city.
+> **(before) NEXT CHAT START HERE (6 Dec 2026 ~20:15): M2 DONE = build g8-c (g8-a + loading note + owner's patience lines in the disclaimer, DISC_V 2; content patch over base 10, first patch from the
 > releases repo).** Next = **M3 first playable slice** on the owner's go (discuss first). Remind the owner: once g8-a has
 > arrived on his phone, make saudi-drive PRIVATE; record the 40 mentor lines any time.
 > **g8-a / M2 Zone A rough build** — `scripts/palace.gd` (class Palace, made by world.gd stage 0 from map `reserved`

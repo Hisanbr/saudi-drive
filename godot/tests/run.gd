@@ -1727,3 +1727,87 @@ func t_g8() -> void:
 	ok(ms.contains("_cockpit_body(mode == \"cockpit\" or no_cabin)"), "driver's eye hides a cabin-less body")
 	var us := FileAccess.get_file_as_string("res://scripts/ui.gd")
 	ok(us.contains("pause.move_to_front()"), "Settings from the main menu are drawn over the menu")
+
+# ---------------------------------------------------------------- g9 speed + owner notes
+func t_g9() -> void:
+	# (1) controls: painted into a picture only when something changes; the wheel is its own picture, turned by rotation
+	var ctl := Controls.new(); ctl.size = Vector2(844, 390); ctl.show_touch = true; root.add_child(ctl)
+	for i in 3:
+		await process_frame
+	ok(ctl._vp != null and ctl._shown != null and ctl._shown.texture == ctl._vp.get_texture(), "controls shown as one cached picture")
+	ok(ctl._wheel_view != null and ctl._wheel_view.visible, "the wheel is its own picture")
+	var paints := [0]
+	ctl._painter.draw.connect(func(): paints[0] += 1)
+	for i in 3:
+		await process_frame
+	var p0: int = paints[0]
+	for i in 10:
+		ctl.wheel_v = 0.05 * i
+		await process_frame
+	ok(paints[0] == p0, "steering does not repaint the controls (%d repaints)" % (paints[0] - p0))
+	ok(absf(ctl._wheel_view.rotation - 0.45 * ctl.lock_rad()) < 0.001, "the wheel picture turns with the wheel")
+	ctl.IN.gas = 0.6
+	await process_frame; await process_frame
+	ok(paints[0] > p0, "pressing the gas repaints the picture (pedal glow)")
+	ctl.IN.gas = 0.0
+	ok(ctl._shown.material is CanvasItemMaterial and (ctl._shown.material as CanvasItemMaterial).blend_mode == CanvasItemMaterial.BLEND_MODE_PREMULT_ALPHA, "the picture blends without dark edges (premultiplied)")
+	ctl.free()
+	# (2) mini-map: roads drawn once, then only moved; the route redraws only when it changes
+	var net := Net.new().build(G.data["map-real"])
+	var ui := UI.new(); root.add_child(ui)
+	ui.show_play()
+	await process_frame
+	ui.mini_update(net, 0.0, 0.0, 0.3, [], null)
+	await process_frame
+	var cells: int = ui._mini_cells.size()
+	var cdraws := [0]
+	for k in ui._mini_cells:
+		(ui._mini_cells[k] as Node2D).draw.connect(func(): cdraws[0] += 1)
+	for i in 30:
+		ui.mini_update(net, i * 3.0, i * 2.0, 0.3 + i * 0.01, [], null)
+		await process_frame
+	ok(cells > 10 and cdraws[0] == 0, "mini-map: %d road cells drawn once, never again while driving" % cells)
+	ok(absf(ui._mini_pivot.rotation + (0.3 + 29 * 0.01)) < 1e-4 and ui._mini_world.position.is_equal_approx(Vector2(-87.0, 58.0)), "mini-map turns and moves with the car")
+	var near := 0
+	for k in ui._mini_cells:
+		if (ui._mini_cells[k] as Node2D).visible:
+			near += 1
+	ok(near > 0 and near < cells, "only the cells around you are drawn (%d of %d)" % [near, cells])
+	var ms := FileAccess.get_file_as_string("res://scripts/main.gd")
+	ok(not ms.contains("ui.mini.queue_redraw()"), "the 10-times-a-second full mini-map redraw is gone")
+	# (3) the full-screen red layer is off unless you are about to touch a kerb
+	ok(not ui.prox.visible, "parking-warning layer hidden when not in use (a see-through full-screen layer costs the phone)")
+	# (4) disclaimer: centred by a container (never off-centre on the first frame), shown after loading
+	ui.show_disclaimer(true)
+	await process_frame; await process_frame
+	var pc: Control = ui.disc_box.find_children("*", "PanelContainer", true, false)[0]
+	ok(pc.get_parent() is CenterContainer, "disclaimer panel sits in a centre container")
+	ok(ms.find("ui.set_loading(1.0)") < ms.find("ui.show_disclaimer(true)"), "the disclaimer pops up after the game has loaded")
+	ui.disc_box.queue_free()
+	# (5) Settings: a choice is only marked until Save; reload options ask first; the old map is not in Settings
+	ui.show_pause("g9")
+	ui.show_tab("graphics")
+	var t0 = G.SET.get("time")
+	ui.pending["time"] = "night"; ui._save_state(); ui.show_tab("graphics")
+	ok(G.SET.get("time") == t0 and not ui.save_btn.disabled, "a chosen value waits for Save (setting unchanged, Save lit)")
+	var got := []
+	ui.action.connect(func(a, arg): got.append([a, arg]))
+	ui.save_pending()
+	ok(got.size() == 1 and got[0][1] == ["time", "night"] and ui.pending.is_empty() and ui.save_btn.disabled, "Save applies it")
+	got.clear()
+	ui.pending["map"] = "district"
+	var asks := ui.root.get_child_count()
+	ui.save_pending()
+	ok(got.is_empty() and ui.root.get_child_count() == asks + 1 and ui.pending.has("map"), "a reloading option asks 'Save and reload?' first — nothing reloads yet")
+	ui.pending.clear()
+	ui.show_tab("drive")
+	var txt := ""
+	for l in ui.tab_box.find_children("*", "Label", true, false):
+		txt += (l as Label).text + " "
+	ok(not txt.contains("Map"), "the old map is no longer in Settings")
+	var gs := FileAccess.get_file_as_string("res://scripts/g.gd")
+	ok(gs.contains('int(s.get("mapv", 0)) < 2') and gs.contains('SET["map"] = "real"; SET["mapv"] = 2'), "players on the old map move back to Real Jeddah once")
+	ui.queue_free()
+	# (6) city cache: kept across updates that do not change how the city is built
+	ok(not ms.contains('[G.build(BUILD), G.SET.get("map", "real")'), "cached city no longer thrown away by every update (key = city scripts + data)")
+	ok(ms.contains("_mir_frame % 2 == 0") and ms.contains("_mir_frame % 4 =="), "mirrors take turns: never two mirror pictures in one frame")

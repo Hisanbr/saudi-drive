@@ -4,7 +4,7 @@ extends Node3D
 ## The loop runs like the web game's v0.35: each frame n = ceil(frameDt / STEP) equal physics steps (each <= 1/90 s),
 ## so every frame shows the true state (no judder).
 
-const BUILD := "g8-c"
+const BUILD := "g9-a"
 const STEP := 1.0 / 90.0
 const QUALITY := [   # 3D picture height in pixels (the screen's own size at most), fog / view distance, sun shadows (PC only)
 	{"name": "high", "h": 1080, "fog": 700.0, "shadow": true, "sd": 90.0},
@@ -92,8 +92,6 @@ func _ready() -> void:
 	ui.show_menu(str(G.car().get("name", "")), int(G.SET.get("color", 0)), G.SET.get("time", "day"))
 	if gate_on() and not cloud.unlocked() or cloud.status() == "off":   # M1: password per phone (shown under the disclaimer)
 		ui.show_access(cloud)
-	if ui.disclaimer_needed() and not G.testing:   # g6-b: first start (or new text): read and acknowledge
-		ui.show_disclaimer(true)
 	ui.set_loading(0.05)
 	load_ms = Time.get_ticks_msec()
 	_load()
@@ -141,6 +139,9 @@ func _load() -> void:
 	_ready_done = true
 	_updater()
 	ui.set_loading(1.0)
+	# g9 (owner): the game loads first, then the disclaimer pops up over the ready menu (first start or new text)
+	if ui.disclaimer_needed() and not G.testing:
+		ui.show_disclaimer(true)
 	if G.SET.get("_autostart", false):
 		G.SET.erase("_autostart"); _start()
 
@@ -148,7 +149,16 @@ func _load() -> void:
 func cache_key(tex: String) -> String:
 	if G.testing or OS.get_cmdline_user_args().has("nocache") or not G.SET.get("cache", true):
 		return ""
-	return ("%s-%s-%s-%s-%d-%d" % [G.build(BUILD), G.SET.get("map", "real"), tex, G.lite(), World.CACHE_V, JSON.stringify(G.map_data()).hash()]).md5_text().substr(0, 12)
+	# g9 (owner: "slow first start after every update"): the key no longer holds the build number — only what the city
+	# is actually made from (the scripts that build it and the data files). An update that does not touch them keeps the
+	# cached city, so the game starts quickly after most updates. (World.CACHE_V: bump it to force a rebuild anyway.)
+	var parts := [G.SET.get("map", "real"), tex, G.lite(), World.CACHE_V, JSON.stringify(G.map_data()).hash()]
+	for f in ["res://scripts/world.gd", "res://scripts/net.gd", "res://scripts/signs.gd", "res://data/signs.json", "res://data/rules.json", "res://data/assets.json", "res://data/tuning.json"]:
+		var m := FileAccess.get_md5(f) if FileAccess.file_exists(f) else ""
+		if m == "" and FileAccess.file_exists(f + "c"):
+			m = FileAccess.get_md5(f + "c")
+		parts.append(m)
+	return str(parts).md5_text().substr(0, 12)
 
 func _fonts() -> void:
 	## Arabic (Noto Sans Arabic, OFL) as a fallback of the default font: fine cards, STOP / قف, Arabic digits
@@ -487,12 +497,14 @@ func _setup_mirrors() -> void:
 	ui.side_l.texture = mirrors.left.vp.get_texture()
 	ui.side_r.texture = mirrors.right.vp.get_texture()
 
+var _mir_frame := 0
 func _mirrors_update() -> void:
 	var mode: String = G.SET.get("cam", "chase")
 	var rear_on: bool = mode != "chase" and G.SET.get("mirror", true)
 	var side_on: bool = mode != "chase" and G.SET.get("sidemir", true)
 	ui.place_mirrors(rear_on, side_on)
 	var phone := OS.has_feature("mobile")
+	_mir_frame += 1
 	var sim := drive.sim
 	var C := G.car()
 	var spec := {"rear": [rear_on, Vector3(0, float(C.seat) + 0.15, 0.1), 0.0, 2 if phone else 1],
@@ -506,7 +518,14 @@ func _mirrors_update() -> void:
 		m.n += 1
 		var c: Camera3D = m.cam
 		c.global_transform = car.global_transform * Transform3D(Basis(Vector3.UP, PI + float(s[2])), s[1])
-		m.vp.render_target_update_mode = SubViewport.UPDATE_ONCE if m.n % int(s[3]) == 0 else SubViewport.UPDATE_DISABLED
+		# g9: staggered — the rear on even frames, the left / right side mirrors on alternate odd frames (phone): never
+		# two mirror pictures in one frame (they all landed together every 4th frame = a hitch)
+		var due: bool
+		if phone:
+			due = (_mir_frame % 2 == 0) if k == "rear" else (_mir_frame % 4 == (1 if k == "left" else 3))
+		else:
+			due = m.n % int(s[3]) == 0
+		m.vp.render_target_update_mode = SubViewport.UPDATE_ONCE if due else SubViewport.UPDATE_DISABLED
 
 # ---------------------------------------------------------------- g5-b: reverse camera (owner note 3)
 ## a small camera on the boot lid looking back and down; its picture replaces the speed readout while the gear is R
@@ -554,7 +573,7 @@ func _kerb_dist(p: Vector2) -> float:
 
 func _aids(dt: float) -> void:
 	aids_mesh.clear_surfaces()
-	ui.prox.color.a = 0.0
+	ui.prox.color.a = 0.0; ui.prox.visible = false   # g9: a full-screen layer costs the phone even when see-through
 	if not G.SET.get("aids", true) or world.in_open_ground(drive.sim.x, drive.sim.y) and false:
 		return
 	var sim := drive.sim
@@ -579,7 +598,7 @@ func _aids(dt: float) -> void:
 	elif near < 0.8:
 		col = Color(1, 0.7, 0.1, 0.85)
 	if near < 0.35:
-		ui.prox.color = Color(1, 0, 0, 0.18)
+		ui.prox.color = Color(1, 0, 0, 0.18); ui.prox.visible = true
 	if near < 1.2 and absf(sim.v) > 0.05:
 		beep_t -= dt
 		if beep_t <= 0.0:
@@ -1154,11 +1173,7 @@ func _gps(delta: float) -> void:
 		elif not NP.e.is_empty():
 			nm = str(NP.e.get("name", ""))
 		ui.set_gps("free", nm if nm != "" else "Jeddah", "Tap the map for a destination")
-	_mini_t -= delta
-	if _mini_t <= 0.0:
-		_mini_t = 0.1
-		ui.mini_data = {"net": net, "x": sim.x, "y": sim.y, "a": sim.a, "route": route_pts, "target": route.spot_pos(route.target) if route.on else null}
-		ui.mini.queue_redraw()
+	ui.mini_update(net, sim.x, sim.y, sim.a, route_pts, route.spot_pos(route.target) if route.on else null)   # g9: every frame, cheap
 
 func _round_d(d: float) -> int:
 	return roundi(d / 10.0) * 10 if d > 100.0 else roundi(d)

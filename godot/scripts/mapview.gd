@@ -139,16 +139,48 @@ func _draw() -> void:
 			draw_circle(to_screen(Vector2(n.x, n.y)), maxf(3.0, Net.RING.Ro * scale_k), Color(1, 1, 1))
 	for i in range(1, route_pts.size()):
 		draw_line(to_screen(route_pts[i - 1]), to_screen(route_pts[i]), Color(0.1, 0.65, 0.3), 5.0)
-	# street names (long roads, when zoomed in enough)
+	# g9 (owner: map labels ran over each other): place names first (stars first), each tried right / left / above /
+	# below its dot and left out when every spot is taken; street names only where they hit no place name
+	var taken: Array = []
+	var order: Array = places.duplicate()
+	order.sort_custom(func(p, q): return bool(p.get("star", false)) and not bool(q.get("star", false)))
+	var labels: Array = []
+	for p in order:
+		var sp := to_screen(route.spot_pos(p.t))
+		var rad := 9.0 if bool(p.get("star", false)) else 6.5
+		taken.append(Rect2(sp - Vector2(rad, rad), Vector2(rad, rad) * 2.0))
+	for p in order:
+		var sp := to_screen(route.spot_pos(p.t))
+		var star: bool = p.get("star", false)
+		if not (scale_k > 0.15 or star):
+			continue
+		var nm := str(p.name)
+		var sz := font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 13)
+		var hh := 15.0
+		for o in [Vector2(11, -hh / 2), Vector2(-11 - sz.x, -hh / 2), Vector2(-sz.x / 2, -hh - 9), Vector2(-sz.x / 2, 9)]:
+			var rr := Rect2(sp + o, Vector2(sz.x, hh))
+			var free := true
+			for t in taken:
+				if t.intersects(rr):
+					free = false; break
+			if free:
+				taken.append(rr); labels.append([rr, nm]); break
 	if scale_k > 0.25:
 		var seen := {}
 		for e in net.edges:
 			var nm: String = str(e.name)
 			if nm == "" or seen.has(nm) or float(e.len) * scale_k < 140.0:
 				continue
-			seen[nm] = true
 			var mid := to_screen(Net.at(e, float(e.len) / 2.0))
 			var w2 := font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+			var rr := Rect2(mid + Vector2(-w2 / 2, -18), Vector2(w2, 15))
+			var free := true
+			for t in taken:
+				if t.intersects(rr):
+					free = false; break
+			if not free:
+				continue
+			seen[nm] = true; taken.append(rr)
 			draw_string_outline(font, mid + Vector2(-w2 / 2, -6), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 4, Color(1, 1, 1, 0.9))
 			draw_string(font, mid + Vector2(-w2 / 2, -6), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.2, 0.2, 0.25))
 	for p in places:
@@ -156,9 +188,10 @@ func _draw() -> void:
 		var star: bool = p.get("star", false)
 		draw_circle(sp, 9.0 if star else 6.5, Color(0.95, 0.72, 0.1) if star else Color(0.15, 0.45, 0.8))
 		draw_arc(sp, 9.0 if star else 6.5, 0, TAU, 16, Color.WHITE, 2.0)
-		if scale_k > 0.15 or star:
-			draw_string_outline(font, sp + Vector2(11, 5), str(p.name), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 4, Color(1, 1, 1, 0.9))
-			draw_string(font, sp + Vector2(11, 5), str(p.name), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.1, 0.1, 0.1))
+	for lb in labels:
+		var at: Vector2 = (lb[0] as Rect2).position + Vector2(0, 12)
+		draw_string_outline(font, at, lb[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 4, Color(1, 1, 1, 0.9))
+		draw_string(font, at, lb[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.1, 0.1, 0.1))
 	if not sel.is_empty():
 		draw_circle(to_screen(route.spot_pos(sel.t)), 11.0, Color(0.1, 0.75, 0.35, 0.6))
 	var cp := to_screen(car)

@@ -51,6 +51,18 @@ func _ready() -> void:
 		for i in 20:
 			await get_tree().process_frame
 		await _shot("menu-settings")
+		main.ui.disc_box.visible = false
+		main.ui.show_tab("graphics")
+		main.ui._opt_choices("Quality", "quality")
+		for i in 10:
+			await get_tree().process_frame
+		await _shot("settings-choices")
+		main.ui.root.get_child(main.ui.root.get_child_count() - 1).queue_free()
+		main.ui.pending["tex"] = "low"; main.ui._save_state(); main.ui.show_tab("graphics")
+		main.ui.save_pending()
+		for i in 10:
+			await get_tree().process_frame
+		await _shot("settings-reload-ask")
 		main._on_action("resume", null)
 		for i in 30:
 			await get_tree().process_frame

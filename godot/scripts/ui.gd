@@ -161,13 +161,6 @@ func _build_hud() -> void:
 	mini = Control.new(); mini.custom_minimum_size = Vector2(MINI, MINI); mini.size = Vector2(MINI, MINI); mini.draw.connect(_draw_mini)
 	mini.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	# everything drawn in the mini-map is cut to its disc (roads and the route used to run across the whole screen)
-	var msh := Shader.new()
-	msh.code = """shader_type canvas_item;
-uniform float r = 56.0;
-varying vec2 lp;
-void vertex() { lp = VERTEX; }
-void fragment() { if (length(lp - vec2(r)) > r) { discard; } }"""
-	var mm := ShaderMaterial.new(); mm.shader = msh; mm.set_shader_parameter("r", MINI / 2.0); mini.material = mm
 	hud.add_child(mini)
 	map_btn.text = ""; map_btn.flat = true; map_btn.focus_mode = Control.FOCUS_NONE
 	for st in ["normal", "hover", "pressed", "focus"]:
@@ -213,7 +206,7 @@ void fragment() { if (length(lp - vec2(r)) > r) { discard; } }"""
 		m.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; m.stretch_mode = TextureRect.STRETCH_SCALE; m.flip_h = true
 		m.visible = false; m.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		hud.add_child(m)
-	prox.color = Color(1, 0, 0, 0); prox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); prox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	prox.color = Color(1, 0, 0, 0); prox.visible = false; prox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); prox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(prox)
 	dash = Control.new(); dash.visible = false; dash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	dash.draw.connect(_draw_dash)
@@ -332,46 +325,145 @@ func _draw_mini() -> void:
 		mini.draw_string(fn, lp + Vector2(-4, 4), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1, 0.8, 0.75))
 		return
 	mini.draw_circle(c, R, Color(0.06, 0.07, 0.08, 0.82))
-	var md := mini_data
-	if not md.is_empty():
-		var net: Net = md.net
-		var px: float = md.x; var py: float = md.y; var a: float = md.a
-		var sc := R / 220.0      # 220 m to the edge
-		var tr := func(x: float, y: float) -> Vector2:
-			var dx := x - px; var dy := y - py
-			var rx := dx * cos(a) - dy * sin(a)
-			var ry := dx * sin(a) + dy * cos(a)
-			return c + Vector2(rx, -ry) * sc
-		for e in net.edges:
-			if e.straight:
-				var A: Vector2 = tr.call(e.x0, e.y0); var B: Vector2 = tr.call(e.x1, e.y1)
-				if (A - c).length() > R * 3 and (B - c).length() > R * 3:
-					continue
-				mini.draw_line(A, B, Color(0.62, 0.64, 0.68), maxf(2.0, float(e.hw) * sc * 1.6))
-				continue
-			var bb: Rect2 = e.bb
-			if not bb.grow(R * 3 / sc).has_point(Vector2(px, py)):
-				continue
-			var pl := PackedVector2Array()
+
+## g9 speed: the mini-map's roads are drawn ONCE (world metres, in 300 m cells) and only moved / turned each frame.
+## (It used to redraw every road of the city 10 times a second: a 5–8 ms spike on the phone = the stutter.)
+const MINI_CELL := 300.0
+const MINI_M := 220.0        # metres from the centre to the edge
+var _mini_net: Net = null
+var _mini_pivot: Node2D
+var _mini_world: Node2D
+var _mini_route: Node2D
+var _mini_top: Control
+var _mini_cells := {}        # Vector2i -> Node2D
+var _mini_cell_at := Vector2(1e9, 1e9)
+var _mini_route_sig := []
+var _mini_route_pts: Array = []
+var _mini_target = null
+var _mini_mat: ShaderMaterial
+
+func _mini_setup() -> void:
+	var sh := Shader.new()
+	sh.code = """shader_type canvas_item;
+uniform vec2 c = vec2(0.0);
+uniform float r = 56.0;
+varying vec2 wp;
+void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy; }
+void fragment() { if (distance(wp, c) > r) { discard; } }"""
+	_mini_mat = ShaderMaterial.new(); _mini_mat.shader = sh
+	_mini_pivot = Node2D.new(); _mini_pivot.material = _mini_mat
+	mini.add_child(_mini_pivot)
+	_mini_world = Node2D.new(); _mini_world.use_parent_material = true
+	_mini_pivot.add_child(_mini_world)
+	_mini_route = Node2D.new(); _mini_route.use_parent_material = true
+	_mini_route.draw.connect(_draw_mini_route)
+	_mini_world.add_child(_mini_route)
+	_mini_top = Control.new(); _mini_top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_mini_top.draw.connect(_draw_mini_top)
+	mini.add_child(_mini_top)
+
+## the roads of one network, cut into cells (built once per city)
+func _mini_build(net: Net) -> void:
+	_mini_net = net
+	for k in _mini_cells:
+		(_mini_cells[k] as Node2D).queue_free()
+	_mini_cells.clear()
+	var runs := {}    # cell -> Array of [PackedVector2Array, width]
+	for e in net.edges:
+		var pts: Array = []
+		if e.straight:
+			var A := Vector2(e.x0, e.y0); var B := Vector2(e.x1, e.y1)
+			var n := maxi(1, ceili(A.distance_to(B) / 120.0))
+			for i in n + 1:
+				pts.append(A.lerp(B, float(i) / n))
+		else:
 			for k in e.knots:
-				var q: Vector2 = Net.at(e, k)
-				pl.append(tr.call(q.x, q.y))
-			mini.draw_polyline(pl, Color(0.62, 0.64, 0.68), maxf(2.0, float(e.hw) * sc * 1.6))
-		var rp: Array = md.get("route", [])
-		for i in range(1, rp.size()):
-			mini.draw_line(tr.call(rp[i - 1].x, rp[i - 1].y), tr.call(rp[i].x, rp[i].y), Color(0.2, 0.9, 0.45), 4.0)
-		var tg = md.get("target")
-		if tg != null:
-			mini.draw_circle(tr.call(tg.x, tg.y), 6, Color(0.2, 0.9, 0.45))
-		mini.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -9), c + Vector2(6, 7), c + Vector2(-6, 7)]), Color.WHITE)
-	mini.draw_arc(c, R - 1, 0, TAU, 64, Color(1, 1, 1, 0.35), 1.5, true)
-	# MAP tab at the bottom of the disc
+				pts.append(Net.at(e, k))
+		var w := float(e.hw) * 1.6
+		var cur := PackedVector2Array(); var cell := Vector2i(1 << 30, 0)
+		for i in pts.size():
+			var q: Vector2 = pts[i]
+			var L := Vector2(q.x, -q.y)
+			if i > 0:
+				var mid: Vector2 = (pts[i - 1] + q) / 2.0
+				var ck := Vector2i(floori(mid.x / MINI_CELL), floori(mid.y / MINI_CELL))
+				if ck != cell:
+					if cur.size() >= 2:
+						runs.get_or_add(cell, []).append([cur, w])
+					var p0: Vector2 = pts[i - 1]
+					cur = PackedVector2Array([Vector2(p0.x, -p0.y)]); cell = ck
+				cur.append(L)
+		if cur.size() >= 2:
+			runs.get_or_add(cell, []).append([cur, w])
+	for ck in runs:
+		var nd := Node2D.new(); nd.use_parent_material = true; nd.visible = false
+		var rr: Array = runs[ck]
+		nd.draw.connect(func():
+			var min_w := 2.0 / (mini.size.x / 2.0 / MINI_M)
+			for run in rr:
+				nd.draw_polyline(run[0], Color(0.62, 0.64, 0.68), maxf(min_w, float(run[1]))))
+		_mini_world.add_child(nd); _mini_world.move_child(nd, 0)
+		_mini_cells[ck] = nd
+	_mini_cell_at = Vector2(1e9, 1e9)
+
+func _draw_mini_route() -> void:
+	var sc := mini.size.x / 2.0 / MINI_M
+	var rp := _mini_route_pts
+	if rp.size() >= 2:
+		var pl := PackedVector2Array()
+		for p in rp:
+			pl.append(Vector2(p.x, -p.y))
+		_mini_route.draw_polyline(pl, Color(0.2, 0.9, 0.45), 4.0 / sc)
+	if _mini_target != null:
+		_mini_route.draw_circle(Vector2(_mini_target.x, -_mini_target.y), 6.0 / sc, Color(0.2, 0.9, 0.45))
+
+func _draw_mini_top() -> void:
+	if not G.SET.get("mini", true):
+		return
+	var R := mini.size.x / 2.0
+	var c := Vector2(R, R)
+	_mini_top.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -9), c + Vector2(6, 7), c + Vector2(-6, 7)]), Color.WHITE)
+	_mini_top.draw_arc(c, R - 1, 0, TAU, 64, Color(1, 1, 1, 0.35), 1.5, true)
 	var f := ThemeDB.fallback_font
 	var tr2 := Rect2(Vector2(R - 22, R * 2 - 22), Vector2(44, 17))
 	var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.04, 0.05, 0.06, 0.85); sb.set_corner_radius_all(8)
-	mini.draw_style_box(sb, tr2)
+	_mini_top.draw_style_box(sb, tr2)
 	var w := f.get_string_size("MAP", HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
-	mini.draw_string(f, tr2.get_center() + Vector2(-w / 2, 4), "MAP", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1, 1, 1, 0.9))
+	_mini_top.draw_string(f, tr2.get_center() + Vector2(-w / 2, 4), "MAP", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1, 1, 1, 0.9))
+
+## every frame (cheap): move and turn the drawn roads under the arrow
+func mini_update(net: Net, x: float, y: float, a: float, route_pts: Array, target) -> void:
+	mini_data = {"net": net, "x": x, "y": y, "a": a}
+	if _mini_pivot == null:
+		_mini_setup()
+	var shown: bool = G.SET.get("mini", true)
+	_mini_pivot.visible = shown
+	if not shown:
+		mini.queue_redraw()   # the compass turns (tiny drawing)
+		return
+	if net != _mini_net:
+		_mini_build(net)
+	var R := mini.size.x / 2.0
+	var sc := R / MINI_M
+	if _mini_top.size != mini.size:
+		_mini_top.size = mini.size; _mini_top.queue_redraw(); mini.queue_redraw()
+		for k in _mini_cells:
+			(_mini_cells[k] as Node2D).queue_redraw()
+		_mini_route.queue_redraw()
+	_mini_pivot.position = Vector2(R, R); _mini_pivot.rotation = -a; _mini_pivot.scale = Vector2(sc, sc)
+	_mini_world.position = Vector2(-x, y)
+	_mini_mat.set_shader_parameter("c", mini.global_position + Vector2(R, R)); _mini_mat.set_shader_parameter("r", R)
+	if Vector2(x, y).distance_to(_mini_cell_at) > 40.0:
+		_mini_cell_at = Vector2(x, y)
+		var reach := MINI_M * 1.5
+		for k in _mini_cells:
+			var ck: Vector2i = k
+			var cc := (Vector2(ck) + Vector2(0.5, 0.5)) * MINI_CELL
+			(_mini_cells[k] as Node2D).visible = absf(cc.x - x) < reach + MINI_CELL / 2.0 and absf(cc.y - y) < reach + MINI_CELL / 2.0
+	var sig := [route_pts.size(), route_pts[0] if route_pts.size() > 0 else null, route_pts[-1] if route_pts.size() > 0 else null, target]
+	if sig != _mini_route_sig:
+		_mini_route_sig = sig; _mini_route_pts = route_pts; _mini_target = target
+		_mini_route.queue_redraw()
 
 ## lays out the top row every frame (cheap: positions only). col_x = left edge of the icon buttons, left_top = top of the wheel group
 func layout_hud(col_x := -1.0, left_top := -1.0, gears := Rect2()) -> void:
@@ -390,7 +482,6 @@ func layout_hud(col_x := -1.0, left_top := -1.0, gears := Rect2()) -> void:
 	var ms := MINI if shown else COMPASS
 	if mini.size.x != ms:
 		mini.custom_minimum_size = Vector2(ms, ms); mini.size = Vector2(ms, ms)
-		(mini.material as ShaderMaterial).set_shader_parameter("r", ms / 2.0)
 		mini.queue_redraw()
 	mini.position = Vector2(gps.position.x + gps.size.x - ms, gps.position.y + gps.size.y + GAP)
 	map_btn.position = mini.position; map_btn.size = mini.size
@@ -825,7 +916,7 @@ func set_cockpit(on: bool, data: Dictionary) -> void:
 		var r := dash_rect(dash_span, root.size.x, root.size.y, float(G.SET.get("dashSize", 1.0)), dash_style, G.SET.get("layout", {}).get("dash"))
 		dash.position = r.position
 		dash.size = r.size
-		var sig := [roundi(data.kmh), roundi(data.rpm / 50.0), data.sel, data.ind, data.blink, data.beam, data.belt, data.haz, data.get("park", false), dash.size, dash_style, data.get("lim", 0)]
+		var sig := [roundi(data.kmh), roundi(data.rpm / 100.0), data.sel, data.ind, data.blink, data.beam, data.belt, data.haz, data.get("park", false), dash.size, dash_style, data.get("lim", 0)]
 		if sig != _dash_sig:
 			_dash_sig = sig
 			dash_data = data
@@ -1136,8 +1227,19 @@ func _build_pause() -> void:
 	pause.add_child(mc)
 	var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", 10); mc.add_child(vb)
 	var top := HBoxContainer.new(); top.add_theme_constant_override("separation", 10); vb.add_child(top)
-	var res := Button.new(); res.name = "res"; res.text = "▶  Resume"; res.custom_minimum_size = Vector2(180, 44); res.pressed.connect(func(): action.emit("resume", null))
+	var res := Button.new(); res.name = "res"; res.text = "▶  Resume"; res.custom_minimum_size = Vector2(180, 44); res.pressed.connect(func(): leave_options(func(): action.emit("resume", null)))
 	top.add_child(res)
+	save_btn = Button.new(); save_btn.name = "save"; save_btn.custom_minimum_size = Vector2(150, 44)
+	save_btn.add_theme_stylebox_override("normal", _sbox(Color(GOLD, 0.95), Color(1, 0.92, 0.7), 10))
+	save_btn.add_theme_stylebox_override("hover", _sbox(Color(0.93, 0.81, 0.5), Color(1, 0.95, 0.8), 10))
+	save_btn.add_theme_stylebox_override("pressed", _sbox(Color(0.78, 0.64, 0.32), Color(1, 0.9, 0.6), 10))
+	save_btn.add_theme_stylebox_override("disabled", _sbox(Color(0.1, 0.16, 0.12, 0.85), Color(GOLD, 0.25), 10))
+	for k in ["font_color", "font_hover_color", "font_pressed_color"]:
+		save_btn.add_theme_color_override(k, Color(0.07, 0.12, 0.08))
+	save_btn.add_theme_color_override("font_disabled_color", Color(GOLD, 0.5))
+	save_btn.pressed.connect(func(): save_pending())
+	top.add_child(save_btn)
+	_save_state()
 	var ver := Label.new(); ver.name = "ver"; ver.modulate = Color(1, 1, 1, 0.5); ver.add_theme_font_size_override("font_size", 12)
 	ver.size_flags_horizontal = Control.SIZE_EXPAND_FILL; ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	top.add_child(ver)
@@ -1184,23 +1286,102 @@ const OPTS := {
 	"pace": [["vsync", "Vsync (smooth)"], ["free60", "Vsync off · 60 cap"], ["adaptive", "Adaptive vsync"]],
 }
 
+## g9 (owner: "a Save button; show me the choices, I choose, then save — and ask before reloading"): tapping an option
+## opens its choices; a choice is only marked (gold "changed") until SAVE; options that rebuild the city ask first.
+const RELOAD_KEYS := ["tex", "carDetail", "map"]
+var pending := {}            # key -> chosen value, not saved yet
+var save_btn: Button
+
+func _opt_val(key: String):
+	return pending[key] if pending.has(key) else G.SET.get(key)
+
+func _opt_label(key: String, v) -> String:
+	for it in OPTS[key]:
+		if str(it[0]) == str(v):
+			return str(it[1])
+	return str(v)
+
 func _opt_row(label: String, key: String) -> void:
 	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 10)
 	var l := Label.new(); l.text = label; l.custom_minimum_size = Vector2(230, 0); h.add_child(l)
 	var b := Button.new(); b.custom_minimum_size = Vector2(260, 40)
-	var list: Array = OPTS[key]
-	var cur = G.SET.get(key)
-	var idx := 0
-	for i in list.size():
-		if str(list[i][0]) == str(cur):
-			idx = i
-	b.text = list[idx][1]
-	b.pressed.connect(func():
-		var ni := (idx + 1) % list.size()
-		action.emit("set", [key, list[ni][0]])
-		show_tab(cur_tab))
+	b.text = _opt_label(key, _opt_val(key)) + "   ▾"
+	if pending.has(key):
+		b.add_theme_color_override("font_color", GOLD); b.add_theme_color_override("font_hover_color", GOLD)
+		l.add_theme_color_override("font_color", GOLD); l.text = label + "  · changed"
+	b.pressed.connect(func(): _opt_choices(label, key))
 	h.add_child(b)
 	tab_box.add_child(h)
+
+## the list of choices for one option (the current one ticked)
+func _opt_choices(label: String, key: String) -> void:
+	var box := Control.new(); box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); box.mouse_filter = Control.MOUSE_FILTER_STOP
+	var dim := ColorRect.new(); dim.color = Color(0, 0, 0, 0.45); dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); box.add_child(dim)
+	dim.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.pressed or ev is InputEventScreenTouch and ev.pressed:
+			box.queue_free())
+	var cc := CenterContainer.new(); cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); cc.mouse_filter = Control.MOUSE_FILTER_IGNORE; box.add_child(cc)
+	var pc := PanelContainer.new()
+	var st := _panel_style(0.97); st.set_content_margin_all(14); pc.add_theme_stylebox_override("panel", st)
+	cc.add_child(pc)
+	var sc := ScrollContainer.new(); sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.custom_minimum_size = Vector2(360, minf(root.size.y * 0.8, 60.0 + 46.0 * OPTS[key].size()))
+	pc.add_child(sc)
+	var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", 6); vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL; sc.add_child(vb)
+	var t := Label.new(); t.text = label; t.add_theme_color_override("font_color", GOLD); vb.add_child(t)
+	var cur = _opt_val(key)
+	for it in OPTS[key]:
+		var ob := Button.new(); ob.custom_minimum_size = Vector2(330, 40); ob.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var mine := str(it[0]) == str(cur)
+		ob.text = ("✓  " if mine else "     ") + str(it[1])
+		var v = it[0]
+		ob.pressed.connect(func():
+			if str(v) == str(G.SET.get(key)):
+				pending.erase(key)
+			else:
+				pending[key] = v
+			box.queue_free()
+			_save_state(); show_tab(cur_tab))
+		vb.add_child(ob)
+	root.add_child(box)
+
+func _save_state() -> void:
+	if save_btn:
+		save_btn.disabled = pending.is_empty()
+		save_btn.text = "Save" if pending.is_empty() else "Save  (%d)" % pending.size()
+
+## SAVE: apply every marked choice; ask first when one of them reloads the game
+func save_pending(after := Callable()) -> void:
+	if pending.is_empty():
+		if after.is_valid(): after.call()
+		return
+	var reload: Array = pending.keys().filter(func(k): return k in RELOAD_KEYS)
+	var apply := func():
+		var p := pending.duplicate(); pending.clear(); _save_state()
+		for k in p:
+			if not (k in RELOAD_KEYS):
+				action.emit("set", [k, p[k]])
+		var rk: Array = p.keys().filter(func(k): return k in RELOAD_KEYS)
+		if rk.is_empty():
+			show_tab(cur_tab)
+			if after.is_valid(): after.call()
+			return
+		for i in rk.size() - 1:
+			G.SET[rk[i]] = p[rk[i]]
+		action.emit("set", [rk[-1], p[rk[-1]]])   # saves and reloads the game once
+	if reload.is_empty():
+		apply.call()
+	else:
+		var names := ", ".join(reload.map(func(k): return {"tex": "Textures", "carDetail": "Your car detail", "map": "Map"}[k]))
+		ask("Save and reload?", "%s: the game reloads to build the city again (a few seconds). Your drive starts over." % names,
+			"Save and reload", "Cancel", apply)
+
+## leaving the options with choices not saved: save them or throw them away
+func leave_options(go_on: Callable) -> void:
+	if pending.is_empty():
+		go_on.call(); return
+	ask("Unsaved changes", "You changed %d setting(s) without saving." % pending.size(), "Save", "Discard",
+		func(): save_pending(go_on), func(): pending.clear(); _save_state(); go_on.call())
 
 func _btn_row(items: Array) -> void:
 	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 10)
@@ -1227,7 +1408,6 @@ func show_tab(t: String) -> void:
 				_btn_row([["Main menu", "menu"], ["Clear my saved fines", "fines-clear"]])
 			else:
 				_btn_row([["About this game", "about"]])
-			_opt_row("Map (restarts)", "map")
 			_opt_row("Traffic", "traffic")
 			_opt_row("Updates", "updates")
 			_btn_row([["Check for updates", "update-check"]])
@@ -1246,18 +1426,23 @@ func show_tab(t: String) -> void:
 			_opt_row("Time of day", "time"); _opt_row("Show FPS", "fps"); _opt_row("Frame pacing", "pace")
 
 ## v0.90: a question with two buttons (updates); on_yes runs on the first button
-func ask(title: String, text: String, yes: String, no: String, on_yes: Callable) -> void:
+func ask(title: String, text: String, yes: String, no: String, on_yes: Callable, on_no := Callable()) -> void:
+	var cc := CenterContainer.new()
 	var p := PanelContainer.new()
 	var st := _panel_style(0.94); st.set_content_margin_all(16); p.add_theme_stylebox_override("panel", st)
-	p.set_anchors_preset(Control.PRESET_CENTER); p.custom_minimum_size = Vector2(minf(root.size.x * 0.7, 640), 0)
+	p.custom_minimum_size = Vector2(minf(root.size.x * 0.7, 640), 0)
 	var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", 12); p.add_child(vb)
 	var t := Label.new(); t.text = title; t.add_theme_font_size_override("font_size", 20); vb.add_child(t)
 	var tx := Label.new(); tx.text = text; tx.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; vb.add_child(tx)
 	var row := HBoxContainer.new(); row.alignment = BoxContainer.ALIGNMENT_END; row.add_theme_constant_override("separation", 10); vb.add_child(row)
-	var nb := Button.new(); nb.text = no; nb.pressed.connect(func(): p.queue_free()); row.add_child(nb)
-	var yb := Button.new(); yb.text = yes; yb.pressed.connect(func(): p.queue_free(); on_yes.call()); row.add_child(yb)
-	root.add_child(p)
-	p.position = root.size / 2 - p.custom_minimum_size / 2 - Vector2(0, 60)
+	var nb := Button.new(); nb.text = no; nb.pressed.connect(func():
+		cc.queue_free()
+		if on_no.is_valid(): on_no.call()); row.add_child(nb)
+	var yb := Button.new(); yb.text = yes; yb.pressed.connect(func(): cc.queue_free(); on_yes.call()); row.add_child(yb)
+	# g9: centred by a container at its real height (it used to keep empty space under the buttons); blocks taps behind
+	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); cc.mouse_filter = Control.MOUSE_FILTER_STOP
+	cc.add_child(p)
+	root.add_child(cc)
 
 ## a result box with selectable text (so the line can be copied) and an OK button
 func show_result(title: String, text: String) -> void:
@@ -1479,13 +1664,13 @@ func show_disclaimer(required: bool, lang := "") -> void:
 			G.SET.disc = DISC_V; G.save_settings()
 		var tw := box.create_tween(); tw.tween_property(box, "modulate:a", 0.0, 0.2); tw.tween_callback(box.queue_free)
 		disc_box = null)
+	# g9 (owner: "the disclaimer is misaligned at first"): a centre container keeps the panel in the middle at every size
+	# and every frame (it used to be placed once, a frame late, so the first frame showed it off-centre); fades in
+	var cc := CenterContainer.new(); cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.remove_child(pc); cc.add_child(pc); box.add_child(cc)
+	box.modulate.a = 0.0
 	root.add_child(box)
-	# centre the panel once its height is known
-	await get_tree().process_frame
-	if is_instance_valid(pc):
-		pc.position = (vw - pc.size) / 2.0
-		box.modulate.a = 0.0
-		var tw2 := box.create_tween(); tw2.tween_property(box, "modulate:a", 1.0, 0.25)
+	var tw2 := box.create_tween(); tw2.tween_property(box, "modulate:a", 1.0, 0.25)
 
 # ---------------------------------------------------------------- M1 access (password per phone, scripts/cloud.gd)
 ## Full-screen box over the menu until this phone has its password. Shows the Phone ID to send to the owner, a box for the
