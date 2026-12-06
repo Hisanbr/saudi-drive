@@ -1598,3 +1598,132 @@ func t_cloud() -> void:
 	ok(c2.status() == "wait", "account deleted by the owner → asks for a password again")
 	ok((await _emu(HTTPClient.METHOD_GET, "phones/" + c.st.pid)).code == 200, "…and its Phone ID is back on the admin page's waiting list")
 	c.queue_free(); c2.queue_free()
+
+## M2: Zone A of Qasr al-Hisan (walls, Grand Gate, buildings, arena, garden, inner wall) — layout, gate, solids, budget
+func _put(d: Drive, p: Vector2, a: float, v: float) -> void:
+	d.sim.x = p.x; d.sim.y = p.y; d.sim.a = a; d.sim.v = v
+	d._safe_q.clear(); d.safe = {"x": p.x, "y": p.y, "a": a}
+	d.locate()
+
+func _drive_until(d: Drive, secs: float, gas: float) -> Array:
+	var hits: Array = []
+	var cb := func(w): hits.append(w)
+	d.accident.connect(cb)
+	for i in roundi(secs / STEP):
+		d.step(STEP, gas, 0.0, 0.0)
+		if not hits.is_empty():
+			break
+	d.accident.disconnect(cb)
+	d._last_acc = -99.0
+	return hits
+
+func t_m2() -> void:
+	var d := _real()
+	var P: Palace = d.world.palace
+	ok(P != null, "the real map has the palace (Zone A)")
+	if P == null:
+		return
+	var A: Dictionary = P.areas
+	var za: Rect2 = A.zone_a
+	ok(is_equal_approx(za.size.x, 200.0) and is_equal_approx(za.size.y, 280.0), "Zone A = the front 200 m of the 585 x 280 m plot")
+	var names := ["reception", "guest", "garage", "terrace", "parking", "garden", "arena", "apron", "lane", "plaza"]
+	ok(names.all(func(k): return za.encloses(A[k])), "every Zone A area lies inside Zone A")
+	var blds := ["reception", "guest", "garage", "terrace", "garden", "arena"]
+	var clash := []
+	for i in blds.size():
+		for j in range(i + 1, blds.size()):
+			if (A[blds[i]] as Rect2).intersects(A[blds[j]]):
+				clash.append(blds[i] + "/" + blds[j])
+	ok(clash.is_empty(), "buildings, garden and arena don't overlap %s" % [clash])
+	var drive_band := Rect2(P.L(0, -9.4), Vector2(150, 18.8))
+	ok(blds.all(func(k): return not (A[k] as Rect2).intersects(drive_band)), "nothing built on Palace Drive or its pavements")
+	ok(is_equal_approx((A.arena as Rect2).size.x, 120.0) and (A.arena as Rect2).size.y > 95.0, "courtyard arena about 120 x 100 m (%.0f x %.0f)" % [(A.arena as Rect2).size.x, (A.arena as Rect2).size.y])
+	var pd: Dictionary = d.net.edges.filter(func(e): return e.name == "Palace Drive")[0]
+	ok(pd.get("private", false), "Palace Drive is private (no traffic)")
+	# the Grand Gate opens for you and lets you through, then closes behind
+	var rd: Dictionary = d.net.edges.filter(func(e): return e.name == "Palace Drive")[0]
+	_put(d, P.L(-24, -2.0), PI / 2, 20.0 / 3.6)   # leaving the gate junction east, 20 km/h
+	print("  start lx %.1f ly %.1f a %.2f v %.1f gate %.2f" % [d.sim.x - P.O.x, d.sim.y - P.O.y, d.sim.a, d.sim.v, P.gate.f])
+	var hits := _drive_until(d, 6.0, 0.25)
+	var lx := d.sim.x - P.O.x
+	ok(hits.is_empty() and lx > 10.0, "drive in through the Grand Gate: it opens in time, no wall (now %.0f m inside, gate %.2f)" % [lx, P.gate.f])
+	# the fountain in the turning circle stops you, the reception, the inner wall, the outer wall from outside
+	_put(d, P.L(150, -2.0), PI / 2, 6.0)
+	hits = _drive_until(d, 8.0, 0.2)
+	ok(hits.size() == 1 and str(hits[0]).contains("fountain"), "straight on at the end of the drive: the fountain stops you (%s)" % [hits])
+	_put(d, P.L(40, 4.0), 0.0, 4.0)
+	hits = _drive_until(d, 6.0, 0.2)
+	ok(hits.size() == 1 and (str(hits[0]).contains("reception") or str(hits[0]).contains("porch")), "north at the crossing: the reception porch stops you (%s)" % [hits])
+	_put(d, P.L(190, 16.0), PI / 2, 4.0)
+	hits = _drive_until(d, 6.0, 0.2)
+	ok(hits.size() == 1 and (str(hits[0]).contains("inner wall") or str(hits[0]).contains("hedge") or str(hits[0]).contains("wall")), "east past the plaza: the inner wall stops you (%s)" % [hits])
+	_put(d, P.L(30, 150.0), PI, 5.0)
+	hits = _drive_until(d, 6.0, 0.2)
+	ok(hits.size() == 1 and str(hits[0]).contains("palace wall"), "from the desert into the outer wall: stopped (%s)" % [hits])
+	_put(d, P.L(66, -12.0), PI, 4.0)
+	hits = _drive_until(d, 7.0, 0.2)
+	var ly := d.sim.y - P.O.y
+	ok(hits.is_empty() and ly < -30.0, "down the service lane to the garage apron: open (%.0f m south of the drive)" % ly)
+	_put(d, P.L(77, -38.0), PI, 3.0)
+	hits = _drive_until(d, 6.0, 0.2)
+	ly = d.sim.y - P.O.y
+	ok(hits.is_empty() and ly < -48.0, "through the arena gate into the arena (%.0f m)" % ly)
+	_put(d, P.L(140, -60.0), 0.0, 4.0)
+	hits = _drive_until(d, 6.0, 0.25)
+	ok(hits.size() == 1 and (str(hits[0]).contains("railing") or str(hits[0]).contains("hedge")), "the arena railing keeps you in (%s)" % [hits])
+	# far away: the gate closes and is a wall again
+	_put(d, P.L(-25, 70.0), 0.0, 0.0)
+	for i in roundi(4.0 / STEP):
+		d.step(STEP, 0.0, 0.3, 0.0)
+	ok(float(P.gate.f) == 0.0 and not P.gate.solid.get("off", false), "you drive away: the Grand Gate closes again")
+	# no fines inside the palace walls (owner N6), crashes still stop you
+	_put(d, P.L(60, -2.0), PI / 2, 60.0 / 3.6)
+	d.rules.RUN.fines.clear()
+	for i in roundi(2.0 / STEP):
+		d.step(STEP, 0.3, 0.0, 0.0)
+	ok(d.rules.RUN.fines.is_empty(), "60 km/h on Palace Drive (limit 30): no fine inside the palace")
+	# meshes + the phone budget (steady 30+ fps: Zone A outdoors <= 60k triangles, <= 25 draw calls)
+	var W := World.new()
+	W.build(d.net, "low")
+	var Q: Palace = W.palace
+	ok(Q != null and Q.tris > 1000 and Q.tris + Q.stats_palms * 78 < 60000, "palace triangles %d (+ %d palms, %d lamps) under the 60k budget" % [Q.tris, Q.stats_palms, Q.stats_lamps])
+	var mm := 0
+	for nm in ["PalacePalms", "PalaceLamps", "PalaceLampPools"]:
+		var n := W.get_node_or_null(nm)
+		mm += n.get_child_count() if n else 0
+	ok(Q.meshes + mm <= 25, "palace draw calls %d + %d multimeshes <= 25" % [Q.meshes, mm])
+	ok(ResourceLoader.exists("res://textures/palace/monogram.png"), "the owner's monogram is in the game")
+	W.free()
+
+## g8 owner notes riding along with M2: limit-drop grace, menu Settings on top, Family sedan driver's eye
+func _spd_run(r: Rules, secs: float, k0: float, k1: float, lim_after: int) -> int:
+	r.NP.lim = 100
+	r.NP.e = {}; r.NP.node = {}
+	for i in 10:
+		r.RUN.t += 0.1; r._speed(0.1, 99.0)
+	r.NP.lim = lim_after
+	var n := 0
+	var tt := 0.0
+	while tt < secs:
+		var kmh := lerpf(k0, k1, clampf(tt / maxf(secs * 0.6, 0.01), 0.0, 1.0))
+		r.RUN.t += 0.05; tt += 0.05
+		r._speed(0.05, kmh)
+	return r.RUN.fines.filter(func(f): return f.key == "speed").size()
+
+func t_g8() -> void:
+	var d := _real(); d.start_at_spawn()
+	var r := d.rules
+	r.RUN.fines.clear(); r.RUN.done.clear(); r.RUN.spd.clear(); r.T.drop = null
+	ok(_spd_run(r, 12.0, 100.0, 78.0, 80) == 0, "100 -> 80 sign, braking calmly (about 2 m/s²): no fine")
+	r.RUN.fines.clear(); r.RUN.done.clear(); r.RUN.spd.clear(); r.T.drop = null
+	r.NP.lz = "b"
+	ok(_spd_run(r, 12.0, 100.0, 100.0, 80) == 1, "100 -> 80 sign and you keep 100: fined once the grace is over")
+	r.RUN.fines.clear(); r.RUN.done.clear(); r.RUN.spd.clear(); r.T.drop = null
+	r.NP.lz = "c"
+	ok(_spd_run(r, 12.0, 100.0, 112.0, 80) == 1, "100 -> 80 sign and you speed up: no grace")
+	var C: Dictionary = G.car("sedan")
+	ok(C.get("hero", {}).get("cabin", true) == false, "Family sedan model has no cabin: driver's eye shows only its bonnet")
+	var ms := FileAccess.get_file_as_string("res://scripts/main.gd")
+	ok(ms.contains("_cockpit_body(mode == \"cockpit\" or no_cabin)"), "driver's eye hides a cabin-less body")
+	var us := FileAccess.get_file_as_string("res://scripts/ui.gd")
+	ok(us.contains("pause.move_to_front()"), "Settings from the main menu are drawn over the menu")

@@ -14,6 +14,7 @@ var sides_walked := 0      # g6-b: straight junction-side pavement pieces drawn
 var corners: Array = []      # rounded junction corners {c: Vector2, R, W} (the kerb physics uses them)
 var solids: Array = []       # walls at dead ends {x, y, a, w, d}
 var reserved: Array = []     # Rect2 areas kept free of ordinary buildings (palace grounds, practice lot)
+var palace: Palace = null    # M2: Zone A of Qasr al-Hisan (real map only)
 var mats := {}
 var rng := RandomNumberGenerator.new()
 var lamp_heads: Array = []   # MeshInstance3D / MultiMeshInstance3D shown lit at night
@@ -351,6 +352,10 @@ func build_stage(n: Net, quality_tex: String, st: int) -> void:
 			if not net.reserved.is_empty():   # v0.80 real map: the map says where its plots are
 				reserved = net.reserved.map(func(r): return Rect2(float(r.x), float(r.y), float(r.w), float(r.h)))
 			open_ground = reserved.duplicate()
+			for r in net.reserved:   # M2: the palace estate, Zone A (walls + buildings are solids even in headless tests)
+				if str(r.get("kind", "")) == "palace" and palace == null:
+					palace = Palace.new(); palace.name = "Palace"; add_child(palace)
+					palace.setup(self, Rect2(float(r.x), float(r.y), float(r.w), float(r.h)))
 			_B = {"asphalt": MB.new(), "paint": MB.new(), "walk": MB.new()}
 			_B.paint.colored = true
 			if _restore == null:   # roads are only drawing (the cached city has them)
@@ -413,6 +418,8 @@ func build_stage(n: Net, quality_tex: String, st: int) -> void:
 			_lights_build()
 			_cones_build()
 			_walkers_build()
+			if palace:
+				palace.build_meshes()
 			_B = {}
 
 func draw_road(B: Dictionary, e: Dictionary) -> void:
@@ -887,6 +894,8 @@ func _ground() -> void:
 
 func _walls() -> void:
 	for s in solids:
+		if not s.get("draw", true):
+			continue
 		var mi := MeshInstance3D.new()
 		var bm := BoxMesh.new(); bm.size = Vector3(s.w, 3.0, s.d)
 		mi.mesh = bm
@@ -1137,6 +1146,8 @@ func set_night(on: bool) -> void:
 	for p in light_pools:
 		p.visible = on
 	mats.bld.set_shader_parameter("night", 1.0 if on else 0.0)
+	if palace:
+		palace.set_night(on)
 
 ## where the car's centre is up on a rounded corner pavement: depth (m) and pavement width there
 func corner_depth(x: float, y: float) -> Vector2:

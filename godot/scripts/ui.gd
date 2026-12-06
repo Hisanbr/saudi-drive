@@ -1147,6 +1147,7 @@ var from_menu := false   # g6-b: the options opened from the main menu (Back ret
 func show_pause(ver: String, menu_mode := false) -> void:
 	from_menu = menu_mode
 	pause.visible = true
+	pause.move_to_front()   # g8 (owner: "Settings on the main menu does not work"): the menu was drawn over the options
 	(pause.find_child("res", true, false) as Button).text = "◀  Back" if menu_mode else "▶  Resume"
 	(pause.find_child("ver", true, false) as Label).text = "Minhajur Rukhsah · " + ver + " · " + car_name
 	show_tab(G.SET.get("ptab", "drive"))

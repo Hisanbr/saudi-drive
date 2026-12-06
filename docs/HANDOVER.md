@@ -2,7 +2,32 @@
 
 > ## ROAD TO v1.0 (owner approved 4 Dec 2026, **standing approval** for all steps: push to main, Android builds, doc updates, OSM file + Drive sounds when needed)
 > New chat: say **"Continue Rukhsa"** → read this box and AI_HANDOVER.md, then **do NOT start working**: give the owner a short status + the plan for the next step and **wait** — the owner discusses first and then says when to start (owner rule, 4 Dec 2026).
-> **NEXT CHAT START HERE (6 Dec 2026 19:35):** M1 + g7-b DONE and live (g7-b = first content patch from the releases repo).
+> **NEXT CHAT START HERE (6 Dec 2026 ~20:15): M2 DONE = build g8-a (content patch over base 10, first patch from the
+> releases repo).** Next = **M3 first playable slice** on the owner's go (discuss first). Remind the owner: once g8-a has
+> arrived on his phone, make saudi-drive PRIVATE; record the 40 mentor lines any time.
+> **g8-a / M2 Zone A rough build** — `scripts/palace.gd` (class Palace, made by world.gd stage 0 from map `reserved`
+> kind "palace"; meshes in stage 3, not in the city cache) + `scripts/palace.gdshader` (style in vertex alpha: 1 stone,
+> 0.8 arched windows, 0.6 gold, 0.4 water, 0.2 bronze lattice gate, 0.1 door). Owner agreed layout = FORECOURT (not the
+> doc's scattered positions): palm avenue + lamps along Palace Drive, Grand Gate (lx 0, 14 m, pylons with gold domes,
+> lintel with the owner's monogram textures/palace/monogram.png both faces, sliding bronze leaves: open within 40 m,
+> close past 55 m, `Palace.update_gate` from Drive.step); north: reception (25–55, 14–32, portico + small gold dome),
+> guest parking (10 bays, 76–106), guest house (72–112, 22–38), garden (120–190, 16–130: hedge, cross paths, pavilion,
+> people's gap at lx 155 with a bollard); south: learner garage (22–58, −14..−28, 6 bay doors face SOUTH to the apron),
+> service lane (62–70) → apron (20–84, −28..−42) → arena gate (lx 72–82), courtyard arena 120 × 97 m (72–192,
+> −42..−139, railing, hedge + palm line at −38 hides it), viewing terrace (120–160, −28..−35, pergola); plaza + turning
+> circle (r 14, fountain r 5) at lx 178; inner wall lx 200 (6 m, closed bronze gate, monogram); behind it cheap
+> scenery: main block, gold dome (r 17), two towers. Local coords: lx east of the front wall, ly north of the drive
+> centre; `Palace.areas` has world rects for M3/M5/M7. Solids: world.solids with "pal": true (box vs car box, round ones
+> have "r"), gate solid "off" while open; drive.gd `_solids()` now runs everywhere (open ground too). Budget: ~4.2k tris
+> + 120 palms, 9 meshes + 12 multimeshes. Tests `m2` (20). Screens: `godot-play.sh day touch 844x390 palace`.
+> **Owner notes fixed in g8-a (tests `g8`):** (1) main-menu SETTINGS opened under the menu → `pause.move_to_front()`;
+> (2) Family sedan (Camry) driver's eye looked through body panels (model has no cabin) → cars.js hero `cabin: false`:
+> driver's eye shows only the bonnet, wheels hidden; (3) limit drops: grace after a lower limit starts = 2.5 s + braking
+> at 2 m/s² while you slow (speeding up = no grace). Screens: `drivercam car=sedan`, `menuset`.
+> **Owner wish for lessons (6 Dec 20:07):** "slow car holding up the left lane: stay behind, keep the gap, one short
+> flash / left indicator, never overtake on the right" → a lesson in an Act II multi-lane mission (+ mentor tip) AND a
+> theory-test question (M6 / M9). Added to the planning doc.
+> **(before) NEXT CHAT START HERE (6 Dec 2026 19:35):** M1 + g7-b DONE and live (g7-b = first content patch from the releases repo).
 > Next step = **M2 Zone A rough build** on the owner's go (discuss first). Open items for the owner: make saudi-drive PRIVATE
 > once g7-b has arrived on his phone (remind him); record the 40 mentor lines (doc linked below, any time).
 > **Owner decision (6 Dec 19:33) — FREE ROAM mode, built in M4 (with missions 1–4):** a main-menu mode "Free Roam" = the open

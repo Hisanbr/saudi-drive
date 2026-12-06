@@ -374,13 +374,21 @@ func _speed(dt: float, kmh: float) -> void:
 	if lim >= 999:
 		T.over = 0.0; return
 	if lim < int(T.get("limPrev", lim)) and kmh > lim + 3:
-		T.drop = RUN.t
+		T.drop = RUN.t; T.dropv = kmh
 	T.limPrev = lim
 	if T.has("drop") and T.drop != null:
 		if kmh <= lim + 1:
 			good("slowdown", "Slowed down for the %d limit" % lim, "خففت السرعة إلى الحد %d" % lim); T.drop = null
 		elif RUN.t - float(T.drop) > 10.0:
 			T.drop = null
+		else:
+			# g8 (owner: "going 100, suddenly an 80 sign and I get fined — let me slow down"): after a lower limit starts you
+			# get the time a calm driver needs — 2.5 s to react + braking at 2 m/s² — as long as you are slowing, not
+			# speeding up. Still over the limit after that = fined as before.
+			var grace := 2.5 + (float(T.dropv) - lim) / 3.6 / 2.0
+			if RUN.t - float(T.drop) < grace and kmh <= float(T.dropv) + 2.0:
+				T.over = 0.0
+				return
 	var over := kmh - lim
 	# fix #6: one speeding fine per street + limit until you drop under the limit (each road piece used to fine again)
 	var en: Dictionary = NP.e

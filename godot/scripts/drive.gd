@@ -73,10 +73,13 @@ func step(dt: float, gas: float, brake: float, steer: float) -> void:
 	t += dt
 	sim.step(dt, gas, brake, steer, sand)
 	locate()
+	if world and world.palace:   # M2: the Grand Gate opens as you come near (either side)
+		world.palace.update_gate(dt, Vector2(sim.x, sim.y))
 	_track_safe(dt)
 	if _check_bounds(dt):
 		return
 	_kerbs()
+	_solids(dt)
 	if traffic:
 		_traffic_hits()
 	rules.step(dt, 0.0, {})
@@ -153,12 +156,30 @@ func _kerbs() -> void:
 			_hit("You hit the kerb on the other side")
 		else:
 			_kerb_prev = {"k": key, "r": out_r, "l": out_l}
-	# dead-end walls
-	for s in world.solids if world else []:
+
+## dead-end walls + (M2) the palace walls, buildings, hedges, fountain, gate — checked everywhere, open ground included
+func _solids(dt: float) -> void:
+	if world == null:
+		return
+	var cf := G.F(sim.a); var cr := G.RT(sim.a)
+	for s in world.solids:
 		var rel := Vector2(sim.x - s.x, sim.y - s.y)
-		var f := G.F(s.a); var rr := G.RT(s.a)
-		if absf(rel.dot(rr)) < s.w / 2 and absf(rel.dot(f)) < s.d / 2 + 2.2:
-			_hit("You hit the wall")
+		if not s.get("pal", false):
+			var f0 := G.F(s.a); var r0 := G.RT(s.a)
+			if absf(rel.dot(r0)) < s.w / 2 and absf(rel.dot(f0)) < s.d / 2 + 2.2:
+				_hit("You hit the wall")
+			continue
+		if s.get("off", false):
+			continue
+		if s.has("r"):   # round (fountain, bollard)
+			if rel.length() < float(s.r) + 1.15:
+				_hit(s.what)
+			continue
+		# box vs your car (2.3 m half length, 0.95 m half width), axis-aligned palace boxes
+		var ex := absf(cf.x) * 2.3 + absf(cr.x) * 0.95
+		var ey := absf(cf.y) * 2.3 + absf(cr.y) * 0.95
+		if absf(rel.x) < s.w / 2 + ex and absf(rel.y) < s.d / 2 + ey:
+			_hit(s.what)
 
 var _kerb_prev := {}     # g5-b: last kerb distances (a kerb stops you only when you cross it outwards)
 var _corner_prev := -1.0

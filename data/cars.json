@@ -138,6 +138,7 @@
    "hero": {
     "file": "hero/camry06.glb",
     "front": "+z",
+    "cabin": false,
     "wheels": "^(tyre|rims)$",
     "tyre": "^tyre$",
     "paint": "^BODY_PAINT$",

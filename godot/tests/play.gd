@@ -9,6 +9,9 @@ func _ready() -> void:
 	G.SET.quality = "high"; G.SET.fps = true
 	if not args.has("disclaimer"):
 		G.SET.disc = 99   # g6-b: screenshots skip the first-start disclaimer (shot on its own with "disclaimer")
+	for a in args:
+		if a.begins_with("car="):
+			G.SET.car = a.substr(4)
 	if args.has("district"):
 		G.SET.map = "district"
 	var main: Node = load("res://main.tscn").instantiate()
@@ -103,6 +106,66 @@ func _ready() -> void:
 				cam2.position = Vector3(nd.x, 62.0, -nd.y); cam2.rotation = Vector3(-PI / 2, 0, 0)
 				await get_tree().process_frame
 			await _shot("%s_%03d_%d_%d" % [kind, j, roundi(nd.x), roundi(nd.y)])
+		get_tree().quit(); return
+	if args.has("drivercam"):   # g8: the driver's-eye / cockpit view of the car chosen with car=<key>
+		var pk: Dictionary = main.net.edges.filter(func(e): return e.type == "avenue" and e.len > 150)[0]
+		d.place(pk, 40.0, float(pk.off), 1, 0.0)
+		for cm in ["driver", "cockpit", "chase"]:
+			G.SET.cam = cm
+			for i in 30:
+				await get_tree().process_frame
+			await _shot("cam-%s-%s" % [G.SET.car, cm])
+		print("seat ", main.car.seat, " size ", main.car.size, " eye ", main.car.bonnet_eye)
+		get_tree().quit(); return
+	if args.has("menuset"):   # g8: Settings from the main menu
+		main._menu()
+		for i in 10:
+			await get_tree().process_frame
+		await _shot("menu")
+		var btn: Button = null
+		for b in main.ui.find_children("*", "Button", true, false):
+			if b.text == "SETTINGS" and b.is_visible_in_tree():
+				btn = b
+		print("settings button ", btn, " rect ", btn.get_global_rect() if btn else Rect2())
+		if btn:
+			var c: Vector2 = btn.get_global_transform_with_canvas() * (btn.size / 2)
+			print("screen point ", c, " vis rect ", get_viewport().get_visible_rect())
+			for ty in [true, false]:
+				var ev := InputEventMouseButton.new(); ev.button_index = MOUSE_BUTTON_LEFT; ev.pressed = ty; ev.position = c; ev.global_position = c
+				Input.parse_input_event(ev)
+				await get_tree().process_frame
+		for i in 10:
+			await get_tree().process_frame
+		print("state ", main.state, " pause vis ", main.ui.pause.visible)
+		if main.state == "menu":
+			btn.pressed.emit()
+			for i in 6:
+				await get_tree().process_frame
+			print("after emit: state ", main.state, " pause vis ", main.ui.pause.visible, " pause in tree ", main.ui.pause.is_visible_in_tree(), " menu vis ", main.ui.menu.visible if "menu" in main.ui else "?")
+		await _shot("menu-settings")
+		get_tree().quit(); return
+	if args.has("palace"):
+		# M2: Zone A of Qasr al-Hisan — aerial, the Grand Gate, the forecourt, the arena, then the game's own view
+		var P = main.world.palace
+		var camp := Camera3D.new(); camp.fov = 62.0; camp.far = 1500.0
+		main.add_child(camp)
+		var views := [["aerial", 100, 0, 300, 140, 0, 0], ["gate-out", -55, -14, 9, 20, 2, 7], ["forecourt", 14, -3, 2.2, 190, 0, 9],
+			["arena", 70, -20, 22, 150, -100, 0], ["garden", 112, 0, 14, 160, 80, 2], ["reception", 75, -9, 3, 40, 22, 4]]
+		for vw in views:
+			var from: Vector2 = P.L(vw[1], vw[2]); var to: Vector2 = P.L(vw[4], vw[5])
+			d.place(main.net.edges.filter(func(e): return e.name == "Palace Drive")[0], 60.0, 0.0, 1, 0.0)
+			for k in 14:
+				camp.make_current()
+				camp.position = G.v3(from.x, from.y, vw[3])
+				camp.look_at(G.v3(to.x, to.y, vw[6]), Vector3.UP)
+				await get_tree().process_frame
+			await _shot("palace-" + vw[0])
+		camp.current = false
+		var p0: Vector2 = P.L(-30, -2.0)
+		d.sim.x = p0.x; d.sim.y = p0.y; d.sim.a = PI / 2; d.sim.v = 0.0; d.locate()
+		for i in 60:
+			await get_tree().process_frame
+		await _shot("palace-chase")
 		get_tree().quit(); return
 	if args.has("spots"):
 		# v0.95 map check: aerial pictures of given spots (x,y pairs after "spots")

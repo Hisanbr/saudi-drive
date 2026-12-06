@@ -4,7 +4,7 @@ extends Node3D
 ## The loop runs like the web game's v0.35: each frame n = ceil(frameDt / STEP) equal physics steps (each <= 1/90 s),
 ## so every frame shows the true state (no judder).
 
-const BUILD := "g7-b"
+const BUILD := "g8-a"
 const STEP := 1.0 / 90.0
 const QUALITY := [   # 3D picture height in pixels (the screen's own size at most), fog / view distance, sun shadows (PC only)
 	{"name": "high", "h": 1080, "fog": 700.0, "shadow": true, "sd": 90.0},
@@ -403,8 +403,11 @@ func _camera(dt: float) -> void:
 	var hfov := 92.0 if mode == "driver" else (86.0 if mode == "cockpit" else 78.0)
 	var fov_w := _vfov(hfov) + clampf(absf(sim.v) * 0.26, 0.0, 11.0)
 	cam.fov += (fov_w - cam.fov) * (1.0 - exp(-3.0 * dt))
-	_cockpit_body(mode == "cockpit")
-	_wheels_visible(mode != "cockpit")
+	# g8 (owner: "driver's eye view is messed up, Family sedan"): a model without a cabin inside (cabin: false) shows only
+	# its bonnet from the driver's seat, like the cockpit view — no roof / body panels across the picture
+	var no_cabin: bool = mode == "driver" and not bool(C.get("hero", {}).get("cabin", true))
+	_cockpit_body(mode == "cockpit" or no_cabin)
+	_wheels_visible(mode != "cockpit" and not no_cabin)
 	if mode != "chase":
 		cam_a = null
 	if mode != "cockpit":

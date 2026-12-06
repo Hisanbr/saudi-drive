@@ -36,7 +36,7 @@ window.CARS = {
   },
   sedan: {
     name: "Family sedan", note: "Toyota Camry. Smooth and balanced: the everyday Saudi car.", model: "sedan",
-    hero: { file: "hero/camry06.glb", front: "+z", wheels: "^(tyre|rims)$", tyre: "^tyre$", paint: "^BODY_PAINT$", glass: "^glass_window$", lights: "^(light|glass_lamp_front)$",
+    hero: { file: "hero/camry06.glb", front: "+z", cabin: false, wheels: "^(tyre|rims)$", tyre: "^tyre$", paint: "^BODY_PAINT$", glass: "^glass_window$", lights: "^(light|glass_lamp_front)$",
       lamps: { front: [0.34, 0.48], rear: [0.36, 0.64] }, headLamps: "^(glass_lamp_front|light)$", tailLamps: "^(rear_lamp|light_red|glass_lamp_rear|glass_lamp_red)$", indLamps: "^(light_signal|light_signal_front)$", traffic: "traffic/camry06.glb", credit: "2006 Toyota Camry 2.4G Dignis Edition by tonielpro520 (sketchfab.com/tonielpro520), CC BY 4.0" },
     width: 1.82, len: 4.81, seat: 1.3, wr: 0.33, wheels: [-1.45, 1.32],
     side: [[2.25, 0.32], [2.3, 0.62], [2.18, 0.84], [1.12, 0.97], [0.38, 1.44], [-0.62, 1.47], [-1.38, 1.03], [-2.08, 0.99], [-2.24, 0.66], [-2.2, 0.32]],
