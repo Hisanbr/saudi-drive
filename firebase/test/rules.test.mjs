@@ -5,7 +5,7 @@ import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebas
 import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs } from 'firebase/firestore';
 
 const OWNER = process.env.OWNER || 'owner@example.com';
-const rules = readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8').replace('OWNER_EMAIL', OWNER);
+const rules = readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8').replace('minhajbr513@gmail.com', OWNER);
 const env = await initializeTestEnvironment({ projectId: 'demo-rukhsah', firestore: { rules, host: '127.0.0.1', port: 8080 } });
 
 let pass = 0, fail = 0;
