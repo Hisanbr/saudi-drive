@@ -2,7 +2,41 @@
 
 > ## ROAD TO v1.0 (owner approved 4 Dec 2026, **standing approval** for all steps: push to main, Android builds, doc updates, OSM file + Drive sounds when needed)
 > New chat: say **"Continue Rukhsa"** → read this box and AI_HANDOVER.md, then **do NOT start working**: give the owner a short status + the plan for the next step and **wait** — the owner discusses first and then says when to start (owner rule, 4 Dec 2026).
-> **NEXT CHAT START HERE (6 Dec 2026 ~22:00): g9-a = speed + owner notes (content patch over base 10). Next = M3 first
+> **NEXT CHAT START HERE (6 Dec 2026 22:45): g10 "Look & finish" — AGREED IN FULL, owner says "go" in the new chat
+> (then build it all in ONE step, no splitting; standing approvals as before). After g10 → M3.**
+> **g9-a phone speed test (Real Jeddah):** City 50 (45 ms) · Play 43 (40) · City min 42 · 3D only 53 · 2D only 60 · No fog/sky
+> 59 (25) · Cockpit+mirrors 41 · City+traffic 40 (52; traffic 3.2 ms) · Highway 45 · CPU 10.8 ms · menu 2.6 s · city 33.6 s
+> (one-off rebuild: g9 changed the cache key). HUD now ~1 ms. Still costly: controls picture is FULL-SCREEN (~3 ms fill) and
+> sky/fog (~3 ms). Owner's phone shows "minimum 450p" while still ~40 fps → pixels are not the limit.
+> **g10 scope (all agreed with the owner 6 Dec 22:13–22:43):**
+> 1. **Speed:** show the controls picture only in patches where controls are (AtlasTexture regions of `_vp` per control
+>    group, not one full-screen quad); cheaper sky (e.g. BG colour/gradient, no sky shader pass) + fog — same look; check the
+>    dynamic resolution climbs back when fps allows.
+> 2. **Palace gate with dignity:** no auto-open on approach. Stop line in front of the Grand Gate; the owner's MONOGRAM goes
+>    ON THE GATE LEAVES, split in half (each leaf carries half, it parts as the gate swings); leaves swing open in **4.5 s**
+>    with a soft chime, close behind you. Palace name **قصر حسان المامو · QASR HISAN AL-MAMU** in gold letters on the gate
+>    lintel + on a stone marker at the Palace Road turn-off. Remove the signboard-style monogram from the inner gate.
+> 3. **Palace Road** (Makkah Road roundabout → gate): NO fines (add to `rules.no_fine_zone`), ceremonial decoration: palm rows
+>    both sides, lamps, planted median, stone entrance marker. Stays dark asphalt. **Inside the gate:** warm sandstone pavers
+>    with a darker granite border (Palace Drive, forecourt) — not black asphalt.
+> 4. **Roundabouts — rebuild the geometry, not colours** (owner: "properly connected, drawn with intention; they look out of
+>    place, don't connect correctly, ugly"): approaches meet the ring cleanly, kerbs flow into road edges (no gaps/overlaps/
+>    slabs), raised central island + truck apron, splitter islands at entries. Also the broken junction at the Palace Road
+>    turn-off (owner photo 22:13: a pavement slab and red kerb line across the road). Check every ring from above
+>    (`godot-play.sh day nobench WxH spots …`) + keep `mapcheck` at 0.
+> 5. **Mirrors on screen like Dr. Driving:** tap a mirror (rear / left / right separately) = hidden; a small ARROW marks the
+>    spot (NO outline); tap the arrow = back. Hidden mirror = its SubViewport not rendered. Saved per mirror.
+> 6. **Driver's eye:** g8 broke the Family sedan (shows nothing). Give the sedan the Mercedes (CLS) interior/cockpit; then
+>    screenshot the driver's eye of EVERY car (`godot-play.sh … drivercam car=<key>`) and fix any that is wrong.
+> 7. **HUD skin (art style only — LAYOUT AND CONTENTS STAY EXACTLY AS NOW; owner: "the HUD is perfect"; do NOT take ideas
+>    from the ChatGPT mock-ups, they only showed the style):** solid, high-contrast panels with real backgrounds (no
+>    see-through half-black boxes), crisp edges, **cyan accent, NO glow / no live effects** (pre-made textures, 9-slice).
+>    NEW: a **slim solid dark strip across the bottom** with a **raised centre notch for the speedometer** (arc gauge, gear,
+>    number); indicator + hazard keys sit in the strip as **solid metal keys matching the pedals** (lit edge/arrow when on).
+>    Bonnet must stay visible above the strip. Wheel and pedals unchanged (owner likes them).
+> **Open for the owner:** make saudi-drive PRIVATE (g8+ arrived from the releases repo); mentor lines recording (any time).
+
+> **(before) NEXT CHAT START HERE (6 Dec 2026 ~22:00): g9-a = speed + owner notes (content patch over base 10). Next = M3 first
 > playable slice on the owner's go (discuss first). Owner should send a fresh Speed test line from Real Jeddah after g9-a.**
 > Owner's "old update rolled back" (6 Dec 20:37) was NOT a rollback: his Map setting had switched to the old Practice district
 > (old palace spot, old sign/kerb problems). g9 moves everyone back to Real Jeddah once (`mapv` 2) and takes Map out of
