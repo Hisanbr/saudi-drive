@@ -2,7 +2,21 @@
 
 > ## ROAD TO v1.0 (owner approved 4 Dec 2026, **standing approval** for all steps: push to main, Android builds, doc updates, OSM file + Drive sounds when needed)
 > New chat: say **"Continue Rukhsa"** → read this box and AI_HANDOVER.md, then **do NOT start working**: give the owner a short status + the plan for the next step and **wait** — the owner discusses first and then says when to start (owner rule, 4 Dec 2026).
-> **STATUS 6 Dec 2026 — NEXT CHAT START HERE: g6-a (v0.95, slim) is on main = content patch over base 9 (no APK download).**
+> **STATUS 6 Dec 2026 14:40 — NEXT CHAT START HERE (owner's new direction, overrides the "slim v1.0" plan below):**
+> - The game is now **Minhajur Rukhsah** (منهاج الرخصة; slogan "The licence is the beginning, the road is a story.").
+> - **v1.0 = the complete Minhajur Rukhsah**: everything in the planning doc that belongs to the original game (Zone A,
+>   walking, reception, learner garage + keys, courtyard arena, 16 missions, learner record, Fine Relief Office, licence
+>   application + owner review, graduation fund, server/accounts) ships IN v1.0, with as much accuracy and grace as possible.
+>   Anything new after that = after 1.0. So the "slim v1.0 then MINHAJ" order is gone: steps M1–M11 of the doc are the road
+>   to v1.0 (g6-a was its first step). Build labels stay gN-x until v1.0.
+> - The **extended game is far away** (not happening any time soon). The owner found the planning doc confusing because it
+>   mixed extended-game plans into current ones. First task of the next chat: (1) owner picks the extended game's name
+>   (Claude suggested names on 6 Dec — ask which one he chose); (2) rewrite the planning doc so every section is about
+>   Minhajur Rukhsah only, plain words, and all extended-game items sit in ONE short final section "Later: <name>"
+>   (transfer token, jobs, buying cars, impound, Zones B/C, multiplayer, other cities); rename "MINHAJ" in the doc to the
+>   right names; then answer the open questions A–H with the owner; then start M1 on his go.
+> - The owner does not know game development: explain each point in plain words, one idea per line.
+> **(before that) g6-a (v0.95, slim) is on main = content patch over base 9 (no APK download).**
 > ✋ Owner phone check of g6-a: (1) the 7 road spots from his photos (Al Angham / Abdullah Ibn Galawi / Thabet / Nahdat Al Umma /
 > Nahdat Al Khalij / Rawdat Al Khalij / Ali Al Harithi crossings, Al Nahdah Alhadeethah, Sari Rd, Prince Sultan turnaround);
 > (2) steering 450° + soft centre (too slow now? Steering lock option has 270/360/450/540); (3) palace road start near town;

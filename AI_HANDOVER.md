@@ -47,7 +47,10 @@ Coordinates are x = east and y = north, in metres. Heading 0 = north, turning cl
 - **v0.85 Traffic + car look is done (build g4-a).** Traffic on every road and the freeway, crashes, give way / roundabout / high beam / freeway rules, satin car paint, garage = 3 hero cars + 2 locked silhouettes. All 217 tests pass (incl. CI). Waiting for the owner's phone check (v0.75 + v0.80 + v0.85).
 - **5 Dec 2026: g5-b on main** (v0.90 + owner's phone notes: GT speed readout, reverse camera, start button, practice loop without fines/traffic, kerbs one-way, sound pack). See `docs/HANDOVER.md` top box.
 - **6 Dec 2026: g6-a (v0.95 slim) on main** — road-crossing fix + `mapcheck` test, steering 450°, GPS 2 lines, palace at the city edge, menu art. See `docs/HANDOVER.md` top box.
-- Next: owner's phone check → v1.0. Then the MINHAJ planning document (new product direction, see the HANDOVER box).
+- **6 Dec 2026 14:40 (owner):** game = **Minhajur Rukhsah**; **v1.0 = the complete game** incl. all original-game plans of the
+  planning doc (https://claude.ai/artifact/YXr2aXc1kBUSPZEWCdMnJk); extended game is far away and must be kept apart.
+  Next chat: owner picks the extended game's name → rewrite the doc (original only, extended in one last section) → open
+  questions A–H → M1 on his go. g6-a phone check still pending (road spots, steering 450°, traffic blink, start near town, menu).
 
 ## 4. Design decisions and restrictions (do not change without the owner)
 - **Numbers live in data, never in GDScript.** Add tuning to `js/tuning.js` and run `node tools/build.js`.
