@@ -28,7 +28,17 @@ var M := {}                   # the mission run {id, leg, f0, m0, gap, illegal, 
 var _stop_t := 0.0
 var _said := ""
 var left_bay := true          # home (bay + P) counts only after the car has been out of its bay on this drive
-var arena: Arena              # M5: the courtyard arena (optional practice; its test opens missions that need it)
+var arena: Arena:            # M5: the courtyard arena (optional practice; its test opens missions that need it)
+	set(v):
+		arena = v
+		if v and not v.result.is_connected(_arena_done):
+			v.result.connect(_arena_done)   # M7: relief lessons and the key-holding lesson are courtyard exercises
+var live := false             # M7: the game is in the story (fines, km and habits go into the learner record)
+var _rconn: Rules = null      # the rules whose fines we log (a new car = new rules)
+var _dconn: Drive = null
+var _hb_t := -99.0            # last hard brake counted
+var _acc := 0.0
+var _v0 := 0.0
 var watch: MissionWatch       # M6: what a mission watches (gap, signals, the slow driver, people crossing, parking)
 var _conn: Drive = null       # the car whose bumps we count (mall parking: no touch)
 
@@ -41,6 +51,7 @@ func _init(drive: Drive, palace: Palace, press: Press) -> void:
 		c.story = {}
 	S = c.story
 	_migrate()
+	_m7_init()
 	watch = MissionWatch.new(self)
 	watch.note.connect(func(k, t, x): note.emit(k, t, x))
 
@@ -125,6 +136,10 @@ func objective() -> String:
 		return "Go to the reception (the building with the gold dome)."
 	if arena and arena.busy() and phase in ["", "brief"]:
 		return arena.objective()
+	if phase in ["", "brief"] and held():
+		return "City key held: pass the courtyard lesson \"%s\" (board inside the arena gate)." % _ex_title(hold_lesson())
+	if phase in ["", "brief"] and not (S.get("relief", {}) as Dictionary).is_empty():
+		return "Fine Relief lesson: \"%s\" in the courtyard (stop at the board inside the arena gate)." % _ex_title(str(S.relief.ex))
 	var lg := leg()
 	match phase:
 		"lesson_wait": return "Drive into the courtyard arena and stop in the yellow start box."
@@ -156,7 +171,12 @@ func desk() -> Dictionary:
 		return {"title": "Reception · Welcome, guest",
 			"text": "Welcome to Qasr Hisan al-Mamu. Here is the key to your learner car: it stands in bay 1 at the learner garage, south of the drive.\n\nAct I · The Guest has four missions. Your first: The Invitation — a first drive inside the palace walls.",
 			"key": true, "list": desk_list()}
-	return {"title": "Reception · Act %s · %s" % [_roman(cur_act()), act_title(cur_act())], "text": desk_text(), "list": desk_list()}
+	var news := _fresh_keys_text()
+	if held():
+		return {"title": "Reception · Your city key is held",
+			"text": news + "Too many fines in a short time (%s). The palace paid them, but your city key stays here for now.\n\nPass the courtyard lesson \"%s\" — stop at the board just inside the arena gate — and the key is yours again. Courtyard practice is open as usual." % [str(S.hold.get("why", "")), _ex_title(hold_lesson())],
+			"list": []}
+	return {"title": "Reception · Act %s · %s" % [_roman(cur_act()), act_title(cur_act())], "text": news + desk_text(), "list": desk_list()}
 
 func act_title(n: int) -> String:
 	for a in DATA.get("acts", []):
@@ -206,6 +226,10 @@ func choose(id: String) -> void:
 func seated() -> void:
 	_stop_t = 0.0; _said = ""
 	left_bay = not bay_rect().grow(0.5).has_point(Vector2(d.sim.x, d.sim.y))
+	if phase in ["", "brief"] and held():
+		phase = ""
+		note.emit("mistake", "City key held", "Reception keeps your city key until you pass the courtyard lesson \"%s\". The courtyard is open." % _ex_title(hold_lesson()))
+		return
 	if phase in ["", "brief"]:
 		var id := str(S.get("sel", "")) if str(S.get("sel", "")) != "" else next_id()
 		if id == "" or not unlocked(id):
@@ -220,6 +244,10 @@ func seated() -> void:
 func start(id: String) -> void:
 	var m := mission(id)
 	if m.is_empty():
+		return
+	if held():
+		phase = ""
+		note.emit("mistake", "City key held", "Pass the courtyard lesson first: then the reception gives your city key back.")
 		return
 	if bool(m.get("traffic", false)) and d.traffic == null:
 		phase = ""
@@ -306,6 +334,7 @@ func press_target() -> Dictionary:
 
 # ---------------------------------------------------------------- every frame while driving
 func tick(dt: float) -> void:
+	_track(dt)
 	var sim := d.sim
 	var stopped := absf(sim.v) < 0.15
 	_stop_t = (_stop_t + dt) if stopped else 0.0
@@ -424,6 +453,8 @@ func _finish() -> void:
 			lines.append(wl)
 	if not ok:
 		lines.append("Try again whenever you like: no penalty for a retry.")
+	if ok and not done(id):
+		S.m[id].at = int(Time.get_unix_time_from_system())
 	S.m[id]["pass"] = done(id) or ok
 	if ok and float(M.gap) >= 0.0:
 		S.m[id].best = minf(float(S.m[id].get("best", 9.0)), maxf(float(M.gap), 0.0))
@@ -436,6 +467,9 @@ func _finish() -> void:
 	save()
 	record.emit(rec)
 	M = {}
+	if ok:
+		for k in fresh_keys():
+			note.emit("good", "New key: %s ✓" % _car_name(k), "You earned it. Pick it up at the key board of the learner garage.")
 	result.emit(id, "Mission %d · %s — %s" % [int(m.n), str(m.title), "Passed" if ok else "Not passed yet"], lines, ok)
 
 # ---------------------------------------------------------------- M6: the mall car park (mission 8)
@@ -554,7 +588,471 @@ func _lesson_end(q: Vector2) -> void:
 		phase = "lesson_wait"
 		result.emit("lesson", "Courtyard lesson · Try again", lines, false)
 
-# ---------------------------------------------------------------- the learner record (study desk)
+# ---------------------------------------------------------------- M7: the learner record, Fine Relief, key holding, keys
+func _m7_init() -> void:
+	for k in ["fines", "drives", "keys_seen"]:
+		if not S.has(k):
+			S[k] = []
+	if not S.has("stat"):
+		S.stat = {"m": {}, "secs": 0.0, "drives": 0, "crashes": 0, "hits": 0, "hard": 0, "chk": {}, "mist": {}}
+	for k in ["hold", "relief"]:
+		if not S.has(k):
+			S[k] = {}
+	if P:
+		P.held = held()
+
+func RD() -> Dictionary:
+	return DATA.get("record", {})
+
+func _now() -> int:
+	return int(Time.get_unix_time_from_system())
+
+## the rules of the car you drive now: their fines / habits go into the record (only while the game is in the story)
+func _hook() -> void:
+	if d == null:
+		return
+	if d.rules != _rconn:
+		_rconn = d.rules
+		_rconn.fined.connect(_on_fined)
+		_rconn.mistaken.connect(_on_mist)
+		_rconn.habit.connect(_on_habit)
+	if d != _dconn:
+		_dconn = d
+		d.crashed.connect(_on_crash)
+		d.accident.connect(_on_hit)
+
+func _on_crash(_kmh: float) -> void:
+	if live:
+		S.stat.crashes = int(S.stat.crashes) + 1
+
+func _on_hit(_what: String) -> void:
+	if live:
+		S.stat.hits = int(S.stat.hits) + 1
+
+func _cat_of(key: String, side: String) -> String:
+	for c in RD().get("checks", []):
+		if key in (c.get(side, []) as Array):
+			return str(c.id)
+	return ""
+
+func _chk(cat: String, i: int) -> void:
+	if cat == "":
+		return
+	var c: Array = S.stat.chk.get(cat, [0, 0])
+	c[i] = int(c[i]) + 1
+	S.stat.chk[cat] = c
+
+func _on_habit(key: String) -> void:
+	if live:
+		_chk(_cat_of(key, "good"), 0)
+
+func _on_mist(rec: Dictionary) -> void:
+	if not live:
+		return
+	var k := str(rec.get("key", ""))
+	S.stat.mist[k] = int(S.stat.mist.get(k, 0)) + 1
+	_chk(_cat_of(k, "bad"), 1)
+
+## a fine in the story: the palace pays it at once (it comes off the graduation fund later); the record keeps it for good
+func _on_fined(rec: Dictionary) -> void:
+	if not live:
+		return
+	var k := str(rec.get("key", ""))
+	S.fines.append({"n": S.fines.size() + 1, "key": k, "en": str(rec.get("en", k)), "sar": int(rec.get("min", 0)), "at": _now(),
+		"where": str(rec.get("where", "")), "m": str(M.get("id", "")), "rel": 0})
+	_chk(_cat_of(k, "bad"), 1)
+	_hold_check()
+	save()
+
+# ---- key holding: too many fines in a short time -> reception keeps the city key until a courtyard lesson is passed
+func held() -> bool:
+	return not (S.get("hold", {}) as Dictionary).is_empty()
+
+func hold_lesson() -> String:
+	return str(DATA.get("hold", {}).get("lesson", "light"))
+
+func _hold_check() -> void:
+	if held():
+		return
+	var H: Dictionary = DATA.get("hold", {})
+	var since := _now() - int(float(H.get("minutes", 20)) * 60.0)
+	var n := 0
+	for f in S.fines:
+		if int(f.at) >= since and int(f.n) > int(S.get("hold_from", 0)):   # fines before the last lesson never count again
+			n += 1
+	if n >= int(H.get("fines", 3)):
+		S.hold = {"at": _now(), "why": "%d fines in %d minutes" % [n, int(H.get("minutes", 20))]}
+		if P:
+			P.held = true
+		note.emit("mistake", "Reception will keep your city key", "%d fines in a short time. Drive back calmly. The Grand Gate stays shut for city drives until you pass the courtyard lesson \"%s\"." % [n, _ex_title(hold_lesson())])
+
+func _ex_title(id: String) -> String:
+	if arena:
+		var x := arena.ex(id)
+		if not x.is_empty():
+			return str(x.title)
+	return id
+
+## a courtyard exercise ended: it may be the key-holding lesson or a relief lesson (one pass can serve both)
+func _arena_done(id: String, _title: String, _lines: Array, ok: bool) -> void:
+	if not ok:
+		return
+	if held() and id == hold_lesson():
+		S.hold = {}; S.hold_from = S.fines.size()
+		if P:
+			P.held = false
+		note.emit("good", "City key back ✓", "Lesson passed. Reception gives you the city key again: the Grand Gate opens for you.")
+	var R: Dictionary = S.get("relief", {})
+	if not R.is_empty() and str(R.ex) == id:
+		var f := fine_no(int(R.n))
+		S.relief = {}
+		if not f.is_empty() and int(f.rel) == 0:
+			f.rel = relief_back(f); f.rel_at = _now()
+			note.emit("good", "Fine relieved ✓  SAR %s won back" % _sar(int(f.rel)), "\"%s\" stays in your record, together with the lesson you passed." % str(f.en))
+			record.emit({"what": "relief-" + str(f.key), "ok": true, "at": _now(), "fines": 0, "mistakes": 0, "secs": 0})
+	save()
+
+# ---- the Fine Relief Office
+func fine_no(n: int) -> Dictionary:
+	for f in S.fines:
+		if int(f.n) == n:
+			return f
+	return {}
+
+func relief_back(f: Dictionary) -> int:
+	return int(round(float(f.sar) * float(DATA.get("relief", {}).get("back", 0.5))))
+
+func relief_lesson(key: String) -> String:
+	var R: Dictionary = DATA.get("relief", {})
+	return str(R.get("lesson", {}).get(key, R.get("default", "start")))
+
+## fines you can still bring (not relieved yet), newest first
+func relief_open() -> Array:
+	var out: Array = []
+	for f in S.fines:
+		if int(f.get("rel", 0)) == 0 and int(f.sar) > 0:
+			out.push_front(f)
+	return out
+
+func fines_paid() -> int:
+	var t := 0
+	for f in S.fines:
+		t += int(f.sar)
+	return t
+
+func fines_back() -> int:
+	var t := 0
+	for f in S.fines:
+		t += int(f.get("rel", 0))
+	return t
+
+func office_text() -> String:
+	var op := relief_open()
+	var t := "A quiet office and a desk. Pick one fine: the officer explains the rule, then you take a short courtyard lesson (about 2 minutes). Pass it and you win back half of that fine. Bring as many fines as you like; each fine can be relieved once. The record always keeps the offence and the lesson.\n\n"
+	t += "Paid by the palace: SAR %s · won back: SAR %s\n" % [_sar(fines_paid()), _sar(fines_back())]
+	var R: Dictionary = S.get("relief", {})
+	if not R.is_empty():
+		var f := fine_no(int(R.n))
+		t += "\nWaiting: your lesson \"%s\" for fine #%d (%s).\n" % [_ex_title(str(R.ex)), int(R.n), str(f.get("en", ""))]
+	if op.is_empty():
+		t += "\nNo fine to bring. Well driven!"
+	else:
+		t += "\nOpen fines: %d. Pick one:" % op.size()
+	return t
+
+## the office's buttons: [[label, fine n]] (at most 8, newest first)
+func office_list() -> Array:
+	var out: Array = []
+	for f in relief_open().slice(0, 8):
+		out.append(["#%d · SAR %s\n%s" % [int(f.n), _sar(int(f.sar)), _short(str(f.en), 20)], int(f.n)])
+	return out
+
+func office_pick(n: int) -> Dictionary:
+	var f := fine_no(n)
+	if f.is_empty():
+		return {}
+	var why: String = DATA.get("relief", {}).get("why", {}).get(str(f.key), "Every rule is there to keep someone safe. The officer goes through it with you, then you show it in the courtyard.")
+	var ex := relief_lesson(str(f.key))
+	return {"title": "Fine #%d · %s" % [n, str(f.en)],
+		"text": "%s · %s · SAR %s\n\nThe officer: \"%s\"\n\nYour lesson: %s, in the courtyard (stop at the board inside the arena gate). Pass it and SAR %s comes back." % [
+			_date(int(f.at)), str(f.where) if str(f.where) != "" else "Jeddah", _sar(int(f.sar)), why, _ex_title(ex), _sar(relief_back(f))],
+		"ex": ex}
+
+func office_accept(n: int) -> void:
+	var f := fine_no(n)
+	if f.is_empty() or int(f.get("rel", 0)) > 0:
+		return
+	S.relief = {"n": n, "ex": relief_lesson(str(f.key)), "at": _now()}
+	save()
+
+## the exercise the board should offer first (key-holding lesson, then a relief lesson): [label, exercise id] or []
+func board_lesson() -> Array:
+	if held():
+		return ["City key lesson · " + _ex_title(hold_lesson()), hold_lesson()]
+	var R: Dictionary = S.get("relief", {})
+	if not R.is_empty():
+		return ["Relief lesson · " + _ex_title(str(R.ex)), str(R.ex)]
+	return []
+
+# ---- the learner garage: keys earned by driving well
+func act_done(n: int) -> bool:
+	var any := false
+	for m in missions():
+		if int(m.act) == n:
+			any = true
+			if not done(m.id):
+				return false
+	return any
+
+func earned(car: String) -> bool:
+	for k in DATA.get("keys", []):
+		if str(k.car) == car:
+			var a := str(k.get("after", ""))
+			return a == "" or (a.begins_with("act") and act_done(int(a.substr(3))))
+	return false
+
+func key_cars() -> Array:
+	return DATA.get("keys", []).map(func(k): return str(k.car))
+
+## a car you may drive in the story (else your learner car)
+func car_ok(car: String) -> String:
+	if earned(car):
+		return car
+	for k in DATA.get("keys", []):
+		if str(k.get("after", "")) == "":
+			return str(k.car)
+	return car
+
+func key_why(car: String) -> String:
+	for k in DATA.get("keys", []):
+		if str(k.car) == car:
+			var a := str(k.get("after", ""))
+			if a == "":
+				return "your learner car"
+			if a.begins_with("act"):
+				var n := int(a.substr(3))
+				return "key after Act %s · %s" % [_roman(n), act_title(n)]
+	return "not in this garage"
+
+## keys earned but not announced yet (marks them announced)
+func fresh_keys() -> Array:
+	var out: Array = []
+	for c in key_cars():
+		if earned(c) and not (S.keys_seen as Array).has(c):
+			S.keys_seen.append(c)
+			var first := false
+			for k in DATA.get("keys", []):
+				if str(k.car) == c and str(k.get("after", "")) == "":
+					first = true
+			if not first:
+				out.append(c)
+	if not out.is_empty():
+		save()
+	return out
+
+func _fresh_keys_text() -> String:
+	var t := ""
+	for c in fresh_keys():
+		t += "New key earned: %s. Pick it up at the key board of the learner garage.\n\n" % _car_name(c)
+	return t
+
+func garage_text(cur: String) -> String:
+	var t := "The key board. Your car stands in bay 1; the others wait in their bays. A car's key is earned by driving well.\n\n"
+	for c in key_cars():
+		t += "%s %s — %s\n" % ["•" if c == cur else ("✓" if earned(c) else "×"), _car_name(c), "you drive it now" if c == cur else ("key earned" if earned(c) else key_why(c))]
+	return t
+
+func _car_name(c: String) -> String:
+	return str(G.car(c).get("name", c))
+
+# ---- what the record measures while you drive (story only)
+func _track(dt: float) -> void:
+	_hook()
+	if not live or d == null:
+		return
+	var sim := d.sim
+	var st: Dictionary = S.stat
+	var v := absf(sim.v)
+	if v > 0.3:
+		var grp := "Palace grounds"
+		var e: Dictionary = d.NP.get("e", {})
+		if not (d.world and d.world.in_open_ground(sim.x, sim.y)) and not (not e.is_empty() and (e.get("private", false) or str(e.get("name", "")) == "Palace Road")):
+			grp = str(RD().get("roads", {}).get(str(d.NP.get("type", "city")), "City streets"))
+		st.m[grp] = float(st.m.get(grp, 0.0)) + v * dt
+	var a := (sim.v - _v0) / maxf(dt, 1e-4)
+	_v0 = sim.v
+	_acc = lerpf(_acc, a, 1.0 - exp(-dt / 0.15))
+	if _acc < -float(LS.get("hardDec", 6.0)) and absf(sim.v) > 0.5 and Time.get_ticks_msec() / 1000.0 - _hb_t > 3.0:
+		_hb_t = Time.get_ticks_msec() / 1000.0
+		st.hard = int(st.hard) + 1
+
+## a story drive ended (the game: getting out of the car, the menu): {secs, m, fines, mistakes, sar}
+func drive_done(sm: Dictionary) -> void:
+	var st: Dictionary = S.stat
+	st.secs = float(st.secs) + float(sm.get("secs", 0.0))
+	st.drives = int(st.drives) + 1
+	S.drives.push_front({"at": _now(), "km": snappedf(float(sm.get("m", 0.0)) / 1000.0, 0.01), "secs": int(sm.get("secs", 0)),
+		"fines": int(sm.get("fines", 0)), "mistakes": int(sm.get("mistakes", 0)), "sar": int(sm.get("sar", 0))})
+	S.drives = S.drives.slice(0, int(RD().get("lastN", 10)))
+	save()
+
+func km_total() -> float:
+	var t := 0.0
+	for k in S.stat.m:
+		t += float(S.stat.m[k])
+	return t / 1000.0
+
+# ---- the record screens (BBCode pages for the study desk)
+const C_OK := "#6fe08a"
+const C_BAD := "#ffb35a"
+const C_DIM := "#9aa8b4"
+const C_GOLD := "#e0c06b"
+
+static func _sar(n: int) -> String:
+	var s := str(absi(n))
+	var out := ""
+	while s.length() > 3:
+		out = "," + s.right(3) + out
+		s = s.left(s.length() - 3)
+	return ("-" if n < 0 else "") + s + out
+
+static func _short(t: String, n: int) -> String:
+	return t if t.length() <= n else t.left(n - 1) + "…"
+
+static func _date(at: int) -> String:
+	if at <= 0:
+		return "—"
+	var b := int(Time.get_time_zone_from_system().get("bias", 0)) * 60
+	var dd := Time.get_datetime_dict_from_unix_time(at + b)
+	var mo: String = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][clampi(int(dd.month) - 1, 0, 11)]
+	return "%d %s %02d:%02d" % [int(dd.day), mo, int(dd.hour), int(dd.minute)]
+
+func _h(t: String) -> String:
+	return "[color=%s][b]%s[/b][/color]\n" % [C_GOLD, t]
+
+func _row(cells: Array) -> String:
+	var t := ""
+	for c in cells:
+		t += "[cell]%s  [/cell]" % str(c)
+	return t
+
+func _per100(n: int, km: float) -> String:
+	return "%.1f" % (float(n) * 100.0 / km) if km >= 1.0 else "—"
+
+## [[tab name, bbcode]] — Overview · Fines · Habits · Missions · Courtyard
+func record_book() -> Array:
+	return [["Overview", _pg_overview()], ["Fines", _pg_fines()], ["Habits", _pg_habits()], ["Missions", _pg_missions()], ["Courtyard", _pg_courtyard()]]
+
+func _pg_overview() -> String:
+	var st: Dictionary = S.stat
+	var km := km_total()
+	var t := _h("Driving")
+	t += "[table=2]"
+	var groups: Array = ["City streets", "Avenues", "Highways", "Palace grounds"]
+	for k in st.m:
+		if not groups.has(k):
+			groups.append(k)
+	for g in groups:
+		if float(st.m.get(g, 0.0)) > 0.0:
+			t += _row([g, "%.1f km" % (float(st.m[g]) / 1000.0)])
+	t += _row(["[b]All roads[/b]", "[b]%.1f km[/b]" % km])
+	t += _row(["Time at the wheel", "%d h %02d min" % [int(float(st.secs) / 3600.0), int(fmod(float(st.secs), 3600.0) / 60.0)]])
+	t += _row(["Drives", str(int(st.drives))])
+	t += "[/table]\n\n" + _h("Per 100 km")
+	t += "[table=2]" + _row(["Crashes", _per100(int(st.crashes), km)]) + _row(["Kerb and wall hits", _per100(int(st.hits), km)])
+	t += _row(["Hard braking", _per100(int(st.hard), km)]) + "[/table]\n\n"
+	t += _h("Money")
+	t += "[table=2]" + _row(["Savings (rewards)", "SAR " + _sar(int(S.get("savings", 0)))])
+	t += _row(["Fines paid by the palace", "SAR " + _sar(fines_paid())]) + _row(["Won back at the Fine Relief Office", "SAR " + _sar(fines_back())])
+	t += _row(["Still counting against your fund", "[color=%s]SAR %s[/color]" % [C_BAD if fines_paid() - fines_back() > 0 else C_OK, _sar(fines_paid() - fines_back())]]) + "[/table]\n"
+	t += "[color=%s]The graduation fund comes with the licence (later update).[/color]\n\n" % C_DIM
+	t += _h("City key")
+	t += ("[color=%s]Held by the reception (%s) — pass the courtyard lesson \"%s\".[/color]\n\n" % [C_BAD, str(S.hold.get("why", "")), _ex_title(hold_lesson())]) if held() else "[color=%s]With you.[/color]\n\n" % C_OK
+	t += _h("Last %d drives" % int(RD().get("lastN", 10)))
+	if (S.drives as Array).is_empty():
+		t += "[color=%s]No drives yet.[/color]" % C_DIM
+	else:
+		t += "[table=5]" + _row(["[color=%s]When[/color]" % C_DIM, "[color=%s]km[/color]" % C_DIM, "[color=%s]min[/color]" % C_DIM, "[color=%s]Fines[/color]" % C_DIM, "[color=%s]Mistakes[/color]" % C_DIM])
+		for r in S.drives:
+			t += _row([_date(int(r.at)), "%.1f" % float(r.km), str(int(float(r.secs) / 60.0)),
+				("[color=%s]%d[/color]" % [C_BAD, int(r.fines)]) if int(r.fines) > 0 else "0", str(int(r.mistakes))])
+		t += "[/table]"
+	return t
+
+func _pg_fines() -> String:
+	var t := _h("Fines (%d) · paid SAR %s · won back SAR %s" % [S.fines.size(), _sar(fines_paid()), _sar(fines_back())])
+	if (S.fines as Array).is_empty():
+		t += "[color=%s]No fines. Keep it that way.[/color]\n" % C_OK
+	else:
+		t += "[table=5]" + _row(["#", "[color=%s]When · where[/color]" % C_DIM, "Fine", "SAR", "Relief"])
+		var fl: Array = S.fines.duplicate()
+		fl.reverse()
+		for f in fl:
+			var rel := ("[color=%s]+%s back[/color]" % [C_OK, _sar(int(f.rel))]) if int(f.get("rel", 0)) > 0 else ("[color=%s]waiting[/color]" % C_GOLD if int(S.relief.get("n", -1)) == int(f.n) else "—")
+			t += _row([str(int(f.n)), "%s\n[color=%s]%s[/color]" % [_date(int(f.at)), C_DIM, _short(str(f.where) if str(f.where) != "" else "Jeddah", 26)],
+				_short(str(f.en), 34) + (" [color=%s](mission %s)[/color]" % [C_DIM, str(f.m).substr(1)] if str(f.m) != "" else ""), _sar(int(f.sar)), rel])
+		t += "[/table]\n"
+	t += "\n[color=%s]Relief never deletes an offence: the record keeps every fine and every lesson.[/color]\n\n" % C_DIM
+	t += _h("Mistakes (no fine)")
+	var mk: Dictionary = S.stat.mist
+	if mk.is_empty():
+		t += "[color=%s]None.[/color]" % C_OK
+	else:
+		var MI: Dictionary = G.data.get("rules", {}).get("mistakes", {})
+		t += "[table=2]"
+		var ks: Array = mk.keys()
+		ks.sort_custom(func(a, b): return int(mk[a]) > int(mk[b]))
+		for k in ks:
+			t += _row([str(MI.get(k, {}).get("en", k)), "× %d" % int(mk[k])])
+		t += "[/table]"
+	return t
+
+func _pg_habits() -> String:
+	var km := km_total()
+	var t := _h("Good habits and slips")
+	t += "[color=%s]✓ = the game noticed a good habit · ✗ = a fine or mistake of that kind.[/color]\n\n" % C_DIM
+	t += "[table=4]" + _row(["", "[color=%s]✓[/color]" % C_OK, "[color=%s]✗[/color]" % C_BAD, "[color=%s]Score[/color]" % C_DIM])
+	for c in RD().get("checks", []):
+		var v: Array = S.stat.chk.get(str(c.id), [0, 0])
+		var g := int(v[0]); var b := int(v[1])
+		var sc := ("%d %%" % int(round(100.0 * g / float(g + b)))) if g + b >= 5 and (c.good as Array).size() > 0 else (("✗ %s / 100 km" % _per100(b, km)) if b > 0 else ("—" if g == 0 else "good"))
+		t += _row([str(c.title), str(g) if (c.good as Array).size() > 0 else "·", str(b), sc])
+	t += "[/table]"
+	return t
+
+func _pg_missions() -> String:
+	var t := ""
+	var act := 0
+	for m in missions():
+		if int(m.act) != act:
+			if act != 0:
+				t += "[/table]\n"
+			act = int(m.act)
+			t += _h("Act %s · %s" % [_roman(act), act_title(act)]) + "[table=3]"
+		var s: Dictionary = S.m.get(m.id, {})
+		var st := ("[color=%s]✓ passed[/color]" % C_OK) if bool(s.get("pass", false)) else ("tries %d" % int(s.get("tries", 0)) if int(s.get("tries", 0)) > 0 else ("open" if unlocked(m.id) else "[color=%s]locked[/color]" % C_DIM))
+		var ex := ""
+		if bool(s.get("pass", false)) and s.has("best"):
+			ex = "%.1f m from the kerb" % float(s.best)
+		elif bool(s.get("pass", false)) and s.has("at"):
+			ex = _date(int(s.at))
+		t += _row(["%d · %s" % [int(m.n), str(m.title)], st, "[color=%s]%s[/color]" % [C_DIM, ex]])
+	if act != 0:
+		t += "[/table]\n"
+	t += "\n[color=%s]More acts arrive with the next updates.[/color]" % C_DIM
+	return t
+
+func _pg_courtyard() -> String:
+	if arena == null:
+		return "—"
+	var t := _h("Courtyard arena") + "[table=2]"
+	for x in arena.exercises():
+		var s := arena.status(x.id)
+		var col := C_OK if s.contains("passed") or s in ["GOLD", "SILVER", "BRONZE"] else C_DIM
+		t += _row(["%d · %s" % [int(x.n), str(x.title)], "[color=%s]%s[/color]" % [col, s]])
+	return t + "[/table]"
+
+## plain text (old study desk, kept for the tests)
 func record_text() -> String:
 	var t := "LEARNER RECORD\n"
 	var act := 0
@@ -568,10 +1066,7 @@ func record_text() -> String:
 			st += " (%.1f m from the kerb)" % float(s.best)
 		t += "Mission %d · %s: %s\n" % [int(m.n), str(m.title), st]
 	t += "\nSavings: SAR %d\n" % int(S.get("savings", 0))
-	var nf := 0
-	for r in S.log:
-		nf += int(r.get("fines", 0))
-	t += "Fines on missions: %d\n" % nf
+	t += "Fines: %d (paid SAR %d, won back SAR %d)\n" % [S.fines.size(), fines_paid(), fines_back()]
 	if arena:
 		t += arena.summary()
 	t += "\nMore acts arrive with the next updates."

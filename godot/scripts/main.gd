@@ -4,7 +4,7 @@ extends Node3D
 ## The loop runs like the web game's v0.35: each frame n = ceil(frameDt / STEP) equal physics steps (each <= 1/90 s),
 ## so every frame shows the true state (no judder).
 
-const BUILD := "g12-a"
+const BUILD := "g13-a"
 const STEP := 1.0 / 90.0
 const QUALITY := [   # 3D picture height in pixels (the screen's own size at most), fog / view distance, sun shadows (PC only)
 	{"name": "high", "h": 1080, "fog": 700.0, "shadow": true, "sd": 90.0},
@@ -75,6 +75,8 @@ var in_story := false
 var arena: Arena          # M5: the courtyard arena (practice) + its view
 var mpeds: Array = []     # M6: people crossing in a mission (figures, pooled)
 var aview: ArenaView
+var gview: GarageView     # M7: the learner garage (parked cars + key board)
+var _refused := 0         # M7: gate refusals already shown (city key held)
 var room := ""                 # "" = outdoors, "guest" / "reception" = in that room
 var pause_from := "play"
 var _spot := {}
@@ -315,6 +317,10 @@ func _process(delta: float) -> void:
 			if _obj_t <= 0.0:
 				_obj_t = 0.5; sui.set_objective(story.objective())
 		_gate_card()
+		if world.palace and world.palace.refused != _refused:
+			_refused = world.palace.refused
+			if in_story:
+				ui.card("mistake", "The gate stays shut", "Reception keeps your city key: pass the courtyard lesson \"%s\" first." % story._ex_title(story.hold_lesson()), null, 5.0)
 	elif state == "walk":
 		_walk_step(delta)
 		if traffic and traffic.on and room == "":
@@ -1325,14 +1331,16 @@ func _drive_end(mode := "") -> void:
 	var mistakes := []
 	for m in R.mistakes:
 		mistakes.append(str(m.get("key", "")))
+	if in_story and story:   # M7: the learner record keeps its own copy (km by road, last drives)
+		story.drive_done({"secs": d.secs, "m": d.m, "fines": R.fines.size(), "mistakes": R.mistakes.size(), "sar": sar})
 	cloud.add_drive({"at": d.at, "secs": int(d.secs), "km": snappedf(d.m / 1000.0, 0.01), "sar": sar, "fines": fines.slice(0, 150),
 		"mistakes": mistakes.slice(0, 300), "good": int(R.get("good", 0)), "crashes": int(d.crashes), "map": str(G.SET.get("map", "real")),
 		"mode": mode if mode != "" else ("relaxed" if drive.rules.relaxed else ("story" if in_story else "free")), "build": G.build(BUILD)})
 	cloud.sync()
 
 # ---------------------------------------------------------------- M3: the story — walking, rooms, lesson, mission 4
-const SHORT := {"desk_guest": "Record", "desk_reception": "Talk", "relief": "Office", "out": "Go out",
-	"guest": "Enter\nroom", "reception": "Enter", "car": "Get in"}
+const SHORT := {"desk_guest": "Record", "desk_reception": "Talk", "relief": "Office", "out": "Go out", "out_office": "Hall",
+	"guest": "Enter\nroom", "reception": "Enter", "car": "Get in", "officer": "Talk", "board": "Keys"}
 
 func _story_setup() -> void:
 	if world.palace == null or world.press == null:
@@ -1364,6 +1372,9 @@ func _story_setup() -> void:
 				sui.fade_through(_leave_car)))
 	add_child(_lesson_marks())
 	_arena_setup()
+	gview = GarageView.new(); gview.name = "LearnerGarage"; add_child(gview)
+	gview.setup(world.palace, story)
+	gview.refresh(str(G.SET.get("car", "cls")))
 
 # ---------------------------------------------------------------- M6: people crossing in a mission (simple figures)
 func _mpeds_update() -> void:
@@ -1412,6 +1423,12 @@ func _arena_setup() -> void:
 
 func _arena_menu() -> void:
 	var btns: Array = []
+	var bl: Array = story.board_lesson()   # M7: the city-key lesson / a relief lesson comes first
+	if not bl.is_empty() and not arena.busy():
+		var lid: String = bl[1]
+		btns.append([bl[0], func():
+			arena.begin(lid)
+			sui.set_objective(story.objective())])
 	for g in arena.D.groups:
 		var key: String = g.key
 		btns.append([str(g.title), func(): _arena_group(key)])
@@ -1468,6 +1485,12 @@ func _story_start() -> void:
 		_start(); return
 	_drive_end()
 	in_story = true
+	story.live = true
+	var want := story.car_ok(str(G.SET.get("car", "cls")))   # M7: only cars whose key you earned (else your learner car)
+	if want != str(G.SET.get("car", "cls")):
+		G.SET.car = want; G.save_settings(); _make_car()
+	if gview:
+		gview.refresh(want)
 	_route_clear()
 	drive.rules.clear_run()
 	drive.rules.relaxed = cloud.relaxed()
@@ -1501,6 +1524,7 @@ func _story_stop() -> void:
 		return
 	in_story = false
 	if story:
+		story.live = false
 		story.phase = ""
 		story.M = {}
 		story.watch.stop()
@@ -1515,7 +1539,7 @@ func _story_stop() -> void:
 		tview.visible = true
 	sui.walking(false); sui.set_objective(""); sui.close_card()
 
-func _enter_room(key: String) -> void:
+func _enter_room(key: String, at: Array = []) -> void:
 	room = key
 	var R: Dictionary = rooms.list[key]
 	rooms.show_room(key)
@@ -1525,7 +1549,10 @@ func _enter_room(key: String) -> void:
 		tview.visible = false
 	walker.area = R.area; walker.boxes = R.boxes; walker.circles = R.circles; walker.turned = []
 	walker.floor_h = float(R.floor)
-	walker.place(R.spawn[0], R.spawn[1])
+	if at.is_empty():
+		walker.place(R.spawn[0], R.spawn[1])
+	else:
+		walker.place(at[0], at[1])
 
 func _go_outside(at: Vector2, yaw: float) -> void:
 	room = ""
@@ -1561,6 +1588,8 @@ func _spots() -> Array:
 	if bool(story.S.get("key", false)):
 		var door := Vector2(drive.sim.x, drive.sim.y) - G.RT(drive.sim.a) * 1.35   # the driver's door (left side)
 		sp.append({"id": "car", "p": door, "r": 1.8, "short": SHORT.car})
+		if gview:
+			sp.append({"id": "board", "p": gview.board_spot(), "r": 1.8, "short": SHORT.board})
 	return sp
 
 func _walk_step(delta: float) -> void:
@@ -1579,14 +1608,20 @@ func _walk_act() -> void:
 		"guest": sui.fade_through(func(): _enter_room("guest"))
 		"reception": sui.fade_through(func(): _enter_room("reception"))
 		"out":
-			var ex: Array = rooms.list[room].exit
-			sui.fade_through(func(): _go_outside(ex[0], ex[1]))
+			var R: Dictionary = rooms.list[room]
+			if R.has("back"):   # M7: the office leads back into the reception hall
+				var bk: String = R.back; var ba: Array = R.back_at
+				sui.fade_through(func(): _enter_room(bk, ba))
+			else:
+				var ex: Array = R.exit
+				sui.fade_through(func(): _go_outside(ex[0], ex[1]))
 		"car": sui.fade_through(_seat)
-		"relief":
-			sui.show_card("Fine Relief Office", "This office opens with a later update. Here you will choose a fine and take a short courtyard lesson to win back half of it. The record always keeps the offence.", [["OK", Callable()]])
+		"relief": sui.fade_through(func(): _enter_room("office"))
+		"officer": _office_card()
+		"board": _garage_card()
 		"desk":
 			if room == "guest":
-				sui.show_card("Study desk", story.record_text(), [["Close", Callable()]])
+				sui.show_book("Learner record", story.record_book())
 			else:
 				var r := story.desk()
 				var btns: Array = []
@@ -1601,6 +1636,52 @@ func _walk_act() -> void:
 				if r.get("key", false):
 					ui.card("good", "Key received ✓", "Your learner car is in bay 1 at the garage.", null, 4.0)
 				sui.set_objective(story.objective())
+
+# ---------------------------------------------------------------- M7: the Fine Relief Office and the key board
+func _office_card() -> void:
+	var btns: Array = []
+	for it in story.office_list():
+		var n: int = it[1]
+		btns.append([it[0], func(): _office_fine(n)])
+	btns.append(["Close", Callable()])
+	sui.show_card("Fine Relief Office", story.office_text(), btns)
+
+func _office_fine(n: int) -> void:
+	var r := story.office_pick(n)
+	if r.is_empty():
+		return
+	sui.show_card(str(r.title), str(r.text), [["Back", _office_card], ["Take the lesson", func():
+		story.office_accept(n)
+		sui.set_objective(story.objective())
+		ui.card("good", "Relief lesson booked", "Drive into the courtyard arena and stop at the board inside its gate.", null, 5.0)]])
+
+func _garage_card() -> void:
+	var cur := str(G.SET.get("car", "cls"))
+	var btns: Array = []
+	for c in story.key_cars():
+		if c != cur and story.earned(c):
+			var k2: String = c
+			btns.append(["Take the " + str(G.car(c).get("name", c)), func(): _take_car(k2)])
+	btns.append(["Close", Callable()])
+	var cols: Array = G.data["cars"]["colors"].map(func(h): return Color.html(h))
+	var sw := sui.swatches(cols, int(G.SET.get("color", 0)), func(i: int):
+		G.SET.color = i; G.save_settings()
+		car.set_color(cols[i])
+		if car.paint_mats.is_empty() or not car.hero:
+			_make_car(); _park_in_bay(); _go_outside(walker.pos(), walker.yaw)
+		_garage_card())
+	sui.show_card("Learner garage · key board", story.garage_text(cur) + "\nColour of your car:", btns, StoryUI.GOLD, sw)
+
+func _take_car(k: String) -> void:
+	if not story.earned(k):
+		return
+	G.SET.car = k; G.save_settings()
+	sui.fade_through(func():
+		var at := walker.pos(); var yaw := walker.yaw
+		_make_car(); _park_in_bay()
+		gview.refresh(k)
+		_go_outside(at, yaw)
+		ui.card("good", "Your car: %s" % str(G.car(k).get("name", k)), "It stands in bay 1, ready.", null, 4.0))
 
 func _seat() -> void:
 	state = "play"

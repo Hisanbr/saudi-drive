@@ -36,6 +36,7 @@ func setup(palace: Palace) -> void:
 	var sh := Shader.new(); sh.code = shader_code(); mat.shader = sh
 	list.guest = _guest()
 	list.reception = _reception()
+	list.office = _office()
 
 func show_room(key: String) -> void:
 	for k in list:
@@ -136,6 +137,43 @@ func _guest() -> Dictionary:
 		"spots": [{"id": "desk", "p": P.L(96.2, 28.0), "r": 1.7, "label": "Study desk · your record"},
 			{"id": "out", "p": P.L(92, 23.1), "r": 1.5, "label": "Go outside"}],
 		"spawn": [P.L(91.5, 24.0), -0.35], "exit": [P.L(92, 20.3), PI]}
+
+## M7: the Fine Relief Office — a small private office behind the reception's east door: the officer (a robot like the
+## receptionist, with a gold sash), his desk with the request form, two chairs, a rules board and a window
+func _office() -> Dictionary:
+	var nd := _room_node("ReliefOffice")
+	var B := Palace.PB.new()
+	var r := Rect2(55.4, 18.8, 6.6, 7.4)
+	_shell(B, r, 3.2, Color8(226, 214, 192), Color8(150, 112, 78), Vector2(57.6, 59.4))
+	_wainscot(B, r, Vector2(57.6, 59.4), 1.1, Color8(96, 66, 42))
+	B.rect(P.LR(Rect2(56.4, 20.2, 4.6, 3.0)), 0.015, Color8(30, 70, 56))                    # green rug
+	B.rect(P.LR(Rect2(56.6, 20.4, 4.2, 2.6)), 0.02, Color8(40, 92, 72))
+	var desk := Rect2(56.6, 23.2, 4.2, 1.1)
+	B.box(P.LR(desk), 0.0, 0.76, WOOD_D)
+	B.box(P.LR(desk.grow(0.05)), 0.76, 0.81, WOOD)
+	B.box(P.LR(Rect2(58.2, 23.35, 0.9, 0.62)), 0.81, 0.82, SHEET)                           # the request form
+	B.box(P.LR(Rect2(58.35, 23.5, 0.55, 0.05)), 0.82, 0.825, Color8(60, 60, 70))
+	B.box(P.LR(Rect2(59.3, 23.5, 0.08, 0.3)), 0.81, 0.85, GOLD)                             # pen
+	B.box(P.LR(Rect2(56.9, 23.5, 0.5, 0.4)), 0.81, 1.0, Color8(122, 34, 40))                # stamp box
+	var officer := Vector2(58.7, 25.1)
+	_robot(B, officer)
+	B.box(P.LR(Rect2(officer.x - 0.41, officer.y - 0.25, 0.82, 0.04)), 1.35, 1.48, GOLD)   # his gold sash
+	var chairs := [Rect2(57.2, 21.9, 0.6, 0.6), Rect2(59.6, 21.9, 0.6, 0.6)]
+	for c in chairs:
+		B.box(P.LR(c), 0.0, 0.46, Color8(30, 70, 56))
+		B.box(P.LR(Rect2(c.position.x, c.position.y - 0.05, 0.6, 0.08)), 0.46, 0.95, WOOD_D)
+	B.box(P.LR(Rect2(55.43, 20.0, 0.05, 3.6)), 1.1, 2.6, Color8(30, 46, 38))               # rules board (west wall)
+	B.box(P.LR(Rect2(55.41, 19.9, 0.04, 3.8)), 1.05, 2.65, GOLD)
+	B.box(P.LR(Rect2(61.92, 21.0, 0.05, 2.4)), 1.0, 2.3, Color(SKY.r, SKY.g, SKY.b, 0.0))  # window (east wall)
+	B.box(P.LR(Rect2(57.8, 22.0, 1.6, 1.6)), 3.08, 3.18, Color(1.0, 0.93, 0.75, 0.0))      # ceiling lamp
+	_finish(nd, B)
+	_lab(nd, "FINE RELIEF OFFICE · مكتب تخفيف المخالفات", P.L(58.7, 26.15), 2.55, 0.0, 22, Color(0.55, 0.42, 0.18))
+	_lab(nd, "Every rule protects someone.\nكل قاعدة تحمي أحدًا", P.L(55.5, 21.8), 1.95, -PI / 2, 16, Color(0.95, 0.85, 0.55))
+	return {"key": "office", "node": nd, "area": P.LR(r).grow(-0.05), "floor": 0.0,
+		"boxes": [P.LR(desk), P.LR(Rect2(officer.x - 0.5, officer.y - 0.4, 1.0, 0.8))] + chairs.map(func(c): return P.LR(c)), "circles": [],
+		"spots": [{"id": "officer", "p": P.L(58.7, 22.6), "r": 1.6, "label": "The officer · Fine Relief"},
+			{"id": "out", "p": P.L(58.5, 19.4), "r": 1.4, "label": "Back to the reception"}],
+		"spawn": [P.L(58.5, 20.0), 0.0], "back": "reception", "back_at": [P.L(53.2, 22.8), -PI / 2]}
 
 func _reception() -> Dictionary:
 	var nd := _room_node("ReceptionHall")

@@ -222,6 +222,85 @@ func _ready() -> void:
 			await get_tree().process_frame
 		await _shot("story-10-gate-opening")
 		get_tree().quit(); return
+	if args.has("m7"):
+		# M7: the record book, the Fine Relief Office, the key board + parked cars, the held gate, the menu without Garage
+		var P = main.world.palace
+		await _shot("m7-0-menu")
+		main._story_start()
+		for i in 20:
+			await get_tree().process_frame
+		var st: Story = main.story
+		st.desk(); main.sui.close_card()
+		for m in ["m1", "m2", "m3", "m4"]:
+			st.S.m[m] = {"pass": true, "tries": 1, "paid": true, "at": 1796600000}
+		var dd = main.drive
+		var pt := st.press_target()
+		dd.place(pt.e, float(pt.s) - 30.0 * int(pt.dir), 0.0, int(pt.dir), 0.0)
+		st.live = true
+		st._hook()
+		dd.rules.fine("redlight", {"once": "s1"}); dd.rules.fine("signal", {"once": "s2"}); dd.rules.fine("stop", {"once": "s3"})
+		st.S.stat.m = {"City streets": 18400.0, "Avenues": 6200.0, "Palace grounds": 2300.0}
+		st.S.stat.secs = 5400.0; st.S.stat.hard = 2; st.S.stat.chk = {"signals": [14, 1], "speed": [6, 0], "stops": [9, 2]}
+		for i in 4:
+			st.drive_done({"secs": 900.0, "m": 6500.0, "fines": 1 if i == 0 else 0, "mistakes": i % 2, "sar": 0})
+		main._story_start()
+		for i in 10:
+			await get_tree().process_frame
+		main.walker.yaw = 0.6; main.walker.pitch = -0.25
+		main._spot = {"id": "desk"}; main._walk_act()
+		for i in 8:
+			await get_tree().process_frame
+		await _shot("m7-1-record-overview")
+		main.sui.show_book("Learner record", st.record_book(), 1)
+		for i in 6:
+			await get_tree().process_frame
+		await _shot("m7-2-record-fines")
+		main.sui.show_book("Learner record", st.record_book(), 2)
+		for i in 6:
+			await get_tree().process_frame
+		await _shot("m7-3-record-habits")
+		main.sui.close_card()
+		main._enter_room("office")
+		main.walker.pitch = -0.12
+		for i in 10:
+			await get_tree().process_frame
+		await _shot("m7-4-office")
+		main._office_card()
+		for i in 6:
+			await get_tree().process_frame
+		await _shot("m7-5-office-list")
+		main._office_fine(1)
+		for i in 6:
+			await get_tree().process_frame
+		await _shot("m7-6-office-fine")
+		main.sui.close_card()
+		main.gview.refresh(str(G.SET.car))
+		main._go_outside(P.L(44, -38.5), -0.35)
+		main.walker.pitch = -0.1
+		for i in 20:
+			await get_tree().process_frame
+		await _shot("m7-7-garage")
+		main._garage_card()
+		for i in 6:
+			await get_tree().process_frame
+		await _shot("m7-8-key-board")
+		main.sui.close_card()
+		main._take_car("pickup")
+		for i in 40:
+			await get_tree().process_frame
+		main._go_outside(P.L(30, -44.0), -0.2)
+		for i in 10:
+			await get_tree().process_frame
+		await _shot("m7-9-took-pickup")
+		main._seat(); main.sui.close_card()
+		var g0: Vector2 = P.L(P.STOP_IN + 3.5, 2.0)
+		dd = main.drive
+		dd.sim.x = g0.x; dd.sim.y = g0.y; dd.sim.a = -PI / 2; dd.sim.v = 0.0; dd.locate()
+		G.SET.cam = "chase"
+		for i in 14:
+			await get_tree().process_frame
+		await _shot("m7-10-gate-held")
+		get_tree().quit(); return
 	if args.has("act2"):
 		# M6: Act II — the mall car park (aerial, from the avenue, parked in the yellow bay), people crossing at the mosque
 		main._story_start()

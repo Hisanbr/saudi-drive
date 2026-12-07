@@ -8,6 +8,7 @@ extends RefCounted
 signal fined(rec: Dictionary)          # {key, en, ar, min, max, sign, where, points}
 signal mistaken(rec: Dictionary)       # {key, en, tip, where}
 signal gooded(text: String, ar: String)
+signal habit(key: String)           # M7: every good habit (not rate-limited) — the learner record counts them
 signal bumped(amp: float)
 
 var d: Drive
@@ -137,6 +138,7 @@ func good(key: String, text: String, ar := "") -> void:
 	if god or no_fine_zone():
 		return
 	RUN.good += 1
+	habit.emit(key)
 	if RUN.t - float(RUN.goodT.get(key, -99.0)) < 50.0:
 		return
 	RUN.goodT[key] = RUN.t

@@ -56,7 +56,7 @@ func under_objective(w: float) -> Vector2:
 	return Vector2((vw.x - w) * 0.5, y)
 
 func set_objective(t: String) -> void:
-	obj.visible = t != ""
+	obj.visible = t != "" and not (pad.visible and card_open())   # walking: an open card sits where the objective is
 	obj_lbl.text = "▸ " + t if t != "" else ""
 	_relayout()
 
@@ -67,8 +67,9 @@ func walking(on: bool) -> void:
 	_relayout()
 
 ## a card at the left side: title, text or lines, buttons [[label, Callable], …]. One card at a time.
-func show_card(title: String, body: String, buttons: Array, accent := GOLD) -> void:
+func show_card(title: String, body: String, buttons: Array, accent := GOLD, extra: Control = null) -> void:
 	close_card()
+	book_pages = []
 	card = PanelContainer.new(); card.add_theme_stylebox_override("panel", _box(accent, 0.97))
 	card.mouse_filter = Control.MOUSE_FILTER_STOP
 	var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", int(8 * k)); card.add_child(vb)
@@ -76,10 +77,12 @@ func show_card(title: String, body: String, buttons: Array, accent := GOLD) -> v
 	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; vb.add_child(t)
 	var sc := ScrollContainer.new(); sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var vw := size if size.x > 10 else Vector2(844, 390)
-	sc.custom_minimum_size = Vector2(0, minf(vw.y * (0.30 if buttons.size() > 4 else 0.52), 230 * k))
+	sc.custom_minimum_size = Vector2(0, minf(vw.y * (0.30 if buttons.size() > 2 else 0.52), 230 * k))   # M7: 3–4 buttons too
 	var bl := Label.new(); bl.text = body; bl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	bl.add_theme_font_size_override("font_size", int(12.5 * k)); bl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sc.add_child(bl); vb.add_child(sc)
+	if extra:
+		vb.add_child(extra)   # M7: e.g. the colour swatches at the key board
 	var row: Container
 	if buttons.size() > 4:   # M5: long lists (practice menus) in two columns so the card fits a phone screen
 		var gr := GridContainer.new(); gr.columns = 2
@@ -109,6 +112,68 @@ func show_card(title: String, body: String, buttons: Array, accent := GOLD) -> v
 		obj.visible = false   # walking: the card sits where the objective line is
 	card.modulate.a = 0.0
 	create_tween().tween_property(card, "modulate:a", 1.0, 0.18)
+
+## M7: colour swatches (round buttons) for a card; the chosen one has a gold ring
+func swatches(cols: Array, sel: int, pick: Callable) -> Control:
+	var hb := HBoxContainer.new(); hb.add_theme_constant_override("separation", int(8 * k))
+	var dot := 26.0 * k
+	for i in cols.size():
+		var b := Button.new(); b.custom_minimum_size = Vector2(dot, dot)
+		var st := StyleBoxFlat.new(); st.bg_color = cols[i]; st.set_corner_radius_all(int(dot))
+		st.border_color = GOLD if i == sel else Color(1, 1, 1, 0.35); st.set_border_width_all(3 if i == sel else 1)
+		for kk in ["normal", "hover", "pressed"]:
+			b.add_theme_stylebox_override(kk, st)
+		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		var ii := i
+		b.pressed.connect(func(): pick.call(ii))
+		hb.add_child(b)
+	return hb
+
+## M7: the learner record — a wider card with tabs along the top (BBCode pages with tables), Close at the bottom.
+## Walking only (study desk): nothing to cover then, so it may take ~62 % of the width.
+var book_pages: Array = []
+var book_sel := 0
+func show_book(title: String, pages: Array, sel := 0) -> void:
+	close_card()
+	book_pages = pages; book_sel = clampi(sel, 0, pages.size() - 1)
+	card = PanelContainer.new(); card.add_theme_stylebox_override("panel", _box(GOLD, 0.98))
+	card.mouse_filter = Control.MOUSE_FILTER_STOP
+	var vw := size if size.x > 10 else Vector2(844, 390)
+	var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", int(6 * k)); card.add_child(vb)
+	var top := HBoxContainer.new(); top.add_theme_constant_override("separation", int(6 * k)); vb.add_child(top)
+	var t := Label.new(); t.text = title; t.add_theme_font_size_override("font_size", int(15 * k)); t.add_theme_color_override("font_color", GOLD)
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL; top.add_child(t)
+	var x := Button.new(); x.text = "Close"; x.add_theme_font_size_override("font_size", int(12 * k)); x.custom_minimum_size = Vector2(0, 28 * k)
+	x.pressed.connect(close_card); top.add_child(x)
+	var tabs := HBoxContainer.new(); tabs.add_theme_constant_override("separation", int(4 * k)); vb.add_child(tabs)
+	for i in pages.size():
+		var b := Button.new(); b.text = str(pages[i][0]); b.toggle_mode = true; b.button_pressed = i == book_sel
+		b.add_theme_font_size_override("font_size", int(12 * k)); b.custom_minimum_size = Vector2(0, 30 * k)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var on := StyleBoxFlat.new(); on.bg_color = Color(GOLD, 0.92); on.set_corner_radius_all(int(7 * k))
+		var off := StyleBoxFlat.new(); off.bg_color = Color(0.16, 0.19, 0.22); off.set_corner_radius_all(int(7 * k)); off.border_color = EDGE; off.set_border_width_all(1)
+		b.add_theme_stylebox_override("pressed", on); b.add_theme_stylebox_override("hover_pressed", on)
+		b.add_theme_stylebox_override("normal", off); b.add_theme_stylebox_override("hover", off)
+		b.add_theme_color_override("font_pressed_color", Color(0.07, 0.1, 0.08)); b.add_theme_color_override("font_hover_pressed_color", Color(0.07, 0.1, 0.08))
+		var ii := i
+		b.pressed.connect(func(): show_book(title, book_pages, ii))
+		tabs.add_child(b)
+	var rt := RichTextLabel.new(); rt.bbcode_enabled = true; rt.fit_content = false; rt.scroll_active = true
+	rt.text = str(pages[book_sel][1]); rt.add_theme_font_size_override("normal_font_size", int(12.5 * k))
+	rt.add_theme_font_size_override("bold_font_size", int(13 * k))
+	rt.add_theme_constant_override("table_h_separation", int(10 * k))
+	rt.custom_minimum_size = Vector2(0, vw.y - 120 * k)
+	rt.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vb.add_child(rt)
+	add_child(card)
+	move_child(card, get_child_count() - 2)
+	card.custom_minimum_size = Vector2(minf(vw.x * 0.62, 640 * k), 0)
+	_place_card()
+	if pad.visible:
+		obj.visible = false
+
+func book_text() -> String:
+	return str(book_pages[book_sel][1]) if card_open() and not book_pages.is_empty() else ""
 
 func _place_card() -> void:
 	var vw := size if size.x > 10 else Vector2(844, 390)

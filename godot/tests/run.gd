@@ -1483,7 +1483,7 @@ func t_g6b() -> void:
 	var src := FileAccess.get_file_as_string("res://scripts/ui.gd")
 	ok(src.contains("go.disabled = true") and src.contains("tick.toggled.connect"), "Continue only after ticking 'I have read and understand'")
 	ui.show_menu("Mercedes CLS 63", 0, "day")
-	ok(ui.drive_btn != null and ui.menu.find_children("*", "Button", true, false).size() >= 6, "new menu: Drive, garage arrows, colours, time, Settings, About")
+	ok(ui.drive_btn != null and ui.menu.find_children("*", "Button", true, false).size() == 5, "menu: Story, Free drive, time, Settings, About (M7: the Garage row moved to the learner garage)")
 	ui.queue_free()
 
 
@@ -1974,7 +1974,7 @@ func t_m3() -> void:
 	ok(not c3.legal and c3.red, "20 m before the shop: red-and-white kerb, no parking")
 	# --- walking: outdoors in Zone A and in both rooms — never inside a wall, never under the floor
 	var rooms := Rooms.new(); rooms.setup(P)
-	ok(rooms.tris < 20000 and rooms.list.size() == 2, "two rooms (guest room, reception) in %d triangles (< 20k)" % rooms.tris)
+	ok(rooms.tris < 20000 and rooms.list.size() == 3, "three rooms (guest room, reception, M7 relief office) in %d triangles (< 20k)" % rooms.tris)
 	var W := Walker.new()
 	var rng := RandomNumberGenerator.new(); rng.seed = 3
 	var bad := 0
@@ -2716,3 +2716,151 @@ func t_m6() -> void:
 	ok(fines_of(d).has("pedestrian"), "m9: driving on while people cross in front -> fine 'did not give way to a pedestrian' (%s)" % [fines_of(d)])
 	st.M = {}; st.phase = ""; st.watch.stop()
 	ok(st.record_text().contains("Act II · The Learner") and st.record_text().contains("Pedestrians: passed"), "the learner record lists Act II")
+
+# ---------------------------------------------------------------- M7: learner record, Fine Relief Office, key holding, keys
+func t_m7() -> void:
+	G._career = {}
+	var d := _real()
+	var P: Palace = _RW.palace
+	var st := Story.new(d, P, _RW.press)
+	var ar := Arena.new(st)
+	st.arena = ar
+	var D: Dictionary = G.data.missions
+	# --- data
+	var ex_ok := true
+	for k in D.relief.lesson:
+		if ar.ex(str(D.relief.lesson[k])).is_empty() or not G.data.rules.fines.has(k):
+			ex_ok = false
+	ok(ex_ok and not ar.ex(str(D.relief.default)).is_empty() and not ar.ex(str(D.hold.lesson)).is_empty(), "every relief / key-holding lesson is a courtyard exercise, every relief key a real fine")
+	ok(float(D.relief.back) == 0.5 and int(D.hold.fines) == 3 and D.keys.size() == 3 and str(D.keys[0].after) == "", "half back, 3 fines hold the key, 3 garage keys (the first one yours from the start)")
+	var whys_ok := true
+	for k in G.data.rules.fines:
+		if k != "speed" and not D.relief.why.has(k) and not ["nostop"].has(k):
+			whys_ok = false
+	ok(whys_ok, "the officer explains every fine (rule text per fine key)")
+	# --- fines go into the record only in the story
+	var pt := st.press_target()
+	d.place(pt.e, float(pt.s) - 30.0 * int(pt.dir), 0.0, int(pt.dir), 0.0)
+	st._hook()
+	d.rules.fine("seatbelt", {"once": "m7a"})
+	ok(st.S.fines.is_empty(), "outside the story (free drive) nothing goes into the learner record")
+	st.live = true
+	var notes: Array = []
+	st.note.connect(func(k, t, x): notes.append([k, t]))
+	d.rules.fine("redlight", {"once": "m7b"})
+	var f1: Dictionary = st.S.fines[0] if st.S.fines.size() > 0 else {}
+	ok(st.S.fines.size() == 1 and str(f1.key) == "redlight" and int(f1.sar) == 3000 and str(f1.where) != "" and int(f1.rel) == 0, "a story fine is logged: red light, SAR 3,000, at %s" % str(f1.get("where", "-")))
+	ok(not st.held() and not P.held, "one fine: the city key stays with you")
+	d.rules.fine("signal", {"once": "m7c"})
+	d.rules.fine("stop", {"once": "m7d"})
+	ok(st.held() and P.held and notes.any(func(n): return str(n[1]).contains("keep your city key")), "3 fines in a short time: reception keeps the city key (%s)" % str(st.S.hold))
+	ok(st.fines_paid() == 3000 + 150 + 500 and st.S.stat.chk.get("stops", [0, 0])[1] == 2 and st.S.stat.chk.get("signals", [0, 0])[1] == 1, "paid by the palace SAR %d; slips counted by habit (%s)" % [st.fines_paid(), str(st.S.stat.chk)])
+	# held: no missions, desk explains, gate shut from inside
+	st.S.key = true
+	st.seated()
+	ok(st.phase == "" and notes.back()[1] == "City key held", "held: sitting in the car shows no mission briefing")
+	st.start("m1")
+	ok(st.M.is_empty() and st.phase == "", "held: a mission cannot start")
+	var dk := st.desk()
+	ok(str(dk.title).contains("held") and (dk.list as Array).is_empty() and str(dk.text).contains("Traffic light"), "the reception explains the hold and names the lesson")
+	ok(st.objective().contains("City key held"), "objective: the city-key lesson")
+	P.gate.target = 0.0; P.gate.f = 0.0
+	var inside := P.L(Palace.STOP_IN + 2.0, 0.0)
+	var r0 := P.refused
+	for i in 120:
+		P.update_gate(STEP, inside, 0.0, -PI / 2)
+	ok(float(P.gate.f) == 0.0 and P.refused == r0 + 1, "held: the Grand Gate does not open from inside (refused once)")
+	var outside := P.L(Palace.STOP_OUT - 2.0, 0.0)
+	for i in 30:
+		P.update_gate(STEP, outside, 0.0, PI / 2)
+	ok(float(P.gate.target) > 0.5, "held: coming HOME the gate still opens")
+	P.gate.target = 0.0; P.gate.f = 0.0
+	ok(st.board_lesson().size() == 2 and str(st.board_lesson()[1]) == "light", "the arena board offers the city-key lesson first")
+	ar.result.emit("start", "x", [], true)
+	ok(st.held(), "another exercise does not clear the hold")
+	ar.result.emit("light", "x", [], false)
+	ok(st.held(), "a failed try does not clear it")
+	ar.result.emit("light", "x", [], true)
+	ok(not st.held() and not P.held and notes.back()[1].contains("City key back"), "lesson passed: city key back")
+	for i in 30:
+		P.update_gate(STEP, inside, 0.0, -PI / 2)
+	ok(float(P.gate.target) > 0.5, "the gate opens from inside again")
+	P.gate.target = 0.0; P.gate.f = 0.0
+	d.rules.fine("seatbelt", {"once": "m7e"})
+	ok(not st.held(), "fines before the lesson do not count again (1 new fine: no hold)")
+	# --- Fine Relief Office
+	var ol := st.office_list()
+	ok(ol.size() == 4 and int(ol[0][1]) == 4 and st.office_text().contains("Open fines: 4"), "the office lists the 4 open fines, newest first")
+	var pk := st.office_pick(1)
+	ok(str(pk.ex) == "light" and str(pk.text).contains("Red means stop") and str(pk.text).contains("SAR 1,500"), "fine #1: the officer explains the rule, lesson Traffic light, SAR 1,500 back")
+	st.office_accept(1)
+	ok(int(st.S.relief.n) == 1 and str(st.board_lesson()[1]) == "light" and st.objective().contains("Fine Relief lesson"), "relief lesson booked: the board offers it")
+	ar.result.emit("zebra", "x", [], true)
+	ok(int(st.fine_no(1).rel) == 0, "a different exercise does not relieve it")
+	ar.result.emit("light", "x", [], true)
+	ok(int(st.fine_no(1).rel) == 1500 and st.fines_back() == 1500 and st.S.relief.is_empty(), "passed: SAR 1,500 won back")
+	ok(st.S.fines.size() == 4 and str(st.fine_no(1).key) == "redlight" and st.fines_paid() == 3800, "relief never deletes an offence (4 fines kept, SAR 3,800 paid)")
+	st.office_accept(1)
+	ok(st.S.relief.is_empty() and st.office_list().size() == 3 and not st.office_list().any(func(x): return int(x[1]) == 1), "each fine is relieved once")
+	st.office_accept(2)
+	ar.result.emit(st.relief_lesson("signal"), "x", [], true)
+	ok(int(st.fine_no(2).rel) == 75 and st.relief_lesson("signal") == "slalom", "signal fine: slalom lesson, SAR 75 back")
+	# --- keys
+	ok(st.earned("sedan") and not st.earned("pickup") and not st.earned("cls") and st.car_ok("cls") == "sedan", "at first only the learner car's key: the CLS falls back to the family sedan")
+	ok(st.fresh_keys().is_empty(), "the learner car is not announced as a new key")
+	for m in ["m1", "m2", "m3", "m4"]:
+		st.S.m[m] = {"pass": true, "tries": 1, "paid": true}
+	ok(st.earned("pickup") and not st.earned("cls") and st.fresh_keys() == ["pickup"] and st.fresh_keys().is_empty(), "Act I passed: the Colorado's key (announced once)")
+	ok(st.desk_text() != "" and st.garage_text("sedan").contains("Key after Act II") == false and st.garage_text("sedan").contains("key after Act II"), "the key board says what earns the CLS")
+	for m in ["m5", "m6", "m7", "m8", "m9"]:
+		st.S.m[m] = {"pass": true, "tries": 1, "paid": true}
+	ok(st.earned("cls") and st.car_ok("cls") == "cls", "Act II passed: the CLS")
+	var gv := GarageView.new()
+	gv.setup(P, st)
+	var n0: int = _RW.solids.size()
+	gv.refresh("sedan")
+	ok(gv.parked("sedan") == ["pickup", "cls"] and _RW.solids.size() == n0 + 2, "garage: the other two cars stand in bays 2 and 3 (solids)")
+	gv.refresh("cls")
+	ok(gv.parked("cls") == ["sedan", "pickup"] and _RW.solids.size() == n0 + 2, "taking the CLS: the sedan moves to bay 2")
+	var b1 := gv.bay_rect(0)
+	ok(b1.get_center().distance_to(st.bay_rect().get_center()) < 0.01 and not gv.bay_rect(1).intersects(b1), "bay 1 of the garage view = your bay")
+	for s in gv.solids:
+		_RW.solids.erase(s)
+	gv.free()
+	# --- the record: km by road, habits, crashes, last drives
+	st.S.stat.m = {}
+	d.place(pt.e, float(pt.s) - 30.0 * int(pt.dir), 0.0, int(pt.dir), 0.0)
+	d.sim.v = 10.0
+	for i in 100:
+		st._track(0.5)
+	ok(absf(st.km_total() - 0.5) < 0.01 and st.S.stat.m.has("City streets"), "km counted by road type (%s)" % str(st.S.stat.m))
+	d.rules.good("turnsig", "x")
+	d.crashed.emit(12.0)
+	d.accident.emit("You hit the kerb")
+	ok(st.S.stat.chk.signals[0] == 1 and int(st.S.stat.crashes) == 1 and int(st.S.stat.hits) == 1, "good habits, crashes and kerb hits counted")
+	for i in 12:
+		st.drive_done({"secs": 600.0, "m": 4000.0, "fines": i % 2, "mistakes": 1, "sar": 0})
+	ok(st.S.drives.size() == 10 and int(st.S.stat.drives) == 12 and float(st.S.stat.secs) == 7200.0, "last 10 drives kept, totals add up")
+	var bk := st.record_book()
+	ok(bk.size() == 5 and bk.map(func(p): return p[0]) == ["Overview", "Fines", "Habits", "Missions", "Courtyard"], "record screens: Overview · Fines · Habits · Missions · Courtyard")
+	ok(str(bk[0][1]).contains("City streets") and str(bk[0][1]).contains("2 h 00 min") and str(bk[0][1]).contains("SAR 3,800") and str(bk[0][1]).contains("1,575"), "overview: km by road, time, money (paid / won back)")
+	ok(str(bk[1][1]).contains("Running a red light") or str(bk[1][1]).contains("red"), "fines page lists the red light")
+	ok(str(bk[1][1]).contains("+1,500 back") and str(bk[1][1]).contains("Relief never deletes"), "fines page shows the relief beside the kept offence")
+	ok(str(bk[3][1]).contains("Act II") and str(bk[4][1]).contains("Courtyard"), "missions + courtyard pages")
+	ok(st.record_text().contains("Fines: 4"), "plain record summary")
+	# --- the office room + the record card on screen
+	var rm := Rooms.new(); root.add_child(rm); rm.setup(P)
+	var of: Dictionary = rm.list.get("office", {})
+	ok(not of.is_empty() and of.spots.any(func(s): return s.id == "officer") and str(of.back) == "reception" and of.area.has_point(of.spawn[0]), "the Fine Relief Office: a room behind the reception with the officer")
+	ok(rm.list.reception.spots.any(func(s): return s.id == "relief") and not of.area.has_point(rm.list.reception.spawn[0]), "the reception's office door leads there")
+	rm.queue_free()
+	var sui := StoryUI.new(); root.add_child(sui)
+	await process_frame
+	sui.show_book("Learner record", bk, 1)
+	ok(sui.card_open() and sui.book_text() == str(bk[1][1]), "the record opens as a tabbed card (Fines tab)")
+	sui.show_card("x", "y", [["OK", Callable()]])
+	ok(sui.book_text() == "", "a normal card replaces it")
+	sui.queue_free()
+	st.live = false
+	P.held = false
+	G._career = {}

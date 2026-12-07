@@ -2,9 +2,44 @@
 
 > ## ROAD TO v1.0 (owner approved 4 Dec 2026, **standing approval** for all steps: push to main, Android builds, doc updates, OSM file + Drive sounds when needed)
 > New chat: say **"Continue Rukhsa"** → read this box and AI_HANDOVER.md, then **do NOT start working**: give the owner a short status + the plan for the next step and **wait** — the owner discusses first and then says when to start (owner rule, 4 Dec 2026).
-> **CHAT SERIAL (owner, 7 Dec 2026): number every "Continue Rukhsah" chat. Last used: #01 (M6). The next chat is #02 —
-> put "Rukhsah #02" at the top of its first reply (Claude can't rename chats; the owner renames them).**
-> **NEXT CHAT START HERE (7 Dec 2026, chat #01): M6 DONE = build g12-a (content patch over base 10) = Act II, missions 5–9.
+> **CHAT SERIAL (owner, 7 Dec 2026): number every "Continue Rukhsah" chat. Last used: #02 (M7). The next chat is #03 —
+> put "Rukhsah #03" at the top of its first reply (Claude can't rename chats; the owner renames them).**
+> **NEXT CHAT START HERE (7 Dec 2026 evening, chat #02): M7 DONE = build g13-a (content patch over base 10). The owner said
+> "go" with his Acts I–II phone notes still to come ("notes are delayed") — those notes ride along with M8. Next = M8 (Act
+> III, missions 10–14, night drive) on the owner's go.**
+> **M7 / g13-a, what was built (test `m7` 49 + all old ones):**
+> 1. Data `js/missions.js`: `record` (road groups, lastN 10, habit `checks` = good-job keys vs fine/mistake keys), `relief`
+>    (back 0.5, courtyard exercise per fine key, officer's rule text per fine), `hold` (3 fines in 20 min -> lesson "light"),
+>    `keys` (sedan from the start, Colorado after Act I, CLS after Act II).
+> 2. `story.gd` M7 block: `live` (main sets it: only story driving is recorded). Rules `fined` -> `S.fines` [{n, key, en,
+>    sar (min), at, where, m, rel}] — "the palace paid it"; never deleted. `S.stat` {m by road group, secs, drives, crashes,
+>    hits (kerb/wall), hard (smoothed decel > 6 m/s²), chk {habit: [good, bad]}, mist {key: n}}, `S.drives` last 10
+>    (`drive_done` from main `_drive_end`). New Rules signal `habit(key)` (every good job, not rate-limited).
+>    Key holding: `S.hold` {at, why}; fines before the last lesson never count again (`S.hold_from` = fine count). While
+>    held: no briefing / no mission start, reception desk explains, `Palace.held` -> the Grand Gate does NOT open from the
+>    inside line (coming home still opens), `Palace.refused` -> side card "The gate stays shut". Cleared by passing the
+>    courtyard exercise `hold.lesson` (Arena.result, Story `arena` setter connects `_arena_done`).
+>    Relief: `office_list/pick/accept` -> `S.relief` {n, ex}; the arena board menu offers `board_lesson()` FIRST (key
+>    lesson, else relief lesson); passing that exercise -> fine.rel = half (rounded), record entry "relief-<key>".
+>    Keys: `earned(car)`, `car_ok` (story start switches a not-earned car to the learner car), `fresh_keys` (announced once,
+>    at a mission pass and at the reception desk).
+> 3. Record screens: `StoryUI.show_book(title, pages, sel)` = wide card with tabs (Overview · Fines · Habits · Missions ·
+>    Courtyard), RichTextLabel BBCode tables (`story.record_book()`), opened at the study desk. Habits show % only from 5
+>    judged events up; otherwise counts / slips per 100 km (the rules count good habits, not every opportunity).
+> 4. Fine Relief Office = its own small room `rooms.gd _office()` (door in the reception's east wall, officer robot with a
+>    gold sash behind a desk with the request form, rules board). Room dicts may have `back` + `back_at` (exit into another
+>    room). Spots: `officer` (Talk) / `out` (Hall).
+> 5. Learner garage: `scripts/garage_view.gd` (GarageView): the other garage cars parked in bays 2, 3 (hero lo models +
+>    a small billboard sign "Key earned ✓" / "Key after Act …", solids `garage: true`), KEY BOARD on the garage front at
+>    local (46, −28): walk there -> card with Take-the-car buttons (earned keys) + colour swatches (`StoryUI.swatches`,
+>    `show_card(..., extra)`). The menu's Garage row is GONE (owner's plan: car choice lives in the learner garage).
+> 6. Small fixes riding along: walking objective no longer shows through an open card; cards with 3–4 buttons get a shorter
+>    text area (Close never pushed off the screen).
+> Screens: `godot-play.sh day touch 844x390 phone m7` (record tabs, office, office list, fine card, garage, key board, took the
+> pickup, held gate). Note: the play harness keeps user://career.json between runs (fines pile up in repeated runs).
+> **Open (tell the owner):** Free drive (menu row) uses whatever car the garage set; the graduation fund itself is M10 (the
+> record already shows "still counting against your fund").
+> **(chat #01) NEXT CHAT START HERE (7 Dec 2026, chat #01): M6 DONE = build g12-a (content patch over base 10) = Act II, missions 5–9.
 > The plan's owner check ✋ "Acts I–II" is NOW (M3 + M4 + M5 + M6 on the phone). Next = M7 (Fine Relief Office, key holding,
 > record screens, car choice in the learner garage) on the owner's go; fixes from his phone notes ride along with M7.**
 > **M6 / g12-a, what was built (tests `m6` 49 + all old ones, 536 in CI):**

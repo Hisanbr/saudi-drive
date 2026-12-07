@@ -144,10 +144,20 @@ func is_open() -> bool:
 
 ## the gate (game + tests): called from Drive.step with your car. g10: it opens only for a car that STOPS at a stop line
 ## (soft chime, 4.5 s), stays open while you are in the gateway, and closes behind you once you are 16 m away.
+var held := false      # M7: the reception keeps your city key — the gate does not open for you from inside
+var refused := 0       # times you stopped at the inside line while held (the game shows why, once per stop)
+var _ref_on := false
 func update_gate(dt: float, p: Vector2, v := 99.0, a := 0.0) -> void:
 	var lx := p.x - O.x; var ly := p.y - O.y
 	var in_mouth := lx > -4.5 and lx < 9.0 and absf(ly) < GATE_W / 2 + 1.0
 	var line := at_line(p, a)
+	var stopped_in := line == "in" and absf(v) < 0.5
+	if held and stopped_in and float(gate.target) < 0.5:
+		if not _ref_on:
+			_ref_on = true; refused += 1
+		line = ""
+	elif not stopped_in:
+		_ref_on = false
 	if float(gate.target) < 0.5:
 		if line != "" and absf(v) < 0.5:
 			gate.target = 1.0; opened += 1

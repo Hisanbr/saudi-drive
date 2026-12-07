@@ -1202,7 +1202,7 @@ func show_menu(car: String, color_i: int, time: String) -> void:
 		drive_btn.disabled = true
 	var sp2 := Control.new(); sp2.custom_minimum_size = Vector2(0, 8 * kk); col.add_child(sp2)
 	var fd_holder := HBoxContainer.new(); col.add_child(fd_holder)   # filled below (needs the row helpers)
-	# --- text rows: Garage (car ‹ name › + colours), Time of day
+	# --- text rows: Free drive, Time of day
 	var flat := func(b: Button, fs: int) -> void:
 		var e := StyleBoxEmpty.new()
 		for k in ["normal", "hover", "pressed", "disabled", "focus"]:
@@ -1225,45 +1225,7 @@ func show_menu(car: String, color_i: int, time: String) -> void:
 	fb.size_flags_horizontal = Control.SIZE_EXPAND_FILL; fb.pressed.connect(func(): if load_frac >= 1.0: action.emit("drive", null))
 	f_row.add_child(fb); fd_holder.add_child(f_row)
 	fd_holder.add_child(Control.new())
-	var g_row := HBoxContainer.new(); g_row.custom_minimum_size = Vector2(CW, row_h); g_row.add_theme_constant_override("separation", int(4 * kk))
-	g_row.add_child(cap.call("GARAGE"))
-	var prv := Button.new(); prv.text = "‹"; flat.call(prv, int(22 * kk)); prv.custom_minimum_size = Vector2(26 * kk, row_h)
-	prv.pressed.connect(func(): action.emit("car", -1)); g_row.add_child(prv)
-	var cn := Label.new(); cn.text = car; cn.add_theme_font_size_override("font_size", int(14 * kk)); cn.clip_text = true
-	cn.size_flags_horizontal = Control.SIZE_EXPAND_FILL; cn.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; cn.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	g_row.add_child(cn)
-	var nxt := Button.new(); nxt.text = "›"; flat.call(nxt, int(22 * kk)); nxt.custom_minimum_size = Vector2(26 * kk, row_h)
-	nxt.pressed.connect(func(): action.emit("car", 1)); g_row.add_child(nxt)
-	col.add_child(g_row)
-	if menu_locked != "":
-		var tr := TextureRect.new(); tr.custom_minimum_size = Vector2(CW, 70 * kk)
-		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		var tp := "res://textures/ui/%s.png" % menu_locked
-		if ResourceLoader.exists(tp):
-			tr.texture = load(tp)
-		elif FileAccess.file_exists(tp):
-			tr.texture = ImageTexture.create_from_image(Image.load_from_file(tp))
-		tr.modulate = Color(1, 1, 1, 0.8)
-		col.add_child(tr)
-		var cs := Label.new(); cs.text = "Coming soon · after v1.0"; cs.modulate = Color(1, 1, 1, 0.55); cs.custom_minimum_size = Vector2(CW, 0)
-		cs.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; cs.add_theme_font_size_override("font_size", int(11 * kk)); col.add_child(cs)
-	else:
-		var c_row := HBoxContainer.new(); c_row.custom_minimum_size = Vector2(CW, 24 * kk); c_row.add_theme_constant_override("separation", int(8 * kk))
-		var pad := Control.new(); pad.custom_minimum_size = Vector2(92 * kk, 0); c_row.add_child(pad)
-		var cols: Array = G.data["cars"]["colors"]
-		var dot := 18.0 * kk
-		for i in cols.size():
-			var b3 := Button.new(); b3.custom_minimum_size = Vector2(dot, dot); b3.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			var st := _sbox(Color.html(cols[i]), GOLD if i == color_i else Color(1, 1, 1, 0.35), int(dot), 2 if i == color_i else 1)
-			st.set_content_margin_all(0)
-			for k in ["normal", "hover", "pressed"]:
-				b3.add_theme_stylebox_override(k, st)
-			b3.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-			var ii := i
-			b3.pressed.connect(func(): action.emit("color", ii))
-			c_row.add_child(b3)
-		col.add_child(c_row)
-		var sp3 := Control.new(); sp3.custom_minimum_size = Vector2(0, 6 * kk); col.add_child(sp3)
+	# M7: the Garage row left the menu — your car (and its colour) is chosen at the key board of the learner garage
 	divider.call()
 	var t_row := HBoxContainer.new(); t_row.custom_minimum_size = Vector2(CW, row_h)
 	t_row.add_child(cap.call("TIME OF DAY"))

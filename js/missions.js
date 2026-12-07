@@ -31,6 +31,49 @@ window.MISSIONS = {
           bays: { x0: 34.5, depth: 5.5, w: 2.7, n: 12, y0: -16.2, target: 7, parked: [0, 2, 3, 5, 6, 8, 10, 11] },
           par: { kerbX: 22, island: [22, 32, 20, 44], rearY: 26, frontY: 38.6 },
           building: [42, 72, -45, 45] },
+  /* M7: the learner record, the Fine Relief Office, key holding and the learner garage.
+     record: road types for "km by road" (net edge type -> group); lastN = drives shown.
+     relief: a fine of the story is paid by the palace at once (it comes off the graduation fund later, M10); at the Fine
+       Relief Office you pick one fine -> the officer explains the rule -> a short courtyard exercise (`lesson` by fine key,
+       else `default`). Passed = `back` (half) of that fine won back. Each fine once; the offence stays in the record.
+     hold: `fines` fines within `minutes` (story driving) -> reception keeps the CITY key (the Grand Gate does not open
+       from inside, no missions) until the courtyard exercise `lesson` is passed. Courtyard practice stays open.
+     keys: the learner garage. `car` = the car's key; `after` = what earns it ("" = yours from the start, "act1" / "act2" =
+       every mission of that act passed). Your car stands in bay 1; the others stand in bays 2, 3, … to look at. */
+  record: { roads: { city: "City streets", avenue: "Avenues", avenue3: "Avenues", freeway: "Highways", rural: "Highways" }, lastN: 10,
+            /* habits: good = the game's good-job keys, bad = fine + mistake keys of the same habit */
+            checks: [
+              { id: "speed", title: "Speed", good: ["slowdown"], bad: ["speed", "overlimit", "bump", "minspeed"] },
+              { id: "signals", title: "Signals", good: ["turnsig", "ringsig", "lanesig"], bad: ["signal", "latesignal", "nosigstop"] },
+              { id: "stops", title: "Stops, lights, giving way", good: ["stop"], bad: ["stop", "redlight", "amber", "giveway", "ringway", "blockbox", "pedestrian"] },
+              { id: "lanes", title: "Lanes", good: ["keepright"], bad: ["wronglane", "solidlane", "keepright", "keepright2", "rightpass", "wrongway", "overtake", "shoulder", "noentry", "noturn", "uturn"] },
+              { id: "distance", title: "Keeping distance", good: [], bad: ["tailgate", "tap", "accident"] } ] },
+  relief: { back: 0.5, default: "start",
+            lesson: { redlight: "light", stop: "light", noturn: "light", uturn: "light",
+                      pedestrian: "zebra", horn: "zebra", nostop: "zebra",
+                      giveway: "pullout", ringway: "pullout", noentry: "pullout", wrongway: "pullout",
+                      signal: "slalom", overtake: "slalom", rightpass: "slalom", shoulder: "narrow",
+                      speed: "start", seatbelt: "start" },
+            why: {
+              redlight: "Red means stop behind the line, every time. Amber means stop if you safely can. Look at the light early, so you are never surprised.",
+              stop: "At a STOP sign the wheels must stop completely behind the line, even when the road looks empty. Then look both ways and go.",
+              noturn: "A no-turn sign bans that turn at that junction. Plan your route: turn at the next junction instead.",
+              uturn: "No U-turn here. Use a marked U-turn opening or go round the block.",
+              pedestrian: "People crossing always go first. Slow down near zebras, shops and mosques, and stop until they are across.",
+              horn: "The horn is a warning, not a greeting or a complaint. Near hospitals, schools and mosques it is not allowed.",
+              nostop: "No stopping means not even for a moment. Find a legal place to stop.",
+              giveway: "At a give-way or STOP, cars on the main road go first. Wait until the gap is big enough, then go.",
+              ringway: "Cars already in the roundabout go first. Give way to the left, then join.",
+              noentry: "No entry means the road is closed to you from this side. Turn round and take another way.",
+              wrongway: "Always keep to your side of the road, and drive round a roundabout anticlockwise.",
+              signal: "Signal before every turn and lane change, early enough that others can see it (about 30 m).",
+              overtake: "Cross a median only at a marked opening. Overtake only where it is safe and allowed.",
+              rightpass: "Never overtake on the right. Wait behind, flash once, and pass on the left when the driver moves over.",
+              shoulder: "The pavement and the shoulder are not for driving. Keep all four wheels on the road.",
+              speed: "The limit is a maximum, not a target. Check the signs and slow down early for a lower limit.",
+              seatbelt: "Belt on before the car moves: for you and everyone in the car." } },
+  hold: { fines: 3, minutes: 20, lesson: "light" },
+  keys: [ { car: "sedan", after: "" }, { car: "pickup", after: "act1" }, { car: "cls", after: "act2" } ],
   list: [
     { id: "m1", act: 1, n: 1, title: "The Invitation", reward: 100, beltFirst: true,
       skill: "Seat belt, engine start, P-R-N-D, moving off",
