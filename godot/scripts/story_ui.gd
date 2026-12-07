@@ -80,7 +80,8 @@ func show_card(title: String, body: String, buttons: Array, accent := GOLD) -> v
 	var bl := Label.new(); bl.text = body; bl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	bl.add_theme_font_size_override("font_size", int(12.5 * k)); bl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sc.add_child(bl); vb.add_child(sc)
-	var row := HBoxContainer.new(); row.alignment = BoxContainer.ALIGNMENT_END; row.add_theme_constant_override("separation", int(8 * k)); vb.add_child(row)
+	var row: BoxContainer = VBoxContainer.new() if buttons.size() > 2 else HBoxContainer.new()   # many choices: one per line
+	row.alignment = BoxContainer.ALIGNMENT_END; row.add_theme_constant_override("separation", int(6 * k)); vb.add_child(row)
 	for b in buttons:
 		var bt := Button.new(); bt.text = str(b[0]); bt.add_theme_font_size_override("font_size", int(13 * k))
 		bt.custom_minimum_size = Vector2(0, 34 * k)
@@ -93,6 +94,8 @@ func show_card(title: String, body: String, buttons: Array, accent := GOLD) -> v
 	move_child(card, get_child_count() - 2)   # under the fade
 	card.custom_minimum_size = Vector2(minf(vw.x * 0.40, 420 * k), 0)
 	_place_card()
+	if pad.visible:
+		obj.visible = false   # walking: the card sits where the objective line is
 	card.modulate.a = 0.0
 	create_tween().tween_property(card, "modulate:a", 1.0, 0.18)
 
@@ -106,6 +109,7 @@ func close_card() -> void:
 	if card and is_instance_valid(card):
 		card.queue_free()
 	card = null
+	obj.visible = obj_lbl.text != ""
 
 func card_open() -> bool:
 	return card != null and is_instance_valid(card)

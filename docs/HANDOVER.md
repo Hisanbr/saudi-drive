@@ -2,6 +2,23 @@
 
 > ## ROAD TO v1.0 (owner approved 4 Dec 2026, **standing approval** for all steps: push to main, Android builds, doc updates, OSM file + Drive sounds when needed)
 > New chat: say **"Continue Rukhsa"** → read this box and AI_HANDOVER.md, then **do NOT start working**: give the owner a short status + the plan for the next step and **wait** — the owner discusses first and then says when to start (owner rule, 4 Dec 2026).
+> **NEXT CHAT START HERE (7 Dec 2026, ~11:30): M4 DONE = build g11-b (content patch over base 10). The owner said "go on
+> without my go" (busy) — M3 + M4 both await his phone check together. Next = M5 (courtyard arena: layouts, lessons,
+> medals, test) — the plan's next owner check is after M6 (Acts I–II).**
+> **M4 / g11-b:** missions are DATA now — `js/missions.js` → `data/missions.json` (export-data.js, G.load_all "missions"):
+> `lesson` numbers + `list` of missions {id, act, n, title, reward, skill, brief, beltFirst?, failMistakes?, legs}. A leg
+> goes to `lesson` (arena lane), `place` (map place id; `park: "kerb"` = press bays), `road` {from, to_node, at} or `bay`
+> (home, ends the mission); `gps: false` = no GPS on that leg. Pass = no fine + none of failMistakes (+ belt before moving
+> for beltFirst — inside the palace there are no fines, the mission checks it). Act I: m1 The Invitation (belt, lesson
+> lane, back to bay; SAR 100) · m2 Beyond the Gate (gate, Palace Road, Makkah Road roundabout → Prince Mohammed bin
+> Abdulaziz St, fail on `nosigstop`; 120) · m3 A City of Signs (school1 on Hamad Al Haqil St, fail on `overlimit`; 120) ·
+> m4 Errand to Al-Habib Press (150). Missions open in order; passed ones can be replayed (no money). `story.gd` rewritten:
+> save v2 {key, sel, m: {id: {pass, tries, paid, best}}, savings, log} (M3 saves migrate: lesson pass = m1 pass).
+> Reception desk = mission list (one button per open mission → "starts when you sit in your car") + a simple ROBOT
+> receptionist behind the counter (owner: "a simple robot for now"). Seated = briefing card (Later / Start). Coming home
+> mid-mission stops it (no result, no penalty). Test `m4` (autopilot palace → target → palace SAR 0 for m2–m4: 82 + 171 s,
+> 290 + 294 s, 370 + 334 s), CI list + `m4`.
+
 > **NEXT CHAT START HERE (7 Dec 2026, later): M3 DONE = build g11-a (content patch over base 10). Owner's phone check
 > "✋ Is it fun?" is next (plan: check after M3). Then M4 (mission system + Act I) on the owner's go — ALWAYS BIG STEPS.**
 > **M3 / g11-a, what was built (tests `m3` 26 + all old ones):**

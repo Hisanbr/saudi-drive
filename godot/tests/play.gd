@@ -172,6 +172,11 @@ func _ready() -> void:
 		for i in 10:
 			await get_tree().process_frame
 		await _shot("story-3-reception")
+		main._spot = {"id": "desk"}; main._walk_act()
+		for i in 10:
+			await get_tree().process_frame
+		await _shot("story-3b-reception-desk")
+		main.sui.close_card()
 		main._go_outside(P.L(40, 9.0), PI * 0.62)
 		for i in 20:
 			await get_tree().process_frame

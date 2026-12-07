@@ -18,7 +18,7 @@ const DEF_SET := {
 static func load_all() -> void:
 	if loaded:
 		return
-	for f in ["cars", "rules", "signs", "map-jeddah", "map-real", "places-jeddah", "training-route", "assets", "tuning", "net-check", "index"]:
+	for f in ["cars", "rules", "signs", "map-jeddah", "map-real", "places-jeddah", "training-route", "assets", "tuning", "net-check", "index", "missions"]:
 		var p := "res://data/%s.json" % f
 		if FileAccess.file_exists(p):
 			data[f] = JSON.parse_string(FileAccess.get_file_as_string(p))

@@ -4,7 +4,7 @@ extends Node3D
 ## The loop runs like the web game's v0.35: each frame n = ceil(frameDt / STEP) equal physics steps (each <= 1/90 s),
 ## so every frame shows the true state (no judder).
 
-const BUILD := "g11-a"
+const BUILD := "g11-b"
 const STEP := 1.0 / 90.0
 const QUALITY := [   # 3D picture height in pixels (the screen's own size at most), fog / view distance, sun shadows (PC only)
 	{"name": "high", "h": 1080, "fog": 700.0, "shadow": true, "sd": 90.0},
@@ -1339,7 +1339,7 @@ func _story_setup() -> void:
 		ui.card(kind, title, text, null, 6.0)
 		snd.play("good" if kind == "good" else "stalk", -8.0))
 	story.brief.connect(func(id: String, title: String, text: String, btn: String) -> void:
-		sui.show_card(title, text, [["Later", Callable()], [btn, func(): story.start_m4()]]))
+		sui.show_card(title, text, [["Later", func(): story.phase = ""], [btn, func(): story.start(id)]]))
 	story.result.connect(func(id: String, title: String, lines: Array, ok: bool) -> void:
 		snd.play("good" if ok else "stalk", -4.0)
 		sui.show_card(title, "\n".join(lines), [["OK", Callable()]], Color(0.4, 0.95, 0.55) if ok else Color(1.0, 0.72, 0.3)))
@@ -1359,15 +1359,17 @@ func _lesson_marks() -> MeshInstance3D:
 	var P := world.palace
 	var B := Palace.PB.new()
 	var white := Color(0.95, 0.95, 0.92)
-	var bx := Rect2(Story.LX - 2.2, Story.BOX_Y - 2.8, 4.4, 5.6)
+	var LS: Dictionary = story.LS
+	var LX := float(LS.lx); var LINE := float(LS.lineY); var HW := float(LS.laneHw)
+	var bx := Rect2(LX - 2.2, float(LS.boxY) - 2.8, 4.4, 5.6)
 	for e in [Rect2(bx.position.x, bx.position.y, bx.size.x, 0.15), Rect2(bx.position.x, bx.end.y - 0.15, bx.size.x, 0.15),
 			Rect2(bx.position.x, bx.position.y, 0.15, bx.size.y), Rect2(bx.end.x - 0.15, bx.position.y, 0.15, bx.size.y)]:
 		B.rect(P.LR(e), 0.06, Color(0.95, 0.8, 0.2))
-	B.rect(P.LR(Rect2(Story.LX - Story.LANE_HW, Story.LINE_Y - 0.25, Story.LANE_HW * 2.0, 0.5)), 0.06, white)
+	B.rect(P.LR(Rect2(LX - HW, LINE - 0.25, HW * 2.0, 0.5)), 0.06, white)
 	var y := -50.0
-	while y > Story.LINE_Y - 9.0:
+	while y > LINE - 9.0:
 		for sd in [-1.0, 1.0]:
-			var c := P.L(Story.LX + sd * (Story.LANE_HW + 0.4), y)
+			var c := P.L(LX + sd * (HW + 0.4), y)
 			B.cone(c.x, c.y, 0.2, 0.0, 0.7, 8, Color(1.0, 0.42, 0.05))
 			B.box(Rect2(c.x - 0.22, c.y - 0.22, 0.44, 0.44), 0.0, 0.05, Color(0.1, 0.1, 0.1))
 		y -= 6.0
@@ -1397,7 +1399,7 @@ func _story_start() -> void:
 	sui.walking(true)
 	_enter_room("guest")
 	sui.set_objective(story.objective())
-	if story.S.step == "wake":
+	if not bool(story.S.get("key", false)):
 		sui.show_card("Good morning, guest", "You are staying at Qasr Hisan al-Mamu to learn driving on Jeddah's roads.\n\nWalk with the stick on the left, look around by dragging on the right, and use the round button for doors and desks.\n\nFirst: go to the reception (the building with the gold dome, west along the drive).", [["Let's go", Callable()]])
 
 ## the car waits in bay 1, engine off, in P (route + crumb set so the GPS can start from the palace)
@@ -1469,7 +1471,7 @@ func _spots() -> Array:
 	var P := world.palace
 	var sp: Array = [{"id": "guest", "p": P.L(92, 20.9), "r": 2.0, "short": SHORT.guest},
 		{"id": "reception", "p": P.L(40, 12.9), "r": 2.2, "short": SHORT.reception}]
-	if story.S.step in ["car", "lesson", "m4", "done"]:
+	if bool(story.S.get("key", false)):
 		var door := Vector2(drive.sim.x, drive.sim.y) - G.RT(drive.sim.a) * 1.35   # the driver's door (left side)
 		sp.append({"id": "car", "p": door, "r": 1.8, "short": SHORT.car})
 	return sp
@@ -1500,7 +1502,15 @@ func _walk_act() -> void:
 				sui.show_card("Study desk", story.record_text(), [["Close", Callable()]])
 			else:
 				var r := story.desk()
-				sui.show_card(str(r.title), str(r.text), [["OK", Callable()]])
+				var btns: Array = []
+				for it in r.get("list", []):
+					var mid: String = it[1]
+					btns.append([it[0], func():
+						story.choose(mid)
+						sui.set_objective(story.objective())
+						ui.card("good", "Mission chosen", "It starts when you sit in your car (bay 1).", null, 4.0)])
+				btns.append(["Close", Callable()])
+				sui.show_card(str(r.title), str(r.text), btns)
 				if r.get("key", false):
 					ui.card("good", "Key received ✓", "Your learner car is in bay 1 at the garage.", null, 4.0)
 				sui.set_objective(story.objective())

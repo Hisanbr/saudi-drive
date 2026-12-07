@@ -60,6 +60,23 @@ func _shell(B: Palace.PB, r: Rect2, h: float, wall: Color, floor_c: Color, door:
 	# the door itself: open doorway with a dark frame, bright outside (emissive: alpha 0)
 	B.vface(g0 + Vector2(0, -0.05), g1 + Vector2(0, -0.05), 0.0, 2.4, Color(1.0, 0.95, 0.82, 0.0))
 
+## owner (7 Dec): the receptionist is a simple robot for now — white body, dark visor with cyan eyes, facing the hall
+func _robot(B: Palace.PB, c: Vector2) -> void:
+	var W := Color8(236, 238, 240); var G2 := Color8(70, 76, 84); var EYE := Color(0.35, 0.9, 1.0, 0.0)
+	var o := P.L(c.x, c.y)
+	B.cyl(o.x, o.y, 0.34, 0.0, 0.95, 12, G2, true)                                          # base
+	B.box(Rect2(o.x - 0.4, o.y - 0.24, 0.8, 0.48), 0.95, 1.7, W)                           # body
+	B.box(Rect2(o.x - 0.22, o.y - 0.26, 0.44, 0.03), 1.2, 1.5, EYE)                        # chest light
+	B.cyl(o.x, o.y, 0.09, 1.7, 1.82, 8, G2, false)                                         # neck
+	B.box(Rect2(o.x - 0.3, o.y - 0.26, 0.6, 0.52), 1.82, 2.32, W)                          # head
+	B.box(Rect2(o.x - 0.27, o.y - 0.29, 0.54, 0.04), 1.98, 2.18, Color8(24, 28, 34))       # visor
+	for ex in [-0.12, 0.12]:
+		B.box(Rect2(o.x + ex - 0.05, o.y - 0.31, 0.1, 0.03), 2.05, 2.12, EYE)              # eyes
+	B.cyl(o.x, o.y, 0.025, 2.32, 2.55, 6, G2, false)                                       # antenna
+	B.dome(o.x, o.y + 0.0, 0.06, 2.55, 6, 2, GOLD, 1.0)
+	for sx in [-0.5, 0.42]:
+		B.box(Rect2(o.x + sx, o.y - 0.1, 0.08, 0.2), 1.05, 1.62, W)                         # arms
+
 ## a darker wood band along the bottom of the walls (door gap on the south wall)
 func _wainscot(B: Palace.PB, r: Rect2, door: Vector2, h: float, col: Color) -> void:
 	var i := 0.03
@@ -126,8 +143,8 @@ func _reception() -> Dictionary:
 	var r := Rect2(25.4, 14.4, 29.2, 17.2)
 	_shell(B, r, 6.0, Color8(236, 220, 190), MARBLE, Vector2(38.8, 41.2))
 	_wainscot(B, r, Vector2(38.8, 41.2), 1.2, Color8(120, 84, 54))
-	B.box(P.LR(Rect2(34.5, 31.42, 11, 0.06)), 2.95, 3.95, Color8(30, 46, 38))                # dark green plaque behind the sign
-	B.box(P.LR(Rect2(34.4, 31.4, 11.2, 0.05)), 2.9, 4.0, GOLD)
+	B.box(P.LR(Rect2(34.5, 31.33, 11, 0.06)), 2.95, 3.95, Color8(30, 46, 38))                # dark green plaque behind the sign
+	B.box(P.LR(Rect2(34.4, 31.42, 11.2, 0.05)), 2.9, 4.0, GOLD)                              # its gold frame
 	B.rect(P.LR(Rect2(30, 17, 20, 11.5)), 0.012, Color8(214, 204, 186))                     # floor field + gold border
 	for e in [Rect2(30, 17, 20, 0.2), Rect2(30, 28.3, 20, 0.2), Rect2(30, 17, 0.2, 11.5), Rect2(49.8, 17, 0.2, 11.5)]:
 		B.rect(P.LR(e), 0.016, GOLD)
@@ -135,6 +152,7 @@ func _reception() -> Dictionary:
 	B.box(P.LR(counter), 0.0, 1.05, WOOD_D)
 	B.box(P.LR(counter.grow(0.08)), 1.05, 1.12, GOLD)
 	B.box(P.LR(Rect2(39.6, 25.9, 0.4, 0.4)), 1.12, 1.24, GOLD)                            # service bell
+	_robot(B, Vector2(40.0, 28.3))                                                            # the receptionist (a simple robot, for now)
 	B.box(P.LR(Rect2(36.5, 31.35, 7, 0.2)), 1.3, 2.7, WOOD)                                # key board
 	for i in 12:
 		B.box(P.LR(Rect2(37.0 + (i % 6) * 1.05, 31.3, 0.18, 0.08)), 1.65 + floori(i / 6.0) * 0.6, 1.95 + floori(i / 6.0) * 0.6, GOLD)
@@ -151,7 +169,7 @@ func _reception() -> Dictionary:
 	B.box(P.LR(Rect2(54.5, 21.5, 0.08, 2.6)), 2.6, 2.75, GOLD)
 	B.dome(P.L(40, 23).x, P.L(40, 23).y, 3.2, 5.98, 12, 3, Color(1.0, 0.92, 0.7, 0.0), 0.25)   # lit ceiling rose
 	_finish(nd, B)
-	_lab(nd, "RECEPTION · الاستقبال", P.L(40, 31.3), 3.4, 0.0, 48, Color(0.62, 0.45, 0.12))
+	_lab(nd, "RECEPTION · الاستقبال", P.L(40, 31.25), 3.4, 0.0, 48, Color(0.98, 0.84, 0.5))
 	_lab(nd, "FINE RELIEF OFFICE\nمكتب تخفيف المخالفات", P.L(54.5, 22.8), 3.15, -PI / 2, 20, Color(0.25, 0.2, 0.12))
 	return {"key": "reception", "node": nd, "area": P.LR(r).grow(-0.05), "floor": 0.0,
 		"boxes": [P.LR(counter)] + benches.map(func(b): return P.LR(b)), "circles": cols,

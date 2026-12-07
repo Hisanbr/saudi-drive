@@ -2004,77 +2004,102 @@ func t_m3() -> void:
 	W.place(P.L(96.2, 27.2), 0.0)
 	ok(W.spot_ahead(rooms.list.guest.spots).get("id", "") == "desk", "facing the study desk: its spot is offered")
 	rooms.free()
-	# --- the story: reception gives the key, the lesson, mission 4
+
+# ---------------------------------------------------------------- M4: the mission system + Act I (missions 1–4)
+func t_m4() -> void:
+	G._career = {"story": {"step": "lesson", "lesson1": {"pass": false, "tries": 2}, "m4": {"pass": false}, "savings": 0, "log": []}}
+	var d := _real()
+	var P: Palace = _RW.palace
+	var PR: Press = _RW.press
 	var st := Story.new(d, P, PR)
-	ok(st.S.step == "wake" and st.objective().contains("reception"), "a new guest wakes up and is sent to the reception")
+	ok(int(st.S.v) == 2 and st.S.key and st.next_id() == "m1", "an M3 save moves to the mission system (key kept, mission 1 next)")
+	ok(st.missions().size() == 4 and st.missions().all(func(m): return int(m.act) == 1 and int(m.reward) > 0 and str(m.brief) != ""), "Act I: 4 missions with briefings and rewards (data/missions.json)")
+	ok(st.unlocked("m1") and not st.unlocked("m2"), "missions open in order")
 	var dk := st.desk()
-	ok(dk.get("key", false) and st.S.step == "car", "the reception desk hands over the car key")
-	var cards: Array = []
-	st.note.connect(func(k, t, x): cards.append(t))
+	ok(dk.list.size() == 1 and str(dk.text).contains("locked"), "the reception desk lists the open mission and shows the locked ones")
 	var res: Array = []
 	st.result.connect(func(id, t, lines, okk): res.append([id, okk, lines]))
 	var briefs: Array = []
 	st.brief.connect(func(id, t, x, b): briefs.append(id))
 	var homes := [0]
 	st.home.connect(func(): homes[0] += 1)
-	# lesson: into the start box facing south, engine on -> gentle start, stop on the line
+	var tgt := [{}]
+	st.route_to = func(t, lbl): tgt[0] = t
+	st.route_off = func(): tgt[0] = {}
+	var LS: Dictionary = st.LS
+	var bp := st.bay_pose()
+	var go_home := func() -> void:
+		_put(d, Vector2(bp.x, bp.y), bp.a, 0.0)
+		_park_p(d, st, 1.0)
+	# --- mission 1: belt, the courtyard lesson, back to the bay
 	var lesson_run := func(gas: float, brake_at: float, hard: bool) -> void:
-		_put(d, P.L(Story.LX, Story.BOX_Y), PI, 0.0)
+		_put(d, P.L(float(LS.lx), float(LS.boxY)), PI, 0.0)
 		d.sim.ready_to_drive()
-		st.seated()
 		for i in roundi(0.5 / STEP):
 			d.step(STEP, 0.0, 1.0, 0.0); st.tick(STEP)
 		for i in roundi(30.0 / STEP):
 			var q := st.local(d.sim.x, d.sim.y)
-			var to_line := (q.y - 2.3) - Story.LINE_Y      # metres the bumper still has to go
+			var to_line := (q.y - 2.3) - float(LS.lineY)
 			var b := 0.0; var g := gas
-			if hard:
-				if to_line < brake_at:
-					g = 0.0; b = 1.0
-			else:
-				if to_line < brake_at:
-					g = 0.0
-					var need := d.sim.v * d.sim.v / (2.0 * maxf(to_line, 0.05))   # brake just enough to stop on the line
-					b = clampf(need / 6.0, 0.0, 0.7)
+			if to_line < brake_at:
+				g = 0.0
+				b = 1.0 if hard else clampf(d.sim.v * d.sim.v / (2.0 * maxf(to_line, 0.05)) / 6.0, 0.0, 0.7)
 			d.step(STEP, g, b, 0.0); st.tick(STEP)
 			if not res.is_empty():
 				break
+	d.rules.C.belt = true
+	_put(d, Vector2(bp.x, bp.y), bp.a, 0.0)
+	st.seated()
+	ok(briefs == ["m1"] and st.phase == "brief", "sitting in the car shows mission 1's briefing")
+	st.start("m1")
+	ok(st.phase == "lesson_wait", "mission 1 starts with the courtyard lesson")
 	lesson_run.call(0.22, 14.0, true)
-	ok(not res.is_empty() and res[-1][0] == "lesson1" and not res[-1][1], "lesson: a hard stop does not pass (%s)" % [res[-1][2] if not res.is_empty() else "no result"])
-	ok(st.phase == "lesson_wait", "after a failed try you can go again from the start box")
+	ok(res.size() == 1 and not res[0][1] and st.phase == "lesson_wait", "a hard stop: try again from the start box (%s)" % [res[0][2] if res.size() > 0 else "-"])
 	res.clear()
 	lesson_run.call(0.22, 12.0, false)
-	ok(not res.is_empty() and res[-1][1], "lesson: gentle start, soft stop on the line = passed %s" % [res[-1][2] if not res.is_empty() else "(no result)"])
-	ok(st.S.step == "m4" and briefs.has("m4"), "passing the lesson opens mission 4 (briefing card)")
-	# mission 4 with the autopilot from Palace Drive: SAR 0, kerb parking, GPS off back, bay
-	var tgt := [{}]
-	st.route_to = func(t, lbl): tgt[0] = t
-	var off := [0]
-	st.route_off = func(): off[0] += 1
-	_put(d, P.L(60, 2.0), -PI / 2, 0.0)
-	d.sim.ready_to_drive(); d.rules.reset(); d.rules.net_track()
-	st.start_m4()
-	ok(st.phase == "m4_out" and is_same(tgt[0].get("e"), PR.e), "the errand starts with the GPS to Al-Habib Press")
-	var r1 := _m3_pilot(d, st, tgt[0], PR.hw - 0.95 - 0.25 - float(PR.e.off))
-	var pc := PR.parking_check(d.sim.x, d.sim.y, d.sim.a)
-	ok(r1.ok and d.rules.RUN.fines.is_empty(), "autopilot palace -> Al-Habib Press in %d s: SAR 0 (fines %s, mistakes %s) %s" % [roundi(r1.get("t", 0)), fines_of(d), d.rules.RUN.mistakes.map(func(m): return m.key), r1.get("why", "")])
-	ok(pc.legal and float(pc.gap) <= 0.5 and float(pc.gap) >= 0.0, "it pulls in at the kerb, in a marked bay (gap %.2f m, angle %.2f)" % [float(pc.gap), float(pc.ang)])
-	_park_p(d, st, 1.0)
-	ok(st.phase == "m4_shop", "P at the kerb: parked ✓, the order is printed (%s)" % [cards.slice(-1)])
-	_park_p(d, st, 4.5)
-	ok(st.phase == "m4_back" and off[0] == 1, "order collected: GPS off for the way back")
-	var home_t: Dictionary = Route.new(_RNET).places().filter(func(p): return p.id == "palace")[0].t
-	d.sim.sel = "D"; d.sim.park = false; d.sim.gear = 1
-	var r2 := _m3_pilot(d, st, home_t)
-	ok(r2.ok and d.rules.RUN.fines.is_empty(), "autopilot back to the palace in %d s: SAR 0 %s" % [roundi(r2.get("t", 0)), r2.get("why", "")])
-	var bp := st.bay_pose()
-	_put(d, Vector2(bp.x, bp.y), bp.a, 0.0)
-	_park_p(d, st, 1.0)
-	ok(not res.is_empty() and res[-1][0] == "m4" and res[-1][1], "parked in bay 1: mission 4 passed %s" % [res[-1][2] if not res.is_empty() else ""])
-	ok(int(st.S.savings) == Story.REWARD_M4 and st.S.m4.paid and st.S.step == "done" and homes[0] >= 1, "reward SAR %d paid once, the key goes back (home)" % int(st.S.savings))
-	st.start_m4()
-	_put(d, Vector2(bp.x, bp.y), bp.a, 0.0)
-	st.phase = "m4_back"
-	_park_p(d, st, 1.0)
-	ok(int(st.S.savings) == Story.REWARD_M4, "a second pass pays nothing more (replays are for practice)")
-	ok(st.record_text().contains("Errand to Al-Habib Press: passed") and st.record_text().contains("SAR 150"), "the learner record on the study desk shows it")
+	ok(res.size() == 1 and res[0][0] == "lesson" and res[0][1] and st.phase == "home", "a gentle start and soft stop on the line: lesson passed, back to bay 1 (%s)" % [res[0][2] if res.size() > 0 else "-"])
+	res.clear()
+	go_home.call()
+	ok(res.size() == 1 and res[0][0] == "m1" and res[0][1] and int(st.S.savings) == 100 and st.unlocked("m2"), "mission 1 passed in bay 1: SAR 100, mission 2 opens %s" % [res[0][2] if res.size() > 0 else ""])
+	# belt check: moving without the belt fails mission 1 (no fines inside the palace, the mission checks it)
+	res.clear()
+	st.start("m1"); d.rules.C.belt = false
+	_put(d, P.L(66, -20), PI, 3.0)
+	for i in 30:
+		d.step(STEP, 0.2, 0.0, 0.0); st.tick(STEP)
+	d.rules.C.belt = true
+	st.M.leg = 1; st.phase = "home"
+	go_home.call()
+	ok(res.size() == 1 and not res[0][1] and int(st.S.savings) == 100, "mission 1 replay with the car moving before the belt: not passed, no money")
+	# --- missions 2, 3, 4 with the autopilot from Palace Drive: every one SAR 0
+	for id in ["m2", "m3", "m4"]:
+		res.clear()
+		ok(st.unlocked(id), "%s is open" % id)
+		_put(d, P.L(60, 2.0), -PI / 2, 0.0)
+		d.sim.ready_to_drive(); d.rules.reset(); d.rules.net_track(); d.rules.C.belt = true
+		st.start(id)
+		var t0: Dictionary = tgt[0]
+		var kerb := (PR.hw - 0.95 - 0.25 - float(PR.e.off)) if id == "m4" else 0.0
+		var r1 := _m3_pilot(d, st, t0, kerb)
+		ok(r1.ok and d.rules.RUN.fines.is_empty(), "%s: autopilot palace -> %s in %d s: SAR 0 (fines %s, mistakes %s) %s" % [id, t0.e.get("name", "-") if not t0.is_empty() else "-", roundi(r1.get("t", 0)), fines_of(d), d.rules.RUN.mistakes.map(func(m): return m.key), r1.get("why", "")])
+		if id == "m4":
+			_park_p(d, st, 1.0)
+			ok(st.phase == "shop", "m4: P at the kerb in a marked bay -> the order is printed")
+			_park_p(d, st, 4.5)
+			ok(st.phase == "home" and tgt[0].is_empty(), "m4: order collected, GPS OFF for the way back")
+			d.sim.sel = "D"; d.sim.park = false; d.sim.gear = 1
+			var home_t: Dictionary = Route.new(_RNET).places().filter(func(p): return p.id == "palace")[0].t
+			tgt[0] = home_t
+		else:
+			ok(st.phase == "home" and not tgt[0].is_empty(), "%s: arrived -> GPS back to the palace" % id)
+		var r2 := _m3_pilot(d, st, tgt[0])
+		ok(r2.ok and d.rules.RUN.fines.is_empty(), "%s: autopilot back to the palace in %d s: SAR 0 %s" % [id, roundi(r2.get("t", 0)), r2.get("why", "")])
+		go_home.call()
+		ok(res.size() == 1 and res[0][0] == id and res[0][1], "%s passed in bay 1 %s" % [id, res[0][2] if res.size() > 0 else ""])
+	ok(int(st.S.savings) == 100 + 120 + 120 + 150 and st.next_id() == "" and homes[0] >= 5, "Act I complete: SAR %d, every reward paid once" % int(st.S.savings))
+	ok(st.record_text().contains("Errand to Al-Habib Press: passed") and st.record_text().contains("SAR 490"), "the learner record shows Act I")
+	# coming home in the middle of a mission: it stops, no penalty
+	res.clear()
+	st.start("m3")
+	go_home.call()
+	ok(res.is_empty() and st.phase == "" and st.M.is_empty(), "home before the end: the mission stops (no result, start again any time)")
