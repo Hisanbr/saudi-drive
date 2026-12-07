@@ -1067,6 +1067,12 @@ def extras(nodes, roads, D):
             if ri % 5 == 2:
                 r["crossings"] = [round(L * 0.6)]
 
+    # M8 (mission 11 "Expect the Unexpected"): road works on Ash Shibsey, westbound (towards Rawdah Park): cones close the
+    # right lane for 120 m, limit 50 around them
+    for r in roads:
+        if r["name"] == "Ash Shibsey":
+            r["works"] = [{"at": 480, "len": 120, "dir": 1}]
+
     from shapely.geometry import LineString
     from shapely.strtree import STRtree
     # ---- places: real names from OSM where there are some, on the nearest street; Al-Habib Press + the palace first

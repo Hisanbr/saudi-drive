@@ -74,17 +74,31 @@ func build(start_s: float) -> void:
 		var n := maxi(1, ceili(travel / step))
 		var inner := lanes >= 2 and turn == "L"
 		var base := pts.size()
+		# M8: road works on this road in our direction close the right lane: one lane left around the cones
+		# M8: a short road (< 66 m) after a left turn, going straight on at its end: stay in the inner lane (moving back right
+		# there would cross the solid lines of the next junction)
+		var stay_in: bool = travel < 66.0 and turn == "S"
+		var wk: Array = []
+		if lanes >= 2:
+			for w in e.get("works", []):
+				if int(w.dir) == dir:
+					var wa := (float(w.s0) - s0) * dir; var wb := (float(w.s1) - s0) * dir
+					if maxf(wa, wb) > 0.0 and minf(wa, wb) < travel:
+						wk.append([minf(wa, wb), maxf(wa, wb)])
 		for k in n + 1:
 			var dist := travel * k / n          # metres travelled along this road
 			var s := s0 + dist * dir
 			var left_to_end := travel - dist
 			var off := right_off
 			# after a turn from the inner lane: back to the right lane 15–35 m in
-			if i > 0 and lanes >= 2 and items[i - 1].has("n") and items[i - 1].n.kind == "junction" and dist < 35.0:
+			if i > 0 and lanes >= 2 and items[i - 1].has("n") and items[i - 1].n.kind == "junction" and (dist < 35.0 or stay_in):
 				var pk: Dictionary = items[i - 1]
 				var t2 := G.wrapA(net.edge_end(e, pk.n).hIn + PI - net.edge_end(pk.from, pk.n).hIn)
 				if t2 < -0.6:
-					off = lerpf(_lane_off(e, 0), right_off, smoothstep(15.0, 35.0, dist))
+					off = _lane_off(e, 0) if stay_in else lerpf(_lane_off(e, 0), right_off, smoothstep(15.0, 35.0, dist))
+			for w in wk:
+				var k_in := smoothstep(float(w[0]) - 70.0, float(w[0]) - 35.0, dist) * (1.0 - smoothstep(float(w[1]) + 15.0, float(w[1]) + 45.0, dist))
+				off = lerpf(off, _lane_off(e, lanes - 2), k_in)
 			if inner:
 				# into the inner lane 85–60 m before the junction (v0.80 fix: from wherever the line already is — after a left
 				# turn it starts in the inner lane; it used to jump straight to the right lane, off the road on wide avenues)
@@ -101,12 +115,16 @@ func build(start_s: float) -> void:
 				# stop 3 m short of the stop line: on a curved road the lane path is a little longer / shorter than the
 				# centre line the crossing is measured on (v0.80)
 				events.append({"s": float(pts[base].s) + at - 6.0, "kind": "cross", "e": e, "cs": cs})
+		for w in wk:
+			for ev in [[float(w[0]) - 95.0, -1], [float(w[0]) - 30.0, 0], [float(w[1]), 1], [float(w[1]) + 50.0, 0]]:
+				events.append({"s": float(pts[base].s) + maxf(float(ev[0]), 0.0), "kind": "ind", "ind": int(ev[1])})
 		if inner:
 			events.append({"s": float(pts[base].s) + maxf(travel - 92.0, 0.0), "kind": "ind", "ind": -1})
 		if i > 0 and lanes >= 2 and items[i - 1].has("n") and items[i - 1].n.kind == "junction":
 			var pk2: Dictionary = items[i - 1]
-			if G.wrapA(net.edge_end(e, pk2.n).hIn + PI - net.edge_end(pk2.from, pk2.n).hIn) < -0.6:
-				events.append({"s": float(pts[base].s) + 6.0, "kind": "ind", "ind": 1})
+			if G.wrapA(net.edge_end(e, pk2.n).hIn + PI - net.edge_end(pk2.from, pk2.n).hIn) < -0.6 and not stay_in:
+				# (after the junction's own "signal off" 10 m in — M8: it used to switch this one off again at once)
+				events.append({"s": float(pts[base].s) + 11.0, "kind": "ind", "ind": 1})
 				events.append({"s": float(pts[base].s) + 40.0, "kind": "ind", "ind": 0})
 		if nxt.is_empty():
 			target_s = float(pts[pts.size() - 1].s)

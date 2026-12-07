@@ -3,15 +3,15 @@
  "units": "metres, km/h, SAR; x = east, y = north; heading 0 = north, clockwise",
  "files": {
   "cars.json": 8731,
-  "rules.json": 7064,
+  "rules.json": 7391,
   "signs.json": 73656,
   "map-jeddah.json": 19958,
-  "map-real.json": 68766,
+  "map-real.json": 68845,
   "places-jeddah.json": 2664,
   "training-route.json": 7224,
   "assets.json": 823,
   "tuning.json": 1426,
-  "missions.json": 12623,
+  "missions.json": 18359,
   "arena.json": 6687
  }
 }

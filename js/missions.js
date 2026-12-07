@@ -3,7 +3,7 @@
    Each mission = legs driven in order. A leg goes to:
      "lesson"  the courtyard lesson lane (smooth start, stop on the line)
      "place"   a map place (id), GPS on unless gps:false; park:"kerb" = park in a marked bay at the kerb, then P
-     "road"    a spot on a road {from, to, at} (node ids of the map, metres from `from`)
+     "road"    a spot on a road {from, to, at} (node ids of the map, metres from `from`); label = the GPS card's name
      "bay"     back home to bay 1 at the learner garage, P (ends the mission)
      "lot"     M6: the mall car park (park: "bay" = nose-in in the yellow bay, "parallel" = the gap at the planter kerb)
    pass: true = a drive-through checkpoint (no need to stop). checks = what the mission watches (see `watch` below).
@@ -13,7 +13,7 @@
    ===================================================================== */
 window.MISSIONS = {
   lesson: { lx: 90, boxY: -55.5, lineY: -96, laneHw: 3.6, smoothAcc: 2.8, hardDec: 6.0, lineOk: 0.75, minKmh: 11 },
-  acts: [{ n: 1, title: "The Guest" }, { n: 2, title: "The Learner" }],
+  acts: [{ n: 1, title: "The Guest" }, { n: 2, title: "The Learner" }, { n: 3, title: "Trusted Driver" }],
   /* M6: what a mission watches (its `checks`): box = no stopping inside a junction (going straight, light red for you);
      sig30 = turn signal on 30 m before every turn; gap2 = 2-second gap to the car ahead (share of following time);
      slowleft = the slow car holding up your lane (owner's lesson); peds = people crossing who must be let across;
@@ -23,7 +23,25 @@ window.MISSIONS = {
     gapS: 2.0, gapShare: 0.9, gapMinSecs: 15, gapLook: 60, tailS: 1.0, tailSecs: 3.0, busy: 1.6,
     slow: { kmh: 35, ahead: 45, minLeft: 260, askSecs: 1.0, moveAfter: 1.5, giveUp: 40, endSecs: 80 },
     ped: { walk: 1.3, gap: 1.4, look: 4.0 },
-    park: { maxMoves: 3, maxAng: 6, near: 14 }
+    park: { maxMoves: 3, maxAng: 6, near: 14 },
+    /* M8 (Act III):
+       merge    every lane change on Makkah Road / the Desert Highway is judged: the car behind in the new lane must be
+                ≥ gapS seconds away (its speed × gapS, at least minGap m) -> else mistake "cutin". On the way out a slow
+                truck waits in the right lane (`truck`) with faster cars coming up in the left lane (`stream`: [metres
+                behind you, km/h]) — overtake it only through a real gap.
+       overtake the Desert Highway: a slow truck in the right lane; pass it on the LEFT, then back to the right lane
+                within backSecs (the rules fine passing on the right and "keep right" dawdling).
+       brake    a car ahead brakes hard to a stop (leg `leg`): put `ahead` m in front of you at `kmh`; it brakes when you
+                are within max(trig m, your speed × trigS s); stands `wait` s, then drives on. Hitting it = accident.
+       pullout  a parked car pulls out from the kerb of a town street (the parking strip) in front of you: parked `ahead` m in front; it pulls out
+                when you will reach it in `trigS` s (at least trig m). Hitting it = accident.
+       lights   from dusk on: headlights on whenever you drive faster than kmh (secs s grace) -> mistake "lightsoff";
+                high beam counted on dark roads (the rules give "highbeam" for dazzling oncoming cars). */
+    merge: { gapS: 2.0, minGap: 8, truck: { kmh: 70, ahead: 110, minS: 300, minLeft: 900 }, stream: [[60, 100], [140, 100]] },
+    overtake: { kmh: 80, ahead: 170, minS: 1500, minLeft: 3000, backSecs: 30 },
+    brake: { after: 40, kmh: 40, ahead: 110, trig: 24, trigS: 1.8, wait: 3.0, minLeft: 220 },
+    pullout: { ahead: 60, trig: 24, trigS: 2.2, kerb: -0.5, v0: 0.55, minLeft: 110 },
+    lights: { kmh: 10, secs: 4.0 }
   },
   /* M6: Al Basateen Mall's car park (mission 8) — on the place's road, right side of the driving direction.
      Local frame like the press: x = metres right of the kerb, y = metres ahead along the road from `at`. */
@@ -40,14 +58,15 @@ window.MISSIONS = {
        from inside, no missions) until the courtyard exercise `lesson` is passed. Courtyard practice stays open.
      keys: the learner garage. `car` = the car's key; `after` = what earns it ("" = yours from the start, "act1" / "act2" =
        every mission of that act passed). Your car stands in bay 1; the others stand in bays 2, 3, … to look at. */
-  record: { roads: { city: "City streets", avenue: "Avenues", avenue3: "Avenues", freeway: "Highways", rural: "Highways" }, lastN: 10,
+  record: { roads: { city: "City streets", avenue: "Avenues", avenue3: "Avenues", freeway: "Highways", highway: "Highways", rural: "Highways" }, lastN: 10,
             /* habits: good = the game's good-job keys, bad = fine + mistake keys of the same habit */
             checks: [
               { id: "speed", title: "Speed", good: ["slowdown"], bad: ["speed", "overlimit", "bump", "minspeed"] },
               { id: "signals", title: "Signals", good: ["turnsig", "ringsig", "lanesig"], bad: ["signal", "latesignal", "nosigstop"] },
               { id: "stops", title: "Stops, lights, giving way", good: ["stop"], bad: ["stop", "redlight", "amber", "giveway", "ringway", "blockbox", "pedestrian"] },
               { id: "lanes", title: "Lanes", good: ["keepright"], bad: ["wronglane", "solidlane", "keepright", "keepright2", "rightpass", "wrongway", "overtake", "shoulder", "noentry", "noturn", "uturn"] },
-              { id: "distance", title: "Keeping distance", good: [], bad: ["tailgate", "tap", "accident"] } ] },
+              { id: "distance", title: "Keeping distance", good: [], bad: ["tailgate", "tap", "accident", "cutin"] },
+              { id: "lights", title: "Lights", good: [], bad: ["lightsoff", "highbeam"] } ] },
   relief: { back: 0.5, default: "start",
             lesson: { redlight: "light", stop: "light", noturn: "light", uturn: "light",
                       pedestrian: "zebra", horn: "zebra", nostop: "zebra",
@@ -115,6 +134,28 @@ window.MISSIONS = {
              { id: "family", from: "o120", to_node: "o27", at: 70, n: 2, title: "A father and child", text: "A father and his child cross the avenue. Wait until they are safely across." }],
       skill: "People crossing, mosques at prayer time, patience",
       brief: "To the mosque on Nahdat Alruqi at prayer time, and back.\n\nPeople cross where they are, not only at zebras: near shops, mosques and schools expect them. When someone is crossing or waiting to cross in front of you, slow down and STOP. Wait until they are fully across your side and clear of your path.\n\nTo pass: no fine — never drive past someone who is crossing in front of you.",
-      legs: [{ to: "place", place: "mosque1" }, { to: "bay" }] }
+      legs: [{ to: "place", place: "mosque1" }, { to: "bay" }] },
+    // ---------------- Act III · Trusted Driver (M8)
+    { id: "m10", act: 3, n: 10, title: "The Open Road", reward: 200, failMistakes: ["minspeed", "cutin", "tailgate"], checks: ["merge"], traffic: true,
+      skill: "Makkah Road: joining fast traffic, lane changes through a real gap, minimum speed",
+      brief: "Out of the city on Makkah Road, to the Highway roundabout and back.\n\nKeep RIGHT. The blue circle means a MINIMUM speed: stay at 60 km/h or more in that stretch.\n\nA slow truck will be in front of you, and faster cars come up in the left lane. Before you pull out: mirror, signal, and wait for a real gap — the car behind in that lane must be at least 2 seconds away. If it isn't, stay behind the truck: patience is never a mistake.\n\nTo pass: no fine, never cut in close, never too slow in the minimum-speed zone, no tailgating.",
+      legs: [{ to: "road", from: "o163", to_node: "hw_ring", at: 1700, pass: true, label: "Makkah Road · Highway roundabout" }, { to: "bay" }] },
+    { id: "m11", act: 3, n: 11, title: "Expect the Unexpected", reward: 200, failMistakes: ["accident", "tap", "cone", "tailgate"], checks: ["brake", "pullout"],
+      events: { brake: 0, pullout: 1 },
+      skill: "Road works, a car pulling out, sudden braking ahead",
+      brief: "To Rawdah Park on Ash Shibsey, then through the town streets to Kayyal Mosque on Al Kayyal Street, and home. Things will happen that you can't plan for.\n\n• Road works on Ash Shibsey: the right lane is closed by cones and the limit drops to 50. Signal, move left early, slow down.\n• Someone ahead may brake hard without warning: your 2-second gap is your safety.\n• A parked car may pull out in front of you: watch parked cars, cover the brake.\n\nAn emergency stop is NOT a fault — a crash is.\n\nTo pass: no fine, no touch, no cone.",
+      legs: [{ to: "place", place: "park1" }, { to: "place", place: "mosque2" }, { to: "bay" }] },
+    { id: "m12", act: 3, n: 12, title: "Night Drive", reward: 200, failMistakes: ["lightsoff", "highbeam"], checks: ["lights"], traffic: true, time: "sunset",
+      skill: "Headlights at dusk, high beam manners",
+      brief: "The sun is going down. Drive to the Coffee Bean on Prince Saud Al Faisal Street, then out onto dark Makkah Road, and home.\n\nHeadlights ON as soon as it gets dusky — before night falls, not after. On a dark road with nobody ahead, use the HIGH beam; DIP it the moment a car comes towards you or you follow someone closely.\n\nTo pass: no fine, lights on the whole drive, never dazzle anyone.",
+      legs: [{ to: "place", place: "cafe1" }, { to: "road", from: "o163", to_node: "hw_ring", at: 1300, pass: true, time: "night", label: "Makkah Road" }, { to: "bay" }] },
+    { id: "m13", act: 3, n: 13, title: "Desert Highway", reward: 220, failMistakes: ["keepright", "tailgate", "minspeed", "cutin"], checks: ["merge", "overtake"], traffic: true,
+      skill: "Overtaking on the left, keep right, 120–140 zones",
+      brief: "The long one: the Desert Highway to the Desert turnaround, 12 km into the sand, and back.\n\nThe limit steps up 100 → 120 → 140 → no limit, and down again one step at a time: watch every sign. KEEP RIGHT unless you are overtaking. To overtake: mirror, signal left, wait for a 2-second gap behind, pass on the LEFT, then signal right and come back to the right lane. NEVER pass on the right.\n\nTo pass: no fine, no cut-ins, back to the right lane after every overtake.",
+      legs: [{ to: "road", from: "hw_ring", to_node: "hw_end", at: 11600, pass: true, label: "Desert turnaround" }, { to: "bay" }] },
+    { id: "m14", act: 3, n: 14, title: "On Your Own", reward: 250, quiet: true, maxMistakes: 2,
+      skill: "Your own route to 3 places, no GPS, no hints",
+      brief: "No GPS, no hints. Three errands, then home:\n\n1. Kayyal Mosque on Al Kayyal Street\n2. Edmark Intl on Ali Al Harithi\n3. Albaik on Nahdat At Talif\n\nPlan your way on the map (they are marked there), stop at each one, then drive home and park in bay 1.\n\nTo pass: no fine and at most 2 mistakes.",
+      legs: [{ to: "place", place: "mosque2", gps: false }, { to: "place", place: "market1", gps: false }, { to: "place", place: "food1", gps: false }, { to: "bay", gps: false }] }
   ]
 };

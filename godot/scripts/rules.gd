@@ -510,7 +510,11 @@ func _network(dt: float, kmh: float) -> void:
 		for e in Gn.edges:
 			var hi: float = net.edge_end(e, Gn).hIn
 			var f := G.F(hi + PI); var rr := G.RT(hi)
-			if dx * f.x + dy * f.y > Net.RING.Ro - 1.0 and absf(dx * rr.x + dy * rr.y) < float(Gn.hw) + 1.0:
+			var al := dx * f.x + dy * f.y
+			# M8: a road wider than the ring (the 4-lane Desert Highway) meets it in a wide mouth: its outer lanes join the
+			# ring there, so that corner is road too (a car waiting there to enter was fined for "the shoulder")
+			var wide_mouth: bool = float(e.hw) > Net.RING.Ro - 2.0 and al > 2.0 and r < float(e.hw) + 3.0
+			if (al > Net.RING.Ro - 1.0 or wide_mouth) and absf(dx * rr.x + dy * rr.y) < float(Gn.hw) + 1.0:
 				corridor = true
 		T.shoulder = (T.shoulder + dt) if (not corridor and r > Net.RING.Ro + 0.55) else 0.0
 		if T.shoulder > 0.7:

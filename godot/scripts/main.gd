@@ -4,7 +4,7 @@ extends Node3D
 ## The loop runs like the web game's v0.35: each frame n = ceil(frameDt / STEP) equal physics steps (each <= 1/90 s),
 ## so every frame shows the true state (no judder).
 
-const BUILD := "g13-a"
+const BUILD := "g14-a"
 const STEP := 1.0 / 90.0
 const QUALITY := [   # 3D picture height in pixels (the screen's own size at most), fog / view distance, sun shadows (PC only)
 	{"name": "high", "h": 1080, "fog": 700.0, "shadow": true, "sd": 90.0},
@@ -242,7 +242,7 @@ func _make_traffic() -> void:
 	tview = TrafficView.new(); tview.name = "Traffic"; add_child(tview)
 	if traffic.on:
 		tview.setup(traffic)
-	tview.set_time(G.SET.get("time", "day"))
+	tview.set_time(time_override if time_override != "" else str(G.SET.get("time", "day")))
 
 func _on_honk(x: float, y: float, kind: String) -> void:
 	var dd := Vector2(x - drive.sim.x, y - drive.sim.y).length()
@@ -383,7 +383,7 @@ func _visuals(delta: float) -> void:
 		snd.play("tick" if bl else "tock", -8.0)
 	blink = bl
 	var eff_beam := 2 if ctl.hold("flash") else beam
-	car.update_visual(sim, delta if state == "play" else 0.0, eff_beam, (ind == -1 or haz) and blink, (ind == 1 or haz) and blink, atmos.time == "night")
+	car.update_visual(sim, delta if state == "play" else 0.0, eff_beam, (ind == -1 or haz) and blink, (ind == 1 or haz) and blink, atmos.time != "day")
 	_camera(delta)
 	atmos.follow(car.global_position + Vector3(0, 0, 0))
 	var cabin: bool = G.SET.get("cam", "chase") != "chase"
@@ -746,8 +746,10 @@ func _fps(delta: float) -> void:
 		ui.set_fps(G.SET.get("fps", false) and state == "play", "%d fps · slowest %d ms · %s %dp · %d draws" % [fps_info.fps, fps_info.slowest, QUALITY[q_level].name, roundi(ws.y * render_scale()), draws])
 
 # ---------------------------------------------------------------- time, tilt, vibration
+var time_override := ""   # M8: a mission's time of day (Night Drive), "" = the player's setting
+
 func _apply_time() -> void:
-	var t: String = G.SET.get("time", "day")
+	var t: String = time_override if time_override != "" else str(G.SET.get("time", "day"))
 	atmos.set_time(t)
 	world.set_night(t == "night")
 	CarFX.set_time(t)
@@ -1172,8 +1174,9 @@ func _route_from() -> Dictionary:
 	return {"e": c.e, "dir": c.dir, "s": c.s}
 
 func _on_map_go(tgt: Dictionary, label: String) -> void:
-	if in_story and story and story.phase == "m4_back":   # M3: mission 4 — no GPS on the way back
-		ui.toast("No GPS on the way back — find your own way to the palace.", 3.0, "hint")
+	if in_story and story and story.phase in ["go", "home"] and not bool(story.leg().get("gps", true)):
+		# a no-GPS leg (missions 4, 8, 14): read the map, but the GPS stays off
+		ui.toast("No GPS on this part of the mission — read the map and find your own way.", 3.5, "hint")
 		ui.mapper.visible = false; state = "play"
 		return
 	var from := _route_from()
@@ -1353,6 +1356,9 @@ func _story_setup() -> void:
 		if route.go(from, t, lbl):
 			_route_built(from)
 	story.route_off = func() -> void: _route_clear()
+	story.set_time = func(t: String) -> void:
+		time_override = t
+		_apply_time()
 	story.note.connect(func(kind: String, title: String, text: String) -> void:
 		ui.card(kind, title, text, null, 6.0)
 		snd.play("good" if kind == "good" else "stalk", -8.0))

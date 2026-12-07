@@ -301,6 +301,55 @@ func _ready() -> void:
 			await get_tree().process_frame
 		await _shot("m7-10-gate-held")
 		get_tree().quit(); return
+	if args.has("act3"):
+		# M8: Act III — road works on Ash Shibsey, the truck on Makkah Road (mission 10), dusk + night (mission 12)
+		main._story_start()
+		for i in 10:
+			await get_tree().process_frame
+		var st: Story = main.story
+		st.desk(); main.sui.close_card()
+		for m in ["m1", "m2", "m3", "m4", "m5", "m6", "m7", "m8", "m9"]:
+			st.S.m[m] = {"pass": true, "tries": 1, "paid": true}
+		main._go_outside(main.world.palace.L(31, -40.5), -0.55)
+		main._seat()
+		main.sui.close_card()
+		G.SET.cam = "chase"
+		var dd = main.drive
+		dd.sim.ready_to_drive(); dd.sim.select_gear("D", true); main.belt = true
+		var ash: Dictionary = main.net.edges.filter(func(e): return str(e.name) == "Ash Shibsey" and not (e.works as Array).is_empty())[0]
+		dd.place(ash, float(ash.works[0].s0) - 60.0, Traffic.lane_off(ash, 0), 1, 0.0)
+		for i in 40:
+			await get_tree().process_frame
+		await _shot("act3-1-works")
+		var mk: Dictionary = main.net.edges.filter(func(e): return str(e.name) == "Makkah Road")[0]
+		st.start("m10")
+		dd.place(mk, 700.0, Traffic.lane_off(mk, 0), 1, 70.0)
+		for i in 50:
+			dd.sim.v = 70.0 / 3.6
+			await get_tree().process_frame
+		await _shot("act3-2-truck")
+		st.time_to("sunset"); main.beam = 1
+		for i in 30:
+			dd.sim.v = 70.0 / 3.6
+			await get_tree().process_frame
+		await _shot("act3-3-dusk")
+		st.time_to("night"); main.beam = 2
+		for i in 30:
+			dd.sim.v = 70.0 / 3.6
+			await get_tree().process_frame
+		await _shot("act3-4-night-highbeam")
+		st.M = {}; st.phase = ""; st.watch.stop()
+		for i in 10:
+			await get_tree().process_frame
+		main._story_start()
+		for i in 10:
+			await get_tree().process_frame
+		var r := st.desk()
+		main.sui.show_card(str(r.title), str(r.text), [["Close", func(): pass]])
+		for i in 10:
+			await get_tree().process_frame
+		await _shot("act3-5-desk")
+		get_tree().quit(); return
 	if args.has("act2"):
 		# M6: Act II — the mall car park (aerial, from the avenue, parked in the yellow bay), people crossing at the mosque
 		main._story_start()

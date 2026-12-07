@@ -9,6 +9,13 @@ class_name MissionWatch
 ##   peds     people who cross in front of you (shops, the mosque at prayer time): stop and let them across.
 ##            Driving past someone crossing in front of you = fine "pedestrian"
 ##   park     the mall car park (legs "lot"): moves / touches are counted by the story
+## M8 (Act III):
+##   merge    every lane change on Makkah Road / the Desert Highway: the car behind in the new lane must be 2 s away
+##            -> else mistake "cutin". On the way out: a slow truck in the right lane, faster cars coming up on the left
+##   overtake the Desert Highway: a slow truck to pass on the LEFT, then back to the right lane
+##   brake    a car ahead brakes hard to a stop (emergency stop is fine, touching it is an accident)
+##   pullout  a parked car pulls out from the kerb in front of you
+##   lights   headlights on from dusk; high beam on dark roads counted (the rules fine dazzling: "highbeam")
 ## Pure logic: the game draws the walkers from `walkers()`; the traffic and the autopilot stop for `d.mission_peds`.
 
 signal note(kind: String, title: String, text: String)
@@ -35,7 +42,9 @@ func begin(m: Dictionary) -> void:
 	M = m; on = true
 	checks = m.get("checks", [])
 	X = {"box_t": 0.0, "box_n": {}, "sig_dir": 0, "sig_m": 0.0, "sig_in": {}, "node": {}, "late": 0, "turns": 0,
-		"gap_ok": 0.0, "gap_bad": 0.0, "tail_t": 0.0, "slow": {"state": "wait"}, "peds": [], "ped_fined": 0, "ped_waited": 0}
+		"gap_ok": 0.0, "gap_bad": 0.0, "tail_t": 0.0, "slow": {"state": "wait"}, "peds": [], "ped_fined": 0, "ped_waited": 0,
+		"mg": {"truck": false, "li": -1, "e": {}, "dir": 0, "ok": 0, "bad": 0}, "ov": {"state": "wait"}, "bk": {"state": "wait"},
+		"po": {"state": "wait"}, "lt": {"t": 0.0, "dark": 0.0, "hb": 0.0, "bad": false}}
 	lines_good = []
 	d.mission_peds = []
 	if has("gap2") and d.traffic != null:
@@ -67,6 +76,13 @@ func stop() -> void:
 		sl.car.v0 = 0.85
 	if d:
 		d.mission_peds = []
+	for k in ["ov", "bk", "po"]:   # M8: mission cars go back to normal driving
+		var ev: Dictionary = X.get(k, {})
+		if ev.has("car") and ev.car != null:
+			ev.car.v0 = 0.85
+			ev.car.vmax = 0.0
+			ev.car.parked = false
+	st.time_to("")
 
 ## at the end: {ok, lines} (lines start with ✓ / ✗ / "To improve")
 func finish() -> Dictionary:
@@ -100,6 +116,45 @@ func finish() -> Dictionary:
 		var met: Array = X.peds.filter(func(p): return p.state != "wait")
 		if not met.is_empty() and int(X.ped_fined) == 0:
 			lines.append("✓ You let everyone cross (%d time%s)." % [met.size(), "" if met.size() == 1 else "s"])
+	if has("merge"):
+		var mg: Dictionary = X.mg
+		if int(mg.bad) > 0:
+			lines.append("✗ Cut in close %d time%s: wait until the car behind in that lane is 2 seconds away." % [int(mg.bad), "" if int(mg.bad) == 1 else "s"])
+		elif int(mg.ok) > 0:
+			lines.append("✓ %d lane change%s at speed, every one through a safe gap." % [int(mg.ok), "" if int(mg.ok) == 1 else "s"])
+		else:
+			lines.append("✓ You kept your lane on the open road (no lane change needed).")
+	if has("overtake"):
+		var ov: Dictionary = X.ov
+		match str(ov.state):
+			"done":
+				if bool(ov.get("passed", false)) and bool(ov.get("back", false)):
+					lines.append("✓ Overtook the truck on the left and came back to the right lane.")
+				elif bool(ov.get("passed", false)):
+					lines.append("To improve: after overtaking, signal right and come back to the right lane.")
+				else:
+					lines.append("✓ You stayed patiently behind the truck. (Overtake on the left when the left lane is clear.)")
+			"wait":
+				lines.append("The slow truck didn't meet you this time.")
+			_:
+				lines.append("✓ You stayed patiently behind the truck.")
+	if has("brake"):
+		var bk: Dictionary = X.bk
+		if str(bk.state) in ["braking", "done"] and not bool(bk.get("hit", false)):
+			lines.append("✓ The car ahead braked hard: you stopped in time%s." % (" (an emergency stop is never a fault)" if bool(bk.get("hard", false)) else ""))
+	if has("pullout"):
+		var po: Dictionary = X.po
+		if str(po.state) in ["out", "done"] and not bool(po.get("hit", false)):
+			lines.append("✓ A car pulled out in front of you: you let it in safely.")
+	if has("lights"):
+		var lt: Dictionary = X.lt
+		if not bool(lt.bad):
+			lines.append("✓ Headlights on from dusk to the end of the drive.")
+		if float(lt.dark) > 20.0:
+			if float(lt.hb) > 5.0:
+				lines.append("✓ High beam used on the dark road (%d s)." % roundi(float(lt.hb)))
+			else:
+				lines.append("To improve: on a dark road with nobody ahead or coming, switch to the high beam — dip it for others.")
 	return {"ok": ok, "lines": lines}
 
 # ---------------------------------------------------------------- every frame while a mission runs
@@ -135,6 +190,16 @@ func tick(dt: float) -> void:
 		_slow(dt)
 	if has("peds"):
 		_peds(dt)
+	if has("merge"):
+		_merge(dt)
+	if has("overtake"):
+		_overtake(dt)
+	if has("brake") and int(M.get("events", {}).get("brake", -1)) == int(st.M.get("leg", -9)):
+		_brake(dt)
+	if has("pullout") and int(M.get("events", {}).get("pullout", -1)) == int(st.M.get("leg", -9)):
+		_pullout(dt)
+	if has("lights"):
+		_lights(dt)
 
 func _turn_done(si: Dictionary, to: Dictionary) -> void:
 	var n: Dictionary = si.n
@@ -381,3 +446,229 @@ func _peds(dt: float) -> void:
 					if bool(ev.waited) and not bool(ev.fined):
 						note.emit("good", "Thank you ✓", "You let them cross.")
 	d.mission_peds = on_road
+
+# ---------------------------------------------------------------- M8: Act III
+## your lane (from the right: 0 = right lane) on a multi-lane road, -1 while changing / on a node
+func _my_kr() -> int:
+	var NP: Dictionary = d.rules.NP
+	if not NP.node.is_empty() or int(NP.get("li", -1)) < 0:
+		return -1
+	return int(NP.lanes) - 1 - int(NP.li)
+
+## metres ahead of you along your road (+ = in front), lateral metres (+ = right)
+func _rel(c) -> Vector2:
+	var rel := Vector2(c.x, c.y) - Vector2(d.sim.x, d.sim.y)
+	return Vector2(rel.dot(G.F(d.sim.a)), rel.dot(G.RT(d.sim.a)))
+
+## the road you are on, going away from your start (for the out-bound events): {e, dir, s, left}
+func _on_road() -> Dictionary:
+	var NP: Dictionary = d.rules.NP
+	if NP.e.is_empty() or not NP.node.is_empty():
+		return {}
+	var e: Dictionary = NP.e
+	var dir := int(NP.dir)
+	var s := float(NP.s)
+	return {"e": e, "dir": dir, "s": s, "left": (float(e.len) - s) if dir > 0 else s, "done": s if dir > 0 else float(e.len) - s}
+
+## a car put on your road `ahead` metres in front of you (negative = behind), in lane kr (from the right)
+func _put(o: Dictionary, ahead: float, kr: float, kmh: float, look := "sedan"):
+	var tf: Traffic = d.traffic
+	if tf == null:
+		return null
+	var s_car := clampf(float(o.s) + ahead * int(o.dir), 1.0, float(o.e.len) - 1.0)
+	var c = tf.put(o.e, s_car, int(o.dir), maxi(roundi(kr), 0), kmh, "normal", look)
+	c.kf = kr
+	c.parked = kr < -0.01
+	c.v0 = 1.0
+	c.vmax = kmh / 3.6   # (its own steady speed, whatever the limit does)
+	return c
+
+func _merge(dt: float) -> void:
+	var mg: Dictionary = X.mg
+	var W2: Dictionary = W.get("merge", {})
+	var NP: Dictionary = d.rules.NP
+	var o := _on_road()
+	var fast: bool = not o.is_empty() and str(o.e.type) in ["highway", "freeway"]
+	# the set piece: a slow truck in the right lane, faster cars coming up behind in the left lane (once, on the way out)
+	var T: Dictionary = W2.get("truck", {})
+	if fast and str(o.e.type) == "highway" and not has("overtake") and not bool(mg.truck) and st.phase == "go" and d.traffic != null and int(o.e.lanes) >= 2 \
+			and float(o.done) > float(T.get("minS", 300)) and float(o.left) > float(T.get("minLeft", 900)):
+		mg.truck = true
+		var tk = _put(o, float(T.get("ahead", 110)), 0.0, float(T.get("kmh", 70)), "pickup")
+		if tk:
+			tk.color = Color(0.88, 0.86, 0.8)
+		for sc in W2.get("stream", []):
+			var cc = _put(o, -float(sc[0]), 1.0, float(sc[1]))
+		note.emit("hint", "A slow truck ahead", "Faster cars are coming up in the left lane. To overtake: mirror, signal left and wait until the car behind in that lane is at least 2 seconds away. Or stay behind — patience is never a mistake.")
+	# every lane change on the fast road is judged by the gap behind in the new lane
+	var kr := _my_kr()
+	if not fast or kr < 0:
+		if not fast:
+			mg.li = -1
+		return
+	if int(mg.li) >= 0 and is_same(mg.e, o.e) and int(mg.dir) == int(o.dir) and kr != int(mg.li):
+		var v := absf(d.sim.v)
+		var worst := 999.0
+		var bad := false
+		if d.traffic:
+			for c in d.traffic.cars:
+				if not c.active or c.mode != "edge" or not is_same(c.e, o.e) or c.dir != int(o.dir) or absf(c.kf - kr) > 0.6:
+					continue
+				var behind: float = (float(o.s) - c.s) * int(o.dir) - (c.len + float(d.sim.C.get("len", 4.8))) * 0.5
+				if behind < -2.0 or behind > 200.0:
+					continue
+				var need: float = maxf(float(W2.get("minGap", 8)), c.v * float(W2.get("gapS", 2.0))) if c.v > v - 2.0 else float(W2.get("minGap", 8))
+				worst = minf(worst, behind)
+				if behind < need:
+					bad = true
+		if bad:
+			mg.bad = int(mg.bad) + 1
+			d.rules.mistake("cutin", {"once": "ci%d" % int(d.rules.RUN.t), "en": "Cut in too close (the car behind was %d m away)" % maxi(roundi(worst), 0)})
+		else:
+			mg.ok = int(mg.ok) + 1
+	mg.li = kr; mg.e = o.e; mg.dir = int(o.dir)
+
+func _overtake(dt: float) -> void:
+	var ov: Dictionary = X.ov
+	var W2: Dictionary = W.get("overtake", {})
+	if str(ov.state) == "wait":
+		var o := _on_road()
+		if o.is_empty() or str(o.e.type) != "freeway" or st.phase != "go" or d.traffic == null:
+			return
+		if float(o.done) < float(W2.get("minS", 1500)) or float(o.left) < float(W2.get("minLeft", 3000)):
+			return
+		var c = _put(o, float(W2.get("ahead", 170)), 0.0, float(W2.get("kmh", 80)), "pickup")
+		if c == null:
+			return
+		c.color = Color(0.9, 0.88, 0.82)
+		c.slow = true   # (keeps the right lane: never overtakes, never drifts)
+		X.ov = {"state": "on", "car": c, "t": 0.0, "passed": false, "back": false, "pass_t": -1.0, "prev_al": 99.0}
+		note.emit("hint", "A slow truck", "Overtake on the LEFT: mirror, signal left, wait for a 2-second gap behind, pass, then signal right and come back to the right lane.")
+		return
+	if str(ov.state) == "done":
+		# on the way back the truck has done its job: it turns off out of sight (it would lead you all the way home)
+		var c0 = ov.get("car")
+		if c0 != null and c0.active and st.phase == "home" and d.traffic and not d.traffic.in_view(Vector2(c0.x, c0.y)):
+			c0.active = false
+		return
+	if str(ov.state) != "on":
+		return
+	var c = ov.car
+	ov.t = float(ov.t) + dt
+	if not c.active:
+		ov.state = "done"; return
+	var r := _rel(c)
+	var prev := float(ov.prev_al)
+	if prev > 1.0 and r.x <= 1.0 and absf(d.sim.v) > c.v + 0.5 and r.y > 1.6:
+		ov.passed = true; ov.pass_t = float(ov.t)   # it is on your RIGHT: you passed on the left
+	ov.prev_al = r.x
+	if bool(ov.passed) and not bool(ov.back) and _my_kr() == 0 and r.x < -8.0:
+		ov.back = true
+		note.emit("good", "Back to the right lane ✓", "That is how to overtake: left to pass, right to drive.")
+	if bool(ov.passed) and not bool(ov.back) and float(ov.t) - float(ov.pass_t) > float(W2.get("backSecs", 30)):
+		ov.state = "done"
+	if (bool(ov.back)) or r.x < -150.0 or r.x > 400.0 or float(ov.t) > 400.0 or st.phase == "home":
+		ov.state = "done"
+
+func _brake(dt: float) -> void:
+	var bk: Dictionary = X.bk
+	var W2: Dictionary = W.get("brake", {})
+	var v := absf(d.sim.v)
+	match str(bk.state):
+		"wait":
+			X.bk_t = float(X.get("bk_t", 0.0)) + dt
+			var o := _on_road()
+			if float(X.bk_t) < float(W2.get("after", 40)) or o.is_empty() or st.phase != "go" or d.traffic == null:
+				return
+			if not str(o.e.type) in ["city", "avenue", "avenue3"] or float(o.left) < float(W2.get("minLeft", 220)) or v < 6.0:
+				return
+			var kr := maxi(_my_kr(), 0)
+			if int(o.e.lanes) < 2:
+				kr = 0
+			if int(d.rules.NP.get("li", -1)) < 0 and int(o.e.lanes) >= 2:
+				return
+			var c = _put(o, float(W2.get("ahead", 110)), float(kr), float(W2.get("kmh", 40)))
+			if c == null:
+				return
+			c.color = Color(0.72, 0.1, 0.1)
+			X.bk = {"state": "lead", "car": c, "t": 0.0, "hit": false, "hard": false}
+		"lead":
+			var c = bk.car
+			bk.t = float(bk.t) + dt
+			if not c.active or float(bk.t) > 90.0:
+				bk.state = "done"; return
+			var r := _rel(c)
+			if absf(r.y) < 2.0 and r.x > 0.0 and r.x < maxf(float(W2.get("trig", 24)), v * float(W2.get("trigS", 1.8))) + c.len * 0.5:
+				c.v0 = 0.0   # brakes as hard as it can (Traffic clamps at −8 m/s²)
+				bk.state = "braking"; bk.t = 0.0
+				note.emit("mistake", "Sudden braking ahead!", "The car in front stops hard. Brake firmly — an emergency stop is not a fault.")
+		"braking":
+			var c = bk.car
+			bk.t = float(bk.t) + dt
+			var vv := absf(d.sim.v)
+			if dt > 0.0 and (float(bk.get("pv", vv)) - vv) / dt > 5.0:
+				bk.hard = true
+			bk.pv = vv
+			var r := _rel(c)
+			if absf(r.y) < 2.2 and r.x > 0.0 and r.x - c.len * 0.5 - float(d.sim.C.get("len", 4.8)) * 0.5 < 0.4:
+				bk.hit = true
+			if float(bk.t) > float(W2.get("wait", 3.0)) + 2.0:
+				c.v0 = 0.85; c.vmax = 0.0
+				bk.state = "done"
+
+func _pullout(dt: float) -> void:
+	var po: Dictionary = X.po
+	var W2: Dictionary = W.get("pullout", {})
+	var v := absf(d.sim.v)
+	match str(po.state):
+		"wait":
+			var o := _on_road()
+			if o.is_empty() or st.phase not in ["go", "home"] or d.traffic == null or v < 5.0:
+				return
+			if str(o.e.type) != "city" or float(o.left) < float(W2.get("minLeft", 110)) or float(o.done) < 15.0:
+				return
+			var kerb := float(W2.get("kerb", -0.4))
+			var c = _put(o, float(W2.get("ahead", 75)), kerb, 0.0)
+			if c == null:
+				return
+			c.v = 0.0; c.v0 = 0.0
+			c.color = Color(0.2, 0.32, 0.55)
+			X.po = {"state": "parked", "car": c, "t": 0.0, "hit": false}
+		"parked":
+			var c = po.car
+			po.t = float(po.t) + dt
+			if not c.active or float(po.t) > 60.0:
+				po.state = "done"; return
+			var r := _rel(c)
+			if r.x < 0.0:
+				po.state = "done"; return   # you passed before it moved (stopped / slow) — nothing happens
+			if r.x < maxf(float(W2.get("trig", 24)), v * float(W2.get("trigS", 2.2))) + c.len * 0.5:
+				c.kr = 0; c.parked = false; c.v0 = float(W2.get("v0", 0.55)); c.vmax = 0.0
+				po.state = "out"; po.t = 0.0
+				note.emit("mistake", "A car pulls out!", "A parked car pulls out in front of you without looking. Brake and let it in.")
+		"out":
+			var c = po.car
+			po.t = float(po.t) + dt
+			var r := _rel(c)
+			if absf(r.y) < 2.2 and r.x > 0.0 and r.x - c.len * 0.5 - float(d.sim.C.get("len", 4.8)) * 0.5 < 0.4:
+				po.hit = true
+			if float(po.t) > 12.0 or r.x < -10.0:
+				po.state = "done"; c.v0 = 0.85
+
+func _lights(dt: float) -> void:
+	var lt: Dictionary = X.lt
+	var W2: Dictionary = W.get("lights", {})
+	var dusk: bool = st.time_now in ["sunset", "night"]
+	var kmh := absf(d.sim.v) * 3.6
+	var beam := int(d.rules.C.get("beam", 0))
+	if not dusk:
+		return
+	lt.t = (float(lt.t) + dt) if (beam == 0 and kmh > float(W2.get("kmh", 10))) else 0.0
+	if float(lt.t) > float(W2.get("secs", 4.0)) and not bool(lt.bad):
+		lt.bad = true
+		if st.time_now == "sunset":   # (at night the rules give "lightsoff" themselves)
+			d.rules.mistake("lightsoff", {"once": "mlo", "en": "No headlights at dusk"})
+	if st.time_now == "night" and kmh > 40.0 and str(d.rules.NP.get("e", {}).get("type", "")) in ["highway", "freeway", "rural"]:
+		lt.dark = float(lt.dark) + dt
+		if beam == 2:
+			lt.hb = float(lt.hb) + dt

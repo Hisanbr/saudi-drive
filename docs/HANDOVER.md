@@ -2,9 +2,44 @@
 
 > ## ROAD TO v1.0 (owner approved 4 Dec 2026, **standing approval** for all steps: push to main, Android builds, doc updates, OSM file + Drive sounds when needed)
 > New chat: say **"Continue Rukhsa"** → read this box and AI_HANDOVER.md, then **do NOT start working**: give the owner a short status + the plan for the next step and **wait** — the owner discusses first and then says when to start (owner rule, 4 Dec 2026).
-> **CHAT SERIAL (owner, 7 Dec 2026): number every "Continue Rukhsah" chat. Last used: #02 (M7). The next chat is #03 —
-> put "Rukhsah #03" at the top of its first reply (Claude can't rename chats; the owner renames them).**
-> **NEXT CHAT START HERE (7 Dec 2026 evening, chat #02): M7 DONE = build g13-a (content patch over base 10). The owner said
+> **CHAT SERIAL (owner, 7 Dec 2026): number every "Continue Rukhsah" chat. Last used: #03 (M8). The next chat is #04 —
+> put "Rukhsah #04" at the top of its first reply (Claude can't rename chats; the owner renames them).**
+> **NEXT CHAT START HERE (7 Dec 2026 night, chat #03): M8 DONE = build g14-a (content patch over base 10) = Act III,
+> missions 10–14. The owner's Acts I–II phone notes have still not arrived — they ride along with M9. Next = M9 (theory
+> test + Act IV + licence application + owner's review) on the owner's go. ✋ M9 ends with "approve a test licence".**
+> **M8 / g14-a, what was built (test `m8` 43 + all old ones):**
+> 1. Data `js/missions.js`: act 3 "Trusted Driver", missions m10–m14, `watch` numbers merge / overtake / brake / pullout /
+>    lights, record roads `highway` + habit group `lights` (lightsoff, highbeam), distance habit + `cutin`. Mission fields
+>    new: `time` (mission start) and leg `time` (Night Drive: sunset, then night at leg 2), `events` {brake: leg, pullout:
+>    leg}, `quiet` (no hint cards), `maxMistakes`, leg `label` (GPS card name for road legs). New mistake `cutin` (rules.js).
+> 2. `mission_watch.gd` checks: merge (EVERY lane change on highway/freeway judged by the gap behind in the new lane:
+>    behind < max(8 m, its speed × 2 s) = mistake cutin; m10 set piece on Makkah Road: slow truck right lane + 2 faster cars
+>    coming up in the left lane, only on type "highway" and not when the mission also has overtake), overtake (Desert
+>    Highway: slow truck kr 0 at 80; passed on the left + back to the right lane; it leaves out of sight on the way home),
+>    brake (lead car put 110 m ahead at 40, brakes with v0 0 when you are within max(24 m, v × 1.8 s); fail = touch),
+>    pullout (parked car at the kerb of a TOWN street (city type has the 2.4 m parking strip), `parked` = stays put,
+>    pulls out when you reach it in 2.2 s), lights (dusk: lights on > 10 km/h within 4 s, mistake at dusk from the watch,
+>    at night from the rules; high-beam seconds on dark highways = result line).
+> 3. Mission cars: `Traffic.TCar.vmax` (own steady speed, the limit no longer speeds them up) + `parked`.
+> 4. Story: `set_time` callable (main: `time_override` + `_apply_time`), `time_to(t)`, restored by `watch.stop()` (every
+>    end path); `_say()` = every card (quiet missions drop hints); "Arrived ✓ … Next: <place>"; no-GPS place legs name
+>    the place in the objective and clear the old route; `maxMistakes` result line.
+> 5. Map (osm-jeddah.py → map-real.js): road works on Ash Shibsey westbound 480–600 m (cones close the right lane,
+>    limit 50). Regenerating reproduces map-real.js byte-for-byte (needs `pip install shapely`).
+> 6. Fixes riding along: GPS may go all the way round ANY roundabout (penalty 40) — Makkah Road -> Highway roundabout ->
+>    back used to be routed via the 12 km Desert turnaround; traffic cars with nothing ahead no longer see a phantom
+>    stop 99 m ahead (all traffic was capped at ~70 km/h, also on the Desert Highway); a wide road (Desert Highway) meeting
+>    a ring: its mouth corner counts as road (no "shoulder" while waiting to enter); car lights visible from sunset;
+>    the map's GPS button is blocked on EVERY no-GPS leg (was an old "m4_back" phase); autopilot: road works lane
+>    (signals), the right-lane return after a left turn signals after the junction's own "off" and stays inner on a
+>    short straight-through road.
+> 7. Missions: m10 Makkah Road to the Highway roundabout and back; m11 Rawdah Park (works on Ash Shibsey, brake event)
+>    -> Kayyal Mosque via Alramli Street (pull-out) -> home; m12 Coffee Bean at dusk -> dark Makkah Road -> home;
+>    m13 Desert turnaround (12 km) and back; m14 Kayyal Mosque, Edmark, Albaik, home — no GPS, no hints, ≤ 2 mistakes.
+> Screens: `godot-play.sh day touch 844x390 phone act3` (works, truck, dusk, night high beam, reception Act III).
+> **Open (tell the owner):** no key earned after Act III (only 3 garage cars exist); U-turn openings (GPS/autopilot) still
+> not planned — m13 turns at the Desert turnaround; the long Desert Highway mission takes ~20 min.
+> **(chat #02) NEXT CHAT START HERE (7 Dec 2026 evening, chat #02): M7 DONE = build g13-a (content patch over base 10). The owner said
 > "go" with his Acts I–II phone notes still to come ("notes are delayed") — those notes ride along with M8. Next = M8 (Act
 > III, missions 10–14, night drive) on the owner's go.**
 > **M7 / g13-a, what was built (test `m7` 49 + all old ones):**

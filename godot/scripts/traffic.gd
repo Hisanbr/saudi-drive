@@ -54,6 +54,8 @@ class TCar:
 	var ring_hold := 0.0
 	var pass_t := 0.0
 	var go_amber := false
+	var vmax := 0.0             # M8: a mission car's own top speed (m/s, 0 = none: the limit × v0) — a truck stays slow
+	var parked := false         # M8: a mission car parked at the kerb (kf outside the lanes) — stays put until it pulls out
 
 var net: Net
 var world: World
@@ -474,7 +476,7 @@ func put(e: Dictionary, s: float, dir: int, kr := 0, kmh := 30.0, pers := "norma
 	c.stopped = false; c.stop_t = 0.0; c.box_t = 0.0; c.block_t = 0.0; c.crash_t = 0.0; c.honked = false
 	c.v = kmh / 3.6; c.v0 = 0.85; c.x = p.x; c.y = p.y; c.a = Net.hd_dir(e, s, dir); c.pers = pers; c.left_t = 0.0
 	c.told_stub = false; c.flashed = false; c.lc_t = 0.0; c.lc_sig = 0; c.rel_p = 99.0; c.laps = 0.0; c.slow = false
-	c.color = Color.WHITE
+	c.color = Color.WHITE; c.parked = false; c.vmax = 0.0
 	return c
 
 func reset_all() -> void:
@@ -538,6 +540,8 @@ func _car(c: TCar, dt: float) -> void:
 		var n := _node_ahead(c)
 		if e.type == "freeway":
 			_highway(c, e, dt)
+		elif c.parked:
+			c.lc_sig = 0
 		elif absf(c.kf - c.kr) > 0.01:
 			c.kf += signf(c.kr - c.kf) * minf(absf(c.kr - c.kf), dt * 0.5)   # city lane change (~2 s), signalling
 			c.lc_sig = -1 if c.kr > c.kf else 1
@@ -668,8 +672,14 @@ func _car(c: TCar, dt: float) -> void:
 			c.crash_t = maxf(c.crash_t, 2.0)
 		if not c.honked and c.crash_t < 5.2:
 			c.honked = true; honk.emit(c.x, c.y, "crash")
-	var gap := minf(g, d_stop)
+	# M8: nothing ahead (no car within 45 m, no stop) = an open road. It used to count as "something standing 99 m
+	# ahead", which held every car under ~70 km/h even on the Desert Highway
+	if lead == null and g >= 99.0:
+		g = 1000.0
+	var gap := minf(g, d_stop if d_stop < 99.0 else 1000.0)
 	var v0 := lim * c.v0
+	if c.vmax > 0.0:
+		v0 = minf(v0, c.vmax)
 	var s_star := 2.0 + c.v * 1.1 + (c.v * (c.v - (lv if gap == g else 0.0))) / 6.0
 	var acc := 2.2 * (1.0 - pow(c.v / maxf(v0, 0.1), 4.0) - pow(maxf(s_star, 0.0) / maxf(gap, 0.1), 2.0))
 	acc = clampf(acc, -8.0, 2.2)

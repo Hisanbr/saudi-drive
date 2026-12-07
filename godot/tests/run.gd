@@ -27,7 +27,7 @@ func _initialize() -> void:
 func t_data() -> void:
 	ok(G.data["cars"]["cars"].size() == 5, "5 cars")
 	ok(G.data["rules"]["fines"].size() == 17, "17 fines")
-	ok(G.data["rules"]["mistakes"].size() == 19, "19 mistakes (keepright = highway, keepright2 = city; M6: blockbox, latesignal)")
+	ok(G.data["rules"]["mistakes"].size() == 20, "20 mistakes (keepright = highway, keepright2 = city; M6: blockbox, latesignal; M8: cutin)")
 	ok(G.data["signs"]["svg"].size() == 104, "104 signs (%d)" % G.data["signs"]["svg"].size())
 	ok(G.data["map-jeddah"]["missions"].size() == 7, "7 missions")
 	ok(G.data["places-jeddah"]["places"].size() == 14, "14 places")
@@ -2864,3 +2864,191 @@ func t_m7() -> void:
 	st.live = false
 	P.held = false
 	G._career = {}
+
+# ---------------------------------------------------------------- M8: Act III (missions 10–14)
+func _m8_story(d: Drive) -> Story:
+	var st := Story.new(d, _RW.palace, _RW.press)
+	for m in ["m1", "m2", "m3", "m4", "m5", "m6", "m7", "m8", "m9"]:
+		st.S.m[m] = {"pass": true, "tries": 1, "paid": true}
+	st.S.key = true
+	return st
+
+func t_m8() -> void:
+	G._career = {}
+	var d := _real()
+	var P: Palace = _RW.palace
+	var st := _m8_story(d)
+	var D: Dictionary = G.data.missions
+	# --- data
+	var act3: Array = st.missions().filter(func(m): return int(m.act) == 3)
+	ok(act3.map(func(m): return m.id) == ["m10", "m11", "m12", "m13", "m14"] and act3.all(func(m): return int(m.reward) >= 200 and str(m.brief) != "" and str(m.skill) != ""), "Act III: missions 10–14 with briefings, skills and rewards")
+	ok(st.act_title(3) == "Trusted Driver" and st.next_id() == "m10" and st.desk_text().contains("Act III · Trusted Driver"), "after Acts I–II the reception shows Act III · Trusted Driver")
+	ok(G.data.rules.mistakes.has("cutin") and D.record.roads.has("highway") and D.record.checks.any(func(c): return c.id == "lights"), "new mistake 'cutin'; highways + lights in the learner record")
+	# road works on Ash Shibsey (mission 11): cones close the westbound right lane, limit 50 around them
+	var ash: Array = _RNET.edges.filter(func(e): return str(e.name) == "Ash Shibsey" and not (e.works as Array).is_empty())
+	var cones_there := 0
+	if not ash.is_empty():
+		var w: Dictionary = ash[0].works[0]
+		var mid := Net.at(ash[0], (float(w.s0) + float(w.s1)) / 2.0)
+		for c in _RW.cones:
+			if Vector2(c.x, c.y).distance_to(mid) < 90.0:
+				cones_there += 1
+	ok(ash.size() == 1 and cones_there >= 20 and int(ash[0].lim[_RNET.idx_at(ash[0], (float(ash[0].works[0].s0) + float(ash[0].works[0].s1)) / 2.0)]) == 50, "road works on Ash Shibsey: %d cones, limit 50" % cones_there)
+	var res: Array = []
+	st.result.connect(func(id, t, lines, okk): res.append([id, okk, lines]))
+	var notes: Array = []
+	st.note.connect(func(k, t, x): notes.append([k, t]))
+	var tgt := [{}]
+	st.route_to = func(t, lbl): tgt[0] = t
+	st.route_off = func(): tgt[0] = {}
+	var times: Array = []
+	st.set_time = func(t: String) -> void:
+		times.append(t); d.rules.C.night = t == "night"
+	var bp := st.bay_pose()
+	var go_home := func() -> void:
+		_put(d, Vector2(bp.x, bp.y), bp.a, 0.0)
+		_park_p(d, st, 1.0)
+	var tf := Traffic.new(_RNET, _RW, d, "off")
+	tf.on = true
+	d.traffic = tf
+	var depart := func(id: String) -> void:
+		res.clear(); notes.clear(); tf.reset_all()
+		_put(d, P.L(60, 2.0), -PI / 2, 0.0)
+		d.sim.ready_to_drive(); d.rules.clear_run(); d.rules.net_track(); d.rules.C.belt = true
+		st.start(id)
+	var leg_run := func(id: String, what: String, t: Dictionary, gap: float, max_s := 1200.0) -> Dictionary:
+		var r := _m6_pilot(d, st, t, tf, gap, max_s)
+		ok(r.ok and d.rules.RUN.fines.is_empty(), "%s: autopilot %s in %d s: SAR 0 (fines %s, mistakes %s) %s" % [id, what, roundi(r.get("t", 0)), fines_of(d), _mk(d), r.get("why", "")])
+		return r
+	# --- mission 10: Makkah Road, the truck + the stream in the left lane, minimum speed
+	depart.call("m10")
+	ok(st.watch.has("merge") and not tgt[0].is_empty() and str(tgt[0].e.name) == "Makkah Road", "m10 starts: GPS to Makkah Road")
+	leg_run.call("m10", "out", tgt[0], 2.2)
+	ok(notes.any(func(n): return str(n[1]) == "A slow truck ahead") and bool(st.watch.X.mg.truck), "m10: the slow truck + faster cars in the left lane appeared on Makkah Road")
+	ok(st.phase == "home", "m10: checkpoint near the Highway roundabout -> home (%s)" % st.phase)
+	leg_run.call("m10", "home", tgt[0], 2.2)
+	go_home.call()
+	ok(res.size() == 1 and res[0][0] == "m10" and res[0][1] and int(st.S.savings) == 200, "m10 passed: SAR 200 %s" % [res[0][2] if res.size() else "-"])
+	# cutting in: change into the left lane with a fast car 15 m behind = "cutin"; with the next one 150 m back = fine
+	var mk: Dictionary = _RNET.edges.filter(func(e): return str(e.name) == "Makkah Road")[0]
+	var RD := [mk, 1 if str(mk.n0.id) == "o163" else -1]   # (lambdas capture by value: the road lives in an array)
+	var lane := [Traffic.lane_off(mk, 0)]
+	var lp := func(secs: float, kmh: float, ind := 0) -> void:
+		for i in roundi(secs / STEP):
+			d.sim.v = kmh / 3.6
+			d.rules.C.ind = ind
+			d.step(STEP, 0.0, 0.0, 0.0)
+			var s_now := float(d.rules.NP.s)
+			var lpnt := Net.at_dir(RD[0], s_now, int(RD[1]), float(lane[0]))
+			d.sim.x = lpnt.x; d.sim.y = lpnt.y; d.sim.a = Net.hd_dir(RD[0], s_now, int(RD[1]))
+			if i % 3 == 0:
+				tf.update(STEP * 3.0)
+			st.tick(STEP)
+	var cut := func(behind: float) -> void:
+		tf.reset_all()
+		d.sim.ready_to_drive()
+		st.start("m10"); st.watch.X.mg.truck = true   # (no set piece: one car in the left lane)
+		lane[0] = Traffic.lane_off(mk, 0)
+		var dirm: int = RD[1]
+		var s0 := 1000.0 if dirm > 0 else float(mk.len) - 1000.0
+		d.place(mk, s0, float(lane[0]), dirm, 80.0)
+		d.rules.clear_run()
+		lp.call(5.0, 80.0)
+		var c := tf.put(mk, float(d.rules.NP.s) - behind * dirm, dirm, 1, 100.0)
+		lp.call(1.5, 80.0, -1)
+		lane[0] = Traffic.lane_off(mk, 1)
+		lp.call(1.5, 80.0, -1)
+		lp.call(1.0, 80.0)
+	cut.call(12.0)
+	ok(_mk(d).has("cutin") and int(st.watch.X.mg.bad) == 1, "lane change with a fast car close behind in that lane -> mistake 'Cut in too close' (%s; li %d settle %.1f t %.1f mg %s phase %s e %s)" % [_mk(d), int(d.rules.NP.li), float(d.rules.NP.settleT), float(d.rules.RUN.t), "li%d ok%d bad%d" % [int(st.watch.X.mg.li), int(st.watch.X.mg.ok), int(st.watch.X.mg.bad)], st.phase, d.rules.NP.e.get("name", "-")])
+	st.M = {}; st.phase = ""; st.watch.stop()
+	cut.call(160.0)
+	ok(not _mk(d).has("cutin") and int(st.watch.X.mg.ok) == 1 and fines_of(d).is_empty(), "lane change with the car 160 m back, signalled -> a safe gap, no fine (%s %s)" % [_mk(d), fines_of(d)])
+	st.M = {}; st.phase = ""; st.watch.stop()
+	# --- mission 11: road works, sudden braking ahead, a car pulling out
+	depart.call("m11")
+	var r11 := Route.new(_RNET)
+	r11.go({"e": d.rules.NP.e, "dir": d.rules.NP.dir, "s": d.rules.NP.s}, tgt[0], "")
+	ok(r11.items.any(func(it): return it.has("e") and str(it.e.name) == "Ash Shibsey"), "m11: the GPS way to Rawdah Park runs through the road works on Ash Shibsey")
+	leg_run.call("m11", "out (past the works)", tgt[0], 2.2)
+	var bk: Dictionary = st.watch.X.bk
+	ok(not _mk(d).has("cone") and str(bk.state) in ["braking", "done"] and not bool(bk.get("hit", false)), "m11: no cone hit; the car ahead braked hard and the autopilot stopped in time (%s)" % str(bk.state))
+	leg_run.call("m11", "on to the mosque (town streets)", tgt[0], 2.2)
+	var po: Dictionary = st.watch.X.po
+	ok(str(po.state) in ["out", "done"] and po.has("car") and not bool(po.get("hit", false)), "m11: a parked car pulled out on a town street, no touch (%s)" % str(po.state))
+	leg_run.call("m11", "home", tgt[0], 2.2)
+	go_home.call()
+	ok(res.size() == 1 and res[0][0] == "m11" and res[0][1], "m11 passed %s" % [res[0][2] if res.size() else "-"])
+	# the pull-out on its own: you are close, it pulls out, you brake -> no touch
+	# --- mission 12: dusk, then night; lights + high beam
+	times.clear()
+	depart.call("m12")
+	ok(times == ["sunset"] and st.time_now == "sunset", "m12 starts at dusk (time %s)" % [times])
+	d.rules.C.beam = 0; d.sim.ready_to_drive()
+	lane[0] = Traffic.lane_off(mk, 0); RD[0] = mk; RD[1] = 1 if str(mk.n0.id) == "o163" else -1
+	d.place(mk, 900.0, float(lane[0]), int(RD[1]), 70.0); d.rules.clear_run()
+	lp.call(6.0, 70.0)
+	ok(_mk(d).has("lightsoff") and st.watch.X.lt.bad, "m12: driving at dusk without headlights -> mistake (%s)" % [_mk(d)])
+	st.M = {}; st.phase = ""; st.watch.stop()
+	ok(times.back() == "" and st.time_now == "", "a mission that ends gives the player's own time back (%s)" % [times])
+	depart.call("m12")
+	d.rules.C.beam = 1
+	leg_run.call("m12", "to the café at dusk", tgt[0], 2.2)
+	ok(st.time_now == "night" and notes.any(func(n): return str(n[1]) == "The sun has set") and d.rules.C.night, "m12: after the café night falls (%s)" % [times])
+	leg_run.call("m12", "on dark Makkah Road", tgt[0], 2.2)
+	leg_run.call("m12", "home at night", tgt[0], 2.2)
+	go_home.call()
+	ok(res.size() == 1 and res[0][0] == "m12" and res[0][1] and st.time_now == "", "m12 passed with the lights on, time back to the player's %s" % [res[0][2] if res.size() else "-"])
+	d.rules.C.beam = 0; d.rules.C.night = false
+	# --- mission 13: the Desert Highway (truck to overtake), to the Desert turnaround and back
+	depart.call("m13")
+	ok(not tgt[0].is_empty() and str(tgt[0].e.name) == "Desert Highway", "m13 starts: GPS to the Desert Highway")
+	var t13 := Time.get_ticks_msec()
+	leg_run.call("m13", "out to the Desert turnaround", tgt[0], 2.2, 1500.0)
+	ok(str(st.watch.X.ov.state) != "wait", "m13: the slow truck appeared on the Desert Highway (%s)" % str(st.watch.X.ov.state))
+	leg_run.call("m13", "home", tgt[0], 2.2, 1500.0)
+	go_home.call()
+	ok(res.size() == 1 and res[0][0] == "m13" and res[0][1], "m13 passed (%d ms) %s" % [Time.get_ticks_msec() - t13, res[0][2] if res.size() else "-"])
+	# overtaking it yourself: left, past, back right
+	var dh: Dictionary = _RNET.edges.filter(func(e): return str(e.name) == "Desert Highway")[0]
+	var dird := 1 if str(dh.n0.id) == "hw_ring" else -1
+	tf.reset_all(); d.sim.ready_to_drive()
+	st.start("m13"); st.phase = "go"
+	var s1 := 2000.0 if dird > 0 else float(dh.len) - 2000.0
+	lane[0] = Traffic.lane_off(dh, 0)
+	d.place(dh, s1, float(lane[0]), dird, 110.0); d.rules.clear_run()
+	RD[0] = dh; RD[1] = dird
+	lp.call(1.0, 110.0)
+	var ov: Dictionary = st.watch.X.ov
+	ok(str(ov.state) == "on", "the truck appears ahead in the right lane (%s)" % str(ov.state))
+	lp.call(2.0, 110.0, -1)
+	lane[0] = Traffic.lane_off(dh, 1)
+	lp.call(2.0, 110.0, -1)
+	lp.call(24.0, 110.0)
+	lp.call(2.0, 110.0, 1)
+	lane[0] = Traffic.lane_off(dh, 0)
+	lp.call(2.0, 110.0, 1)
+	lp.call(3.0, 110.0)
+	ov = st.watch.X.ov
+	ok(bool(ov.get("passed", false)) and bool(ov.get("back", false)) and fines_of(d).is_empty() and not _mk(d).has("cutin"), "overtook the truck on the left and came back right: no fine (%s %s; %s passed %s back %s car %s)" % [fines_of(d), _mk(d), str(ov.state), str(ov.get("passed")), str(ov.get("back")), str(st.watch._rel(ov.car)) if ov.has("car") else "-"])
+	st.M = {}; st.phase = ""; st.watch.stop()
+	# --- mission 14: on your own (no GPS, no hints, 3 places, at most 2 mistakes)
+	depart.call("m14")
+	ok(tgt[0].is_empty() and st.objective().contains("Kayyal Mosque") and st.objective().contains("no GPS"), "m14: no GPS; the objective names the place (%s)" % st.objective())
+	for k in 3:
+		var t14 := st.target_of(st.leg())
+		leg_run.call("m14", "to %s (no GPS)" % str(st.leg().get("place", "?")), t14, 1.2)
+	ok(st.phase == "home" and not notes.any(func(n): return str(n[0]) == "hint"), "m14: three places found, no hint cards (%d notes)" % notes.size())
+	leg_run.call("m14", "home (no GPS)", st._place("palace").t, 1.2)
+	go_home.call()
+	ok(res.size() == 1 and res[0][0] == "m14" and res[0][1] and st.next_id() == "", "m14 passed: Act III complete %s" % [res[0][2] if res.size() else "-"])
+	ok(int(st.S.savings) == 200 + 200 + 200 + 220 + 250, "Act III rewards paid once: SAR %d" % int(st.S.savings))
+	# three mistakes = not passed
+	depart.call("m14")
+	d.place(mk, 900.0, Traffic.lane_off(mk, 0), 1 if str(mk.n0.id) == "o163" else -1, 50.0)   # (out of the palace: no mistakes in there)
+	for k in ["bump", "amber", "keepright2"]:
+		d.rules.mistake(k, {"once": "t14" + k})
+	st.M.leg = 3; st._finish()
+	ok(res.size() == 1 and not res[0][1] and str(res[0][2][0]).contains("3 mistakes"), "m14: 3 mistakes (max 2) -> not passed (%s)" % [res[0][2][0] if res.size() else "-"])
+	d.traffic = null
+

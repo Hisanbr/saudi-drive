@@ -17,6 +17,10 @@
   {
    "n": 2,
    "title": "The Learner"
+  },
+  {
+   "n": 3,
+   "title": "Trusted Driver"
   }
  ],
  "watch": {
@@ -47,6 +51,54 @@
    "maxMoves": 3,
    "maxAng": 6,
    "near": 14
+  },
+  "merge": {
+   "gapS": 2,
+   "minGap": 8,
+   "truck": {
+    "kmh": 70,
+    "ahead": 110,
+    "minS": 300,
+    "minLeft": 900
+   },
+   "stream": [
+    [
+     60,
+     100
+    ],
+    [
+     140,
+     100
+    ]
+   ]
+  },
+  "overtake": {
+   "kmh": 80,
+   "ahead": 170,
+   "minS": 1500,
+   "minLeft": 3000,
+   "backSecs": 30
+  },
+  "brake": {
+   "after": 40,
+   "kmh": 40,
+   "ahead": 110,
+   "trig": 24,
+   "trigS": 1.8,
+   "wait": 3,
+   "minLeft": 220
+  },
+  "pullout": {
+   "ahead": 60,
+   "trig": 24,
+   "trigS": 2.2,
+   "kerb": -0.5,
+   "v0": 0.55,
+   "minLeft": 110
+  },
+  "lights": {
+   "kmh": 10,
+   "secs": 4
   }
  },
  "mall": {
@@ -101,6 +153,7 @@
    "avenue": "Avenues",
    "avenue3": "Avenues",
    "freeway": "Highways",
+   "highway": "Highways",
    "rural": "Highways"
   },
   "lastN": 10,
@@ -175,7 +228,17 @@
     "bad": [
      "tailgate",
      "tap",
-     "accident"
+     "accident",
+     "cutin"
+    ]
+   },
+   {
+    "id": "lights",
+    "title": "Lights",
+    "good": [],
+    "bad": [
+     "lightsoff",
+     "highbeam"
     ]
    }
   ]
@@ -489,6 +552,174 @@
     },
     {
      "to": "bay"
+    }
+   ]
+  },
+  {
+   "id": "m10",
+   "act": 3,
+   "n": 10,
+   "title": "The Open Road",
+   "reward": 200,
+   "failMistakes": [
+    "minspeed",
+    "cutin",
+    "tailgate"
+   ],
+   "checks": [
+    "merge"
+   ],
+   "traffic": true,
+   "skill": "Makkah Road: joining fast traffic, lane changes through a real gap, minimum speed",
+   "brief": "Out of the city on Makkah Road, to the Highway roundabout and back.\n\nKeep RIGHT. The blue circle means a MINIMUM speed: stay at 60 km/h or more in that stretch.\n\nA slow truck will be in front of you, and faster cars come up in the left lane. Before you pull out: mirror, signal, and wait for a real gap — the car behind in that lane must be at least 2 seconds away. If it isn't, stay behind the truck: patience is never a mistake.\n\nTo pass: no fine, never cut in close, never too slow in the minimum-speed zone, no tailgating.",
+   "legs": [
+    {
+     "to": "road",
+     "from": "o163",
+     "to_node": "hw_ring",
+     "at": 1700,
+     "pass": true,
+     "label": "Makkah Road · Highway roundabout"
+    },
+    {
+     "to": "bay"
+    }
+   ]
+  },
+  {
+   "id": "m11",
+   "act": 3,
+   "n": 11,
+   "title": "Expect the Unexpected",
+   "reward": 200,
+   "failMistakes": [
+    "accident",
+    "tap",
+    "cone",
+    "tailgate"
+   ],
+   "checks": [
+    "brake",
+    "pullout"
+   ],
+   "events": {
+    "brake": 0,
+    "pullout": 1
+   },
+   "skill": "Road works, a car pulling out, sudden braking ahead",
+   "brief": "To Rawdah Park on Ash Shibsey, then through the town streets to Kayyal Mosque on Al Kayyal Street, and home. Things will happen that you can't plan for.\n\n• Road works on Ash Shibsey: the right lane is closed by cones and the limit drops to 50. Signal, move left early, slow down.\n• Someone ahead may brake hard without warning: your 2-second gap is your safety.\n• A parked car may pull out in front of you: watch parked cars, cover the brake.\n\nAn emergency stop is NOT a fault — a crash is.\n\nTo pass: no fine, no touch, no cone.",
+   "legs": [
+    {
+     "to": "place",
+     "place": "park1"
+    },
+    {
+     "to": "place",
+     "place": "mosque2"
+    },
+    {
+     "to": "bay"
+    }
+   ]
+  },
+  {
+   "id": "m12",
+   "act": 3,
+   "n": 12,
+   "title": "Night Drive",
+   "reward": 200,
+   "failMistakes": [
+    "lightsoff",
+    "highbeam"
+   ],
+   "checks": [
+    "lights"
+   ],
+   "traffic": true,
+   "time": "sunset",
+   "skill": "Headlights at dusk, high beam manners",
+   "brief": "The sun is going down. Drive to the Coffee Bean on Prince Saud Al Faisal Street, then out onto dark Makkah Road, and home.\n\nHeadlights ON as soon as it gets dusky — before night falls, not after. On a dark road with nobody ahead, use the HIGH beam; DIP it the moment a car comes towards you or you follow someone closely.\n\nTo pass: no fine, lights on the whole drive, never dazzle anyone.",
+   "legs": [
+    {
+     "to": "place",
+     "place": "cafe1"
+    },
+    {
+     "to": "road",
+     "from": "o163",
+     "to_node": "hw_ring",
+     "at": 1300,
+     "pass": true,
+     "time": "night",
+     "label": "Makkah Road"
+    },
+    {
+     "to": "bay"
+    }
+   ]
+  },
+  {
+   "id": "m13",
+   "act": 3,
+   "n": 13,
+   "title": "Desert Highway",
+   "reward": 220,
+   "failMistakes": [
+    "keepright",
+    "tailgate",
+    "minspeed",
+    "cutin"
+   ],
+   "checks": [
+    "merge",
+    "overtake"
+   ],
+   "traffic": true,
+   "skill": "Overtaking on the left, keep right, 120–140 zones",
+   "brief": "The long one: the Desert Highway to the Desert turnaround, 12 km into the sand, and back.\n\nThe limit steps up 100 → 120 → 140 → no limit, and down again one step at a time: watch every sign. KEEP RIGHT unless you are overtaking. To overtake: mirror, signal left, wait for a 2-second gap behind, pass on the LEFT, then signal right and come back to the right lane. NEVER pass on the right.\n\nTo pass: no fine, no cut-ins, back to the right lane after every overtake.",
+   "legs": [
+    {
+     "to": "road",
+     "from": "hw_ring",
+     "to_node": "hw_end",
+     "at": 11600,
+     "pass": true,
+     "label": "Desert turnaround"
+    },
+    {
+     "to": "bay"
+    }
+   ]
+  },
+  {
+   "id": "m14",
+   "act": 3,
+   "n": 14,
+   "title": "On Your Own",
+   "reward": 250,
+   "quiet": true,
+   "maxMistakes": 2,
+   "skill": "Your own route to 3 places, no GPS, no hints",
+   "brief": "No GPS, no hints. Three errands, then home:\n\n1. Kayyal Mosque on Al Kayyal Street\n2. Edmark Intl on Ali Al Harithi\n3. Albaik on Nahdat At Talif\n\nPlan your way on the map (they are marked there), stop at each one, then drive home and park in bay 1.\n\nTo pass: no fine and at most 2 mistakes.",
+   "legs": [
+    {
+     "to": "place",
+     "place": "mosque2",
+     "gps": false
+    },
+    {
+     "to": "place",
+     "place": "market1",
+     "gps": false
+    },
+    {
+     "to": "place",
+     "place": "food1",
+     "gps": false
+    },
+    {
+     "to": "bay",
+     "gps": false
     }
    ]
   }

@@ -1,7 +1,7 @@
 class_name Route
 extends RefCounted
 ## GPS: shortest legal route on the road network (port of js/net.js findRoute: no U-turns at junctions — only round a
-## turnaround roundabout —, one-way + banned turns respected, small turn penalties), places from places-jeddah.json,
+## roundabout (M8: any roundabout, a full lap) —, one-way + banned turns respected, small turn penalties), places from places-jeddah.json,
 ## street addresses ("No. N, Street": N from the distance along the street, odd/even by side), next manoeuvre + distance.
 
 var net: Net
@@ -49,8 +49,8 @@ func find(start: Dictionary, tgt: Dictionary) -> Array:
 		if n.kind != "junction" and n.kind != "ring":
 			continue
 		for o in n.edges:
-			if is_same(o, e) and not (n.kind == "ring" and n.edges.size() == 1):
-				continue
+			if is_same(o, e) and n.kind != "ring":
+				continue   # M8: all the way round any roundabout and back is legal (Makkah Road -> Highway roundabout -> back)
 			var away: int = net.edge_end(o, n).away
 			if o.oneway != 0 and o.oneway != away:
 				continue
@@ -67,6 +67,8 @@ func find(start: Dictionary, tgt: Dictionary) -> Array:
 			if n.kind == "junction" and absf(t) > 2.6:
 				continue   # v0.80: a hairpin back at a Y junction is a U-turn (real map): the GPS never plans one
 			var pen := 15.0 if n.kind == "ring" else (25.0 if t < -0.6 else (10.0 if t > 0.6 else 0.0))
+			if is_same(o, e) and n.edges.size() > 1:
+				pen += 40.0   # a full lap of a busy roundabout: only when it saves a real detour
 			if is_same(o, te) and (tdir == 0 or tdir == away):
 				var cc: float = c + pen + (float(tgt.s) if away > 0 else float(o.len) - float(tgt.s))
 				if best.is_empty() or cc < float(best.c):

@@ -53,4 +53,6 @@ window.MISTAKES = {
   // M6 (Act II missions)
   blockbox:  { en: "Stopped inside the junction",        tip: "Only drive into the junction when your exit is clear: wait behind the line.", ar: "التوقف داخل التقاطع", tipAr: "لا تدخل التقاطع إلا إذا كان مخرجك خاليًا: انتظر خلف الخط." },
   latesignal: { en: "Signalled too late",                tip: "Signal at least 30 m before you turn, so others know early.", ar: "استخدام الإشارة متأخرًا", tipAr: "استخدم الإشارة قبل الانعطاف بـ 30 مترًا على الأقل." },
+  // M8 (Act III missions)
+  cutin:     { en: "Cut in too close",                  tip: "Before you change lane, check the mirror: the car behind in that lane must be at least 2 seconds away.", ar: "الدخول إلى المسار بمسافة قريبة جدًا", tipAr: "قبل تغيير المسار انظر في المرآة: يجب أن تكون السيارة الخلفية في ذلك المسار على بعد ثانيتين على الأقل." },
 };
