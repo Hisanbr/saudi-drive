@@ -50,4 +50,7 @@ window.MISTAKES = {
   highbeam: { en: "High beam dazzling oncoming traffic", tip: "Dip to low beam when a car comes towards you (Lights button).", ar: "الضوء العالي يبهر القادمين", tipAr: "انتقل إلى الضوء المنخفض عند اقتراب سيارة مقابلة." },
   solidlane: { en: "Changed lane over a solid line",    tip: "The lines go solid before a junction: choose your lane earlier.", ar: "تغيير المسار فوق خط متصل", tipAr: "تصبح الخطوط متصلة قبل التقاطع: اختر مسارك مبكرًا." },
   wronglane: { en: "Turned from the wrong lane",        tip: "Left turns from the left lane, right turns from the right lane.", ar: "الانعطاف من المسار الخطأ", tipAr: "الانعطاف لليسار من المسار الأيسر، ولليمين من المسار الأيمن." },
+  // M6 (Act II missions)
+  blockbox:  { en: "Stopped inside the junction",        tip: "Only drive into the junction when your exit is clear: wait behind the line.", ar: "التوقف داخل التقاطع", tipAr: "لا تدخل التقاطع إلا إذا كان مخرجك خاليًا: انتظر خلف الخط." },
+  latesignal: { en: "Signalled too late",                tip: "Signal at least 30 m before you turn, so others know early.", ar: "استخدام الإشارة متأخرًا", tipAr: "استخدم الإشارة قبل الانعطاف بـ 30 مترًا على الأقل." },
 };

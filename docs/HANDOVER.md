@@ -2,6 +2,39 @@
 
 > ## ROAD TO v1.0 (owner approved 4 Dec 2026, **standing approval** for all steps: push to main, Android builds, doc updates, OSM file + Drive sounds when needed)
 > New chat: say **"Continue Rukhsa"** → read this box and AI_HANDOVER.md, then **do NOT start working**: give the owner a short status + the plan for the next step and **wait** — the owner discusses first and then says when to start (owner rule, 4 Dec 2026).
+> **CHAT SERIAL (owner, 7 Dec 2026): number every "Continue Rukhsah" chat. Last used: #01 (M6). The next chat is #02 —
+> put "Rukhsah #02" at the top of its first reply (Claude can't rename chats; the owner renames them).**
+> **NEXT CHAT START HERE (7 Dec 2026, chat #01): M6 DONE = build g12-a (content patch over base 10) = Act II, missions 5–9.
+> The plan's owner check ✋ "Acts I–II" is NOW (M3 + M4 + M5 + M6 on the phone). Next = M7 (Fine Relief Office, key holding,
+> record screens, car choice in the learner garage) on the owner's go; fixes from his phone notes ride along with M7.**
+> **M6 / g12-a, what was built (tests `m6` 49 + all old ones, 536 in CI):**
+> 1. Data `js/missions.js`: acts I + II, `watch` numbers, `mall` layout, missions m5–m9. New leg options: `pass: true`
+>    (drive-through checkpoint, no stop), `to: "lot"` (mall car park, `park: "bay" | "parallel"`); mission `checks`,
+>    `traffic: true` (m7 refuses to start with Traffic off), `slow` (m6), `peds` (m9). New mistakes `blockbox`, `latesignal`.
+> 2. `scripts/mission_watch.gd` (MissionWatch, pure logic, `story.watch`): box (stopped in a light junction going straight,
+>    no signal, 2.5 s), sig30 (turn signal on ≥ 30 m before each junction turn), gap2 (2-second gap share while following,
+>    own lookahead 60 m; 4 s grace after a cut-in, 5 s after pulling away; < 15 s of following = "little traffic", not
+>    judged), rush hour (pool × 1.6 and `traffic.prefer` = your route out: new cars appear BEYOND view on it, a bit slower),
+>    slowleft (a slow pickup put 45 m ahead in YOUR lane on Medina Road, 35 km/h; flash/horn or left signal 1 s behind him
+>    -> he moves right 1.5 s later; gives up after 40 s; passing him on the right = fine `rightpass`; tailgating him =
+>    `tailgate`), peds (3 crossing places: shop o120–o119, mosque o59–o27 (3 people), family o120–o27; they step out from
+>    YOUR kerb when you are a calm stopping distance away; passing someone on the road within 4 m / touching = fine
+>    `pedestrian`). `d.mission_peds` = walkers on the road: traffic cars and the autopilot stop for them.
+> 3. `scripts/mall.gd` (Mall, world stage 0 from place mall1, meshes stage 3): Al Basateen Mall car park on edge 27 (west,
+>    avenue3), open ground (no fines / kerb walls) via `world.in_open_ground -> mall.in_lot`, 12 nose-in bays (yellow P =
+>    bay 7), parallel gap at the planter kerb, 10 parked sedans (PlayerCar, 260 m view range), mall block + sign EN/AR.
+>    Solids are "pal" boxes with `draw: false` (world._walls must skip them). Story phase `lot_park`: moves counted within
+>    14 m (≤ 3), angle ≤ 6°, inside lines, P to judge; a failed try = "Try again" (drive out, park again); touching anything
+>    in the car park fails the mission.
+> 4. Story: reception + learner record grouped by act ("Act II · The Learner"), result card adds the watch lines.
+>    Main: `_mpeds_update` draws the walkers (pooled capsules). Pilot: `gap_s` (tests use 2.2–2.3 s, drops back when
+>    closer), stops for `d.mission_peds`.
+> 5. `js/arena.js` light/zebra/pullout y were edited after the last data build (data/arena.json kept the old -66/-84/-100,
+>    which the tests and the shipped game use) — source set back to the shipped values.
+> **Left out of M6 (tell the owner):** U-turn openings in the "Lanes" mission — the GPS/autopilot never plan a U-turn at a
+> median opening; needs Route + Pilot + GPS card work (fits M8 Act III or later). Known test-only limit: the autopilot can't
+> always read a packed Makkah Road roundabout in rush hour (m7 test drives home without traffic).
+
 > **NEXT CHAT START HERE (7 Dec 2026, ~16:00): M5 DONE = build g11-c (content patch over base 10). The owner's phone check of
 > M3 + M4 (+ M5) is due this evening ("phone check not done, will do in the evening"). Next = M6 (Act II, missions 5–9) —
 > the plan's owner check ✋ "Acts I–II" comes after M6. ALWAYS BIG STEPS; fixes from his phone notes ride along with M6.**

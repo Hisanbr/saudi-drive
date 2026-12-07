@@ -71,6 +71,7 @@ var prng := RandomNumberGenerator.new()   # personalities: own stream
 var TU: Dictionary
 var max_ring_laps := 0.0        # test: the most anyone went round a roundabout
 var ran_red := 0                # test: cars that drove into a junction on red (must stay 0)
+var prefer: Array = []          # M6 (mission 7, rush hour): [{e, dir}] your route ahead — new cars favour it (beyond view)
 
 func _init(n: Net, w: World, drive: Drive, density := "normal") -> void:
 	net = n; world = w; d = drive
@@ -394,10 +395,13 @@ func spawn(near: bool) -> void:
 	if cand.is_empty():
 		return
 	var NPe: Dictionary = d.NP.get("e", {})
-	for tries in 14:
-		var e: Dictionary = NPe if (not NPe.is_empty() and float(NPe.len) > 1500.0 and rng.randf() < 0.75) else cand[rng.randi() % cand.size()]
+	var pref: Array = prefer.filter(func(it): return cand.has(it.e)) if not near else []
+	var on_route := not pref.is_empty() and rng.randf() < 0.75
+	for tries in (40 if on_route else 14):
+		var pick: Dictionary = pref[rng.randi() % pref.size()] if on_route else {}
+		var e: Dictionary = pick.e if on_route else (NPe if (not NPe.is_empty() and float(NPe.len) > 1500.0 and rng.randf() < 0.75) else cand[rng.randi() % cand.size()])
 		var s := 8.0 + rng.randf() * (float(e.len) - 16.0)
-		var dir := 1 if rng.randf() < 0.5 else -1
+		var dir := (int(pick.dir) if on_route else (1 if rng.randf() < 0.5 else -1))
 		if int(e.oneway) != 0:
 			dir = int(e.oneway)
 		var lanes: int = int(e.lanes)
@@ -433,6 +437,8 @@ func spawn(near: bool) -> void:
 		var li := net.idx_at(e, s)
 		c.v = minf(float(e.lim[li]), 130.0) / 3.6 * 0.8
 		c.v0 = (0.62 + rng.randf() * 0.08) if c.slow else ((0.82 + rng.randf() * 0.3) if fw else (0.78 + rng.randf() * 0.17))
+		if on_route:
+			c.v0 = 0.68 + rng.randf() * 0.1   # rush hour: a little slower than you, so you catch up and follow
 		c.x = p.x; c.y = p.y; c.a = Net.hd_dir(e, s, dir)
 		c.pers = _pick_pers(); c.left_t = 0.0; c.told_stub = false; c.flashed = false; c.rel_p = 99.0
 		var dr: Array = G.tune("highway.normalDrift", [45, 90])
@@ -553,6 +559,14 @@ func _car(c: TCar, dt: float) -> void:
 				var can := c.v * 0.8 + c.v * c.v / 10.0 < dd - 2.0
 				if cc.st == "red" or (cc.st == "amber" and can) or d.rules.walker_on_road(e, float(cs)):
 					d_stop = minf(d_stop, dd - 3.0)
+		# M6: people crossing in a mission (anywhere on the street): stop short of them
+		if d and not d.mission_peds.is_empty():
+			var cf := G.F(c.a); var crt := G.RT(c.a)
+			for wp in d.mission_peds:
+				var rel: Vector2 = wp - pos
+				var al := rel.dot(cf)
+				if al > 0.0 and al < 45.0 and absf(rel.dot(crt)) < 3.0:
+					d_stop = minf(d_stop, al - c.len * 0.5 - 2.5)
 		for bs in e.bumps:
 			var db := (float(bs) - c.s) * c.dir
 			if db > -1.0 and db < 30.0:

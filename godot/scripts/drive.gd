@@ -30,6 +30,7 @@ var shake := 0.0
 var god := false            # practice ground / test: no accidents recorded (walls still stop you)
 var rules: Rules
 var traffic: Traffic = null   # v0.85: traffic around you (collisions + the rules that need other cars)
+var mission_peds: Array = []   # M6: people crossing in front of you in a mission (world points; traffic + autopilot stop)
 
 func _init(n: Net, w: World, car: Dictionary) -> void:
 	net = n; world = w

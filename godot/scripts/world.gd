@@ -16,6 +16,7 @@ var solids: Array = []       # walls at dead ends {x, y, a, w, d}
 var reserved: Array = []     # Rect2 areas kept free of ordinary buildings (palace grounds, practice lot)
 var palace: Palace = null    # M2: Zone A of Qasr al-Hisan (real map only)
 var press: Press = null      # M3: Al-Habib Press (real map only)
+var mall: Mall = null        # M6: Al Basateen Mall's car park (mission 8, real map only)
 var mats := {}
 var rng := RandomNumberGenerator.new()
 var lamp_heads: Array = []   # MeshInstance3D / MultiMeshInstance3D shown lit at night
@@ -363,6 +364,13 @@ func build_stage(n: Net, quality_tex: String, st: int) -> void:
 					press.setup(self, pl)
 					if press.bounds.size != Vector2.ZERO:
 						reserved.append(press.bounds)
+				var MD: Dictionary = G.data.get("missions", {}).get("mall", {})
+				if not MD.is_empty() and str(pl.get("id", "")) == str(MD.get("place", "")) and mall == null:
+					mall = Mall.new(); mall.name = "Mall"; add_child(mall)
+					mall.setup(self, pl, MD)
+					if mall.bounds.size != Vector2.ZERO:
+						reserved.append(mall.bounds)
+						solids.append_array(mall.solids)
 			_B ={"asphalt": MB.new(), "paint": MB.new(), "walk": MB.new()}
 			_B.paint.colored = true
 			if _restore == null:   # roads are only drawing (the cached city has them)
@@ -429,6 +437,8 @@ func build_stage(n: Net, quality_tex: String, st: int) -> void:
 				palace.build_meshes()
 			if press:
 				press.build_meshes()
+			if mall:
+				mall.build_meshes()
 			_desert()
 			_B = {}
 
@@ -1458,7 +1468,7 @@ func in_open_ground(x: float, y: float) -> bool:
 	for r in open_ground:
 		if r.has_point(Vector2(x, y)):
 			return true
-	return false
+	return mall != null and mall.in_lot(x, y)
 
 # ---------------------------------------------------------------- street features: zebra crossings, bumps, works (cones)
 func _street_features(B: Dictionary) -> void:

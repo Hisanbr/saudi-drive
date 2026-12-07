@@ -273,6 +273,18 @@
    "tip": "Left turns from the left lane, right turns from the right lane.",
    "ar": "الانعطاف من المسار الخطأ",
    "tipAr": "الانعطاف لليسار من المسار الأيسر، ولليمين من المسار الأيمن."
+  },
+  "blockbox": {
+   "en": "Stopped inside the junction",
+   "tip": "Only drive into the junction when your exit is clear: wait behind the line.",
+   "ar": "التوقف داخل التقاطع",
+   "tipAr": "لا تدخل التقاطع إلا إذا كان مخرجك خاليًا: انتظر خلف الخط."
+  },
+  "latesignal": {
+   "en": "Signalled too late",
+   "tip": "Signal at least 30 m before you turn, so others know early.",
+   "ar": "استخدام الإشارة متأخرًا",
+   "tipAr": "استخدم الإشارة قبل الانعطاف بـ 30 مترًا على الأقل."
   }
  }
 }

@@ -18,6 +18,7 @@ var _passed := {}
 var target_s := 0.0
 var _tp := Vector2.ZERO
 var kerb_park := 0.0       # M3: metres to move right over the last 30 m (park at the kerb at the end of the route)
+var gap_s := 1.2           # M6: time gap kept to the car ahead (mission 7 tests drive with 2.2 s)
 
 func _init(drive: Drive, route: Route) -> void:
 	d = drive; net = drive.net; R = route
@@ -244,7 +245,9 @@ func _traffic_cap(v: float) -> float:
 	var G2 := tf.gap_ahead(null, cars_v, sim.x, sim.y, sim.a, 1.7)
 	if float(G2.g) < 60.0:
 		var g: float = float(G2.g) - 1.0
-		cap = minf(cap, float(G2.lv) + sqrt(2.0 * 3.0 * maxf(g - 2.5 - v * 1.2, 0.0)))   # ~1.2 s + 2.5 m behind
+		cap = minf(cap, float(G2.lv) + sqrt(2.0 * 3.0 * maxf(g - 2.5 - v * gap_s, 0.0)))   # ~gap_s (1.2 s) + 2.5 m behind
+		if gap_s > 1.5 and g < 2.5 + v * gap_s:
+			cap = minf(cap, maxf(float(G2.lv) - (2.5 + v * gap_s - g) * 0.4, 0.0))   # a patient driver drops back
 	# g5-b: in and near a junction a car turning in from a side street can cut in close ahead of you — watch a wider
 	# cone there (a careful driver covers the brake when a car is about to pull out in front)
 	var near_j: bool = not d.rules.NP.node.is_empty() or float(d.rules.approach_of().get("dn", 99.0)) < 14.0
@@ -389,6 +392,12 @@ func step(dt: float) -> Dictionary:
 						_passed[key] = true; _stop_t = 0.0
 			break
 	vt = minf(vt, _traffic_cap(v))
+	# M6: people crossing in front of you (a mission's walkers): stop short of them, wait until they are clear
+	for wp in d.mission_peds:
+		var rel: Vector2 = wp - P
+		var al := rel.dot(G.F(sim.a))
+		if al > -1.0 and al < 45.0 and absf(rel.dot(G.RT(sim.a))) < 4.6:
+			vt = minf(vt, sqrt(2.0 * 3.0 * maxf(al - 2.3 - 3.5, 0.0)))
 	if d.world and d.world.palace:   # g10: the Grand Gate opens only for a car stopped at its line
 		vt = minf(vt, d.world.palace.pilot_cap(Vector2(sim.x, sim.y), sim.a))
 	var gas := 0.0

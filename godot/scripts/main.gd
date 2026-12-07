@@ -4,7 +4,7 @@ extends Node3D
 ## The loop runs like the web game's v0.35: each frame n = ceil(frameDt / STEP) equal physics steps (each <= 1/90 s),
 ## so every frame shows the true state (no judder).
 
-const BUILD := "g11-c"
+const BUILD := "g12-a"
 const STEP := 1.0 / 90.0
 const QUALITY := [   # 3D picture height in pixels (the screen's own size at most), fog / view distance, sun shadows (PC only)
 	{"name": "high", "h": 1080, "fog": 700.0, "shadow": true, "sd": 90.0},
@@ -73,6 +73,7 @@ var rooms: Rooms
 var walker := Walker.new()
 var in_story := false
 var arena: Arena          # M5: the courtyard arena (practice) + its view
+var mpeds: Array = []     # M6: people crossing in a mission (figures, pooled)
 var aview: ArenaView
 var room := ""                 # "" = outdoors, "guest" / "reception" = in that room
 var pause_from := "play"
@@ -309,6 +310,7 @@ func _process(delta: float) -> void:
 			story.tick(d)
 			if arena:
 				arena.tick(d)
+			_mpeds_update()
 			_obj_t -= delta
 			if _obj_t <= 0.0:
 				_obj_t = 0.5; sui.set_objective(story.objective())
@@ -1363,6 +1365,30 @@ func _story_setup() -> void:
 	add_child(_lesson_marks())
 	_arena_setup()
 
+# ---------------------------------------------------------------- M6: people crossing in a mission (simple figures)
+func _mpeds_update() -> void:
+	var ws: Array = story.watch.walkers() if story and story.watch else []
+	if ws.is_empty() and mpeds.is_empty():
+		return
+	while mpeds.size() < ws.size():
+		var n := Node3D.new(); n.name = "MissionWalker%d" % mpeds.size(); add_child(n)
+		var cols := [Color(0.96, 0.96, 0.94), Color(0.1, 0.1, 0.12), Color(0.78, 0.74, 0.66), Color(0.25, 0.4, 0.7)]
+		var b := MeshInstance3D.new(); var cm := CapsuleMesh.new(); cm.radius = 0.22; cm.height = 1.35
+		b.mesh = cm; b.position.y = 0.76
+		var bm := StandardMaterial3D.new(); bm.albedo_color = cols[mpeds.size() % cols.size()]; G.lite_mat(bm); b.material_override = bm
+		var h := MeshInstance3D.new(); var sm := SphereMesh.new(); sm.radius = 0.13; sm.height = 0.26
+		h.mesh = sm; h.position.y = 1.58
+		var hm := StandardMaterial3D.new(); hm.albedo_color = Color(0.55, 0.38, 0.27); G.lite_mat(hm); h.material_override = hm
+		n.add_child(b); n.add_child(h)
+		mpeds.append(n)
+	for i in mpeds.size():
+		var n: Node3D = mpeds[i]
+		n.visible = i < ws.size()
+		if n.visible:
+			var p: Vector2 = ws[i].p
+			n.position = G.v3(p.x, p.y, 0.0) + Vector3(0, absf(sin(p.x * 3.0 + p.y * 3.0)) * 0.04, 0)
+			n.rotation.y = -float(ws[i].a)
+
 # ---------------------------------------------------------------- M5: the courtyard arena (practice menu at the board)
 func _arena_setup() -> void:
 	arena = Arena.new(story)
@@ -1476,6 +1502,10 @@ func _story_stop() -> void:
 	in_story = false
 	if story:
 		story.phase = ""
+		story.M = {}
+		story.watch.stop()
+	for n in mpeds:
+		n.visible = false
 	room = ""
 	if rooms:
 		rooms.show_room("")

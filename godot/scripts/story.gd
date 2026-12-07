@@ -29,6 +29,8 @@ var _stop_t := 0.0
 var _said := ""
 var left_bay := true          # home (bay + P) counts only after the car has been out of its bay on this drive
 var arena: Arena              # M5: the courtyard arena (optional practice; its test opens missions that need it)
+var watch: MissionWatch       # M6: what a mission watches (gap, signals, the slow driver, people crossing, parking)
+var _conn: Drive = null       # the car whose bumps we count (mall parking: no touch)
 
 func _init(drive: Drive, palace: Palace, press: Press) -> void:
 	d = drive; P = palace; PR = press
@@ -39,6 +41,8 @@ func _init(drive: Drive, palace: Palace, press: Press) -> void:
 		c.story = {}
 	S = c.story
 	_migrate()
+	watch = MissionWatch.new(self)
+	watch.note.connect(func(k, t, x): note.emit(k, t, x))
 
 ## M3 saves (step / lesson1 / m4) -> M4 saves (v 2: key / sel / m: {id: {pass, tries, paid, best}})
 func _migrate() -> void:
@@ -126,15 +130,21 @@ func objective() -> String:
 		"lesson_wait": return "Drive into the courtyard arena and stop in the yellow start box."
 		"lesson_run": return "Move off gently, then stop with your front bumper on the line."
 		"shop": return "Your order is being printed…"
+		"lot_park":
+			if lg.get("park", "") == "parallel":
+				return "Park parallel in the gap at the planter kerb (yellow mark), then P. Moves: %d / %d" % [int(M.pk.moves), _max_moves()]
+			return "Park nose-in in the bay with the yellow P, then P. Moves: %d / %d" % [int(M.pk.moves), _max_moves()]
 		"go":
 			if lg.get("park", "") == "kerb":
 				return "Drive to Al-Habib Press and park at the kerb in a marked bay, then P."
+			if str(lg.to) == "lot":
+				return "Drive to Al Basateen Mall and turn into its car park."
 			return "Follow the GPS." if lg.get("gps", true) else "Find your own way."
 		"home": return "Back to the palace: park in bay 1 and select P." + ("" if lg.get("gps", true) else " No GPS.")
 		"brief": return "Read the briefing, then start the mission."
 	var nx := str(S.get("sel", "")) if str(S.get("sel", "")) != "" else next_id()
 	if nx == "":
-		return "Act I complete. Practise any mission again from the reception desk."
+		return "All missions so far are complete. Practise any mission again from the reception desk."
 	var mm := mission(nx)
 	return "Next: Mission %d · %s — get in your car (bay 1)." % [int(mm.n), str(mm.title)]
 
@@ -146,11 +156,32 @@ func desk() -> Dictionary:
 		return {"title": "Reception · Welcome, guest",
 			"text": "Welcome to Qasr Hisan al-Mamu. Here is the key to your learner car: it stands in bay 1 at the learner garage, south of the drive.\n\nAct I · The Guest has four missions. Your first: The Invitation — a first drive inside the palace walls.",
 			"key": true, "list": desk_list()}
-	return {"title": "Reception · Act I · The Guest", "text": desk_text(), "list": desk_list()}
+	return {"title": "Reception · Act %s · %s" % [_roman(cur_act()), act_title(cur_act())], "text": desk_text(), "list": desk_list()}
+
+func act_title(n: int) -> String:
+	for a in DATA.get("acts", []):
+		if int(a.n) == n:
+			return str(a.title)
+	return ""
+
+## the act you are in: the act of the first mission not passed yet (the last act when all are passed)
+func cur_act() -> int:
+	var nx := next_id()
+	if nx != "":
+		return int(mission(nx).act)
+	var ms := missions()
+	return int(ms[ms.size() - 1].act) if not ms.is_empty() else 1
+
+func _roman(n: int) -> String:
+	return ["", "I", "II", "III", "IV", "V"][clampi(n, 0, 5)]
 
 func desk_text() -> String:
 	var t := ""
+	var act := 0
 	for m in missions():
+		if int(m.act) != act:
+			act = int(m.act)
+			t += ("\n" if t != "" else "") + "Act %s · %s\n" % [_roman(act), act_title(act)]
 		var st := "✓ passed" if done(m.id) else ("open" if unlocked(m.id) else "locked")
 		t += "Mission %d · %s — %s\n   %s\n" % [int(m.n), str(m.title), st, str(m.get("skill", ""))]
 	for m in missions():
@@ -182,19 +213,40 @@ func seated() -> void:
 		var m := mission(id)
 		phase = "brief"
 		var tail := ("\n\nReward: SAR %d (first pass)." % int(m.reward)) if not bool(S.m[id].get("paid", false)) else "\n\nPractice run (passed before)."
+		if bool(m.get("traffic", false)) and d.traffic == null:
+			tail += "\n\n⚠ Traffic is OFF in Settings: switch it on (Normal or Busy) to drive this mission."
 		brief.emit(id, "Mission %d · %s" % [int(m.n), str(m.title)], str(m.brief) + tail, "Start")
 
 func start(id: String) -> void:
 	var m := mission(id)
 	if m.is_empty():
 		return
+	if bool(m.get("traffic", false)) and d.traffic == null:
+		phase = ""
+		note.emit("mistake", "Traffic is off", "This mission is about driving in traffic. Switch Traffic on in Settings, then start it again.")
+		return
 	S.sel = id
 	if arena:
 		arena.cancel(false)
 	M = {"id": id, "leg": -1, "f0": d.rules.RUN.fines.size(), "m0": d.rules.RUN.mistakes.size(), "gap": -1.0, "illegal": 0, "t": 0.0, "shop_t": 0.0,
-		"belt_bad": false, "lesson": {}}
+		"belt_bad": false, "lesson": {}, "pk": {"moves": 0, "dir": 0, "near": false, "touch": 0, "judged": false, "still": 0.0}, "touch": 0, "parks": []}
 	S.m[id].tries = int(S.m[id].get("tries", 0)) + 1; save()
+	if _conn != d:
+		_conn = d
+		d.accident.connect(_on_bump)
+		d.crashed.connect(func(_k): _on_bump(""))
+	watch.begin(m)
 	_next_leg()
+
+func _on_bump(_what: String) -> void:
+	if M.is_empty() or phase not in ["lot_park", "go", "home"]:
+		return
+	if phase == "lot_park" or (d.world and d.world.mall and d.world.mall.in_lot(d.sim.x, d.sim.y)):
+		M.touch = int(M.touch) + 1
+		M.pk.touch = int(M.pk.touch) + 1
+
+func _max_moves() -> int:
+	return int(DATA.get("watch", {}).get("park", {}).get("maxMoves", 3))
 
 func _next_leg() -> void:
 	M.leg = int(M.leg) + 1
@@ -217,6 +269,16 @@ func _next_leg() -> void:
 				route_off.call()
 			if int(M.leg) > 0:
 				note.emit("hint", "Back to the palace", "Park in bay 1 at the learner garage and select P." + ("" if gps else " No GPS this time: find your own way."))
+		"lot":
+			var ml: Mall = d.world.mall if d.world else null
+			M.pk = {"moves": 0, "dir": 0, "near": false, "touch": 0, "judged": false, "still": 0.0}
+			if ml and ml.in_lot(d.sim.x, d.sim.y):
+				phase = "lot_park"
+				note.emit("hint", "Parallel parking", "Now the gap between the two cars at the planter kerb (yellow mark). Drive past it, then reverse in. At most %d moves." % _max_moves() if lg.get("park", "") == "parallel" else "Park nose-in in the bay with the yellow P.")
+			else:
+				phase = "go"
+				if ml and gps and route_to.is_valid():
+					route_to.call(ml.entry_target(), "Al Basateen Mall")
 		_:
 			phase = "go"
 			var t := target_of(lg)
@@ -254,20 +316,32 @@ func tick(dt: float) -> void:
 		if absf(sim.v) > 0.6 and not bool(d.rules.C.get("belt", false)) and mission(M.id).get("beltFirst", false) and not bool(M.belt_bad):
 			M.belt_bad = true
 			note.emit("mistake", "Seat belt!", "The belt goes on BEFORE the car moves.")
+	if not M.is_empty() and phase not in ["", "brief"]:
+		watch.tick(dt)
 	match phase:
 		"lesson_wait", "lesson_run":
 			_lesson(dt)
+		"lot_park":
+			_lot_park(dt)
 		"go":
 			var lg := leg()
-			if lg.get("park", "") == "kerb":
+			if str(lg.to) == "lot":
+				var ml: Mall = d.world.mall if d.world else null
+				if ml and ml.in_lot(sim.x, sim.y):
+					if route_off.is_valid():
+						route_off.call()
+					phase = "lot_park"
+					note.emit("hint", "In the car park", "Follow the arrows. Park nose-in in the bay with the yellow P (in front of the mall), then P. At most %d moves." % _max_moves())
+			elif lg.get("park", "") == "kerb":
 				if stopped and sim.sel == "P" and _said == "":
 					_park_try()
 			else:
 				var t := target_of(lg)
-				if not t.is_empty() and stopped and _stop_t > 0.3:
+				var pass_by: bool = lg.get("pass", false)
+				if not t.is_empty() and ((stopped and _stop_t > 0.3) or pass_by):
 					var tp := Net.at_dir(t.e, float(t.s), int(t.dir), float(t.e.off))
 					if tp.distance_to(Vector2(sim.x, sim.y)) < 25.0:
-						note.emit("good", "Arrived ✓", "Well done. Now back to the palace.")
+						note.emit("good", "%s ✓" % ("Checkpoint" if pass_by else "Arrived"), "Well done. Now back to the palace.")
 						_next_leg()
 		"shop":
 			M.shop_t = float(M.shop_t) + dt
@@ -283,6 +357,7 @@ func tick(dt: float) -> void:
 			_next_leg()
 		elif phase not in ["", "brief"]:
 			phase = ""; M = {}
+			watch.stop()
 			note.emit("mistake", "Mission not finished", "You came home before the end. Start it again any time — no penalty.")
 		else:
 			phase = ""
@@ -314,9 +389,13 @@ func _finish() -> void:
 	var mist: Array = d.rules.RUN.mistakes.slice(int(M.m0))
 	var fail_m: Array = m.get("failMistakes", [])
 	var bad_m: Array = mist.filter(func(x): return str(x.get("key", "")) in fail_m)
-	var ok: bool = fines.is_empty() and bad_m.is_empty() and not bool(M.belt_bad)
+	var wf := watch.finish()
+	watch.stop()
+	var ok: bool = fines.is_empty() and bad_m.is_empty() and not bool(M.belt_bad) and bool(wf.ok) and int(M.touch) == 0
 	phase = ""
 	var lines: Array = []
+	if int(M.touch) > 0:
+		lines.append("✗ You touched something while parking (%d)." % int(M.touch))
 	if bool(M.belt_bad):
 		lines.append("✗ The car moved before the belt was on.")
 	if not fines.is_empty():
@@ -328,6 +407,8 @@ func _finish() -> void:
 			lines.append("✓ Parked legally, %.1f m from the kerb." % maxf(float(M.gap), 0.0))
 		if not (M.lesson as Dictionary).is_empty():
 			lines.append("✓ Smooth start, bumper %.1f m from the line." % absf(float(M.lesson.get("over", 0.0))))
+		for pk in M.parks:
+			lines.append(str(pk))
 		lines.append("✓ No fine on the whole mission.")
 		if mist.is_empty():
 			lines.append("✓ No mistakes either. Excellent.")
@@ -338,7 +419,10 @@ func _finish() -> void:
 		if not bool(S.m[id].get("paid", false)):
 			S.m[id].paid = true; S.savings = int(S.get("savings", 0)) + int(m.reward)
 			lines.append("Reward: SAR %d added to your savings." % int(m.reward))
-	else:
+	for wl in wf.lines:
+		if ok or str(wl).begins_with("✗"):
+			lines.append(wl)
+	if not ok:
 		lines.append("Try again whenever you like: no penalty for a retry.")
 	S.m[id]["pass"] = done(id) or ok
 	if ok and float(M.gap) >= 0.0:
@@ -353,6 +437,64 @@ func _finish() -> void:
 	record.emit(rec)
 	M = {}
 	result.emit(id, "Mission %d · %s — %s" % [int(m.n), str(m.title), "Passed" if ok else "Not passed yet"], lines, ok)
+
+# ---------------------------------------------------------------- M6: the mall car park (mission 8)
+func _lot_park(dt: float) -> void:
+	var ml: Mall = d.world.mall if d.world else null
+	if ml == null:
+		return
+	var sim := d.sim
+	var pk: Dictionary = M.pk
+	var par: bool = leg().get("park", "") == "parallel"
+	var PW: Dictionary = DATA.get("watch", {}).get("park", {})
+	var c: Dictionary = ml.par_check(sim.x, sim.y, sim.a) if par else ml.bay_check(sim.x, sim.y, sim.a)
+	if not bool(pk.near) and float(c.dist) < float(PW.get("near", 14)):
+		pk.near = true; pk.moves = 1 if absf(sim.v) > 0.3 else 0; pk.dir = int(signf(sim.v))
+	if absf(sim.v) > 0.3:
+		var sg := int(signf(sim.v))
+		if sg != int(pk.dir):
+			pk.dir = sg
+			if bool(pk.near):
+				pk.moves = int(pk.moves) + 1
+	pk.still = (float(pk.still) + dt) if absf(sim.v) < 0.15 else 0.0
+	if sim.sel != "P":
+		pk.judged = false
+		return
+	if bool(pk.judged) or float(pk.still) < 0.5:
+		return
+	pk.judged = true
+	if float(c.dist) > 8.0:
+		note.emit("hint", "Not there yet", "Park in the marked space (yellow), then select P.")
+		return
+	var mv := int(pk.moves)
+	var mx := _max_moves()
+	var why := ""
+	if par:
+		if not bool(c.inside):
+			why = "Not fully in the gap between the two cars."
+		elif bool(c.on_kerb):
+			why = "A wheel is on the kerb."
+		elif float(c.gap) > 0.5:
+			why = "%.1f m from the kerb: get within 0.5 m." % float(c.gap)
+		elif float(c.ang) > float(PW.get("maxAng", 6)):
+			why = "Straighten up: %.0f° off the kerb." % float(c.ang)
+	else:
+		if float(c.ang) > 90.0:
+			why = "Nose-in, please: drive in forwards."
+		elif not bool(c.inside):
+			why = "Not inside the bay lines."
+		elif float(c.ang) > float(PW.get("maxAng", 6)):
+			why = "Straighten up: %.0f° off the bay." % float(c.ang)
+	if why == "" and mv > mx:
+		why = "%d moves (at most %d). Drive out and try again with fewer corrections." % [mv, mx]
+	if why != "":
+		note.emit("hint", "Try again", why + " Drive out a little and park again.")
+		pk.near = false; pk.moves = 0
+		return
+	var line := ("✓ Parallel: %.2f m from the kerb, %.0f°, %d move%s." % [maxf(float(c.gap), 0.0), float(c.ang), mv, "" if mv == 1 else "s"]) if par else ("✓ Nose-in: %.2f m off centre, %.0f°, %d move%s." % [float(c.off), float(c.ang), mv, "" if mv == 1 else "s"])
+	M.parks.append(line)
+	note.emit("good", "Parked ✓", line.trim_prefix("✓ "))
+	_next_leg()
 
 # ---------------------------------------------------------------- the courtyard lesson: smooth start + stop at a line
 func _lesson(dt: float) -> void:
@@ -414,8 +556,12 @@ func _lesson_end(q: Vector2) -> void:
 
 # ---------------------------------------------------------------- the learner record (study desk)
 func record_text() -> String:
-	var t := "LEARNER RECORD\n\nAct I · The Guest\n"
+	var t := "LEARNER RECORD\n"
+	var act := 0
 	for m in missions():
+		if int(m.act) != act:
+			act = int(m.act)
+			t += "\nAct %s · %s\n" % [_roman(act), act_title(act)]
 		var s: Dictionary = S.m.get(m.id, {})
 		var st := "passed" if bool(s.get("pass", false)) else ("tries %d" % int(s.get("tries", 0)) if int(s.get("tries", 0)) > 0 else "not yet")
 		if bool(s.get("pass", false)) and s.has("best"):

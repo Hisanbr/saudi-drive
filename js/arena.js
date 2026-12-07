@@ -72,7 +72,7 @@ window.ARENA = {
       steps: ["start", "slalom", "narrow", "bay"] }
   ],
   street: { x0: 156, x1: 163, y0: -48, y1: -112, startY: -54, endY: -114,
-    light: { y: -78, amber: 3.0, red: 6.0 },
-    zebra: { y: -92, hw: 1.5, walk: 1.3, from: 154.5, to: 164.5, wake: 28 },
-    pullout: { x: 152.9, y: -104, wake: 24, speed: 4.0, gapOk: 1.5 } }
+    light: { y: -66, amber: 3.0, red: 6.0 },
+    zebra: { y: -84, hw: 1.5, walk: 1.3, from: 154.5, to: 164.5, wake: 28 },
+    pullout: { x: 152.9, y: -100, wake: 24, speed: 4.0, gapOk: 1.5 } }
 };

@@ -222,6 +222,52 @@ func _ready() -> void:
 			await get_tree().process_frame
 		await _shot("story-10-gate-opening")
 		get_tree().quit(); return
+	if args.has("act2"):
+		# M6: Act II — the mall car park (aerial, from the avenue, parked in the yellow bay), people crossing at the mosque
+		main._story_start()
+		for i in 10:
+			await get_tree().process_frame
+		main.story.desk(); main.sui.close_card()
+		main._go_outside(main.world.palace.L(31, -40.5), -0.55)
+		main._seat()
+		main.sui.close_card()
+		var dd = main.drive
+		var ML: Mall = main.world.mall
+		var camp := Camera3D.new(); camp.fov = 60.0; camp.far = 1500.0; main.add_child(camp)
+		var views := [["mall-aerial", ML.W(-35.0, -75.0), 40.0, ML.W(30.0, 0.0), 0.0], ["mall-street", ML.W(-8.0, -70.0), 1.6, ML.W(20.0, -10.0), 4.0],
+			["mall-bays", ML.W(14.0, -12.0), 3.0, ML.W(37.0, 6.0), 0.5]]
+		for vw in views:
+			for k in 30:
+				camp.make_current()
+				camp.position = G.v3(vw[1].x, vw[1].y, vw[2]); camp.look_at(G.v3(vw[3].x, vw[3].y, vw[4]), Vector3.UP)
+				await get_tree().process_frame
+			await _shot("act2-" + vw[0])
+		camp.current = false
+		var tb := ML.target_bay()
+		dd.sim.x = tb.c.x; dd.sim.y = tb.c.y; dd.sim.a = tb.a; dd.sim.v = 0.0; dd.locate()
+		dd.sim.ready_to_drive(); dd.sim.select_gear("P", true)
+		G.SET.cam = "chase"
+		for i in 40:
+			await get_tree().process_frame
+		await _shot("act2-parked-bay")
+		# mission 9: people crossing to the mosque
+		var st: Story = main.story
+		for m in ["m1", "m2", "m3", "m4", "m5", "m6", "m7", "m8"]:
+			st.S.m[m] = {"pass": true, "tries": 1, "paid": true}
+		st.start("m9")
+		var ev: Dictionary = st.watch.X.peds[1]
+		dd.sim.select_gear("D", true)
+		dd.place(ev.e, maxf(float(ev.s) - 30.0, 1.0), float(ev.e.off), 1, 15.0)
+		for i in 30:
+			dd.sim.v = 4.0
+			await get_tree().process_frame
+		dd.sim.v = 0.0
+		for i in 25:
+			dd.sim.v = 0.0
+			await get_tree().process_frame
+		print("walkers ", st.watch.walkers().size(), " state ", ev.state)
+		await _shot("act2-mosque-crossing")
+		get_tree().quit(); return
 	if args.has("arena"):
 		# M5: the courtyard arena — aerial, stations up close, the board menu, a group card, the little street
 		var P = main.world.palace

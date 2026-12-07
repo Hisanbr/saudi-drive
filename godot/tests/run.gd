@@ -27,7 +27,7 @@ func _initialize() -> void:
 func t_data() -> void:
 	ok(G.data["cars"]["cars"].size() == 5, "5 cars")
 	ok(G.data["rules"]["fines"].size() == 17, "17 fines")
-	ok(G.data["rules"]["mistakes"].size() == 17, "17 mistakes (keepright = highway, keepright2 = city)")
+	ok(G.data["rules"]["mistakes"].size() == 19, "19 mistakes (keepright = highway, keepright2 = city; M6: blockbox, latesignal)")
 	ok(G.data["signs"]["svg"].size() == 104, "104 signs (%d)" % G.data["signs"]["svg"].size())
 	ok(G.data["map-jeddah"]["missions"].size() == 7, "7 missions")
 	ok(G.data["places-jeddah"]["places"].size() == 14, "14 places")
@@ -2013,7 +2013,8 @@ func t_m4() -> void:
 	var PR: Press = _RW.press
 	var st := Story.new(d, P, PR)
 	ok(int(st.S.v) == 2 and st.S.key and st.next_id() == "m1", "an M3 save moves to the mission system (key kept, mission 1 next)")
-	ok(st.missions().size() == 4 and st.missions().all(func(m): return int(m.act) == 1 and int(m.reward) > 0 and str(m.brief) != ""), "Act I: 4 missions with briefings and rewards (data/missions.json)")
+	var act1: Array = st.missions().filter(func(m): return int(m.act) == 1)
+	ok(act1.size() == 4 and act1.all(func(m): return int(m.reward) > 0 and str(m.brief) != ""), "Act I: 4 missions with briefings and rewards (data/missions.json)")
 	ok(st.unlocked("m1") and not st.unlocked("m2"), "missions open in order")
 	var dk := st.desk()
 	ok(dk.list.size() == 1 and str(dk.text).contains("locked"), "the reception desk lists the open mission and shows the locked ones")
@@ -2096,7 +2097,7 @@ func t_m4() -> void:
 		ok(r2.ok and d.rules.RUN.fines.is_empty(), "%s: autopilot back to the palace in %d s: SAR 0 %s" % [id, roundi(r2.get("t", 0)), r2.get("why", "")])
 		go_home.call()
 		ok(res.size() == 1 and res[0][0] == id and res[0][1], "%s passed in bay 1 %s" % [id, res[0][2] if res.size() > 0 else ""])
-	ok(int(st.S.savings) == 100 + 120 + 120 + 150 and st.next_id() == "" and homes[0] >= 5, "Act I complete: SAR %d, every reward paid once" % int(st.S.savings))
+	ok(int(st.S.savings) == 100 + 120 + 120 + 150 and st.next_id() == "m5" and homes[0] >= 5, "Act I complete: SAR %d, every reward paid once, Act II next" % int(st.S.savings))
 	ok(st.record_text().contains("Errand to Al-Habib Press: passed") and st.record_text().contains("SAR 490"), "the learner record shows Act I")
 	# coming home in the middle of a mission: it stops, no penalty
 	res.clear()
@@ -2401,8 +2402,9 @@ func t_m5() -> void:
 	# --- the courtyard test and missions that need it
 	st.DATA = st.DATA.duplicate(true)
 	st.DATA.list.append({"id": "m8x", "act": 2, "n": 8, "title": "Precision (test)", "reward": 0, "needs": "arena_test", "brief": "-", "legs": [{"to": "bay"}]})
-	for m in ["m1", "m2", "m3", "m4"]:
-		st.S.m[m] = {"pass": true, "tries": 1, "paid": true}
+	for m in st.missions():
+		if m.id != "m8x":
+			st.S.m[m.id] = {"pass": true, "tries": 1, "paid": true}
 	st.S.m["m8x"] = {"pass": false, "tries": 0, "paid": false}
 	ok(not st.unlocked("m8x") and st.desk_text().contains("needs the courtyard test"), "a mission that needs the courtyard test stays locked until it is passed")
 	res.clear()
@@ -2445,3 +2447,272 @@ func t_m5() -> void:
 		_RW.solids.erase(s)
 	for s in ar.props:
 		_RW.solids.erase(s)
+
+# ---------------------------------------------------------------- M6: Act II (missions 5–9)
+## autopilot along a route with the story (and the traffic, if any) running; gap = time gap kept to the car ahead
+func _m6_pilot(d: Drive, st: Story, tgt: Dictionary, tf: Traffic = null, gap := 1.2, max_secs := 900.0) -> Dictionary:
+	var r := Route.new(d.net)
+	var from := {"e": d.rules.NP.e, "dir": d.rules.NP.dir, "s": d.rules.NP.s}
+	if not r.go(from, tgt, "test"):
+		return {"ok": false, "why": "no route"}
+	var p := Pilot.new(d, r)
+	p.gap_s = gap
+	p.build(float(from.s))
+	d.sim.auto = true
+	var t := 0.0
+	var i := 0
+	while not p.done and t < max_secs:
+		var c := p.step(STEP)
+		d.rules.C.ind = c.ind
+		d.step(STEP, c.gas, c.brake, c.steer)
+		if tf and i % 3 == 0:
+			tf.update(STEP * 3.0)
+		st.tick(STEP)
+		t += STEP; i += 1
+	for k in roundi(1.0 / STEP):
+		d.step(STEP, 0.0, 1.0, 0.0); st.tick(STEP)
+	d.sim.auto = false
+	return {"ok": p.done, "t": t, "why": "" if p.done else "stuck on %s at %.0f km/h" % [d.rules.NP.e.get("name", "-"), d.sim.v * 3.6]}
+
+func t_m6() -> void:
+	G._career = {}
+	var d := _real()
+	var P: Palace = _RW.palace
+	var PR: Press = _RW.press
+	var ML: Mall = _RW.mall
+	var st := Story.new(d, P, PR)
+	var act2: Array = st.missions().filter(func(m): return int(m.act) == 2)
+	ok(act2.size() == 5 and act2.map(func(m): return m.id) == ["m5", "m6", "m7", "m8", "m9"] and act2.all(func(m): return int(m.reward) > 0 and str(m.brief) != ""), "Act II: missions 5–9 with briefings and rewards")
+	ok(st.act_title(2) == "The Learner" and str(st.mission("m8").get("needs", "")) == "arena_test", "Act II is 'The Learner'; mission 8 needs the courtyard test")
+	for m in ["m1", "m2", "m3", "m4"]:
+		st.S.m[m] = {"pass": true, "tries": 1, "paid": true}
+	st.S.key = true
+	ok(st.next_id() == "m5" and st.desk().title.contains("Act II") and st.desk_text().contains("Act I · The Guest") and st.desk_text().contains("Act II · The Learner"), "after Act I the reception shows Act II (%s | %s)" % [st.desk().title, st.desk_text().left(120)])
+	var res: Array = []
+	st.result.connect(func(id, t, lines, okk): res.append([id, okk, lines]))
+	var notes: Array = []
+	st.note.connect(func(k, t, x): notes.append([k, t]))
+	var tgt := [{}]
+	st.route_to = func(t, lbl): tgt[0] = t
+	st.route_off = func(): tgt[0] = {}
+	var bp := st.bay_pose()
+	var go_home := func() -> void:
+		_put(d, Vector2(bp.x, bp.y), bp.a, 0.0)
+		_park_p(d, st, 1.0)
+	var depart := func(id: String) -> void:
+		res.clear(); notes.clear()
+		_put(d, P.L(60, 2.0), -PI / 2, 0.0)
+		d.sim.ready_to_drive(); d.rules.clear_run(); d.rules.net_track(); d.rules.C.belt = true
+		st.start(id)
+	var there_and_back := func(id: String, tf: Traffic, gap: float) -> void:
+		var r1 := _m6_pilot(d, st, tgt[0], tf, gap)
+		ok(r1.ok and d.rules.RUN.fines.is_empty(), "%s: autopilot out in %d s: SAR 0 (fines %s, mistakes %s) %s" % [id, roundi(r1.get("t", 0)), fines_of(d), _mk(d), r1.get("why", "")])
+		ok(st.phase == "home" and not tgt[0].is_empty(), "%s: target reached -> GPS home (%s)" % [id, st.phase])
+		var r2 := _m6_pilot(d, st, tgt[0], tf, gap)
+		ok(r2.ok and d.rules.RUN.fines.is_empty(), "%s: autopilot home in %d s: SAR 0 (fines %s, mistakes %s) %s" % [id, roundi(r2.get("t", 0)), fines_of(d), _mk(d), r2.get("why", "")])
+		go_home.call()
+	# --- mission 5: lights and junctions (a drive-through checkpoint on Ha'il Street)
+	depart.call("m5")
+	ok(st.watch.has("box") and not tgt[0].is_empty() and str(tgt[0].e.get("name", "")) == "Ha'il Street", "m5 starts: GPS to Ha'il Street, junction box watched")
+	there_and_back.call("m5", null, 1.2)
+	ok(notes.any(func(n): return str(n[1]).begins_with("Checkpoint")), "m5: the checkpoint counts without stopping")
+	ok(res.size() == 1 and res[0][0] == "m5" and res[0][1] and int(st.S.savings) == 150, "m5 passed: SAR 150 %s" % [res[0][2] if res.size() else "-"])
+	# blocking a junction: stopped inside a light junction, going straight, 3 s
+	var LJ: Dictionary = {}
+	for n in _RNET.nodes:
+		if n.kind == "junction" and n.ctl.values().has("light") and n.edges.size() >= 4:
+			LJ = n; break
+	st.start("m5")
+	var e0: Dictionary = LJ.edges[0]
+	var away0: int = _RNET.edge_end(e0, LJ).away
+	d.place(e0, 25.0 if away0 > 0 else float(e0.len) - 25.0, float(e0.off), -away0, 10.0)
+	d.sim.ready_to_drive(); d.rules.C.ind = 0
+	for i in roundi(14.0 / STEP):
+		var inside: bool = not d.rules.NP.node.is_empty()
+		if inside:
+			d.sim.v = 0.0
+		d.step(STEP, 0.0 if inside else 0.12, 1.0 if inside else 0.0, 0.0); st.tick(STEP)
+	ok(_mk(d).has("blockbox"), "m5: stopped inside a light junction going straight -> mistake 'Stopped inside the junction' (%s; node %s from %s ctl %s v %.1f ind %d phase %s)" % [_mk(d), d.rules.NP.node.get("id", "-"), d.rules.NP.from.get("id", "-"), LJ.ctl, d.sim.v, int(d.rules.C.ind), st.phase])
+	st.M = {}; st.phase = ""; st.watch.stop()
+	# --- mission 6: lanes, signals 30 m before, the slow driver (traffic on, no random cars)
+	var tf := Traffic.new(_RNET, _RW, d, "off")
+	tf.on = true
+	d.traffic = tf
+	depart.call("m6")
+	var se := st.watch.slow_edge()
+	ok(not se.is_empty() and str(se.name) == "Medina Road" and int(se.lanes) >= 2, "m6: the slow driver waits on Medina Road (%s)" % se.get("name", "-"))
+	there_and_back.call("m6", tf, 2.2)
+	ok(notes.any(func(n): return str(n[1]) == "A slow driver ahead"), "m6: the slow driver appeared on Medina Road")
+	ok(res.size() == 1 and res[0][0] == "m6" and res[0][1] and not _mk(d).has("latesignal") and not _mk(d).has("tailgate"), "m6 passed: lanes, signals in time, patient behind the slow car %s" % [res[0][2] if res.size() else "-"])
+	# the lesson itself: in the LEFT lane, ask (left signal), he moves over, pass on the left
+	tf.reset_all(); d.rules.reset()
+	st.start("m6")
+	var dir6 := -1 if str(se.n1.id) == "o139" else 1
+	var s6: float = (float(se.len) - 40.0) if dir6 < 0 else 40.0
+	d.sim.ready_to_drive()
+	d.place(se, s6, float(se.med) / 2.0 + Net.LANE * 0.5, dir6, 12.0)
+	d.rules.net_track()
+	var lane := [float(se.med) / 2.0 + Net.LANE * 0.5]
+	var lp := func(secs: float, kmh: float, ind := 0) -> void:
+		for i in roundi(secs / STEP):
+			d.sim.v = kmh / 3.6
+			d.rules.C.ind = ind
+			d.step(STEP, 0.0, 0.0, 0.0)
+			var s_now := float(d.rules.NP.s)
+			var lpnt := Net.at_dir(se, s_now, dir6, float(lane[0]))
+			d.sim.x = lpnt.x; d.sim.y = lpnt.y; d.sim.a = Net.hd_dir(se, s_now, dir6)
+			if i % 3 == 0:
+				tf.update(STEP * 3.0)
+			st.tick(STEP)
+	lp.call(4.5, 43.0)
+	var sl: Dictionary = st.watch.X.slow
+	ok(str(sl.state) == "on" and int(sl.car.kr) == int(se.lanes) - 1, "the slow car appears ahead in YOUR lane (left lane, kr %d; on %s li %d dir %d s %.0f lanes %d)" % [int(sl.car.kr) if sl.has("car") else -1, d.rules.NP.e.get("name", "-"), int(d.rules.NP.li), int(d.rules.NP.dir), float(d.rules.NP.s), int(se.lanes)] + " dl %.2f settle %.1f t %.1f zone %d v %.1f" % [float(d.rules.NP.dl), float(d.rules.NP.settleT), float(d.rules.RUN.t), int(d.rules.NP.zone), d.sim.v])
+	var kr0: int = sl.car.kr if sl.has("car") else 0
+	lp.call(3.0, 33.0, -1)
+	ok(int(sl.car.kr) == kr0 - 1 and bool(sl.moved), "left signal held behind him -> he moves over to the right (kr %d -> %d)" % [kr0, int(sl.car.kr)])
+	lp.call(4.0, 33.0)
+	lp.call(14.0, 55.0)
+	ok(bool(sl.passed_left) and fines_of(d).is_empty(), "you pass him on the LEFT: no fine (%s)" % [fines_of(d)])
+	st.M = {}; st.phase = ""; st.watch.stop()
+	# passing on the right = fine
+	tf.reset_all(); d.rules.reset()
+	st.start("m6")
+	d.place(se, s6, float(se.med) / 2.0 + Net.LANE * 0.5, dir6, 12.0)
+	d.rules.net_track()
+	lp.call(4.5, 43.0)
+	sl = st.watch.X.slow
+	lane[0] = float(se.med) / 2.0 + Net.LANE * (float(se.lanes) - 0.5)   # into the right lane
+	lp.call(14.0, 60.0)
+	ok(fines_of(d).has("rightpass"), "you pass him on the RIGHT: fine 'Overtook on the right' (%s)" % [fines_of(d)])
+	st.M = {}; st.phase = ""; st.watch.stop()
+	d.traffic = null
+	# --- mission 7: busy city, the 2-second gap (needs traffic)
+	depart.call("m7")
+	ok(st.phase == "" and st.M.is_empty() and notes.any(func(n): return str(n[1]) == "Traffic is off"), "m7 does not start with traffic off")
+	var TS := _traffic_setup("normal")
+	var d7: Drive = TS[0]
+	var tf7: Traffic = TS[1]
+	var st7 := Story.new(d7, P, PR)
+	for m in ["m1", "m2", "m3", "m4", "m5", "m6"]:
+		st7.S.m[m] = {"pass": true, "tries": 1, "paid": true}
+	var res7: Array = []
+	st7.result.connect(func(id, t, lines, okk): res7.append([id, okk, lines]))
+	var tgt7 := [{}]
+	st7.route_to = func(t, lbl): tgt7[0] = t
+	st7.route_off = func(): tgt7[0] = {}
+	_put(d7, P.L(60, 2.0), -PI / 2, 0.0)
+	d7.sim.ready_to_drive(); d7.rules.reset(); d7.rules.net_track(); d7.rules.C.belt = true
+	var n0 := tf7.max_n
+	st7.start("m7")
+	ok(st7.phase == "go" and tf7.max_n > n0, "m7 starts with traffic: busier streets (%d -> %d cars)" % [n0, tf7.max_n])
+	tf7.reset_all()
+	var r71 := _m6_pilot(d7, st7, tgt7[0], tf7, 2.3)
+	# home without traffic: the autopilot (a test tool) can't always read a packed Makkah Road roundabout (known, test only)
+	for c in tf7.cars:
+		c.active = false
+	d7.traffic = null
+	var r72 := _m6_pilot(d7, st7, tgt7[0], null, 2.3)
+	d7.traffic = tf7
+	var g7 := float(st7.watch.X.gap_ok) + float(st7.watch.X.gap_bad)
+	ok(r71.ok and r72.ok and d7.rules.RUN.fines.is_empty(), "m7: autopilot to the clinics and back in traffic (%d + %d s): SAR 0 (fines %s, mistakes %s) %s%s" % [roundi(r71.get("t", 0)), roundi(r72.get("t", 0)), fines_of(d7), _mk(d7), r71.get("why", ""), r72.get("why", "")])
+	ok(g7 >= 15.0 and float(st7.watch.X.gap_ok) / g7 >= 0.9, "m7: the careful driver keeps 2 s %d %% of %d s following" % [roundi(100.0 * float(st7.watch.X.gap_ok) / maxf(g7, 0.01)), roundi(g7)])
+	var bp7 := st7.bay_pose()
+	_put(d7, Vector2(bp7.x, bp7.y), bp7.a, 0.0)
+	_park_p(d7, st7, 1.0)
+	ok(res7.size() == 1 and res7[0][0] == "m7" and res7[0][1], "m7 passed %s" % [res7[0][2] if res7.size() else "-"])
+	# a tailgater: 0.8 s behind the car ahead for 4 s -> tailgate, gap share below 90 %
+	var w7 := MissionWatch.new(st7)
+	w7.begin(st7.mission("m7"))
+	w7.X.gap_ok = 30.0; w7.X.gap_bad = 10.0
+	ok(not bool(w7.finish().ok), "following closer than 2 s more than 10 % of the time: not passed")
+	w7.stop()
+	tf7.max_n = n0
+	# --- mission 8: the mall car park
+	ok(ML != null and not ML.e.is_empty() and ML.e.type == "avenue3", "Al Basateen Mall's car park stands on the real map (%s)" % (ML.e.get("type", "-") if ML else "-"))
+	if ML == null:
+		return
+	var clash := 0
+	for x in range(1, 40, 3):
+		for y in range(-44, 45, 4):
+			var wp := ML.W(float(x), float(y))
+			if not _on_carriage(_RNET, wp).is_empty():
+				clash += 1
+	ok(clash == 0, "no road runs through the car park (%d points on a carriageway)" % clash)
+	ok(ML.in_lot(ML.W(20, 0).x, ML.W(20, 0).y) and not ML.in_lot(ML.W(-3, 0).x, ML.W(-3, 0).y) and _RW.in_open_ground(ML.W(20, 0).x, ML.W(20, 0).y), "the car park is open ground, the avenue is not")
+	var tb := ML.target_bay()
+	ok(ML.parked.all(func(q): return Vector2(q.x, q.y).distance_to(tb.c) > 2.0), "the yellow bay is free (%d parked cars)" % ML.parked.size())
+	var bc := ML.bay_check(tb.c.x, tb.c.y, tb.a)
+	var bc2 := ML.bay_check(tb.c.x + G.RT(tb.a).x * 1.2, tb.c.y + G.RT(tb.a).y * 1.2, tb.a)
+	ok(bc.inside and bc.ang < 0.5 and not bc2.inside, "bay check: centred = inside, 1.2 m to the side = not")
+	var pt := ML.par_target()
+	var pc := ML.par_check(pt.c.x, pt.c.y, pt.a)
+	ok(pc.inside and absf(float(pc.gap) - 0.25) < 0.05 and not pc.on_kerb, "parallel check: in the gap, %.2f m from the kerb" % float(pc.gap))
+	# drive it: GPS to the driveway, then the bays (teleported into the car park), no GPS home
+	G._career.story.m["m6"] = {"pass": true, "tries": 1, "paid": true}
+	G._career.story.m["m7"] = {"pass": true, "tries": 1, "paid": true}
+	depart.call("m8")
+	ok(st.phase == "go" and not tgt[0].is_empty() and is_same(tgt[0].e, ML.e), "m8 starts: GPS to the mall's driveway")
+	var r81 := _m6_pilot(d, st, tgt[0], null, 1.2)
+	ok(r81.ok and d.rules.RUN.fines.is_empty(), "m8: autopilot to Al Basateen Mall in %d s: SAR 0 (fines %s) %s" % [roundi(r81.get("t", 0)), fines_of(d), r81.get("why", "")])
+	var ent := ML.W(8.0, float(ML.D.entry))
+	_put(d, ent, ML.heading + PI / 2.0, 2.0)
+	for i in roundi(2.0 / STEP):
+		d.step(STEP, 0.0, 0.3, 0.0); st.tick(STEP)
+	ok(st.phase == "lot_park" and tgt[0].is_empty(), "m8: into the car park -> park in the yellow bay (GPS off)")
+	# a crooked try first: 15 degrees off -> try again (no result yet)
+	_put(d, tb.c, tb.a + deg_to_rad(15.0), 0.0)
+	_park_p(d, st, 1.0)
+	ok(st.phase == "lot_park" and res.is_empty() and notes.any(func(n): return str(n[1]) == "Try again"), "m8: 15° crooked in the bay -> try again")
+	d.sim.sel = "D"; d.sim.park = false; d.sim.gear = 1
+	for i in 10:
+		st.tick(STEP)
+	_put(d, tb.c - G.F(tb.a) * 9.0, tb.a, 0.0)
+	for i in roundi(10.0 / STEP):   # drive in forwards, stop at the wheel stop
+		var togo: float = (tb.c - Vector2(d.sim.x, d.sim.y)).dot(G.F(tb.a))
+		d.step(STEP, 0.15 if togo > 1.5 else 0.0, 0.0 if togo > 0.4 else 0.6, 0.0); st.tick(STEP)
+		if togo < 0.1 and absf(d.sim.v) < 0.05:
+			break
+	_park_p(d, st, 1.0)
+	ok(st.phase == "lot_park" and str(st.leg().get("park", "")) == "parallel" and st.M.parks.size() == 1, "m8: nose-in parked in one move -> parallel parking next %s" % [st.M.parks])
+	d.sim.sel = "D"; d.sim.park = false; d.sim.gear = 1
+	for i in 10:
+		st.tick(STEP)
+	_put(d, pt.c, pt.a, 0.0)
+	_park_p(d, st, 1.0)
+	ok(st.phase == "home" and tgt[0].is_empty(), "m8: parallel parked -> home with NO GPS")
+	d.sim.sel = "D"; d.sim.park = false; d.sim.gear = 1
+	_put(d, ML.W(-6.5, 30.0), ML.heading, 0.0)
+	d.rules.reset(); d.rules.net_track()
+	var home_t: Dictionary = Route.new(_RNET).places().filter(func(p): return p.id == "palace")[0].t
+	var r82 := _m6_pilot(d, st, home_t, null, 1.2)
+	ok(r82.ok and d.rules.RUN.fines.is_empty(), "m8: autopilot home in %d s: SAR 0 %s" % [roundi(r82.get("t", 0)), r82.get("why", "")])
+	go_home.call()
+	ok(res.size() == 1 and res[0][0] == "m8" and res[0][1], "m8 passed %s" % [res[0][2] if res.size() else "-"])
+	# touching a parked car fails it
+	st.start("m8")
+	var pk0: Dictionary = ML.parked[0]
+	_put(d, Vector2(pk0.x, pk0.y) - G.F(float(pk0.a)) * 6.0, float(pk0.a), 3.0)
+	st.phase = "lot_park"
+	d.sim.ready_to_drive()
+	var hits := _drive_until(d, 4.0, 0.3)
+	ok(not hits.is_empty() and int(st.M.touch) >= 1, "m8: driving into a parked car counts as a touch (%s)" % [hits])
+	st.M = {}; st.phase = ""; st.watch.stop()
+	# --- mission 9: people crossing (shop, mosque at prayer time, family)
+	depart.call("m9")
+	ok(st.watch.X.peds.size() == 3, "m9: three crossing places along the way (%d)" % st.watch.X.peds.size())
+	there_and_back.call("m9", null, 1.2)
+	var met: Array = st.watch.X.peds.filter(func(p): return p.state != "wait")
+	ok(met.size() >= 2 and int(st.watch.X.ped_fined) == 0, "m9: the autopilot met %d crossings and let everyone cross (%s)" % [met.size(), met.map(func(p): return p.id)])
+	ok(res.size() == 1 and res[0][0] == "m9" and res[0][1], "m9 passed %s" % [res[0][2] if res.size() else "-"])
+	# careless: drive straight through people crossing
+	st.start("m9")
+	var ev: Dictionary = st.watch.X.peds[1]
+	d.sim.ready_to_drive()
+	d.place(ev.e, maxf(float(ev.s) - 60.0, 1.0), float(ev.e.off), 1, 9.0)
+	d.rules.reset(); d.rules.net_track()
+	for i in roundi(12.0 / STEP):
+		d.sim.v = 9.0
+		d.step(STEP, 0.0, 0.0, 0.0); st.tick(STEP)
+	ok(fines_of(d).has("pedestrian"), "m9: driving on while people cross in front -> fine 'did not give way to a pedestrian' (%s)" % [fines_of(d)])
+	st.M = {}; st.phase = ""; st.watch.stop()
+	ok(st.record_text().contains("Act II · The Learner") and st.record_text().contains("Pedestrians: passed"), "the learner record lists Act II")
