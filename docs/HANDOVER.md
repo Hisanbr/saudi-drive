@@ -2,8 +2,17 @@
 
 > ## ROAD TO v1.0 (owner approved 4 Dec 2026, **standing approval** for all steps: push to main, Android builds, doc updates, OSM file + Drive sounds when needed)
 > New chat: say **"Continue Rukhsa"** → read this box and AI_HANDOVER.md, then **do NOT start working**: give the owner a short status + the plan for the next step and **wait** — the owner discusses first and then says when to start (owner rule, 4 Dec 2026).
-> **NEXT CHAT START HERE (7 Dec 2026): g10-a "Look & finish" is BUILT and on main (content patch over base 10). Owner: phone
-> check of g10-a + a fresh Speed test line from Real Jeddah. Next = M3 first playable slice on the owner's go (discuss first).**
+> **NEXT CHAT START HERE (7 Dec 2026): g10-a phone-checked. Next = M3 (first playable story slice) — the owner says "go" in
+> the new chat (discuss briefly first, then build it whole). ALWAYS BIG STEPS: no small fix packs, fixes ride along.**
+> **Fold into M3 (owner's g10-a notes, 7 Dec):** (1) remove the zebra crossing near the palace (pal_gate junction);
+> (2) Palace Road name stone = BLACK GRANITE with gold letters (now sandstone); (3) gate clearer: wide stop bar + "STOP · قف"
+> painted on the road, a small sign "Stop here — the gate will open", pillar lamps blink amber once you stop then green as
+> the leaves swing, side card "Gate opening…" with a progress bar; (4) traffic cars turn laggy/steppy (far cars updated less
+> often?) — make turns smooth (flashing is fixed); (5) the SAND looks ugly (Palace Road / desert ground): better sand
+> surface (texture, small dunes, scrub). HUD: "needs a lot of work" — LEAVE AS IS until the LAST step before v1.0, then
+> high-quality mockups first (owner undecided on the direction).
+> g10-a Speed test (phone 2400x1080): City 49 · Play 46 · City min-res 47 (pixels not the limit) · 3D only 56 · 2D only 60
+> · No fog/sky 57 · Cockpit+mirrors 43 · City+traffic 45 (traffic 3.0 ms) · Highway 49 · CPU 10.5 ms · city load 31.6 s.
 > **g10-a, what was done (408 tests pass; new `g10`, updated `m2` / `g8` / `g9` / `v090` / `m1`):**
 > 1. Speed: controls picture shown in PATCHES (`controls.gd patch_boxes()`, AtlasTexture regions of `_vp`, ~25 % of the
 >    screen instead of a full-screen quad; the layout editor still shows it whole). Sky = vertex-coloured DOME drawn after the
