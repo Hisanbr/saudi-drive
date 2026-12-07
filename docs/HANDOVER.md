@@ -2,7 +2,36 @@
 
 > ## ROAD TO v1.0 (owner approved 4 Dec 2026, **standing approval** for all steps: push to main, Android builds, doc updates, OSM file + Drive sounds when needed)
 > New chat: say **"Continue Rukhsa"** → read this box and AI_HANDOVER.md, then **do NOT start working**: give the owner a short status + the plan for the next step and **wait** — the owner discusses first and then says when to start (owner rule, 4 Dec 2026).
-> **NEXT CHAT START HERE (7 Dec 2026): g10-a phone-checked. Next = M3 (first playable story slice) — the owner says "go" in
+> **NEXT CHAT START HERE (7 Dec 2026, later): M3 DONE = build g11-a (content patch over base 10). Owner's phone check
+> "✋ Is it fun?" is next (plan: check after M3). Then M4 (mission system + Act I) on the owner's go — ALWAYS BIG STEPS.**
+> **M3 / g11-a, what was built (tests `m3` 26 + all old ones):**
+> 1. Main menu: gold button = **BEGIN / CONTINUE · STORY** (`story` action); a **FREE DRIVE · Jeddah ›** row keeps the old drive.
+> 2. **Walking** (`walker.gd`): first person, no body, eye 1.65 m over a flat floor (can't fall through), slides along palace
+>    solids (boxes / circles) + the parked car (turned box), kept inside Zone A or the room. Touch: floating stick on the left
+>    45 %, drag right to look, round ACTION button shows what it does, pause button (`walkpad.gd`); PC: WASD, mouse, E/Space.
+> 3. **Rooms** (`rooms.gd`, ~700 tris each, render LAYER 2 + camera cull_mask 2 inside, city hidden): guest room in the
+>    guest house (bed, study desk = learner record, windows) and the reception hall (desk = keys + briefings, key board,
+>    Fine Relief Office door "opens later"). Doors = fade (`story_ui.gd fade_through`).
+> 4. **Story** (`story.gd`, pure logic, career `story`): wake → reception desk gives the KEY → car in **bay 1** (garage
+>    apron, nose north) → tap "Get in" at the driver's door → **Lesson 1** in the arena (start box lx 90 / ly −55.5 facing
+>    south, cone lane ±3.6 m, stop line ly −96): smooth start (≤ 2.8 m/s²), no hard stop (> 6 m/s²), ≥ 11 km/h, bumper
+>    within 0.75 m of the line → **Mission 4 "Errand to Al-Habib Press"** (briefing card → GPS to the press → park in a
+>    marked bay ≤ 0.5 m from the kerb, straight, P → 4 s "printing" → GPS OFF (map destinations refused) → back to bay 1 in P
+>    → result card; pass = no fine; SAR 150 savings once). Parking in bay 1 in P (after leaving it) = key back, you walk again.
+>    Results go to the learner record as drives with mode `lesson1-pass`, `m4-pass` / `m4-retry` (no new Firestore fields).
+> 5. **Al-Habib Press** (`press.gd`, world stage 0 + 3): moved to **Mohammed Shalhoub St** (city street off Prince Saud Al
+>    Faisal, `tools/osm-jeddah.py`), 2-floor shop, orange band, black sign "AL-HABIB", rooftop sign EN/AR, 4 marked parallel
+>    bays (26 m) + blue P sign, red-and-white kerb on the rest of the block. `parking_check()` = gap / angle / legal / red.
+>    Autopilot `kerb_park` (metres right over the last 30 m) parks it at the kerb: palace → press 365 s, back 318 s, SAR 0.
+> 6. Owner's g10-a notes: zebra on Palace Drive removed; Palace Road name stone = black granite + gold letters; gate: wide
+>    stop bars, "STOP · قف" painted, "Stop here · the gate will open" signs, pylon lamps (amber blink → green → amber
+>    closing, `Palace.lamp_state`), "Gate opening…" card with bar (top centre, also in free drive); traffic turns smooth
+>    (view eases the heading, `traffic_view.gd`); sand = `shaders/sand.gdshader` (two scales + patches + ripples, paler) +
+>    dunes and scrub east of x 1960 (`world._desert`, stage 3, multimesh per 600 m cell).
+> 7. Objective line: walking = top left, driving = top centre. Story cards sit at the LEFT side (`StoryUI.show_card`).
+> **Open for M4+:** briefings for missions 1–3, retries from the desk, medals (M5), receptionist art, mentor avatar.
+
+> **(before) NEXT CHAT START HERE (7 Dec 2026): g10-a phone-checked. Next = M3 (first playable story slice) — the owner says "go" in
 > the new chat (discuss briefly first, then build it whole). ALWAYS BIG STEPS: no small fix packs, fixes ride along.**
 > **Fold into M3 (owner's g10-a notes, 7 Dec):** (1) remove the zebra crossing near the palace (pal_gate junction);
 > (2) Palace Road name stone = BLACK GRANITE with gold letters (now sandstone); (3) gate clearer: wide stop bar + "STOP · قف"

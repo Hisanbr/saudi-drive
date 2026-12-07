@@ -92,7 +92,16 @@ func update(delta: float) -> void:
 		var root: Node3D = vw.root
 		root.visible = true
 		root.position = G.v3(c.x, c.y)
-		root.rotation.y = -c.a
+		# M3 (owner: "traffic cars turn laggy / steppy"): the logic's heading is the heading of the path piece the car is
+		# on (1.5 m pieces through a junction, map polyline pieces on curved roads) = small jumps every piece. The picture
+		# eases towards it (~70 ms); a big jump (new spawn) snaps.
+		var ya := -float(c.a)
+		var prev = vw.get("ya")
+		if prev == null or absf(wrapf(ya - float(prev), -PI, PI)) > 0.9:
+			vw.ya = ya
+		else:
+			vw.ya = lerp_angle(float(prev), ya, 1.0 - exp(-14.0 * delta))
+		root.rotation.y = vw.ya
 		var body: MeshInstance3D = vw.body
 		if body:
 			# g6-b (owner: "most cars still flashing"): own materials per car, plain uniforms, set only on a change

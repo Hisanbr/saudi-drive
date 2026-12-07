@@ -1922,3 +1922,159 @@ func t_g10() -> void:
 	pc.setup(G.car("sedan"), Color.WHITE, "light")
 	ok(pc.cabin != null and not pc.cabin.visible and (pc.cabin.position + pc.cabin.seat).is_equal_approx(pc.seat), "Family sedan: the Mercedes cabin is placed seat on seat (shown in the driver's eye only)")
 	pc.queue_free()
+
+# ---------------------------------------------------------------- M3: the first playable slice
+func _m3_pilot(d: Drive, st: Story, tgt: Dictionary, kerb := 0.0, max_secs := 900.0) -> Dictionary:
+	var r := Route.new(d.net)
+	var from := {"e": d.rules.NP.e, "dir": d.rules.NP.dir, "s": d.rules.NP.s}
+	if not r.go(from, tgt, "test"):
+		return {"ok": false, "why": "no route"}
+	var p := Pilot.new(d, r)
+	p.kerb_park = kerb
+	p.build(float(from.s))
+	d.sim.auto = true
+	var t := 0.0
+	while not p.done and t < max_secs:
+		var c := p.step(STEP)
+		d.rules.C.ind = c.ind
+		d.step(STEP, c.gas, c.brake, c.steer)
+		st.tick(STEP)
+		t += STEP
+	for i in roundi(1.0 / STEP):
+		d.step(STEP, 0.0, 1.0, 0.0); st.tick(STEP)
+	d.sim.auto = false
+	return {"ok": p.done, "t": t, "why": "" if p.done else "stuck on %s at %.0f km/h" % [d.rules.NP.e.get("name", "-"), d.sim.v * 3.6]}
+
+func _park_p(d: Drive, st: Story, secs := 1.0) -> void:
+	d.sim.sel = "P"; d.sim.park = true; d.sim.gear = 0
+	for i in roundi(secs / STEP):
+		d.step(STEP, 0.0, 1.0, 0.0); st.tick(STEP)
+
+func t_m3() -> void:
+	G._career = {}
+	var d := _real()
+	var P: Palace = _RW.palace
+	var PR: Press = _RW.press
+	ok(PR != null and not PR.e.is_empty(), "Al-Habib Press stands on the real map (%s)" % (PR.e.get("name", "-") if PR else "-"))
+	if PR == null or P == null:
+		return
+	ok(PR.e.type == "city" and PR.e.name == "Mohammed Shalhoub" and PR.zone.y - PR.zone.x > 25.0, "the press is on a city street with a parking edge: %s, %.0f m of marked bays" % [PR.e.name, PR.zone.y - PR.zone.x])
+	ok(_RW.reserved.any(func(r): return r == PR.bounds) and not PR.bounds.has_point(Net.at(PR.e, PR.at)), "its plot is kept free of other buildings and stays off the street")
+	var pl := Route.new(_RNET).places().filter(func(p): return p.id == "alhabib")
+	ok(pl.size() == 1 and is_same(pl[0].t.e, PR.e), "the GPS place 'Al-Habib Press' is the shop's street")
+	# --- parking check: in a bay at the kerb / too far / on the red kerb
+	var put_kerb := func(s: float, gap: float) -> Dictionary:
+		var p := Net.at_dir(PR.e, s, PR.dir, PR.hw - 0.95 - gap)
+		return PR.parking_check(p.x, p.y, Net.hd_dir(PR.e, s, PR.dir))
+	var c1: Dictionary = put_kerb.call(PR.at, 0.3)
+	var c2: Dictionary = put_kerb.call(PR.at, 1.2)
+	var c3: Dictionary = put_kerb.call(PR.at - 20.0 * PR.dir, 0.3)
+	ok(c1.on and c1.legal and absf(float(c1.gap) - 0.3) < 0.05, "parking check: in a bay 0.3 m from the kerb = legal (%s)" % [c1])
+	ok(c2.legal and float(c2.gap) > 0.5, "1.2 m out: legal bay but too far (%.2f m)" % float(c2.gap))
+	ok(not c3.legal and c3.red, "20 m before the shop: red-and-white kerb, no parking")
+	# --- walking: outdoors in Zone A and in both rooms — never inside a wall, never under the floor
+	var rooms := Rooms.new(); rooms.setup(P)
+	ok(rooms.tris < 20000 and rooms.list.size() == 2, "two rooms (guest room, reception) in %d triangles (< 20k)" % rooms.tris)
+	var W := Walker.new()
+	var rng := RandomNumberGenerator.new(); rng.seed = 3
+	var bad := 0
+	var areas := [["out", null], ["guest", rooms.list.guest], ["reception", rooms.list.reception]]
+	for ar in areas:
+		if ar[1] == null:
+			W.area = P.areas.zone_a; W.boxes.clear(); W.circles.clear()
+			for s in _RW.solids:
+				if s.get("pal", false) and not str(s.what).contains("porch"):
+					if s.has("r"):
+						W.circles.append({"c": Vector2(s.x, s.y), "r": float(s.r)})
+					else:
+						W.boxes.append(Rect2(Vector2(s.x - s.w / 2, s.y - s.d / 2), Vector2(s.w, s.d)))
+			W.place(P.L(92, 20.3), PI)
+		else:
+			W.area = ar[1].area; W.boxes = ar[1].boxes; W.circles = ar[1].circles
+			W.place(ar[1].spawn[0], ar[1].spawn[1])
+		var mv := Vector2.ZERO
+		for i in 3600:   # 60 s of random walking, turning, running into things
+			if i % 45 == 0:
+				mv = Vector2(rng.randf_range(-1, 1), rng.randf_range(-0.4, 1.0))
+			W.step(1.0 / 60.0, mv, Vector2(rng.randf_range(-0.06, 0.06), 0.0))
+			if not W.free_at(W.pos()) or absf(W.eye().y - 1.65) > 0.001:
+				bad += 1
+	ok(bad == 0, "walker: 3 x 60 s of random walking, never inside a wall / outside the area / off the floor (%d bad frames, walked %.0f m)" % [bad, W.walked])
+	W.area = rooms.list.guest.area; W.boxes = rooms.list.guest.boxes; W.circles = []
+	W.place(P.L(96.2, 27.2), 0.0)
+	ok(W.spot_ahead(rooms.list.guest.spots).get("id", "") == "desk", "facing the study desk: its spot is offered")
+	rooms.free()
+	# --- the story: reception gives the key, the lesson, mission 4
+	var st := Story.new(d, P, PR)
+	ok(st.S.step == "wake" and st.objective().contains("reception"), "a new guest wakes up and is sent to the reception")
+	var dk := st.desk()
+	ok(dk.get("key", false) and st.S.step == "car", "the reception desk hands over the car key")
+	var cards: Array = []
+	st.note.connect(func(k, t, x): cards.append(t))
+	var res: Array = []
+	st.result.connect(func(id, t, lines, okk): res.append([id, okk, lines]))
+	var briefs: Array = []
+	st.brief.connect(func(id, t, x, b): briefs.append(id))
+	var homes := [0]
+	st.home.connect(func(): homes[0] += 1)
+	# lesson: into the start box facing south, engine on -> gentle start, stop on the line
+	var lesson_run := func(gas: float, brake_at: float, hard: bool) -> void:
+		_put(d, P.L(Story.LX, Story.BOX_Y), PI, 0.0)
+		d.sim.ready_to_drive()
+		st.seated()
+		for i in roundi(0.5 / STEP):
+			d.step(STEP, 0.0, 1.0, 0.0); st.tick(STEP)
+		for i in roundi(30.0 / STEP):
+			var q := st.local(d.sim.x, d.sim.y)
+			var to_line := (q.y - 2.3) - Story.LINE_Y      # metres the bumper still has to go
+			var b := 0.0; var g := gas
+			if hard:
+				if to_line < brake_at:
+					g = 0.0; b = 1.0
+			else:
+				if to_line < brake_at:
+					g = 0.0
+					var need := d.sim.v * d.sim.v / (2.0 * maxf(to_line, 0.05))   # brake just enough to stop on the line
+					b = clampf(need / 6.0, 0.0, 0.7)
+			d.step(STEP, g, b, 0.0); st.tick(STEP)
+			if not res.is_empty():
+				break
+	lesson_run.call(0.22, 14.0, true)
+	ok(not res.is_empty() and res[-1][0] == "lesson1" and not res[-1][1], "lesson: a hard stop does not pass (%s)" % [res[-1][2] if not res.is_empty() else "no result"])
+	ok(st.phase == "lesson_wait", "after a failed try you can go again from the start box")
+	res.clear()
+	lesson_run.call(0.22, 12.0, false)
+	ok(not res.is_empty() and res[-1][1], "lesson: gentle start, soft stop on the line = passed %s" % [res[-1][2] if not res.is_empty() else "(no result)"])
+	ok(st.S.step == "m4" and briefs.has("m4"), "passing the lesson opens mission 4 (briefing card)")
+	# mission 4 with the autopilot from Palace Drive: SAR 0, kerb parking, GPS off back, bay
+	var tgt := [{}]
+	st.route_to = func(t, lbl): tgt[0] = t
+	var off := [0]
+	st.route_off = func(): off[0] += 1
+	_put(d, P.L(60, 2.0), -PI / 2, 0.0)
+	d.sim.ready_to_drive(); d.rules.reset(); d.rules.net_track()
+	st.start_m4()
+	ok(st.phase == "m4_out" and is_same(tgt[0].get("e"), PR.e), "the errand starts with the GPS to Al-Habib Press")
+	var r1 := _m3_pilot(d, st, tgt[0], PR.hw - 0.95 - 0.25 - float(PR.e.off))
+	var pc := PR.parking_check(d.sim.x, d.sim.y, d.sim.a)
+	ok(r1.ok and d.rules.RUN.fines.is_empty(), "autopilot palace -> Al-Habib Press in %d s: SAR 0 (fines %s, mistakes %s) %s" % [roundi(r1.get("t", 0)), fines_of(d), d.rules.RUN.mistakes.map(func(m): return m.key), r1.get("why", "")])
+	ok(pc.legal and float(pc.gap) <= 0.5 and float(pc.gap) >= 0.0, "it pulls in at the kerb, in a marked bay (gap %.2f m, angle %.2f)" % [float(pc.gap), float(pc.ang)])
+	_park_p(d, st, 1.0)
+	ok(st.phase == "m4_shop", "P at the kerb: parked ✓, the order is printed (%s)" % [cards.slice(-1)])
+	_park_p(d, st, 4.5)
+	ok(st.phase == "m4_back" and off[0] == 1, "order collected: GPS off for the way back")
+	var home_t: Dictionary = Route.new(_RNET).places().filter(func(p): return p.id == "palace")[0].t
+	d.sim.sel = "D"; d.sim.park = false; d.sim.gear = 1
+	var r2 := _m3_pilot(d, st, home_t)
+	ok(r2.ok and d.rules.RUN.fines.is_empty(), "autopilot back to the palace in %d s: SAR 0 %s" % [roundi(r2.get("t", 0)), r2.get("why", "")])
+	var bp := st.bay_pose()
+	_put(d, Vector2(bp.x, bp.y), bp.a, 0.0)
+	_park_p(d, st, 1.0)
+	ok(not res.is_empty() and res[-1][0] == "m4" and res[-1][1], "parked in bay 1: mission 4 passed %s" % [res[-1][2] if not res.is_empty() else ""])
+	ok(int(st.S.savings) == Story.REWARD_M4 and st.S.m4.paid and st.S.step == "done" and homes[0] >= 1, "reward SAR %d paid once, the key goes back (home)" % int(st.S.savings))
+	st.start_m4()
+	_put(d, Vector2(bp.x, bp.y), bp.a, 0.0)
+	st.phase = "m4_back"
+	_park_p(d, st, 1.0)
+	ok(int(st.S.savings) == Story.REWARD_M4, "a second pass pays nothing more (replays are for practice)")
+	ok(st.record_text().contains("Errand to Al-Habib Press: passed") and st.record_text().contains("SAR 150"), "the learner record on the study desk shows it")

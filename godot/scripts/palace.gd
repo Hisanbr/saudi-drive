@@ -62,7 +62,6 @@ const L_PLAZA := Rect2(146, -22, 53.4, 44)
 const CIRCLE := Vector2(178, 0)
 const CIRCLE_R := 14.0
 const FOUNTAIN_R := 5.0
-const CROSS_X := 40.0        # raised zebra crossing reception <-> garage
 
 func L(lx: float, ly: float) -> Vector2:
 	return O + Vector2(lx, ly)
@@ -179,6 +178,32 @@ func _process(_dt: float) -> void:
 	if leaves.size() == 2:
 		var k := smoothstep(0.0, 1.0, float(gate.f)) * SWING
 		leaves[0].rotation.y = k; leaves[1].rotation.y = -k
+	if lamp_mat:
+		var st_ := lamp_state()
+		if st_ != _lamp_last:
+			_lamp_last = st_
+			var c: Color = {"off": Color(0.25, 0.18, 0.08), "amber": Color(1.0, 0.62, 0.08), "green": Color(0.15, 1.0, 0.35)}[st_]
+			lamp_mat.albedo_color = c
+			lamp_mat.emission_enabled = st_ != "off"
+			lamp_mat.emission = c; lamp_mat.emission_energy_multiplier = 2.2
+
+## M3 (owner): pillar lamps on the gate pylons — amber blinks once you have stopped and the gate starts, green while the
+## leaves swing open / stand open, steady amber while it closes, off when shut
+var lamp_mat: StandardMaterial3D
+var _lamp_last := ""
+func lamp_state() -> String:
+	var f := float(gate.f)
+	if float(gate.target) > 0.5:
+		if f < 0.22:
+			return "amber" if int(Time.get_ticks_msec() / 300) % 2 == 0 else "off"
+		return "green"
+	return "amber" if f > 0.02 else "off"
+
+## 0..1 while the gate is opening (the game shows "Gate opening…" with this as its bar), -1 otherwise
+func opening() -> float:
+	if float(gate.target) > 0.5 and float(gate.f) < 0.999:
+		return float(gate.f)
+	return -1.0
 
 func set_night(on: bool) -> void:
 	if mat:
@@ -270,6 +295,7 @@ func build_meshes() -> void:
 	_ground(V, A, W, PV)
 	_walls(S)
 	_gates(S)
+	_gate_signs(S)
 	_buildings(S)
 	_garden(S, V, W)
 	_arena(V, A)
@@ -285,10 +311,13 @@ func build_meshes() -> void:
 		tris += (pt[0] as PB).tris; meshes += 1
 	_leaves()
 	_gate_names()
+	_gate_aids()
 	_marker()
 	_palms_lamps()
 
 const GRANITE := Color8(84, 74, 66)
+const GRANITE_B := Color8(16, 16, 18)     # M3: black granite (Palace Road name stone)
+const GRANITE_D := Color8(30, 30, 33)
 func _ground(V: PB, A: PB, W: PB, PV: PB) -> void:
 	var H := plot.size.y / 2.0 - 0.4
 	# g10: Palace Drive inside the gate + the forecourt are warm sandstone pavers with a darker granite border (not
@@ -302,8 +331,9 @@ func _ground(V: PB, A: PB, W: PB, PV: PB) -> void:
 		V.rect(LR(Rect2(-0.6, (dh - 0.55) if sd > 0 else -dh, 146.6, 0.55)), 0.03, GRANITE)
 	for i in 7:   # granite bands across the drive every 20 m
 		V.rect(LR(Rect2(14.0 + i * 20.0, -dh, 0.45, 2 * dh)), 0.03, GRANITE)
-	V.rect(LR(Rect2(STOP_OUT - 0.5, -dh + 0.3, 0.5, dh - 0.45)), 0.06, WHITE)     # stop line outside (entering half)
-	V.rect(LR(Rect2(STOP_IN, 0.15, 0.5, dh - 0.45)), 0.06, WHITE)              # stop line inside (leaving half)
+	# M3 (owner): a WIDE stop bar across the whole road at each gate line (outside on Palace Road's asphalt)
+	V.rect(LR(Rect2(STOP_OUT - 0.9, -dh + 0.15, 0.9, 2 * dh - 0.3)), 0.06, WHITE)  # stop bar outside
+	V.rect(LR(Rect2(STOP_IN, -dh + 0.15, 0.9, 2 * dh - 0.3)), 0.06, WHITE)          # stop bar inside
 	# lawns on both sides of the drive (the drive + its pavements are the road mesh)
 	V.rect(LR(Rect2(0.4, 9.4, ZONE - 0.8, H - 9.4)), 0.02, GRASS)
 	V.rect(LR(Rect2(0.4, -H, ZONE - 0.8, H - 9.4)), 0.02, GRASS)
@@ -334,13 +364,7 @@ func _ground(V: PB, A: PB, W: PB, PV: PB) -> void:
 	A.rect(LR(L_LANE), 0.04, Color.WHITE)
 	for i in 7:   # learner bays in front of the 6 garage doors
 		V.rect(LR(Rect2(L_GARAGE.position.x + i * 6.0 - 0.06, -34.0, 0.12, 5.6)), 0.06, WHITE)
-	# raised zebra crossing reception <-> garage
-	var u := -5.9 + 0.3
-	while u < 5.9 - 0.3:
-		V.rect(LR(Rect2(CROSS_X - 1.5, u, 3.0, 0.55)), 0.07, WHITE)
-		u += 1.1
-	V.rect(LR(Rect2(CROSS_X - 2.2, -5.9, 0.25, 11.8)), 0.07, YELLOW)
-	V.rect(LR(Rect2(CROSS_X + 1.95, -5.9, 0.25, 11.8)), 0.07, YELLOW)
+	# M3 (owner): no zebra crossing on Palace Drive (people walk across freely inside the walls)
 
 func _wall(S: PB, a: Vector2, b: Vector2, h: float, t: float) -> void:
 	## a straight wall from a to b (local), thickness t, coping on top
@@ -511,10 +535,11 @@ func _marker() -> void:
 	nd.rotation.y = atan2(-dv.y, -dv.x)
 	add_child(nd)
 	var P := PB.new()
-	P.box(Rect2(-0.9, -3.4, 1.8, 6.8), 0.0, 0.35, st(TRIM, 1.0))
-	P.box(Rect2(-0.55, -3.1, 1.1, 6.2), 0.35, 2.5, st(SAND2, 1.0), st(TRIM, 1.0))   # plain stone (style 0.8 drew windows)
+	# M3 (owner): BLACK GRANITE with gold letters (was sandstone)
+	P.box(Rect2(-0.9, -3.4, 1.8, 6.8), 0.0, 0.35, st(GRANITE_D, 1.0))
+	P.box(Rect2(-0.55, -3.1, 1.1, 6.2), 0.35, 2.5, st(GRANITE_B, 1.0), st(GRANITE_D, 1.0))   # polished black face
 	P.box(Rect2(-0.62, -3.17, 1.24, 6.34), 2.5, 2.7, st(GOLD, 0.6))
-	P.box(Rect2(-0.6, -3.15, 1.2, 6.3), 2.7, 2.95, st(TRIM, 1.0))
+	P.box(Rect2(-0.6, -3.15, 1.2, 6.3), 2.7, 2.95, st(GRANITE_D, 1.0))
 	var mi := P.mesh(mat)
 	mi.visibility_range_end = 700.0
 	nd.add_child(mi)
@@ -523,6 +548,55 @@ func _marker() -> void:
 	_name_labels(nd, Vector3(-0.57, 1.45, 0.0), -1.0, 40, 28, 0.62)
 
 var marker_at := Vector2.INF
+
+## M3: posts + plates of the two "Stop here" signs (drawn with the stone, no extra draw call)
+func _gate_signs(S: PB) -> void:
+	for side in [1.0, -1.0]:
+		var sp := L((STOP_OUT - 1.4) if side > 0 else (STOP_IN + 2.3), -7.6 if side > 0 else 7.6)
+		S.box(Rect2(sp.x - 0.05, sp.y - 0.05, 0.1, 0.1), 0.0, 2.3, st(Color8(150, 150, 150), 1.0))
+		S.box(Rect2(sp.x - 0.04, sp.y - 0.75, 0.08, 1.5), 1.45, 2.35, st(Color8(250, 250, 246), 1.0))
+
+## M3 (owner's g10-a notes): make the gate clear — "STOP · قف" painted before each stop bar, a small sign "Stop here —
+## the gate will open" at the right of the road, lamps on the pylons (lamp_state)
+func _gate_aids() -> void:
+	var arb: Font = null
+	if ResourceLoader.exists("res://fonts/NotoSansArabic-Bold.woff2"):
+		var fv := FontVariation.new(); fv.base_font = load("res://fonts/NotoSansArabic-Bold.woff2"); fv.fallbacks = [ThemeDB.fallback_font]
+		arb = fv
+	for side in [1.0, -1.0]:   # +1: outside, driving east (in); -1: inside, driving west (out)
+		var lx: float = (STOP_OUT - 4.2) if side > 0 else (STOP_IN + 0.9 + 4.2)
+		var ly: float = -3.0 if side > 0 else 3.0                           # the driving half of the road
+		var paint := Label3D.new(); paint.text = "STOP · قف"; paint.font_size = 160; paint.pixel_size = 0.012
+		if arb:
+			paint.font = arb
+		paint.modulate = Color(0.96, 0.96, 0.94); paint.outline_size = 0; paint.shaded = false
+		var p := L(lx, ly)
+		paint.position = G.v3(p.x, p.y) + Vector3(0, 0.08, 0)
+		paint.rotation = Vector3(-PI / 2, (-PI / 2) if side > 0 else (PI / 2), 0)   # flat, letters read by the driver
+		paint.rotation_order = EULER_ORDER_YXZ
+		paint.visibility_range_end = 160.0
+		add_child(paint)
+		# the small sign at the right-hand side of the road, just before the bar
+		var sl: float = (STOP_OUT - 1.4) if side > 0 else (STOP_IN + 2.3)
+		var sy: float = -7.6 if side > 0 else 7.6
+		var sp := L(sl, sy)
+		var tx := Label3D.new(); tx.text = "STOP HERE · قف هنا\nthe gate will open"; tx.font_size = 22; tx.pixel_size = 0.01
+		if arb:
+			tx.font = arb
+		tx.modulate = Color(0.75, 0.08, 0.08); tx.outline_size = 0; tx.shaded = true; tx.double_sided = false
+		tx.position = G.v3(sp.x - 0.06 * side, sp.y) + Vector3(0, 1.9, 0)
+		tx.rotation.y = (-PI / 2) if side > 0 else (PI / 2)
+		tx.visibility_range_end = 120.0
+		add_child(tx)
+	# pylon lamps: one shared material (two faces of each pylon: towards the road outside and inside)
+	lamp_mat = StandardMaterial3D.new(); lamp_mat.albedo_color = Color(0.25, 0.18, 0.08)
+	var Lm := PB.new()
+	for sd in [1.0, -1.0]:
+		var yc: float = (GATE_W / 2 + 2.0) * sd
+		for fx in [-2.0, 2.0]:
+			var c := L(fx + 0.12 * signf(fx), yc - 2.0 * sd + 0.5 * sd)
+			Lm.box(Rect2(c.x - 0.16, c.y - 0.16, 0.32, 0.32), 3.6, 4.1, Color.WHITE)
+	var lm := Lm.mesh(lamp_mat); lm.name = "GateLamps"; add_child(lm); tris += Lm.tris; meshes += 1
 
 func _building(S: PB, r: Rect2, h: float, col: Color) -> void:
 	S.box(LR(r), 0.0, h, st(col, 0.8), st(col.darkened(0.12), 1.0))

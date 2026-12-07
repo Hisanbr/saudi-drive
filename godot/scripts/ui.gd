@@ -1189,7 +1189,7 @@ func show_menu(car: String, color_i: int, time: String) -> void:
 	var fvb := FontVariation.new(); fvb.base_font = ThemeDB.fallback_font; fvb.variation_embolden = 0.7; fvb.spacing_glyph = int(1 * kk)
 	drive_btn.add_theme_font_override("font", fvb)
 	drive_btn.add_theme_font_size_override("font_size", int(17 * kk))
-	drive_btn.pressed.connect(func(): action.emit("drive", null))
+	drive_btn.pressed.connect(func(): action.emit("story", null))   # M3: the gold button = the story (campaign)
 	_give(drive_btn)
 	col.add_child(drive_btn)
 	# g8 (owner: "g7-b is slow to load"): while the city is being built, say why it takes a while
@@ -1201,6 +1201,7 @@ func show_menu(car: String, color_i: int, time: String) -> void:
 	if menu_locked != "":
 		drive_btn.disabled = true
 	var sp2 := Control.new(); sp2.custom_minimum_size = Vector2(0, 8 * kk); col.add_child(sp2)
+	var fd_holder := HBoxContainer.new(); col.add_child(fd_holder)   # filled below (needs the row helpers)
 	# --- text rows: Garage (car ‹ name › + colours), Time of day
 	var flat := func(b: Button, fs: int) -> void:
 		var e := StyleBoxEmpty.new()
@@ -1217,6 +1218,13 @@ func show_menu(car: String, color_i: int, time: String) -> void:
 		l.custom_minimum_size = Vector2(92 * kk, 0); l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		return l
 	divider.call()
+	# M3: free driving (the old DRIVE) stays one tap away under the story button
+	var f_row := HBoxContainer.new(); f_row.custom_minimum_size = Vector2(CW, row_h)
+	f_row.add_child(cap.call("FREE DRIVE"))
+	var fb := Button.new(); fb.text = "Jeddah  ›"; flat.call(fb, int(14 * kk)); fb.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	fb.size_flags_horizontal = Control.SIZE_EXPAND_FILL; fb.pressed.connect(func(): if load_frac >= 1.0: action.emit("drive", null))
+	f_row.add_child(fb); fd_holder.add_child(f_row)
+	fd_holder.add_child(Control.new())
 	var g_row := HBoxContainer.new(); g_row.custom_minimum_size = Vector2(CW, row_h); g_row.add_theme_constant_override("separation", int(4 * kk))
 	g_row.add_child(cap.call("GARAGE"))
 	var prv := Button.new(); prv.text = "‹"; flat.call(prv, int(22 * kk)); prv.custom_minimum_size = Vector2(26 * kk, row_h)
@@ -1612,7 +1620,8 @@ func set_loading(f: float) -> void:
 	load_frac = f
 	if drive_btn and is_instance_valid(drive_btn):
 		drive_btn.disabled = f < 1.0 or menu_locked != ""
-		drive_btn.text = "DRIVE   ·   JEDDAH" if f >= 1.0 else "Building the city…  %d %%" % roundi(f * 100.0)
+		var begun := str(G.career().get("story", {}).get("step", "wake")) != "wake"
+		drive_btn.text = ("CONTINUE   ·   STORY" if begun else "BEGIN   ·   STORY") if f >= 1.0 else "Building the city…  %d %%" % roundi(f * 100.0)
 	if load_note and is_instance_valid(load_note):
 		load_note.visible = f < 1.0
 

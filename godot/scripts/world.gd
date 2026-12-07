@@ -15,6 +15,7 @@ var corners: Array = []      # rounded junction corners {c: Vector2, R, W} (the 
 var solids: Array = []       # walls at dead ends {x, y, a, w, d}
 var reserved: Array = []     # Rect2 areas kept free of ordinary buildings (palace grounds, practice lot)
 var palace: Palace = null    # M2: Zone A of Qasr al-Hisan (real map only)
+var press: Press = null      # M3: Al-Habib Press (real map only)
 var mats := {}
 var rng := RandomNumberGenerator.new()
 var lamp_heads: Array = []   # MeshInstance3D / MultiMeshInstance3D shown lit at night
@@ -121,7 +122,7 @@ func _make_mats() -> void:
 		return
 	mats.asphalt = _tex_mat("asphalt", Color8(118, 118, 122), Color8(56, 58, 62))   # dark like the web
 	mats.walk = _tex_mat("pavement", Color8(242, 234, 216), Color8(205, 196, 178))
-	mats.sand = _tex_mat("sand", Color8(243, 217, 166), Color8(222, 196, 150))
+	mats.sand = _sand_mat(_tex_mat("sand", Color8(243, 217, 166), Color8(222, 196, 150)))
 	var paint := StandardMaterial3D.new()
 	paint.vertex_color_use_as_albedo = true; paint.roughness = 0.75; paint.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mats.paint = paint
@@ -356,7 +357,13 @@ func build_stage(n: Net, quality_tex: String, st: int) -> void:
 				if str(r.get("kind", "")) == "palace" and palace == null:
 					palace = Palace.new(); palace.name = "Palace"; add_child(palace)
 					palace.setup(self, Rect2(float(r.x), float(r.y), float(r.w), float(r.h)))
-			_B = {"asphalt": MB.new(), "paint": MB.new(), "walk": MB.new()}
+			for pl in net.places:   # M3: Al-Habib Press (landmark + mission 4's kerb parking); its plot stays free
+				if str(pl.get("id", "")) == "alhabib" and press == null:
+					press = Press.new(); press.name = "Press"; add_child(press)
+					press.setup(self, pl)
+					if press.bounds.size != Vector2.ZERO:
+						reserved.append(press.bounds)
+			_B ={"asphalt": MB.new(), "paint": MB.new(), "walk": MB.new()}
 			_B.paint.colored = true
 			if _restore == null:   # roads are only drawing (the cached city has them)
 				for e in net.edges:
@@ -420,6 +427,9 @@ func build_stage(n: Net, quality_tex: String, st: int) -> void:
 			_walkers_build()
 			if palace:
 				palace.build_meshes()
+			if press:
+				press.build_meshes()
+			_desert()
 			_B = {}
 
 func draw_road(B: Dictionary, e: Dictionary) -> void:
@@ -1048,6 +1058,120 @@ func _ground() -> void:
 		x += step
 	var g := Node3D.new(); g.name = "Ground"; add_child(g)
 	mb.build(g, mats.sand, 0.0, stats)
+
+## M3 (owner: "the sand looks ugly"): the desert ground drawn by shaders/sand.gdshader (two scales, patches, ripples)
+func _sand_mat(src: StandardMaterial3D) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/sand.gdshader")
+	m.set_shader_parameter("has_tex", 1.0 if src.albedo_texture else 0.0)
+	if src.albedo_texture:
+		m.set_shader_parameter("tex", src.albedo_texture)
+		m.set_shader_parameter("tint", Color(src.albedo_color.r, src.albedo_color.g, src.albedo_color.b))
+		m.set_shader_parameter("tile", 1.0 / maxf(src.uv1_scale.x, 0.0001))
+	m.set_shader_parameter("base", Color8(222, 196, 150))
+	m.set_shader_parameter("noise", _sand_noise())
+	return m
+
+static var _noise_tex: ImageTexture
+static func _sand_noise() -> ImageTexture:
+	if _noise_tex:
+		return _noise_tex
+	var fn := FastNoiseLite.new(); fn.seed = 7; fn.frequency = 1.0 / 32.0; fn.fractal_octaves = 3
+	var img := Image.create(128, 128, false, Image.FORMAT_L8)
+	for y in 128:
+		for x in 128:   # tileable: blend the 4 wrapped copies
+			var u := float(x) / 128.0; var v := float(y) / 128.0
+			var a := fn.get_noise_2d(x, y) * (1 - u) * (1 - v) + fn.get_noise_2d(x - 128, y) * u * (1 - v) \
+				+ fn.get_noise_2d(x, y - 128) * (1 - u) * v + fn.get_noise_2d(x - 128, y - 128) * u * v
+			img.set_pixel(x, y, Color(clampf(a * 0.9 + 0.5, 0.0, 1.0), 0, 0))
+	img.generate_mipmaps()
+	_noise_tex = ImageTexture.create_from_image(img)
+	return _noise_tex
+
+## M3: the desert east of the city (Palace Road, the palace's surroundings, the Desert Highway): low dunes away from the
+## roads + desert scrub (one multimesh per 600 m cell, drawn only near you). Built after the cache (stage 3).
+var desert := {"dunes": 0, "scrub": 0}
+func _desert() -> void:
+	var r := RandomNumberGenerator.new(); r.seed = 20261207
+	var clear := func(p: Vector2, pad: float) -> bool:
+		for rr in reserved:
+			if (rr as Rect2).grow(pad * 0.5).has_point(p):
+				return false
+		var ne := net.nearest_edge(p.x, p.y, pad + 20.0)
+		return ne.is_empty() or float(ne.dist) > float(ne.e.hw) + pad
+	var x0 := 1960.0
+	var area := Rect2(x0, net.bounds.position.y - 400.0, net.bounds.end.x + 200.0 - x0, net.bounds.size.y + 800.0)
+	var D := Palace.PB.new()
+	var tries := 0
+	while desert.dunes < 70 and tries < 900:
+		tries += 1
+		var p := Vector2(r.randf_range(area.position.x, area.end.x), r.randf_range(area.position.y, area.end.y))
+		if p.x > 6000.0 and r.randf() < 0.7:   # most dunes near the city and the palace, fewer far out
+			continue
+		var rx := r.randf_range(30.0, 70.0); var ry := rx * r.randf_range(0.45, 0.8)
+		if not clear.call(p, rx + 12.0):
+			continue
+		_dune(D, p, rx, ry, r.randf_range(4.0, 9.0), r.randf() * TAU)
+		desert.dunes += 1
+	if D.tris > 0:
+		var dm := D.mesh(mats.sand); dm.name = "Dunes"; dm.visibility_range_end = 900.0
+		dm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(dm)
+	# scrub: small grey-green bushes in clumps
+	var bush := _bush_mesh()
+	var cells := {}
+	for i in 2600:
+		var c := Vector2(r.randf_range(area.position.x, minf(area.end.x, 7000.0)), r.randf_range(area.position.y, area.end.y))
+		for k in r.randi_range(1, 4):
+			var p := c + Vector2(r.randf_range(-6, 6), r.randf_range(-6, 6))
+			if not clear.call(p, 5.0):
+				continue
+			var key := Vector2i(floori(p.x / 600.0), floori(p.y / 600.0))
+			var s := r.randf_range(0.8, 1.8)
+			cells.get_or_add(key, []).append(Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3(s, s * r.randf_range(0.6, 1.0), s)), G.v3(p.x, p.y)))
+	for key in cells:
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = bush
+		var L: Array = cells[key]
+		mm.instance_count = L.size()
+		for i in L.size():
+			mm.set_instance_transform(i, L[i])
+		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.name = "Scrub"
+		mi.visibility_range_end = 420.0; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+		desert.scrub += L.size()
+
+## a low dune: an ellipse (rx x ry) of height h, steeper on its lee side, turned by `rot`
+func _dune(D: Palace.PB, c: Vector2, rx: float, ry: float, h: float, rot: float) -> void:
+	var NR := 5; var NA := 14
+	var hgt := func(u: float, ang: float) -> float:
+		var lee := 1.0 + 0.35 * cos(ang)            # one side a little steeper
+		var t := clampf(1.0 - u * u, 0.0, 1.0)
+		return h * pow(t, 1.4 * lee)
+	var P := func(u: float, ang: float) -> Vector3:
+		var q := Vector2(cos(ang) * rx * u, sin(ang) * ry * u).rotated(rot) + c
+		return Vector3(q.x, hgt.call(u, ang) - 0.05, -q.y)
+	for j in NR:
+		var u0 := float(j) / NR; var u1 := float(j + 1) / NR
+		for i in NA:
+			var a0 := TAU * i / NA; var a1 := TAU * (i + 1) / NA
+			var A: Vector3 = P.call(u0, a0); var B: Vector3 = P.call(u1, a0); var C: Vector3 = P.call(u1, a1); var E: Vector3 = P.call(u0, a1)
+			var nn := (B - A).cross(E - A).normalized()
+			if nn.y < 0.0:
+				nn = -nn
+			if j == 0:
+				D.tri3(A, B, C, nn, Color.WHITE)
+			else:
+				D.quad3(A, B, C, E, nn, Color.WHITE)
+
+func _bush_mesh() -> ArrayMesh:
+	var B := Palace.PB.new()
+	var col := [Color8(118, 122, 84), Color8(104, 112, 72), Color8(132, 128, 92)]
+	B.dome(0.0, 0.0, 0.7, 0.0, 6, 2, col[0], 0.75)
+	B.dome(0.5, 0.3, 0.45, 0.0, 5, 2, col[1], 0.8)
+	var mi := B.mesh(mats.veg)
+	var m: ArrayMesh = mi.mesh
+	mi.free()
+	return m
 
 func _walls() -> void:
 	for s in solids:

@@ -1089,10 +1089,19 @@ def extras(nodes, roads, D):
     dpoly = Polygon(DISTRICT)
     out = []
     pal_road = PAL_DRIVE
-    # Al-Habib Press: on a big street near the middle, right-hand side
+    # Al-Habib Press: on a big street near the middle, right-hand side (the spot) ...
     av = [(ri2, r2_) for ri2, r2_ in enumerate(roads) if r2_["type"] in ("avenue", "avenue3") and r2_.get("_len", 0) > 300 and dpoly.contains(lines[ri2].interpolate(0.5, normalized=True))]
     hab = min(av, key=lambda x: lines[x[0]].interpolate(0.5, normalized=True).distance(Point(0, 0)))
-    out.append({"id": "alhabib", "kind": "press", "name": "Al-Habib Digital Printing Press", "ar": "مطبعة الحبيب الرقمية", "star": True, "road": hab[0], "at": round(hab[1]["_len"] * 0.4), "dir": 1})
+    # ... M3 (mission 4 "Errand to Al-Habib Press" = parking at the kerb): the press stands on the first small street off
+    # that avenue to the right after the spot — a city street with a parking edge, seen from the main road
+    hp = lines[hab[0]].interpolate(hab[1]["_len"] * 0.4)
+    side = [(ri2, r2_) for ri2, r2_ in enumerate(roads) if r2_["type"] == "city" and r2_.get("_len", 0) > 90 and not r2_.get("private")
+            and (r2_["from"] in (hab[1]["from"], hab[1]["to"]))]
+    if side:
+        sr = min(side, key=lambda x: lines[x[0]].distance(hp))
+        out.append({"id": "alhabib", "kind": "press", "name": "Al-Habib Digital Printing Press", "ar": "مطبعة الحبيب الرقمية", "star": True, "road": sr[0], "at": 52, "dir": 1})
+    else:
+        out.append({"id": "alhabib", "kind": "press", "name": "Al-Habib Digital Printing Press", "ar": "مطبعة الحبيب الرقمية", "star": True, "road": hab[0], "at": round(hab[1]["_len"] * 0.4), "dir": 1})
     out.append({"id": "palace", "kind": "palace", "name": "Qasr Hisan al-Mamu", "ar": "قصر حسان المامو", "star": True, "road": pal_road, "at": 110, "dir": 1})
     for kind, f in want:
         got = 0

@@ -156,6 +156,67 @@ func _ready() -> void:
 			print("after emit: state ", main.state, " pause vis ", main.ui.pause.visible, " pause in tree ", main.ui.pause.is_visible_in_tree(), " menu vis ", main.ui.menu.visible if "menu" in main.ui else "?")
 		await _shot("menu-settings")
 		get_tree().quit(); return
+	if args.has("story"):
+		# M3: the first playable slice — rooms, walking outdoors, the car in its bay, the lesson lane, the press, the gate
+		var P = main.world.palace
+		main._story_start()
+		for i in 30:
+			await get_tree().process_frame
+		await _shot("story-1-guestroom")
+		main.walker.yaw = 0.6; main.walker.pitch = -0.25
+		for i in 6:
+			await get_tree().process_frame
+		await _shot("story-2-guestroom-desk")
+		main.sui.close_card()
+		main._enter_room("reception"); main.walker.place(P.L(40, 18.5), 0.0)
+		for i in 10:
+			await get_tree().process_frame
+		await _shot("story-3-reception")
+		main._go_outside(P.L(40, 9.0), PI * 0.62)
+		for i in 20:
+			await get_tree().process_frame
+		await _shot("story-4-outside-reception")
+		main.story.desk()
+		main._go_outside(P.L(31, -40.5), -0.55)
+		main.walker.pitch = -0.15
+		for i in 20:
+			await get_tree().process_frame
+		await _shot("story-5-car-in-bay")
+		main._seat()
+		var dd = main.drive
+		for i in 30:
+			await get_tree().process_frame
+		await _shot("story-6-seated")
+		var bx: Vector2 = P.L(90, -55.5)
+		dd.sim.x = bx.x; dd.sim.y = bx.y; dd.sim.a = PI; dd.locate()
+		for i in 30:
+			await get_tree().process_frame
+		await _shot("story-7-lesson-lane")
+		print("desert ", main.world.desert)
+		var camp := Camera3D.new(); camp.fov = 60.0; camp.far = 1500.0; main.add_child(camp)
+		var PR = main.world.press
+		var views := [["press-street", PR.W(-4.5, -28.0), 1.6, PR.W(7.0, 2.0), 3.0], ["press-aerial", PR.W(-30.0, -40.0), 26.0, PR.W(6.0, 0.0), 0.0],
+			["sand", P.L(-40, 70), 2.2, P.L(400, 380), 0.0], ["dunes", P.L(650, 150), 9.0, P.L(1000, 0), 0.0], ["marker", P.marker_at + Vector2(6, 5), 1.8, P.marker_at, 1.4]]
+		for vw in views:
+			for k in 16:
+				camp.make_current()
+				camp.position = G.v3(vw[1].x, vw[1].y, vw[2]); camp.look_at(G.v3(vw[3].x, vw[3].y, vw[4]), Vector3.UP)
+				await get_tree().process_frame
+			await _shot("story-8-" + vw[0])
+		camp.current = false
+		# the gate: stopped at the outside line -> lamps amber, the card + bar, STOP painted
+		var g0: Vector2 = P.L(P.STOP_OUT - 3.5, -2.0)
+		dd.sim.x = g0.x; dd.sim.y = g0.y; dd.sim.a = PI / 2; dd.sim.v = 0.0; dd.locate()
+		G.SET.cam = "chase"
+		P.gate.f = 0.0; P.gate.target = 0.0
+		for i in 40:
+			await get_tree().process_frame
+		await _shot("story-9-gate-stop")
+		P.gate.target = 1.0; P.gate.f = 0.35
+		for i in 20:
+			await get_tree().process_frame
+		await _shot("story-10-gate-opening")
+		get_tree().quit(); return
 	if args.has("palace"):
 		# M2: Zone A of Qasr al-Hisan — aerial, the Grand Gate, the forecourt, the arena, then the game's own view
 		var P = main.world.palace

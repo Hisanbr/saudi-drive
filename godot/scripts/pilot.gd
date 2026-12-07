@@ -17,6 +17,7 @@ var _stop_t := 0.0
 var _passed := {}
 var target_s := 0.0
 var _tp := Vector2.ZERO
+var kerb_park := 0.0       # M3: metres to move right over the last 30 m (park at the kerb at the end of the route)
 
 func _init(drive: Drive, route: Route) -> void:
 	d = drive; net = drive.net; R = route
@@ -172,6 +173,16 @@ func build(start_s: float) -> void:
 			_clear_corners(base_turn, nd2)
 			if turn == "R" or turn == "L":
 				events.append({"s": float(pts[pts.size() - 1].s) + 10.0, "kind": "ind", "ind": 0})
+	if kerb_park > 0.0 and not pts.is_empty() and not items.is_empty():
+		var last: Dictionary = items[items.size() - 1]
+		var hdg := Net.hd_dir(last.e, float(R.target.s), int(last.dir))
+		var end_s := float(pts[pts.size() - 1].s)
+		for q in pts:
+			var rem := end_s - float(q.s)
+			if rem < 30.0:
+				var k := smoothstep(30.0, 8.0, rem)
+				q.p = q.p + G.RT(hdg) * kerb_park * k
+				q.v = minf(float(q.v), lerpf(float(q.v), 3.0, k))
 	_curve_caps()
 	events.sort_custom(func(a, b): return a.s < b.s)
 
