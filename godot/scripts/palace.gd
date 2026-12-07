@@ -700,18 +700,7 @@ func _arena(V: PB, A: PB) -> void:
 		for xx in [a.position.x, a.end.x]:
 			V.box(LR(Rect2(xx - 0.08, y2 - 0.08, 0.16, 0.16)), 0.0, 1.1, rail)
 		y2 += 6.0
-	# markings (rough: the M5 lesson layouts come later): outer lane loop, a parking row, start line
-	var m := a.grow(-8.0)
-	for e in [Rect2(m.position.x, m.position.y, m.size.x, 0.15), Rect2(m.position.x, m.end.y - 0.15, m.size.x, 0.15),
-			Rect2(m.position.x, m.position.y, 0.15, m.size.y), Rect2(m.end.x - 0.15, m.position.y, 0.15, m.size.y)]:
-		V.rect(LR(e), 0.06, WHITE)
-	var m2 := a.grow(-16.0)
-	for e in [Rect2(m2.position.x, m2.position.y, m2.size.x, 0.15), Rect2(m2.position.x, m2.end.y - 0.15, m2.size.x, 0.15),
-			Rect2(m2.position.x, m2.position.y, 0.15, m2.size.y), Rect2(m2.end.x - 0.15, m2.position.y, 0.15, m2.size.y)]:
-		V.rect(LR(e), 0.06, YELLOW)
-	for i in 9:
-		V.rect(LR(Rect2(a.position.x + 26 + i * 3.0, a.position.y + 1.0, 0.12, 5.5)), 0.06, WHITE)
-	V.rect(LR(Rect2(a.position.x + 1.0, m.end.y - 4.0, 7.0, 0.4)), 0.06, WHITE)
+	# M5: the exercise markings are drawn by ArenaView (arena_view.gd) from data/arena.json
 
 func _beyond(S: PB) -> void:
 	## behind the inner wall (closed in v1.0): the main palace as simple shapes, seen over the wall

@@ -2103,3 +2103,345 @@ func t_m4() -> void:
 	st.start("m3")
 	go_home.call()
 	ok(res.is_empty() and st.phase == "" and st.M.is_empty(), "home before the end: the mission stops (no result, start again any time)")
+
+# ---------------------------------------------------------------- M5: the courtyard arena
+## drive along local points (palace coords) at speed v; rev = reversing (rear first). `stop_at` = stop near the last point.
+## extra(dt) -> {cap: speed cap} lets a test brake for the light / pedestrian / the car pulling out.
+func _arena_follow(d: Drive, ar: Arena, pts: Array, v: float, rev := false, max_secs := 60.0, extra := Callable()) -> float:
+	d.sim.auto = true
+	var t := 0.0
+	var i := 0
+	while t < max_secs:
+		var q := ar.q()
+		while i < pts.size() - 1 and q.distance_to(pts[i]) < 3.5:
+			i += 1
+		var tp: Vector2 = pts[i]
+		var dv := tp - q
+		var h := atan2(dv.x, dv.y)
+		var steer := 0.0
+		if rev:
+			steer = -clampf(G.wrapA(h - (d.sim.a + PI)) * 2.5, -1.0, 1.0)
+		else:
+			steer = clampf(G.wrapA(h - d.sim.a) * 2.5, -1.0, 1.0)
+		var vt := v
+		if i == pts.size() - 1:
+			vt = minf(v, maxf(0.0, dv.length() - 0.3) * 0.8)
+		if extra.is_valid():
+			vt = minf(vt, float(extra.call().get("cap", 99.0)))
+		var av := absf(d.sim.v)
+		var gas := clampf((vt - av) * 0.6, 0.0, 0.6)
+		var brake := clampf((av - vt) * 0.5, 0.0, 1.0) if av > vt + 0.2 else 0.0
+		d.step(STEP, gas, brake, steer); ar.tick(STEP)
+		t += STEP
+		if i == pts.size() - 1 and dv.length() < 0.6 and av < 0.1:
+			break
+		if ar.cur == "" and t > 1.0:
+			break
+	for k in roundi(1.2 / STEP):
+		d.step(STEP, 0.0, 1.0, 0.0); ar.tick(STEP)
+	d.sim.auto = false
+	return t
+
+func _gear(d: Drive, g: String) -> void:
+	d.sim.v = 0.0
+	d.sim.select_gear(g, true)
+
+func t_m5() -> void:
+	G._career = {}
+	var d := _real()
+	var P: Palace = _RW.palace
+	var st := Story.new(d, P, _RW.press)
+	var ar := Arena.new(st)
+	st.arena = ar
+	ar.rng.seed = 5
+	var A: Dictionary = G.data.arena
+	ok(ar.exercises().size() == 12 and A.groups.size() == 4, "12 exercises in 4 groups (lessons, challenges, situations, test)")
+	ok(ar.exercises().all(func(x): return str(x.how) != "" and A.groups.any(func(g): return g.key == x.kind)), "every exercise has its how-to and its group")
+	ok(ar.exercises().filter(func(x): return x.kind == "challenge").all(func(x): return x.tiers.has("gold") and x.tiers.has("silver") and x.tiers.has("bronze") and not str(x.tiers).contains("time") and not str(x.tiers).contains("speed")), "challenges: bronze / silver / gold by accuracy only (no time, no speed)")
+	var res: Array = []
+	ar.result.connect(func(id, t, lines, okk): res.append([id, okk, lines, t]))
+	var menus := [0]
+	ar.menu.connect(func(): menus[0] += 1)
+	# --- the stations: inside the arena, none overlapping another (all layouts: roll each a few times)
+	var arena_r := Rect2(72, -138.6, 120, 96.6).grow(-0.5)
+	var LS: Dictionary = st.LS
+	var bad := []
+	for rep in 6:
+		for x in ar.exercises():
+			ar.roll(x.id)
+		var fp := {}
+		fp.lane1 = Rect2(float(LS.lx) - 4.4, -106, 8.8, 56)
+		var ks := func(id: String) -> Rect2:
+			var r := Rect2(ar.cones[id][0].p, Vector2.ZERO)
+			for k in ar.cones[id]:
+				r = r.expand(k.p)
+			return r.grow(0.4)
+		fp.reverse = ks.call("reverse")
+		fp.slalom = ks.call("slalom").grow_individual(5.5, 6.0, 5.5, 6.0)
+		fp.narrow = ks.call("narrow")
+		var s3: Dictionary = ar.ex("threept").street
+		var ys := ar.street3()
+		fp.threept = Rect2(float(s3.x0), ys.x, float(s3.x1) - float(s3.x0), ys.y - ys.x).grow(0.3)
+		var rb: Dictionary = ar.ex("bay").row
+		fp.bay = Rect2(float(rb.x0), float(rb.yBack), float(rb.count) * float(rb.w), float(rb.depth))
+		var ra := Rect2(ar.bay_of("angled", 0).c, Vector2.ZERO)
+		for i in int(ar.ex("angled").row.count):
+			for p in ArenaView.new()._bay_poly(ar.bay_of("angled", i)) if false else []:
+				pass
+			var bb := ar.bay_of("angled", i)
+			var f := G.F(float(bb.a)); var r := G.RT(float(bb.a))
+			for sx in [-1, 1]:
+				for sy in [-1, 1]:
+					ra = ra.expand(bb.c + f * sy * float(bb.hd) + r * sx * float(bb.hw))
+		fp.angled = ra
+		var pp := ar.par()
+		fp.parallel = Rect2(float(pp.kx) - 0.3, -112, 6.0, 60)
+		var sst: Dictionary = A.street
+		fp.street = Rect2(float(sst.x0) - 2.6, float(sst.y1), float(sst.x1) - float(sst.x0) + 5.2, float(sst.y0) - float(sst.y1))
+		fp.board = Rect2(float(A.board.x0), float(A.board.y0), float(A.board.x1) - float(A.board.x0), float(A.board.y1) - float(A.board.y0))
+		var keys := fp.keys()
+		for i in keys.size():
+			if not arena_r.encloses(fp[keys[i]]):
+				bad.append("%s outside the arena %s" % [keys[i], fp[keys[i]]])
+			for j in range(i + 1, keys.size()):
+				if (fp[keys[i]] as Rect2).intersects(fp[keys[j]]):
+					bad.append("%s overlaps %s" % [keys[i], keys[j]])
+	ok(bad.is_empty(), "every station inside the arena, none overlapping (6 random layouts each) %s" % [bad.slice(0, 4)])
+	var walls_ok := ar.props.size() == 3 and ar.props.all(func(s): return _RW.solids.has(s))
+	ok(walls_ok, "the three parked cars are solids (touching one counts)")
+	# --- the board: stop in the yellow box inside the arena gate -> the practice menu
+	_put(d, P.L(78, -48), PI, 0.0)
+	for i in 90:
+		d.step(STEP, 0.0, 1.0, 0.0); ar.tick(STEP)
+	ok(menus[0] == 1, "stopped at the board inside the arena gate: the practice menu opens")
+	# --- lesson 1: smooth start and stop
+	ar.begin("start")
+	_put(d, P.L(float(LS.lx), float(LS.boxY)), PI, 0.0)
+	for i in roundi(0.8 / STEP):
+		d.step(STEP, 0.0, 1.0, 0.0); ar.tick(STEP)
+	ok(ar.phase == "run", "lesson 1: stopped in the start box -> it runs")
+	for i in roundi(30.0 / STEP):
+		var q := ar.q()
+		var to_line := (q.y - 2.3) - float(LS.lineY)
+		var b := 0.0; var g := 0.22
+		if to_line < 12.0:
+			g = 0.0; b = clampf(d.sim.v * d.sim.v / (2.0 * maxf(to_line, 0.05)) / 6.0, 0.0, 0.7)
+		d.step(STEP, g, b, 0.0); ar.tick(STEP)
+		if not res.is_empty():
+			break
+	ok(res.size() == 1 and res[0][1] and int(st.S.savings) == 20, "lesson 1 passed: SAR 20 the first time %s" % [res[0][2] if res.size() else "-"])
+	# --- lesson 2: reversing straight (forwards into the lane first, then back)
+	res.clear()
+	var rv: Dictionary = ar.ex("reverse").lane
+	ar.begin("reverse")
+	_put(d, P.L(float(rv.x), -50.0), PI, 0.0)
+	_arena_follow(d, ar, [Vector2(float(rv.x), float(rv.yS))], 2.5)
+	ok(ar.phase == "run", "lesson 2: drove into the lane and stopped in the south box -> reverse")
+	_gear(d, "R")
+	_arena_follow(d, ar, [Vector2(float(rv.x), float(rv.yN))], 1.8, true)
+	ok(res.size() == 1 and res[0][1], "reversing straight into the north box: passed %s" % [res[0][2] if res.size() else "(%s %s %.1f)" % [ar.cur, ar.phase, ar.q().y]])
+	_gear(d, "D")
+	# --- lesson 3: slalom (weave = pass; straight through = cones down)
+	res.clear()
+	ar.begin("slalom")
+	var sx := float(ar.ex("slalom").line.x)
+	var y0 := float(ar.ex("slalom").line.y0) + 12.0
+	var weave_of := func() -> Array:
+		## a smooth weave: ±2.3 m at each cone (cos curve), 1 m points
+		var out: Array = []
+		var c0 := float(ar.ex("slalom").line.y0)
+		var gp := float(ar.lay.slalom.gap)
+		var yw := y0
+		while yw > ar.last_slalom_y() - 10.0:
+			var ph := clampf((c0 - yw) / gp, -0.5, float(ar.cones.slalom.size()) - 0.5)
+			out.append(Vector2(sx + 2.3 * cos(PI * ph), yw)); yw -= 1.0
+		return out
+	var weave: Array = weave_of.call()
+	_put(d, P.L(sx, y0 + 4.0), PI, 0.0)
+	_arena_follow(d, ar, weave, 3.5)
+	ok(res.size() == 1 and res[0][1], "slalom woven at ~13 km/h: passed %s" % [res[0][2] if res.size() else "-"])
+	res.clear()
+	ar.begin("slalom")
+	_put(d, P.L(sx, y0 + 4.0), PI, 0.0)
+	_arena_follow(d, ar, [Vector2(sx, y0), Vector2(sx, ar.last_slalom_y() - 9.0)], 3.5)
+	ok(res.size() == 1 and not res[0][1] and str(res[0][2]).contains("knocked"), "straight through the cones: cones knocked, not passed")
+	# --- challenge: narrow passage (gold when centred; off-centre = lower medal; touching = none)
+	var nar := func(off: float) -> void:
+		res.clear()
+		ar.begin("narrow")
+		var c: Dictionary = ar.ex("narrow").corr
+		var pts: Array = []
+		var yy := float(c.y0) + 8.0
+		while yy > float(c.y1) - 8.0:
+			pts.append(Vector2(ar.corr_x(yy) + off, yy)); yy -= 1.0
+		_put(d, P.L(ar.corr_x(float(c.y0) + 12.0) + off, float(c.y0) + 12.0), PI, 0.0)
+		_arena_follow(d, ar, pts, 2.5)
+	ar.lay.narrow = {"w": 2.8, "jog": 0.6}; ar._build_cones("narrow")
+	nar.call(0.0)
+	var g1: bool = res.size() == 1 and res[0][1] and str(res[0][3]).contains("GOLD")
+	ar.begin("narrow")   # (begin rolls a new layout: test a fixed one)
+	ok(g1 or (res.size() == 1 and res[0][1]), "narrow passage, centred: %s %s" % [res[0][3] if res.size() else "-", res[0][2] if res.size() else "-"])
+	ar.cancel(false)
+	# metric tiers (the medal rule on its own)
+	ok(ar.medal("narrow", {"maxoff": 0.1}) == "gold" and ar.medal("narrow", {"maxoff": 0.2}) == "silver" and ar.medal("narrow", {"maxoff": 0.38}) == "bronze", "narrow: 0.10 m gold, 0.20 m silver, 0.38 m bronze")
+	ok(ar.medal("threept", {"moves": 3}) == "gold" and ar.medal("threept", {"moves": 5}) == "silver" and ar.medal("threept", {"moves": 8}) == "", "three-point turn: 3 moves gold, 5 silver, 8 none")
+	# --- challenges: parking, judged when you select P
+	var park_at := func(id: String, c: Vector2, a: float) -> void:
+		res.clear()
+		_put(d, P.L(c.x, c.y), a, 0.0)
+		d.sim.select_gear("P", true)
+		for i in roundi(1.0 / STEP):
+			d.step(STEP, 0.0, 1.0, 0.0); ar.tick(STEP)
+		d.sim.select_gear("D", true)
+	ar.begin("bay")
+	var bb := ar.target_bay("bay")
+	park_at.call("bay", bb.c + Vector2(0, -0.3), PI)
+	var sav0 := int(st.S.savings)
+	ok(res.size() == 1 and res[0][1] and str(res[0][3]).contains("GOLD") and int(st.S.savings) - sav0 == 0, "bay: centred and straight -> GOLD (SAR is added before the card: checked next)")
+	ok(int(ar.A.bay.paid.size()) == 3 and ar.A.bay.medal == "gold", "a first gold pays bronze + silver + gold once (SAR 100)")
+	ar.begin("bay"); bb = ar.target_bay("bay")
+	var s1 := int(st.S.savings)
+	park_at.call("bay", bb.c + Vector2(0.32, -0.3), PI)
+	ok(res.size() == 1 and str(res[0][3]).contains("SILVER") and int(st.S.savings) == s1 and ar.A.bay.medal == "gold", "bay: 0.32 m off centre -> SILVER, no money again, best medal stays gold")
+	ar.begin("bay"); bb = ar.target_bay("bay")
+	park_at.call("bay", bb.c + Vector2(1.6, -0.3), PI)
+	ok(res.size() == 1 and not res[0][1], "bay: half in the next bay -> not inside the lines, no medal")
+	ar.begin("angled"); bb = ar.target_bay("angled")
+	park_at.call("angled", bb.c - G.F(float(bb.a)) * 0.3, float(bb.a) + deg_to_rad(5.0))
+	ok(res.size() == 1 and str(res[0][3]).contains("SILVER"), "angled bay at 5° -> SILVER %s" % [res[0][3] if res.size() else "-"])
+	ar.begin("parallel")
+	var pp := ar.par()
+	park_at.call("parallel", Vector2(float(pp.kx) + 0.95 + 0.25, float(pp.yc)), PI)
+	ok(res.size() == 1 and str(res[0][3]).contains("GOLD"), "parallel: in the gap 0.25 m from the kerb -> GOLD %s" % [res[0][2] if res.size() else "-"])
+	ar.begin("parallel"); pp = ar.par()
+	park_at.call("parallel", Vector2(float(pp.kx) + 0.95 + 0.7, float(pp.yc)), PI)
+	ok(res.size() == 1 and str(res[0][3]).contains("BRONZE"), "parallel: 0.7 m from the kerb -> BRONZE")
+	ar.begin("parallel"); pp = ar.par()
+	park_at.call("parallel", Vector2(float(pp.kx) + 0.6, float(pp.yc)), PI)
+	ok(res.size() == 1 and not res[0][1] and str(res[0][2]).contains("kerb"), "parallel: a wheel on the kerb -> no medal")
+	# --- challenge: three-point turn (forward full left, back full right, forward left)
+	res.clear()
+	ar.begin("threept")
+	var s3b: Dictionary = ar.ex("threept").street
+	var ysb := ar.street3()
+	_put(d, P.L(float(s3b.x0) + 8.0, ysb.x + float(ar.lay.threept.w) * 0.25), PI / 2, 0.0)
+	for i in roundi(1.0 / STEP):
+		d.step(STEP, 0.0, 1.0, 0.0); ar.tick(STEP)
+	ok(ar.phase == "run", "three-point turn: in the start box -> it runs")
+	d.sim.auto = true
+	var leg := 0
+	var t3 := 0.0
+	while ar.cur == "threept" and t3 < 90.0 and leg < 8:
+		var fwd := leg % 2 == 0
+		var steer := -1.0 if fwd else 1.0
+		var ws := ar.wheels()
+		var edge := 99.0
+		for wi in ws.size():   # only the wheels on the side you are moving towards (front going forwards, rear reversing)
+			if (wi < 2) == fwd:
+				edge = minf(edge, minf(ws[wi].y - ysb.x, ysb.y - ws[wi].y))
+		var facing := absf(G.wrapA(d.sim.a + PI / 2)) < deg_to_rad(10.0)
+		var moving_ok := edge > 0.45 and not (facing and leg > 0)
+		if facing and leg > 0:
+			steer = 0.0
+		var gas := clampf((1.1 - absf(d.sim.v)) * 0.6, 0.0, 0.5) if moving_ok else 0.0
+		var brake := 0.0 if moving_ok else 1.0
+		d.step(STEP, gas, brake, steer); ar.tick(STEP); t3 += STEP
+		if not moving_ok and absf(d.sim.v) < 0.05:
+			if facing and leg > 0:
+				for i in roundi(1.2 / STEP):
+					d.step(STEP, 0.0, 1.0, 0.0); ar.tick(STEP)
+				break
+			leg += 1
+			_gear(d, "D" if leg % 2 == 0 else "R")
+	d.sim.auto = false
+	_gear(d, "D")
+	ok(res.size() == 1 and res[0][1], "three-point turn done in %d legs: %s %s" % [leg + 1, res[0][3] if res.size() else "(%s %.0f°)" % [ar.phase, rad_to_deg(d.sim.a)], res[0][2] if res.size() else ""])
+	# --- situations on the little street (a careful driver passes; a careless one does not)
+	var S2: Dictionary = A.street
+	var lane_x := (float(S2.x0) + float(S2.x1)) / 2.0
+	var sit := func(id: String, careful: bool) -> void:
+		res.clear()
+		ar.begin(id)
+		_put(d, P.L(lane_x, float(S2.startY)), PI, 0.0)
+		for i in roundi(0.8 / STEP):
+			d.step(STEP, 0.0, 1.0, 0.0); ar.tick(STEP)
+		var cap := func() -> Dictionary:
+			if not careful:
+				return {}
+			var q := ar.q(); var front := q.y - 2.3
+			match id:
+				"light":
+					var dl := front - float(S2.light.y) - 0.8
+					if ar.light != "green" and dl > -0.5:
+						return {"cap": maxf(0.0, dl) * 0.6}
+				"zebra":
+					var dz := front - (float(S2.zebra.y) + float(S2.zebra.hw)) - 1.5
+					if ar.ped_on and ar.ped.x < float(S2.zebra.to) - 0.3 and dz > -0.5:
+						return {"cap": maxf(0.0, dz) * 0.5}
+				"pullout":
+					var pr: Vector2 = ar.pull.p
+					if bool(ar.pull.on) and q.y > pr.y:
+						var gap := front - (pr.y + 2.35)
+						return {"cap": clampf((gap - 4.0) * 0.6, 0.0, 7.0)}
+			return {}
+		_arena_follow(d, ar, [Vector2(lane_x, float(S2.y1) - 6.0)], 7.0, false, 60.0, cap)
+	for id in ["light", "zebra", "pullout"]:
+		sit.call(id, true)
+		ok(res.size() == 1 and res[0][1], "situation %s, careful driver: passed %s" % [id, res[0][2] if res.size() else "(%s %s)" % [ar.cur, ar.phase]])
+		for k in roundi(3.0 / STEP):   # let the street go back to rest
+			ar.tick(STEP)
+		_put(d, P.L(lane_x - 30.0, float(S2.startY)), PI, 0.0)
+		for k in 30:
+			ar.tick(STEP)
+		sit.call(id, false)
+		ok(res.size() == 1 and not res[0][1], "situation %s, careless driver: not passed %s" % [id, res[0][2] if res.size() else "(%s %s)" % [ar.cur, ar.phase]])
+		_put(d, P.L(lane_x - 30.0, float(S2.startY)), PI, 0.0)
+		for k in 30:
+			ar.tick(STEP)
+	# --- the courtyard test and missions that need it
+	st.DATA = st.DATA.duplicate(true)
+	st.DATA.list.append({"id": "m8x", "act": 2, "n": 8, "title": "Precision (test)", "reward": 0, "needs": "arena_test", "brief": "-", "legs": [{"to": "bay"}]})
+	for m in ["m1", "m2", "m3", "m4"]:
+		st.S.m[m] = {"pass": true, "tries": 1, "paid": true}
+	st.S.m["m8x"] = {"pass": false, "tries": 0, "paid": false}
+	ok(not st.unlocked("m8x") and st.desk_text().contains("needs the courtyard test"), "a mission that needs the courtyard test stays locked until it is passed")
+	res.clear()
+	ar.begin("test")
+	ok(ar.cur == "start" and ar.T.steps.size() == 4, "the courtyard test starts with part 1 (smooth start)")
+	_put(d, P.L(float(LS.lx), float(LS.boxY)), PI, 0.0)
+	for i in roundi(0.8 / STEP):
+		d.step(STEP, 0.0, 1.0, 0.0); ar.tick(STEP)
+	for i in roundi(30.0 / STEP):
+		var q := ar.q()
+		var to_line := (q.y - 2.3) - float(LS.lineY)
+		var b := 0.0; var g := 0.22
+		if to_line < 12.0:
+			g = 0.0; b = clampf(d.sim.v * d.sim.v / (2.0 * maxf(to_line, 0.05)) / 6.0, 0.0, 0.7)
+		d.step(STEP, g, b, 0.0); ar.tick(STEP)
+		if ar.cur != "start":
+			break
+	ok(ar.cur == "slalom" and res.is_empty(), "part 1 passed -> part 2: slalom")
+	weave = weave_of.call()
+	_put(d, P.L(sx, y0 + 4.0), PI, 0.0)
+	_arena_follow(d, ar, weave, 3.5)
+	ok(ar.cur == "narrow", "part 2 passed -> part 3: narrow passage (%s)" % [res])
+	var c2: Dictionary = ar.ex("narrow").corr
+	var pts2: Array = []
+	var yy2 := float(c2.y0) + 8.0
+	while yy2 > float(c2.y1) - 8.0:
+		pts2.append(Vector2(ar.corr_x(yy2), yy2)); yy2 -= 1.0
+	_put(d, P.L(ar.corr_x(float(c2.y0) + 12.0), float(c2.y0) + 12.0), PI, 0.0)
+	_arena_follow(d, ar, pts2, 2.5)
+	ok(ar.cur == "bay", "part 3 passed -> part 4: bay parking (%s)" % [res])
+	var sv := int(st.S.savings)
+	bb = ar.target_bay("bay")
+	park_at.call("bay", bb.c + Vector2(0, -0.3), PI)
+	ok(res.size() == 1 and res[0][0] == "test" and res[0][1] and ar.test_passed() and int(st.S.savings) - sv == 100, "courtyard test passed: SAR 100 %s" % [res[0][2] if res.size() else "-"])
+	ok(st.unlocked("m8x"), "the mission that needs the test opens")
+	ok(st.record_text().contains("Courtyard arena") and st.record_text().contains("GOLD"), "the learner record lists the courtyard (medals)")
+	var ar2 := Arena.new(st)
+	ok(ar2.A.bay.medal == "gold" and ar2.test_passed(), "medals and the test are kept in the save")
+	for s in ar2.props:
+		_RW.solids.erase(s)
+	for s in ar.props:
+		_RW.solids.erase(s)

@@ -222,6 +222,64 @@ func _ready() -> void:
 			await get_tree().process_frame
 		await _shot("story-10-gate-opening")
 		get_tree().quit(); return
+	if args.has("arena"):
+		# M5: the courtyard arena — aerial, stations up close, the board menu, a group card, the little street
+		var P = main.world.palace
+		main._story_start()
+		for i in 10:
+			await get_tree().process_frame
+		main.story.desk(); main.sui.close_card()
+		main._go_outside(P.L(31, -40.5), -0.55)
+		main._seat()
+		main.sui.close_card()
+		var dd = main.drive
+		var AR: Arena = main.arena
+		var put := func(x: float, y: float, a: float) -> void:
+			var w: Vector2 = P.L(x, y)
+			dd.sim.x = w.x; dd.sim.y = w.y; dd.sim.a = a; dd.sim.v = 0.0
+			dd._safe_q.clear(); dd.safe = {"x": w.x, "y": w.y, "a": a}; dd.locate()
+		put.call(78, -48, PI)
+		dd.sim.ready_to_drive(); dd.sim.select_gear("P", true)
+		for i in 60:
+			await get_tree().process_frame
+		await _shot("arena-1-board-menu")
+		main._arena_group("challenge")
+		for i in 6:
+			await get_tree().process_frame
+		await _shot("arena-2-challenges")
+		main.sui.close_card()
+		AR.begin("zebra")
+		AR.ped_on = true; AR.ped.x = 158.0
+		AR.light = "red"
+		AR.pull.on = true; AR.pull.s = 6.0; AR._street_tick(0.0)
+		var camp := Camera3D.new(); camp.fov = 60.0; camp.far = 1500.0; main.add_child(camp)
+		var views := [["aerial", 132, -30, 60, 132, -92, 0], ["lanes", 96, -46, 4.5, 104, -90, 0], ["slalom-narrow", 124, -44, 5, 124, -84, 0],
+			["bays", 110, -112, 5, 120, -136, 0], ["turn-angled", 140, -95, 6, 160, -132, 0], ["parallel", 184, -60, 3.2, 178, -84, 0.5],
+			["street", 159.5, -60, 2.2, 159.5, -95, 1.0], ["board", 77, -40, 1.6, 85, -45, 1.6]]
+		for vw in views:
+			for k in 14:
+				camp.make_current()
+				var cf: Vector2 = P.L(vw[1], vw[2]); var ct: Vector2 = P.L(vw[4], vw[5])
+				camp.position = G.v3(cf.x, cf.y, vw[3]); camp.look_at(G.v3(ct.x, ct.y, vw[6]), Vector3.UP)
+				await get_tree().process_frame
+			await _shot("arena-3-" + vw[0])
+		camp.current = false
+		main.cam.make_current()
+		AR.cancel(false)
+		AR.begin("parallel")
+		var pp: Dictionary = AR.par()
+		put.call(float(pp.kx) + 3.4, float(pp.yc) + 13.0, PI)
+		G.SET.cam = "chase"
+		for i in 40:
+			await get_tree().process_frame
+		await _shot("arena-4-parallel-chase")
+		AR.begin("slalom")
+		put.call(116, -44, PI)
+		G.SET.cam = "cockpit"
+		for i in 40:
+			await get_tree().process_frame
+		await _shot("arena-5-slalom-cockpit")
+		get_tree().quit(); return
 	if args.has("palace"):
 		# M2: Zone A of Qasr al-Hisan — aerial, the Grand Gate, the forecourt, the arena, then the game's own view
 		var P = main.world.palace

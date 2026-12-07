@@ -4,7 +4,7 @@ extends Node3D
 ## The loop runs like the web game's v0.35: each frame n = ceil(frameDt / STEP) equal physics steps (each <= 1/90 s),
 ## so every frame shows the true state (no judder).
 
-const BUILD := "g11-b"
+const BUILD := "g11-c"
 const STEP := 1.0 / 90.0
 const QUALITY := [   # 3D picture height in pixels (the screen's own size at most), fog / view distance, sun shadows (PC only)
 	{"name": "high", "h": 1080, "fog": 700.0, "shadow": true, "sd": 90.0},
@@ -72,6 +72,8 @@ var sui: StoryUI
 var rooms: Rooms
 var walker := Walker.new()
 var in_story := false
+var arena: Arena          # M5: the courtyard arena (practice) + its view
+var aview: ArenaView
 var room := ""                 # "" = outdoors, "guest" / "reception" = in that room
 var pause_from := "play"
 var _spot := {}
@@ -196,6 +198,8 @@ func _make_car() -> void:
 	if keep:
 		keep.rules.save_carry()
 	drive = Drive.new(net, world, cdata)
+	if story:
+		story.d = drive   # M5: the story (and the arena) follow a new car
 	drive.rules.persist = not G.testing and not OS.get_cmdline_user_args().has("nocareer")
 	drive.rules.load_carry()
 	drive.rules.cleaned.connect(func(sar): ui.toast("Clean kilometre: −%d SAR off your fines" % sar, 2.2, "good"))
@@ -289,6 +293,8 @@ func _process(delta: float) -> void:
 	if not _ready_done:
 		return
 	var t0 := Time.get_ticks_usec()
+	if aview and in_story:
+		aview.update(delta)
 	if state == "bench":
 		_bench_step(delta)
 	elif state == "play":
@@ -301,6 +307,8 @@ func _process(delta: float) -> void:
 			traffic.update(d)
 		if in_story and story and state == "play":
 			story.tick(d)
+			if arena:
+				arena.tick(d)
 			_obj_t -= delta
 			if _obj_t <= 0.0:
 				_obj_t = 0.5; sui.set_objective(story.objective())
@@ -1353,6 +1361,54 @@ func _story_setup() -> void:
 			if state == "play" and in_story:
 				sui.fade_through(_leave_car)))
 	add_child(_lesson_marks())
+	_arena_setup()
+
+# ---------------------------------------------------------------- M5: the courtyard arena (practice menu at the board)
+func _arena_setup() -> void:
+	arena = Arena.new(story)
+	story.arena = arena
+	aview = ArenaView.new(); aview.name = "ArenaView"; add_child(aview)
+	aview.setup(arena, world.palace, fonts.get("bold") if fonts else null)
+	arena.note.connect(func(kind: String, title: String, text: String) -> void:
+		ui.card(kind, title, text, null, 6.0)
+		snd.play("good" if kind == "good" else "stalk", -8.0))
+	arena.result.connect(func(id: String, title: String, lines: Array, ok: bool) -> void:
+		snd.play("good" if ok else "stalk", -4.0)
+		sui.show_card(title, "\n".join(lines), [["Again", func(): arena.begin(id)], ["Practice menu", _arena_menu], ["OK", Callable()]],
+			Color(0.4, 0.95, 0.55) if ok else Color(1.0, 0.72, 0.3))
+		sui.set_objective(story.objective()))
+	arena.record.connect(func(rec: Dictionary) -> void:
+		if not G.testing:
+			cloud.add_drive({"at": int(rec.at), "secs": int(rec.get("secs", 0)), "km": 0.0, "sar": 0, "fines": [], "mistakes": [],
+				"good": 0, "crashes": 0, "map": "real", "mode": "%s-%s" % [rec.what, "pass" if rec.ok else "retry"], "build": G.build(BUILD)})
+			cloud.sync())
+	arena.menu.connect(_arena_menu)
+
+func _arena_menu() -> void:
+	var btns: Array = []
+	for g in arena.D.groups:
+		var key: String = g.key
+		btns.append([str(g.title), func(): _arena_group(key)])
+	if arena.busy():
+		btns.append(["Stop this exercise", func():
+			arena.cancel()
+			sui.set_objective(story.objective())])
+	btns.append(["Close", Callable()])
+	sui.show_card("Courtyard arena · practice", arena.menu_text(), btns)
+
+func _arena_group(key: String) -> void:
+	var btns: Array = []
+	for it in arena.group_list(key):
+		var id: String = it[1]
+		btns.append([it[0], func():
+			arena.begin(id)
+			sui.set_objective(story.objective())])
+	btns.append(["Back", _arena_menu])
+	var title := "Courtyard arena"
+	for g in arena.D.groups:
+		if g.key == key:
+			title = "Courtyard · " + str(g.title)
+	sui.show_card(title, arena.group_text(key), btns)
 
 ## courtyard lesson marks: the start box, the cone lane, the stop line (one mesh)
 func _lesson_marks() -> MeshInstance3D:
@@ -1374,6 +1430,7 @@ func _lesson_marks() -> MeshInstance3D:
 			B.box(Rect2(c.x - 0.22, c.y - 0.22, 0.44, 0.44), 0.0, 0.05, Color(0.1, 0.1, 0.1))
 		y -= 6.0
 	var m := StandardMaterial3D.new(); m.vertex_color_use_as_albedo = true; m.roughness = 0.8
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED   # M5: the flat paint (start box, stop line) was culled — wound the other way
 	var mi := B.mesh(m); mi.name = "LessonMarks"; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.visibility_range_end = 400.0
 	return mi
@@ -1532,6 +1589,8 @@ func _seat() -> void:
 	sui.set_objective(story.objective())
 
 func _leave_car() -> void:
+	if arena:
+		arena.cancel(false)
 	_drive_end("story")
 	_route_clear()
 	state = "walk"

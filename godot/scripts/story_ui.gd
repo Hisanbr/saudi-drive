@@ -76,15 +76,26 @@ func show_card(title: String, body: String, buttons: Array, accent := GOLD) -> v
 	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; vb.add_child(t)
 	var sc := ScrollContainer.new(); sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var vw := size if size.x > 10 else Vector2(844, 390)
-	sc.custom_minimum_size = Vector2(0, minf(vw.y * 0.52, 230 * k))
+	sc.custom_minimum_size = Vector2(0, minf(vw.y * (0.30 if buttons.size() > 4 else 0.52), 230 * k))
 	var bl := Label.new(); bl.text = body; bl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	bl.add_theme_font_size_override("font_size", int(12.5 * k)); bl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sc.add_child(bl); vb.add_child(sc)
-	var row: BoxContainer = VBoxContainer.new() if buttons.size() > 2 else HBoxContainer.new()   # many choices: one per line
-	row.alignment = BoxContainer.ALIGNMENT_END; row.add_theme_constant_override("separation", int(6 * k)); vb.add_child(row)
+	var row: Container
+	if buttons.size() > 4:   # M5: long lists (practice menus) in two columns so the card fits a phone screen
+		var gr := GridContainer.new(); gr.columns = 2
+		gr.add_theme_constant_override("h_separation", int(6 * k)); gr.add_theme_constant_override("v_separation", int(6 * k))
+		row = gr
+	else:
+		var bx: BoxContainer = VBoxContainer.new() if buttons.size() > 2 else HBoxContainer.new()   # many choices: one per line
+		bx.alignment = BoxContainer.ALIGNMENT_END; bx.add_theme_constant_override("separation", int(6 * k))
+		row = bx
+	vb.add_child(row)
 	for b in buttons:
 		var bt := Button.new(); bt.text = str(b[0]); bt.add_theme_font_size_override("font_size", int(13 * k))
 		bt.custom_minimum_size = Vector2(0, 34 * k)
+		if row is GridContainer:
+			bt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			bt.clip_text = true
 		var cb: Callable = b[1]
 		bt.pressed.connect(func():
 			close_card()

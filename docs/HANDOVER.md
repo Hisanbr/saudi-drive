@@ -2,6 +2,26 @@
 
 > ## ROAD TO v1.0 (owner approved 4 Dec 2026, **standing approval** for all steps: push to main, Android builds, doc updates, OSM file + Drive sounds when needed)
 > New chat: say **"Continue Rukhsa"** → read this box and AI_HANDOVER.md, then **do NOT start working**: give the owner a short status + the plan for the next step and **wait** — the owner discusses first and then says when to start (owner rule, 4 Dec 2026).
+> **NEXT CHAT START HERE (7 Dec 2026, ~16:00): M5 DONE = build g11-c (content patch over base 10). The owner's phone check of
+> M3 + M4 (+ M5) is due this evening ("phone check not done, will do in the evening"). Next = M6 (Act II, missions 5–9) —
+> the plan's owner check ✋ "Acts I–II" comes after M6. ALWAYS BIG STEPS; fixes from his phone notes ride along with M6.**
+> **M5 / g11-c — the courtyard arena (practice, optional):** data `js/arena.js` → `data/arena.json` (export-data.js,
+> G.load_all "arena"); logic `scripts/arena.gd` (class Arena, pure, story save `S.arena = {id: {pass, medal, tries, paid}}`,
+> money → `S.savings`); drawing `scripts/arena_view.gd` (ArenaView: one static paint mesh, one layout mesh rebuilt on
+> `changed`, ground labels, board, traffic light, pedestrian, 3 parked sedans). Open the menu by STOPPING in the yellow box
+> just inside the arena gate (local lx 73–83, ly −52…−44; also while a mission briefing was left open) → card: Lessons /
+> Challenges / Situations / Courtyard test → list (StoryUI cards with > 4 buttons now use 2 columns). 12 exercises:
+> lessons 1 Smooth start (mission-1 lane) · 2 Reversing straight (lane lx 102) · 3 Slalom (lx 116, 5 cones);
+> challenges (bronze/silver/gold by ACCURACY only, each colour pays once: 20/30/50) 4 Narrow passage (lx 132, max offset)
+> · 5 Three-point turn (painted street lx 124–150, moves, wheels off the kerb lines) · 6 Bay parking (south row) ·
+> 7 Angled parking (45°) · 8 Parallel parking (kerb lx 176, two parked cars = solids); situations on the little street
+> (lx 156–163, heading south) 9 Traffic light (turns amber as you come, red until you waited) · 10 Pedestrian at a zebra ·
+> 11 Car pulling out; 12 Courtyard test = start + slalom + narrow + bay in one run (SAR 100); missions with
+> `needs: "arena_test"` (add to missions 8 and 15 in M6/M8) stay locked until it is passed. Layout presets + small random
+> change per run (`roll`). Old rough arena markings removed from palace.gd. Fixes riding along: the M3 lesson-lane paint
+> (start box, stop line) was invisible (back-face culled) — cull off; story/arena follow a new Drive after a car change.
+> Tests `m5` (40, in CI); screenshots `godot-play.sh day touch 844x390 arena`.
+
 > **NEXT CHAT START HERE (7 Dec 2026, ~11:30): M4 DONE = build g11-b (content patch over base 10). The owner said "go on
 > without my go" (busy) — M3 + M4 both await his phone check together. Next = M5 (courtyard arena: layouts, lessons,
 > medals, test) — the plan's next owner check is after M6 (Acts I–II).**

@@ -55,6 +55,8 @@ Coordinates are x = east and y = north, in metres. Heading 0 = north, turning cl
 - **7 Dec 2026: g10-a "Look & finish" (content patch over base 10)** — speed (control patches, sky dome, quality floor),
   palace gate with dignity + Palace Road, roundabout geometry rebuild, tap-to-hide mirrors, sedan driver's eye, HUD skin.
   See `docs/HANDOVER.md` top box. Next: M3 on the owner's go.
+- **7 Dec 2026: M5 courtyard arena (g11-c)** — 12 exercises (lessons, medal challenges, situations, combined test),
+  practice menu at the board inside the arena gate. `js/arena.js`, `scripts/arena.gd`, `scripts/arena_view.gd`. See `docs/HANDOVER.md`.
 - **7 Dec 2026: M4 mission system + Act I (g11-b)** — missions as data (`js/missions.js`), reception mission list, robot
   receptionist, missions 1–4 each autopilot SAR 0. See `docs/HANDOVER.md`.
 - **7 Dec 2026: M3 first playable slice (g11-a, content patch over base 10)** — walking, guest room + reception, key,

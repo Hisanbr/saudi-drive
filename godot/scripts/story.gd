@@ -28,6 +28,7 @@ var M := {}                   # the mission run {id, leg, f0, m0, gap, illegal, 
 var _stop_t := 0.0
 var _said := ""
 var left_bay := true          # home (bay + P) counts only after the car has been out of its bay on this drive
+var arena: Arena              # M5: the courtyard arena (optional practice; its test opens missions that need it)
 
 func _init(drive: Drive, palace: Palace, press: Press) -> void:
 	d = drive; P = palace; PR = press
@@ -76,11 +77,12 @@ func mission(id: String) -> Dictionary:
 func done(id: String) -> bool:
 	return bool(S.m.get(id, {}).get("pass", false))
 
-## missions open in order: every passed one (practice) and the first one not passed yet
+## missions open in order: every passed one (practice) and the first one not passed yet. A mission with
+## needs: "arena_test" (missions 8 and 15) also needs the courtyard test passed.
 func unlocked(id: String) -> bool:
 	for m in missions():
 		if m.id == id:
-			return true
+			return str(m.get("needs", "")) != "arena_test" or (arena != null and arena.test_passed()) or done(id)
 		if not done(m.id):
 			return false
 	return false
@@ -117,6 +119,8 @@ func leg() -> Dictionary:
 func objective() -> String:
 	if not bool(S.get("key", false)):
 		return "Go to the reception (the building with the gold dome)."
+	if arena and arena.busy() and phase in ["", "brief"]:
+		return arena.objective()
 	var lg := leg()
 	match phase:
 		"lesson_wait": return "Drive into the courtyard arena and stop in the yellow start box."
@@ -149,7 +153,11 @@ func desk_text() -> String:
 	for m in missions():
 		var st := "✓ passed" if done(m.id) else ("open" if unlocked(m.id) else "locked")
 		t += "Mission %d · %s — %s\n   %s\n" % [int(m.n), str(m.title), st, str(m.get("skill", ""))]
-	t += "\nPick a mission: it starts when you sit in your car."
+	for m in missions():
+		if str(m.get("needs", "")) == "arena_test" and not unlocked(m.id) and arena and not arena.test_passed():
+			t += "\nMission %d needs the courtyard test first." % int(m.n)
+			break
+	t += "\nPick a mission: it starts when you sit in your car.\n\nCourtyard arena: practise any time — stop at the board just inside the arena gate (end of the garage apron)."
 	return t
 
 func desk_list() -> Array:
@@ -181,6 +189,8 @@ func start(id: String) -> void:
 	if m.is_empty():
 		return
 	S.sel = id
+	if arena:
+		arena.cancel(false)
 	M = {"id": id, "leg": -1, "f0": d.rules.RUN.fines.size(), "m0": d.rules.RUN.mistakes.size(), "gap": -1.0, "illegal": 0, "t": 0.0, "shop_t": 0.0,
 		"belt_bad": false, "lesson": {}}
 	S.m[id].tries = int(S.m[id].get("tries", 0)) + 1; save()
@@ -416,5 +426,7 @@ func record_text() -> String:
 	for r in S.log:
 		nf += int(r.get("fines", 0))
 	t += "Fines on missions: %d\n" % nf
+	if arena:
+		t += arena.summary()
 	t += "\nMore acts arrive with the next updates."
 	return t
