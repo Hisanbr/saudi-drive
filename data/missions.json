@@ -2,12 +2,14 @@
  "lesson": {
   "lx": 90,
   "boxY": -55.5,
+  "zoneN": -50.5,
+  "zoneS": -63,
   "lineY": -96,
   "laneHw": 3.6,
-  "smoothAcc": 2.8,
+  "smoothAcc": 4,
   "hardDec": 6,
-  "lineOk": 0.75,
-  "minKmh": 11
+  "lineOk": 2,
+  "minKmh": 8
  },
  "acts": [
   {
@@ -313,7 +315,7 @@
    "reward": 100,
    "beltFirst": true,
    "skill": "Seat belt, engine start, P-R-N-D, moving off",
-   "brief": "Your first drive, inside the palace walls.\n\nBelt ON before the car moves. Hold the brake, START, select D. Drive to the courtyard arena (gate at the end of the garage apron), stop in the yellow start box, then: move off gently and stop with your front bumper on the white line. Then drive back and park in bay 1 (P).\n\nTo pass: belt before moving, a smooth start, a soft stop on the line.",
+   "brief": "Your first drive, inside the palace walls.\n\nBelt ON before the car moves. Hold the brake, START, select D. Drive out of the bay, to the courtyard arena (gate at the end of the garage apron; the gold arrow shows it) and stop in the big green START zone between the cones, facing the line of cones. Then: move off gently and stop with your front bumper inside the STOP zone (between the two white lines, next to the STOP board). Then drive back and park in bay 1 (P).\n\nTo pass: belt before moving, a gentle start, stop in the STOP zone.",
    "legs": [
     {
      "to": "lesson"

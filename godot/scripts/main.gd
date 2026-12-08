@@ -4,7 +4,7 @@ extends Node3D
 ## The loop runs like the web game's v0.35: each frame n = ceil(frameDt / STEP) equal physics steps (each <= 1/90 s),
 ## so every frame shows the true state (no judder).
 
-const BUILD := "g14-a"
+const BUILD := "g15-a"
 const STEP := 1.0 / 90.0
 const QUALITY := [   # 3D picture height in pixels (the screen's own size at most), fog / view distance, sun shadows (PC only)
 	{"name": "high", "h": 1080, "fog": 700.0, "shadow": true, "sd": 90.0},
@@ -112,6 +112,9 @@ func _ready() -> void:
 	if gate_on() and not cloud.unlocked() or cloud.status() == "off":   # M1: password per phone (shown under the disclaimer)
 		ui.show_access(cloud)
 	ui.set_loading(0.05)
+	# First Hour: the logo intro over the loading (the app's own runs only: tests and the screenshot harness skip it)
+	if not G.testing and OS.get_cmdline_user_args().is_empty():
+		intro = Intro.new(); intro.name = "Intro"; ui.root.add_child(intro)
 	load_ms = Time.get_ticks_msec()
 	_load()
 
@@ -159,6 +162,9 @@ func _load() -> void:
 	_ready_done = true
 	_updater()
 	ui.set_loading(1.0)
+	if intro and is_instance_valid(intro):
+		intro.ready_to_go = true
+		ui.root.move_child(intro, -1)
 	# g9 (owner): the game loads first, then the disclaimer pops up over the ready menu (first start or new text)
 	if ui.disclaimer_needed() and not G.testing:
 		ui.show_disclaimer(true)
@@ -746,6 +752,7 @@ func _fps(delta: float) -> void:
 		ui.set_fps(G.SET.get("fps", false) and state == "play", "%d fps · slowest %d ms · %s %dp · %d draws" % [fps_info.fps, fps_info.slowest, QUALITY[q_level].name, roundi(ws.y * render_scale()), draws])
 
 # ---------------------------------------------------------------- time, tilt, vibration
+var intro: Intro = null    # First Hour: the logo intro over the loading
 var time_override := ""   # M8: a mission's time of day (Night Drive), "" = the player's setting
 
 func _apply_time() -> void:
@@ -1466,11 +1473,21 @@ func _lesson_marks() -> MeshInstance3D:
 	var white := Color(0.95, 0.95, 0.92)
 	var LS: Dictionary = story.LS
 	var LX := float(LS.lx); var LINE := float(LS.lineY); var HW := float(LS.laneHw)
-	var bx := Rect2(LX - 2.2, float(LS.boxY) - 2.8, 4.4, 5.6)
-	for e in [Rect2(bx.position.x, bx.position.y, bx.size.x, 0.15), Rect2(bx.position.x, bx.end.y - 0.15, bx.size.x, 0.15),
-			Rect2(bx.position.x, bx.position.y, 0.15, bx.size.y), Rect2(bx.end.x - 0.15, bx.position.y, 0.15, bx.size.y)]:
-		B.rect(P.LR(e), 0.06, Color(0.95, 0.8, 0.2))
-	B.rect(P.LR(Rect2(LX - HW, LINE - 0.25, HW * 2.0, 0.5)), 0.06, white)
+	# First Hour (owner): ONE yellow box in the arena (the practice board's). Mission 1 starts in a big green START zone
+	# (the whole lane) and stops in a 4 m STOP zone between two white lines, with a STOP board beside it
+	var zn := float(LS.get("zoneN", float(LS.boxY) + 2.8)); var zs := float(LS.get("zoneS", float(LS.boxY) - 2.8))
+	var green := Color(0.16, 0.7, 0.36)
+	B.rect(P.LR(Rect2(LX - HW + 0.3, zs, (HW - 0.3) * 2.0, zn - zs)), 0.05, Color(0.1, 0.36, 0.2))
+	for e in [Rect2(LX - HW + 0.3, zs, (HW - 0.3) * 2.0, 0.22), Rect2(LX - HW + 0.3, zn - 0.22, (HW - 0.3) * 2.0, 0.22),
+			Rect2(LX - HW + 0.3, zs, 0.22, zn - zs), Rect2(LX + HW - 0.52, zs, 0.22, zn - zs)]:
+		B.rect(P.LR(e), 0.06, green)
+	var ok_m := float(LS.lineOk)
+	B.rect(P.LR(Rect2(LX - HW, LINE - ok_m, HW * 2.0, ok_m * 2.0)), 0.05, Color(0.62, 0.12, 0.1))   # the STOP zone
+	for yy in [LINE - ok_m, LINE + ok_m]:
+		B.rect(P.LR(Rect2(LX - HW, yy - 0.2, HW * 2.0, 0.4)), 0.06, white)
+	var bpost := P.L(LX + HW + 1.4, LINE)
+	B.box(Rect2(bpost.x - 0.06, bpost.y - 0.06, 0.12, 0.12), 0.0, 2.1, Color(0.5, 0.52, 0.55))
+	B.box(Rect2(bpost.x - 0.55, bpost.y - 0.05, 1.1, 0.1), 2.0, 3.1, Color(0.8, 0.08, 0.08))
 	var y := -50.0
 	while y > LINE - 9.0:
 		for sd in [-1.0, 1.0]:
@@ -1482,6 +1499,17 @@ func _lesson_marks() -> MeshInstance3D:
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED   # M5: the flat paint (start box, stop line) was culled — wound the other way
 	var mi := B.mesh(m); mi.name = "LessonMarks"; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.visibility_range_end = 400.0
+	for t in [["STOP ZONE", P.L(LX, LINE + ok_m + 1.4), Color(1, 1, 1), true],   # (the zone's own lane label "1 · START" is the arena's)
+			["STOP\nbumper\nhere", bpost + Vector2(0, 0.08), Color(1, 1, 1), false]]:
+		var l := Label3D.new(); l.text = str(t[0]); l.modulate = t[2]; l.outline_size = 8
+		l.font_size = 96 if t[3] else 40; l.pixel_size = 0.012 if t[3] else 0.01
+		var tp: Vector2 = t[1]
+		if t[3]:   # painted on the ground, read from a car facing south
+			l.position = G.v3(tp.x, tp.y, 0.08); l.rotation = Vector3(-PI / 2, 0, 0); l.rotation.y = PI
+		else:
+			l.position = G.v3(tp.x, tp.y, 2.55); l.rotation.y = PI
+		l.visibility_range_end = 160.0
+		mi.add_child(l)
 	return mi
 
 func _story_start() -> void:
@@ -1512,7 +1540,7 @@ func _story_start() -> void:
 	_enter_room("guest")
 	sui.set_objective(story.objective())
 	if not bool(story.S.get("key", false)):
-		sui.show_card("Good morning, guest", "You are staying at Qasr Hisan al-Mamu to learn driving on Jeddah's roads.\n\nWalk with the stick on the left, look around by dragging on the right, and use the round button for doors and desks.\n\nFirst: go to the reception (the building with the gold dome, west along the drive).", [["Let's go", Callable()]])
+		sui.show_card("Good morning, guest", "You are staying at Qasr Hisan al-Mamu to learn driving on Jeddah's roads.\n\nWalk with the stick on the left (push it to the edge to jog), look around by dragging on the right, and use the round button at doors and desks.\n\nFirst: the reception, to get your car key. Go out through the door in front of you (EXIT), then follow the gold arrow and the map at the top right.", [["Let's go", Callable()]])
 
 ## the car waits in bay 1, engine off, in P (route + crumb set so the GPS can start from the palace)
 func _park_in_bay() -> void:
@@ -1544,6 +1572,8 @@ func _story_stop() -> void:
 	if tview:
 		tview.visible = true
 	sui.walking(false); sui.set_objective(""); sui.close_card()
+	if beacon:
+		beacon.visible = false
 
 func _enter_room(key: String, at: Array = []) -> void:
 	room = key
@@ -1600,11 +1630,84 @@ func _spots() -> Array:
 
 func _walk_step(delta: float) -> void:
 	walker.step(delta, sui.pad.move, sui.pad.take_look())
+	_walk_guides(delta)
 	_spot = walker.spot_ahead(_spots())
 	sui.pad.set_action("" if sui.card_open() else str(_spot.get("short", "")))
 	_obj_t -= delta
 	if _obj_t <= 0.0:
 		_obj_t = 0.5; sui.set_objective(story.objective())
+
+# ---------------------------------------------------------------- First Hour: where to go next while walking
+## the next place to walk to: {p (world), label, h (beacon height)}; in a room its door, unless the room itself is it
+func _walk_target() -> Dictionary:
+	var P := world.palace
+	var key := bool(story.S.get("key", false))
+	var car_p := Vector2(drive.sim.x, drive.sim.y)
+	match room:
+		"guest": return {"p": P.L(92, 23.2), "label": "Door · go outside", "h": 2.05}
+		"reception":
+			if not key:
+				return {"p": P.L(40, 26.3), "label": "Reception desk", "h": 2.9}
+			return {"p": P.L(40, 15.0), "label": "Door · your car is in bay 1", "h": 2.05}
+		"office": return {"p": P.L(58.5, 19.3), "label": "Door · back to the reception", "h": 2.05}
+	if not key:
+		return {"p": P.L(40, 12.6), "label": "Reception (get your key)", "h": 3.4}
+	return {"p": car_p, "label": "Your car · bay 1", "h": 2.6}
+
+var beacon: Node3D
+var _pmap_ready := false
+func _beacon() -> Node3D:
+	if beacon == null:
+		beacon = Node3D.new(); beacon.name = "WalkBeacon"; add_child(beacon)
+		var m := StandardMaterial3D.new(); m.albedo_color = Color(1.0, 0.78, 0.2); m.emission_enabled = true
+		m.emission = Color(1.0, 0.7, 0.15); m.emission_energy_multiplier = 0.8; m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		var cone := MeshInstance3D.new(); var cm := CylinderMesh.new()
+		cm.top_radius = 0.42; cm.bottom_radius = 0.0; cm.height = 0.75; cm.radial_segments = 4   # a gold arrow pointing down
+		cone.mesh = cm; cone.material_override = m; cone.layers = 3
+		var shaft := MeshInstance3D.new(); var sm := BoxMesh.new(); sm.size = Vector3(0.24, 0.5, 0.24)
+		shaft.mesh = sm; shaft.position.y = 0.6; shaft.material_override = m; shaft.layers = 3
+		beacon.add_child(cone); beacon.add_child(shaft)
+	return beacon
+
+func _pmap_fill() -> void:
+	var pm := sui.palace_map()
+	var P := world.palace
+	var za: Rect2 = P.areas.zone_a
+	pm.shapes = []
+	for s2 in world.solids:
+		if s2.get("pal", false) and not s2.has("r") and not s2.get("garage", false) and float(s2.w) * float(s2.d) > 6.0:
+			pm.shapes.append(Rect2(Vector2(s2.x - s2.w / 2, s2.y - s2.d / 2), Vector2(s2.w, s2.d)))
+	pm.roads = []
+	for e in net.edges:
+		var a: Vector2 = Net.at(e, 0.0); var b: Vector2 = Net.at(e, float(e.len))
+		if not (za.grow(60).has_point(a) or za.grow(60).has_point(b)):
+			continue
+		var pts := PackedVector2Array()
+		var s3 := 0.0
+		while s3 < float(e.len):
+			pts.append(Net.at(e, s3)); s3 += 8.0
+		pts.append(b)
+		pm.roads.append(pts)
+	pm.labels = [["Reception", P.L(40, 23)], ["Guest house", P.L(92, 26.5)], ["Garage", P.L(40, -22)],
+		["Bay 1", P.L(25, -31)], ["Arena", P.L(110, -70)], ["Gate", P.L(4, 4)]]
+	_pmap_ready = true
+
+func _walk_guides(_dt: float) -> void:
+	var tg := _walk_target()
+	var b := _beacon()
+	var bob := 0.18 * sin(Time.get_ticks_msec() * 0.004)
+	var tp: Vector2 = tg.p
+	b.visible = state == "walk" and not sui.card_open()
+	b.position = G.v3(tp.x, tp.y, float(tg.h) + bob)
+	b.rotation.y = Time.get_ticks_msec() * 0.0015
+	if room == "":
+		if not _pmap_ready:
+			_pmap_fill()
+		var pm := sui.palace_map()
+		pm.me = walker.pos(); pm.yaw = walker.yaw; pm.target = tp; pm.target_lbl = str(tg.label)
+		sui.palace_map_show(true, "▸ " + str(tg.label))
+	else:
+		sui.palace_map_show(false)
 
 func _walk_act() -> void:
 	if _spot.is_empty() or sui.card_open():
@@ -1629,19 +1732,34 @@ func _walk_act() -> void:
 			if room == "guest":
 				sui.show_book("Learner record", story.record_book())
 			else:
-				var r := story.desk()
-				var btns: Array = []
-				for it in r.get("list", []):
-					var mid: String = it[1]
-					btns.append([it[0], func():
-						story.choose(mid)
-						sui.set_objective(story.objective())
-						ui.card("good", "Mission chosen", "It starts when you sit in your car (bay 1).", null, 4.0)])
-				btns.append(["Close", Callable()])
-				sui.show_card(str(r.title), str(r.text), btns)
-				if r.get("key", false):
-					ui.card("good", "Key received ✓", "Your learner car is in bay 1 at the garage.", null, 4.0)
-				sui.set_objective(story.objective())
+				_reception_desk()
+
+## First Hour (owner): the reception means something now — the receptionist says what to do next, hands over keys
+## ("Key acquired" pop-up) and shows the missions as cards you tap to choose
+func _reception_desk() -> void:
+	var r := story.desk()
+	var pops: Array = []
+	if r.get("key", false):
+		pops.append(["Key acquired", "Your learner car · waiting in bay 1"])
+	for kn in r.get("keys_new", []):
+		pops.append(["Key acquired", "%s · on the garage key board" % str(kn)])
+	for i in pops.size():
+		var pp: Array = pops[i]
+		get_tree().create_timer(0.25 + 3.4 * i).timeout.connect(func():
+			sui.key_popup(str(pp[0]), str(pp[1]))
+			snd.play("good", -4.0))
+	if (r.get("items", []) as Array).is_empty() or str(r.title).contains("held"):
+		sui.show_card(str(r.title), str(r.text), [["Close", Callable()]])
+	else:
+		var acts := {}
+		for a in G.data.missions.get("acts", []):
+			acts[int(a.n)] = str(a.title)
+		sui.show_missions(str(r.title), str(r.get("intro", "")), r.items, acts, func(id: String):
+			story.choose(id)
+			sui.set_objective(story.objective())
+			var m := story.mission(id)
+			ui.card("good", "Mission %d chosen" % int(m.n), "%s — it starts when you sit in your car (bay 1)." % str(m.title), null, 4.0))
+	sui.set_objective(story.objective())
 
 # ---------------------------------------------------------------- M7: the Fine Relief Office and the key board
 func _office_card() -> void:
@@ -1692,6 +1810,8 @@ func _take_car(k: String) -> void:
 func _seat() -> void:
 	state = "play"
 	sui.walking(false)
+	if beacon:
+		beacon.visible = false
 	ui.show_play()
 	ctl.visible = true
 	drive.sim.v = 0.0; drive.sim.engine = false; drive.sim.park = true; drive.sim.sel = "P"; drive.sim.gear = 0

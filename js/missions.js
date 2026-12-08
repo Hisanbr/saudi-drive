@@ -12,7 +12,9 @@
    Rewards are paid once (the first pass). Replays are practice: only the best counts.
    ===================================================================== */
 window.MISSIONS = {
-  lesson: { lx: 90, boxY: -55.5, lineY: -96, laneHw: 3.6, smoothAcc: 2.8, hardDec: 6.0, lineOk: 0.75, minKmh: 11 },
+  // First Hour (owner: "absurd, impossible"): a big green START zone (zoneN..zoneS, the whole lane width) instead of a
+  // tight box, a 4 m STOP zone (line ± lineOk) with a board beside it, hard braking only a tip, any speed from 8 km/h
+  lesson: { lx: 90, boxY: -55.5, zoneN: -50.5, zoneS: -63, lineY: -96, laneHw: 3.6, smoothAcc: 4.0, hardDec: 6.0, lineOk: 2.0, minKmh: 8 },
   acts: [{ n: 1, title: "The Guest" }, { n: 2, title: "The Learner" }, { n: 3, title: "Trusted Driver" }],
   /* M6: what a mission watches (its `checks`): box = no stopping inside a junction (going straight, light red for you);
      sig30 = turn signal on 30 m before every turn; gap2 = 2-second gap to the car ahead (share of following time);
@@ -96,7 +98,7 @@ window.MISSIONS = {
   list: [
     { id: "m1", act: 1, n: 1, title: "The Invitation", reward: 100, beltFirst: true,
       skill: "Seat belt, engine start, P-R-N-D, moving off",
-      brief: "Your first drive, inside the palace walls.\n\nBelt ON before the car moves. Hold the brake, START, select D. Drive to the courtyard arena (gate at the end of the garage apron), stop in the yellow start box, then: move off gently and stop with your front bumper on the white line. Then drive back and park in bay 1 (P).\n\nTo pass: belt before moving, a smooth start, a soft stop on the line.",
+      brief: "Your first drive, inside the palace walls.\n\nBelt ON before the car moves. Hold the brake, START, select D. Drive out of the bay, to the courtyard arena (gate at the end of the garage apron; the gold arrow shows it) and stop in the big green START zone between the cones, facing the line of cones. Then: move off gently and stop with your front bumper inside the STOP zone (between the two white lines, next to the STOP board). Then drive back and park in bay 1 (P).\n\nTo pass: belt before moving, a gentle start, stop in the STOP zone.",
       legs: [{ to: "lesson" }, { to: "bay", gps: false }] },
     { id: "m2", act: 1, n: 2, title: "Beyond the Gate", reward: 120, failMistakes: ["nosigstop"],
       skill: "Leaving the palace, Palace Road, your first roundabout",

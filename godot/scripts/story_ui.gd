@@ -41,12 +41,10 @@ func _relayout() -> void:
 	if card and is_instance_valid(card):
 		_place_card()
 
-func _box(edge: Color, alpha := 1.0) -> StyleBoxFlat:
-	var st := StyleBoxFlat.new()
-	st.bg_color = Color(SLATE, alpha); st.border_color = EDGE; st.set_border_width_all(1)
-	st.border_width_left = 3; st.border_color = edge
-	st.set_corner_radius_all(int(10 * k))
-	st.content_margin_left = 12 * k; st.content_margin_right = 12 * k; st.content_margin_top = 8 * k; st.content_margin_bottom = 9 * k
+## First Hour (owner): jet black with a distinct gradient edge in the card's colour (UI.card_box)
+func _box(edge: Color, alpha := 1.0) -> StyleBox:
+	var st := UI.card_box(edge, 12.0 * k)
+	st.content_margin_top = 9 * k; st.content_margin_bottom = 10 * k
 	return st
 
 ## where a small side box (the "Gate opening…" bar) goes while driving: under the objective, top centre
@@ -64,6 +62,8 @@ func walking(on: bool) -> void:
 	pad.visible = on
 	if not on:
 		pad.release()
+		if pmap_box:
+			pmap_box.visible = false
 	_relayout()
 
 ## a card at the left side: title, text or lines, buttons [[label, Callable], …]. One card at a time.
@@ -197,3 +197,217 @@ func fade_through(mid: Callable, secs := 0.35) -> void:
 	tw.tween_callback(mid)
 	tw.tween_interval(0.08)
 	tw.tween_property(fade, "color:a", 0.0, secs)
+
+# ---------------------------------------------------------------- First Hour: the palace mini-map while you walk
+## Top right, north up, centred on you (~110 m across): the palace buildings and drives, labels, a pulsing gold dot on
+## where to go next (an arrow at the edge + metres when it is off the map), your own arrow in the middle.
+class PalaceMap extends Control:
+	var shapes: Array = []      # Rect2 (world)
+	var roads: Array = []       # PackedVector2Array (world)
+	var labels: Array = []      # [text, Vector2 world]
+	var me := Vector2.ZERO
+	var yaw := 0.0
+	var target = null           # Vector2 or null
+	var target_lbl := ""
+	var span := 110.0
+	var t := 0.0
+	var font: Font
+	func _process(dt: float) -> void:
+		t += dt
+		if is_visible_in_tree():
+			queue_redraw()
+	func _w2s(p: Vector2) -> Vector2:
+		var s := size.x / span
+		return size * 0.5 + Vector2((p.x - me.x) * s, -(p.y - me.y) * s)
+	func _draw() -> void:
+		if font == null:
+			font = ThemeDB.fallback_font
+		var s := size.x / span
+		for r in roads:
+			var pts := PackedVector2Array()
+			for p in r:
+				pts.append(_w2s(p))
+			draw_polyline(pts, Color(0.42, 0.45, 0.48), maxf(6.0 * s, 2.0))
+		for r in shapes:
+			var a := _w2s(Vector2(r.position.x, r.end.y)); var b := _w2s(Vector2(r.end.x, r.position.y))
+			var rr := Rect2(a, b - a)
+			if rr.intersects(Rect2(Vector2.ZERO, size)):
+				draw_rect(rr, Color(0.86, 0.8, 0.66, 0.9))
+		var fs := int(maxf(size.x * 0.075, 9.0))
+		for l in labels:
+			var q := _w2s(l[1])
+			if Rect2(Vector2.ZERO, size).grow(-4).has_point(q):
+				var w := font.get_string_size(str(l[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+				draw_string_outline(font, q - Vector2(w * 0.5, -fs * 0.35), str(l[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, Color.BLACK)
+				draw_string(font, q - Vector2(w * 0.5, -fs * 0.35), str(l[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1))
+		if target != null:
+			var q := _w2s(target)
+			var inner := Rect2(Vector2.ZERO, size).grow(-10)
+			var gold := Color(1.0, 0.8, 0.25)
+			if inner.has_point(q):
+				var pr := 5.0 + 3.0 * (0.5 + 0.5 * sin(t * 5.0))
+				draw_circle(q, pr + 3.0, Color(0, 0, 0, 0.6))
+				draw_circle(q, pr, gold)
+			else:   # off the map: an arrow on the edge pointing to it, with the distance
+				var c := size * 0.5
+				var d := (q - c).normalized()
+				var k := minf(absf((size.x * 0.5 - 12.0) / maxf(absf(d.x), 1e-3)), absf((size.y * 0.5 - 12.0) / maxf(absf(d.y), 1e-3)))
+				var e := c + d * k
+				var nrm := Vector2(-d.y, d.x)
+				draw_colored_polygon(PackedVector2Array([e + d * 9.0, e - d * 5.0 + nrm * 7.0, e - d * 5.0 - nrm * 7.0]), gold)
+				var m := "%d m" % roundi(me.distance_to(target))
+				var w2 := font.get_string_size(m, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+				var lp := e - d * 22.0 - Vector2(w2 * 0.5, -fs * 0.35)
+				draw_string_outline(font, lp, m, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, Color.BLACK)
+				draw_string(font, lp, m, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, gold)
+		# you: a cyan arrow, turned with you (north up)
+		var c2 := size * 0.5
+		var f := Vector2(sin(yaw), -cos(yaw)); var rt := Vector2(-f.y, f.x)
+		var tri := PackedVector2Array([c2 + f * 9.0, c2 - f * 6.0 + rt * 6.5, c2 - f * 3.0, c2 - f * 6.0 - rt * 6.5])
+		draw_colored_polygon(tri, Color(0.36, 0.9, 1.0))
+		draw_polyline(tri + PackedVector2Array([tri[0]]), Color.BLACK, 1.5)
+		var n := Vector2(size.x * 0.5, 9.0)
+		draw_string_outline(font, n - Vector2(4, -4), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, Color.BLACK)
+		draw_string(font, n - Vector2(4, -4), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1.0, 0.8, 0.25))
+
+var pmap_box: PanelContainer
+var pmap: PalaceMap
+var pmap_lbl := Label.new()
+
+## the walking mini-map (made once; main fills shapes / roads / labels)
+func palace_map() -> PalaceMap:
+	if pmap == null:
+		pmap_box = PanelContainer.new(); pmap_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var st := UI.card_box(GOLD, 6.0)
+		pmap_box.add_theme_stylebox_override("panel", st)
+		var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", 2); pmap_box.add_child(vb)
+		var clip := Control.new(); clip.clip_contents = true; clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_child(clip)
+		pmap = PalaceMap.new(); pmap.mouse_filter = Control.MOUSE_FILTER_IGNORE; clip.add_child(pmap)
+		pmap_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		pmap_lbl.add_theme_color_override("font_color", Color(1.0, 0.82, 0.35))
+		vb.add_child(pmap_lbl)
+		add_child(pmap_box)
+		move_child(pmap_box, 1)
+		pmap_box.visible = false
+	return pmap
+
+func palace_map_show(on: bool, target_lbl := "") -> void:
+	palace_map()
+	pmap_box.visible = on
+	if not on:
+		return
+	var vw := size if size.x > 10 else Vector2(844, 390)
+	var side := clampf(vw.y * 0.36, 110.0 * k * 0.8, 170.0 * k)
+	var clip: Control = pmap.get_parent()
+	clip.custom_minimum_size = Vector2(side, side)
+	pmap.size = Vector2(side, side)
+	pmap_lbl.add_theme_font_size_override("font_size", int(11 * k))
+	pmap_lbl.text = target_lbl
+	pmap_box.reset_size()
+	pmap_box.position = Vector2(vw.x - pmap_box.size.x - 64 * k, 10 * k)   # left of the pause button
+
+# ---------------------------------------------------------------- First Hour: the reception (mission board) + key pop-up
+## the reception: the receptionist's words on top, then one card per mission you can TAP (open ones), grouped by act;
+## the one you are going to drive is marked. pick(id) is called for a tapped open mission.
+func show_missions(title: String, intro: String, items: Array, acts: Dictionary, pick: Callable) -> void:
+	close_card()
+	book_pages = []
+	card = PanelContainer.new(); card.add_theme_stylebox_override("panel", _box(GOLD))
+	card.mouse_filter = Control.MOUSE_FILTER_STOP
+	var vw := size if size.x > 10 else Vector2(844, 390)
+	var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", int(6 * k)); card.add_child(vb)
+	var top := HBoxContainer.new(); vb.add_child(top)
+	var t := Label.new(); t.text = title; t.add_theme_font_size_override("font_size", int(15 * k)); t.add_theme_color_override("font_color", GOLD)
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL; top.add_child(t)
+	var x := Button.new(); x.text = "Close"; x.add_theme_font_size_override("font_size", int(12 * k)); x.custom_minimum_size = Vector2(0, 28 * k)
+	x.pressed.connect(close_card); top.add_child(x)
+	# the receptionist speaks: a small robot face + his words
+	var say := HBoxContainer.new(); say.add_theme_constant_override("separation", int(8 * k)); vb.add_child(say)
+	var face := Label.new(); face.text = "◉‿◉"; face.add_theme_font_size_override("font_size", int(14 * k)); face.add_theme_color_override("font_color", CYAN)
+	face.size_flags_vertical = Control.SIZE_SHRINK_BEGIN; say.add_child(face)
+	var il := Label.new(); il.text = intro; il.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	il.add_theme_font_size_override("font_size", int(12.5 * k)); il.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	say.add_child(il)
+	var sc := ScrollContainer.new(); sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.custom_minimum_size = Vector2(0, maxf(vw.y - 150 * k, 110 * k))
+	vb.add_child(sc)
+	var list := VBoxContainer.new(); list.add_theme_constant_override("separation", int(5 * k)); list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(list)
+	var act := -1
+	var focus_btn: Button = null
+	for it in items:
+		if int(it.act) != act:
+			act = int(it.act)
+			var h := Label.new(); h.text = "Act %s · %s" % [["", "I", "II", "III", "IV", "V"][clampi(act, 0, 5)], str(acts.get(act, ""))]
+			h.add_theme_font_size_override("font_size", int(12 * k)); h.add_theme_color_override("font_color", Color(GOLD, 0.85))
+			list.add_child(h)
+		var b := Button.new()
+		var mark := "✓" if it.state == "done" else ("▶" if it.sel else ("·" if it.state == "open" else "🔒"))
+		var tail := ""
+		if it.state == "locked":
+			tail = "   (" + (str(it.why) if str(it.why) != "" else "pass the one before") + ")"
+		elif it.sel:
+			tail = "   ← you drive this next"
+		b.text = "%s  %d · %s%s\n      %s" % [mark, int(it.n), str(it.title), tail, str(it.skill)]
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		b.add_theme_font_size_override("font_size", int(12 * k))
+		b.custom_minimum_size = Vector2(0, 40 * k)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.disabled = it.state == "locked"
+		var edge := GOLD if it.sel else (Color(0.4, 0.95, 0.55) if it.state == "done" else (CYAN if it.state == "open" else Color(0.45, 0.45, 0.45)))
+		var stn := UI.card_box(edge, 8.0 * k)
+		for kk in ["normal", "hover", "pressed", "disabled", "focus"]:
+			b.add_theme_stylebox_override(kk, stn)
+		b.add_theme_color_override("font_disabled_color", Color(1, 1, 1, 0.38))
+		var id: String = it.id
+		b.pressed.connect(func():
+			close_card()
+			pick.call(id))
+		list.add_child(b)
+		if it.sel:
+			focus_btn = b
+	add_child(card)
+	move_child(card, get_child_count() - 2)
+	card.custom_minimum_size = Vector2(minf(vw.x * 0.56, 520 * k), 0)
+	_place_card()
+	if pad.visible:
+		obj.visible = false
+	card.modulate.a = 0.0
+	create_tween().tween_property(card, "modulate:a", 1.0, 0.18)
+	if focus_btn:   # scroll so the next mission is in view
+		(func(): if is_instance_valid(sc) and is_instance_valid(focus_btn): sc.ensure_control_visible(focus_btn)).call_deferred()
+
+## "Key acquired": a gold key drawn on a jet card that pops in at the top centre, stays ~2.6 s and fades away
+class KeyIcon extends Control:
+	func _draw() -> void:
+		var c := size * 0.5; var r := size.y * 0.24
+		var g := Color(1.0, 0.8, 0.28)
+		draw_arc(c - Vector2(size.x * 0.22, 0), r, 0, TAU, 28, g, r * 0.5)
+		draw_rect(Rect2(c.x - size.x * 0.22 + r, c.y - r * 0.22, size.x * 0.58, r * 0.44), g)
+		draw_rect(Rect2(c.x + size.x * 0.18, c.y, r * 0.42, r * 0.85), g)
+		draw_rect(Rect2(c.x + size.x * 0.3, c.y, r * 0.42, r * 0.65), g)
+
+func key_popup(title: String, sub: String) -> void:
+	var vw := size if size.x > 10 else Vector2(844, 390)
+	var p := PanelContainer.new(); p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_theme_stylebox_override("panel", UI.card_box(GOLD, 12.0 * k))
+	var hb := HBoxContainer.new(); hb.add_theme_constant_override("separation", int(10 * k)); p.add_child(hb)
+	var ic := KeyIcon.new(); ic.custom_minimum_size = Vector2(54 * k, 34 * k); hb.add_child(ic)
+	var vb := VBoxContainer.new(); hb.add_child(vb)
+	var a := Label.new(); a.text = title; a.add_theme_font_size_override("font_size", int(16 * k)); a.add_theme_color_override("font_color", GOLD); vb.add_child(a)
+	var b := Label.new(); b.text = sub; b.add_theme_font_size_override("font_size", int(12 * k)); vb.add_child(b)
+	add_child(p)
+	p.reset_size()
+	var w := p.get_combined_minimum_size().x
+	p.position = Vector2((vw.x - w) * 0.5, 14 * k)
+	p.pivot_offset = Vector2(w * 0.5, 30 * k)
+	p.scale = Vector2(0.6, 0.6); p.modulate.a = 0.0
+	var tw := create_tween()
+	tw.tween_property(p, "scale", Vector2(1.08, 1.08), 0.22).set_trans(Tween.TRANS_BACK)
+	tw.parallel().tween_property(p, "modulate:a", 1.0, 0.18)
+	tw.tween_property(p, "scale", Vector2.ONE, 0.12)
+	tw.tween_interval(2.6)
+	tw.tween_property(p, "modulate:a", 0.0, 0.5)
+	tw.tween_callback(p.queue_free)

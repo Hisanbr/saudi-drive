@@ -4,9 +4,36 @@
 > New chat: say **"Continue Rukhsa"** → read this box and AI_HANDOVER.md, then **do NOT start working**: give the owner a short status + the plan for the next step and **wait** — the owner discusses first and then says when to start (owner rule, 4 Dec 2026).
 > **CHAT SERIAL (owner, 7 Dec 2026): number every "Continue Rukhsah" chat. Last used: #03 (M8). The next chat is #04 —
 > put "Rukhsah #04" at the top of its first reply (Claude can't rename chats; the owner renames them).**
-> **NEXT CHAT START HERE (7 Dec 2026 night, chat #03): M8 DONE = build g14-a (content patch over base 10) = Act III,
-> missions 10–14. The owner's Acts I–II phone notes have still not arrived — they ride along with M9. Next = M9 (theory
-> test + Act IV + licence application + owner's review) on the owner's go. ✋ M9 ends with "approve a test licence".**
+> **NEXT CHAT START HERE (8 Dec 2026, chat #03): FIRST HOUR DONE = build g15-a = NEW APP (version code 11, base 11 —
+> the boot splash can only change in an APK; content patches from now on are made over base 11). The owner's Acts I–II
+> phone notes became this step. Next = M9 (theory test + Act IV + licence application + owner's review) on his go.**
+> **First Hour / g15-a, what was built:**
+> 1. Walking: speed 1.9 -> 4.2 m/s, jog 7.5 after 0.5 s at the stick's edge (walker.gd). A gold arrow (main `_beacon`,
+>    layers 1+2 so rooms show it too) bobs over where to go next (`_walk_target`: room door / reception desk / reception /
+>    your car), and outdoors a north-up mini-map top right (StoryUI.PalaceMap: palace solids, roads, labels, gold target
+>    dot or an edge arrow + metres) with "▸ target" under it.
+> 2. Rooms (rooms.gd): the owner's ChatGPT textures (textures/rooms: marble floor, plaster walls, walnut, carpet) via a
+>    triplanar shader, one material per texture (`_tb()` builders, `_finish(nd, B, T)`); every door = walnut frame +
+>    two open leaves + the sunny outside seen through + a lit green EXIT · خروج sign; guest room rearranged (bed on the west
+>    wall, desk under the window, wardrobe, armchair, carpet, gold floor arrows) and you wake up facing the door.
+> 3. Reception: story.desk() also gives intro / items / keys_new; StoryUI.show_missions = receptionist line + tappable
+>    mission cards by act (✓ done, ▶ next, 🔒 locked + why); StoryUI.key_popup "Key acquired" (gold key icon) for the
+>    first key and every new car key (main `_reception_desk`).
+> 4. Garage: your car and the garage cars stand NOSE OUT (bay_pose a = PI) — D first; car labels show only within 7 m.
+> 5. Mission 1 (missions.js `lesson`): green START zone = the whole lane (zoneN -50.5 .. zoneS -63), STOP zone ±2 m
+>    (two white lines, red band, red STOP board), smoothAcc 4.0, minKmh 8, hard braking = a tip only (arena lesson 1 same).
+>    Only ONE yellow box left in the arena (the practice board's).
+> 6. Palace forecourt: the guest-parking stall lines (they read as a zebra) are short ticks now.
+> 7. Look: tools/hud-skin.py — all HUD/card blacks are jet (16,17,19 -> 0), outlines are gradients; new card_* textures
+>    (cyan/gold/red/amber/green) used by every toast (UI._style_for), story card and objective (StoryUI._box -> UI.card_box).
+> 8. Start: project.godot boot splash = icon.png on the logo's own green (0.012, 0.165, 0.098), clear colour the same,
+>    adaptive icon background green (icon-bg.png); Intro (intro.gd) takes over with the same logo: grows a little, a gold
+>    shine sweeps, the name + slogan fade in, then it fades into the menu once loaded (≥ 2.2 s, tap skips; never in tests
+>    or the screenshot harness). Android 12+'s own first flash (light grey + the icon) is the OS's — it needs a Gradle build
+>    to recolour; not done.
+> Screens: `godot-play.sh day touch 844x390 phone first`.
+> **(chat #03) M8 DONE = build g14-a (content patch over base 10) = Act III,
+> missions 10–14. Next was M9.**
 > **M8 / g14-a, what was built (test `m8` 43 + all old ones):**
 > 1. Data `js/missions.js`: act 3 "Trusted Driver", missions m10–m14, `watch` numbers merge / overtake / brake / pullout /
 >    lights, record roads `highway` + habit group `lights` (lightsoff, highbeam), distance habit + `cutin`. Mission fields

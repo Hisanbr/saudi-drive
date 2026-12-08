@@ -7,8 +7,8 @@ class_name Walker
 
 const EYE := 1.65
 const R := 0.3            # your own radius
-const SPEED := 1.9        # m/s at full stick
-const RUN := 3.2          # m/s with the stick pushed to the edge for a while
+const SPEED := 4.2        # m/s at full stick (First Hour: 1.9 was "insufferable")
+const RUN := 7.5          # m/s jogging: the stick pushed to the edge for a moment
 
 var x := 0.0
 var y := 0.0
@@ -35,7 +35,7 @@ func step(dt: float, move: Vector2, look: Vector2) -> void:
 	if move.length() > 1.0:
 		move = move.normalized()
 	_push_t = (_push_t + dt) if move.length() > 0.95 else 0.0
-	var sp := lerpf(SPEED, RUN, clampf((_push_t - 1.2) / 0.8, 0.0, 1.0))
+	var sp := lerpf(SPEED, RUN, clampf((_push_t - 0.5) / 0.6, 0.0, 1.0))
 	var f := Vector2(sin(yaw), cos(yaw)); var rt := Vector2(cos(yaw), -sin(yaw))
 	var dv := (f * move.y + rt * move.x) * sp * dt
 	# small sub-steps so a fast frame never jumps through a thin wall

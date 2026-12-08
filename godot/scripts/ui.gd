@@ -97,7 +97,7 @@ func _theme() -> void:
 	theme_.set_stylebox("focus", "CheckBox", StyleBoxEmpty.new())
 
 func _panel_style(alpha := 0.72) -> StyleBoxFlat:
-	var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.05, 0.06, 0.07, alpha); sb.set_corner_radius_all(12); sb.set_content_margin_all(8)
+	var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.0, 0.0, 0.0, alpha); sb.set_corner_radius_all(12); sb.set_content_margin_all(8)   # jet
 	return sb
 
 # ---------------------------------------------------------------- HUD (v0.70 redesign)
@@ -119,9 +119,9 @@ var cockpit_on := false
 var _last := {}                    # last texts set (labels only change when the text does)
 
 func _glass(alpha := 0.62) -> StyleBoxFlat:
-	var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.04, 0.05, 0.06, alpha); sb.set_corner_radius_all(12); sb.set_content_margin_all(GAP)
+	var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.0, 0.0, 0.0, alpha); sb.set_corner_radius_all(12); sb.set_content_margin_all(GAP)   # jet
 	sb.content_margin_top = 5; sb.content_margin_bottom = 5
-	sb.border_color = Color(1, 1, 1, 0.1); sb.set_border_width_all(1)
+	sb.border_color = Color(CYAN, 0.45); sb.set_border_width_all(1)
 	return sb
 
 # ---------------------------------------------------------------- g10 HUD skin (art only: layout + contents unchanged)
@@ -145,6 +145,23 @@ static func skin_box(n: String, margin := 16.0) -> StyleBox:
 	var st := StyleBoxTexture.new(); st.texture = t
 	st.texture_margin_left = margin; st.texture_margin_right = margin; st.texture_margin_top = margin; st.texture_margin_bottom = margin
 	return st
+
+## First Hour: a card / toast box — jet black with a gradient edge in its colour (textures/hud/card_*.png); the colour
+## is picked from the accent: cyan, gold, green (good), amber (mistake), red (fine)
+static func card_box(accent: Color, margin := 12.0) -> StyleBox:
+	var nm := "cyan"
+	if accent.r > 0.85 and accent.g < 0.55:
+		nm = "red"
+	elif accent.g > 0.85 and accent.r < 0.6:
+		nm = "green" if accent.b < 0.7 else "cyan"
+	elif accent.r > 0.95 and accent.g < 0.8:
+		nm = "amber"
+	elif accent.r > 0.8 and accent.b < 0.5:
+		nm = "gold"
+	var sb := skin_box("card_" + nm, 14.0)
+	sb.content_margin_left = margin; sb.content_margin_right = margin
+	sb.content_margin_top = margin * 0.6; sb.content_margin_bottom = margin * 0.7
+	return sb
 
 func _skin_panel() -> StyleBox:
 	var sb := skin_box("panel")
@@ -610,16 +627,16 @@ func set_hud(kmh: float, sel: String, engine: bool, limit: int, road: String) ->
 	road_lbl.text = road
 
 # ---- toasts: one column at the left edge, max 2, slide in from the left and away again
-func _style_for(kind: String) -> StyleBoxFlat:
-	# g10: solid cards with a crisp edge (no see-through); the colour says the kind
-	var st := _glass(1.0); st.content_margin_top = 4; st.content_margin_bottom = 4
-	st.bg_color = Color(0.08, 0.1, 0.12); st.border_color = Color(0.29, 0.34, 0.39); st.set_border_width_all(1)
-	st.border_width_bottom = 2; st.border_color = Color(0.29, 0.34, 0.39)
+func _style_for(kind: String) -> StyleBox:
+	# First Hour (owner): jet-black cards, the kind shown by a distinct gradient edge (red fine, amber mistake, green
+	# good, cyan hint) — no more brown / green filled boxes
+	var acc := CYAN
 	match kind:
-		"fine": st.bg_color = Color(0.45, 0.07, 0.06); st.border_color = Color(1, 0.42, 0.36)
-		"mistake", "bad": st.bg_color = Color(0.46, 0.27, 0.04); st.border_color = Color(1.0, 0.72, 0.3)
-		"good": st.bg_color = Color(0.07, 0.34, 0.17); st.border_color = Color(0.4, 0.95, 0.55)
-		_: st.border_color = CYAN
+		"fine": acc = Color(1, 0.42, 0.36)
+		"mistake", "bad": acc = Color(1.0, 0.72, 0.3)
+		"good": acc = Color(0.4, 0.95, 0.55)
+	var st := card_box(acc, 10.0)
+	st.content_margin_top = 5; st.content_margin_bottom = 6
 	return st
 
 const RANK := {"hint": 0, "sign": 1, "good": 2, "mistake": 3, "bad": 3, "fine": 4}

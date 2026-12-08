@@ -300,7 +300,7 @@ func objective() -> String:
 	var x := ex(cur)
 	var pre := ("Test %d/%d · " % [int(T.i) + 1, T.steps.size()]) if not T.is_empty() else ""
 	match cur:
-		"start": return pre + ("Stop in the yellow box of lane 1, facing south." if phase == "wait" else "Gentle start, then stop with the bumper on the line.")
+		"start": return pre + ("Stop in the green START zone of lane 1, facing south." if phase == "wait" else "Gentle start, then stop in the STOP zone by the STOP board.")
 		"reverse": return pre + ("Drive into lane 2 and stop in its south box, facing south." if phase == "wait" else "Select R and reverse straight back into the north box.")
 		"slalom": return pre + "Slalom: enter the cone row from the north and weave through."
 		"narrow": return pre + "Narrow passage: drive south through the corridor, centred."
@@ -363,7 +363,8 @@ func _start_step(dt: float) -> void:
 	var sim := d.sim
 	var p := q()
 	if phase == "wait":
-		if _start_box_ok(Vector2(float(LS.lx), float(LS.boxY)), 2.2, 2.8, PI):
+		var zn := float(LS.get("zoneN", float(LS.boxY) + 2.8)); var zs := float(LS.get("zoneS", float(LS.boxY) - 2.8))
+		if _start_box_ok(Vector2(float(LS.lx), (zn + zs) * 0.5), float(LS.laneHw), (zn - zs) * 0.5, PI):
 			phase = "run"
 			R.merge({"acc": 0.0, "max_acc": 0.0, "hard": false, "vmax": 0.0, "v0": sim.v, "dist": 0.0})
 			note.emit("hint", "Go", "Move off gently, about 15 km/h, stop with the front bumper ON the line.")
@@ -385,12 +386,14 @@ func _start_step(dt: float) -> void:
 		var smooth := float(R.max_acc) <= float(LS.smoothAcc)
 		var fast := float(R.vmax) * 3.6 >= float(LS.minKmh)
 		var on := absf(over) <= float(LS.lineOk)
-		var lines: Array = [("✓ Smooth start." if smooth else "✗ Too quick off the mark: press the gas gently at first."),
-			("✓ Gentle stop." if not bool(R.hard) else "✗ Hard braking: brake earlier and softer.")]
+		# First Hour: the same rules as mission 1 — a 4 m STOP zone, hard braking only a tip
+		var lines: Array = [("✓ Gentle start." if smooth else "✗ Too quick off the mark: press the gas gently at first.")]
 		if not fast:
-			lines.append("✗ Too slow: reach about 15 km/h before you brake.")
-		lines.append(("✓ Bumper on the line (%s%.1f m)." % ["+" if over >= 0 else "−", absf(over)]) if on else ("✗ %.1f m %s the line." % [absf(over), "past" if over > 0 else "short of"]))
-		_end(smooth and not bool(R.hard) and fast and on, lines, {})
+			lines.append("✗ Too slow: get going a little (about 10–15 km/h) before you brake.")
+		lines.append("✓ Stopped in the STOP zone." if on else ("✗ %.1f m %s the STOP zone." % [absf(over) - float(LS.lineOk), "past" if over > 0 else "short of"]))
+		if bool(R.hard):
+			lines.append("Tip: you braked hard — start braking a bit earlier and softer.")
+		_end(smooth and fast and on, lines, {})
 
 # ---- lesson 2: reversing straight
 func _reverse_step(dt: float) -> void:

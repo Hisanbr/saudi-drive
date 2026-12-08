@@ -23,7 +23,7 @@ window.ARENA = {
   list: [
     // ---------------------------------------------------------------- lessons
     { id: "start", kind: "lesson", n: 1, title: "Smooth start and stop",
-      how: "Stop in the yellow start box of lane 1 facing south. Move off gently, reach about 15 km/h, stop with your front bumper on the white line. No hard braking.",
+      how: "Stop in the green START zone of lane 1 facing south. Move off gently, then stop with your front bumper inside the STOP zone (between the two white lines, by the STOP board).",
       lane: { x: 90 } },   // uses the mission-1 lesson lane (missions.js `lesson`)
     { id: "reverse", kind: "lesson", n: 2, title: "Reversing straight",
       how: "Drive into lane 2 from the north and stop in the yellow box at its south end (facing south). Select R and reverse straight back between the cones into the box at the north end. Look in the mirrors / reverse camera.",

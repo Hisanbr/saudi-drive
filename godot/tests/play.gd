@@ -156,6 +156,69 @@ func _ready() -> void:
 			print("after emit: state ", main.state, " pause vis ", main.ui.pause.visible, " pause in tree ", main.ui.pause.is_visible_in_tree(), " menu vis ", main.ui.menu.visible if "menu" in main.ui else "?")
 		await _shot("menu-settings")
 		get_tree().quit(); return
+	if args.has("first"):
+		# First Hour: guest room + door, outside with the map + gold arrow, the reception board + key pop-up, the car
+		# nose-out in bay 1 with the arrow, the green START zone and the STOP zone, jet-black cards
+		var P = main.world.palace
+		main._story_start()
+		for i in 30:
+			await get_tree().process_frame
+		await _shot("first-1-wake")
+		main.sui.close_card()
+		for i in 10:
+			await get_tree().process_frame
+		await _shot("first-2-door")
+		main.walker.yaw = 0.0; main.walker.pitch = -0.2
+		for i in 8:
+			await get_tree().process_frame
+		await _shot("first-3-room")
+		main.walker.yaw = -1.6
+		for i in 8:
+			await get_tree().process_frame
+		await _shot("first-3b-room-bed")
+		main._go_outside(P.L(92, 19.5), -1.9)
+		for i in 20:
+			await get_tree().process_frame
+		await _shot("first-4-outside-map")
+		main._enter_room("reception"); main.walker.place(P.L(40, 23.2), 0.0)
+		for i in 10:
+			await get_tree().process_frame
+		await _shot("first-5-reception")
+		main._spot = {"id": "desk"}; main._walk_act()
+		for i in 25:
+			await get_tree().process_frame
+		await _shot("first-6-board-key")
+		main.sui.close_card()
+		main._spot = {"id": "desk"}; main._walk_act()
+		for i in 60:
+			await get_tree().process_frame
+		await _shot("first-6b-board")
+		main.sui.close_card()
+		main._go_outside(P.L(30, -45.0), -0.3)
+		main.walker.pitch = -0.12
+		for i in 20:
+			await get_tree().process_frame
+		await _shot("first-7-car-arrow")
+		main._seat()
+		G.SET.cam = "chase"
+		var dd = main.drive
+		for i in 30:
+			await get_tree().process_frame
+		await _shot("first-8-seated")
+		main.story.start("m1")
+		var bx: Vector2 = P.L(90, -46.0)
+		dd.sim.x = bx.x; dd.sim.y = bx.y; dd.sim.a = PI; dd.locate()
+		for i in 30:
+			await get_tree().process_frame
+		await _shot("first-9-start-zone")
+		var sx: Vector2 = P.L(90, -84.0)
+		dd.sim.x = sx.x; dd.sim.y = sx.y; dd.sim.a = PI; dd.locate()
+		main.ui.card("mistake", "Example mistake card", "Jet black with an amber gradient edge.", null, 6.0)
+		main.ui.card("fine", "Example fine", "Jet black with a red gradient edge.", null, 6.0)
+		for i in 30:
+			await get_tree().process_frame
+		await _shot("first-10-stop-zone")
+		get_tree().quit(); return
 	if args.has("story"):
 		# M3: the first playable slice — rooms, walking outdoors, the car in its bay, the lesson lane, the press, the gate
 		var P = main.world.palace

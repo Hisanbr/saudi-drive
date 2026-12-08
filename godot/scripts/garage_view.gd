@@ -22,7 +22,7 @@ func bay_rect(i: int) -> Rect2:
 
 func bay_pose(i: int) -> Dictionary:
 	var c := bay_rect(i).get_center()
-	return {"x": c.x, "y": c.y - 0.2, "a": 0.0}
+	return {"x": c.x, "y": c.y + 0.2, "a": PI}   # First Hour: nose out, like your own car
 
 ## where you stand to use the key board (world)
 func board_spot() -> Vector2:
@@ -64,7 +64,7 @@ func refresh(cur: String) -> void:
 		lab.text = "%s\n%s" % [str(G.car(c).get("name", c)), "Key earned ✓" if ok else _cap(st.key_why(c))]
 		lab.modulate = Color(0.45, 1.0, 0.6) if ok else Color(1.0, 0.86, 0.5)
 		lab.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-		lab.position = Vector3(0, 2.0, 0); lab.visibility_range_end = 45.0
+		lab.position = Vector3(0, 2.0, 0); lab.visibility_range_end = 7.0   # First Hour: only read when you walk up to it
 		nd.add_child(lab)
 		_cars.append(nd)
 		var s := {"x": float(pose.x), "y": float(pose.y), "a": 0.0, "w": 1.9, "d": 4.8, "pal": true, "draw": false, "what": "You touched a parked car", "garage": true}

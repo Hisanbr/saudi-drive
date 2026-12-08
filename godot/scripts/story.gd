@@ -125,13 +125,14 @@ func next_id() -> String:
 	return ""
 
 # ---------------------------------------------------------------- the palace places
-## your learner bay: bay 1 in front of the first garage door; the car stands nose in (facing north)
+## your learner bay: bay 1 in front of the first garage door; First Hour (owner): the car stands NOSE OUT (facing
+## south, towards the apron), so you drive away in D — no reversing out on your first go
 func bay_rect() -> Rect2:
 	return P.LR(Rect2(22.0, -34.0, 6.0, 5.6))
 
 func bay_pose() -> Dictionary:
 	var c := bay_rect().get_center()
-	return {"x": c.x, "y": c.y - 0.2, "a": 0.0}
+	return {"x": c.x, "y": c.y + 0.2, "a": PI}
 
 func in_bay() -> bool:
 	var r := bay_rect().grow(0.5)
@@ -149,7 +150,7 @@ func leg() -> Dictionary:
 
 func objective() -> String:
 	if not bool(S.get("key", false)):
-		return "Go to the reception (the building with the gold dome)."
+		return "Go to the reception to get your car key — follow the gold arrow."
 	if arena and arena.busy() and phase in ["", "brief"]:
 		return arena.objective()
 	if phase in ["", "brief"] and held():
@@ -158,8 +159,8 @@ func objective() -> String:
 		return "Fine Relief lesson: \"%s\" in the courtyard (stop at the board inside the arena gate)." % _ex_title(str(S.relief.ex))
 	var lg := leg()
 	match phase:
-		"lesson_wait": return "Drive into the courtyard arena and stop in the yellow start box."
-		"lesson_run": return "Move off gently, then stop with your front bumper on the line."
+		"lesson_wait": return "Drive into the courtyard arena and stop in the green START zone (follow the gold arrow)."
+		"lesson_run": return "Move off gently, then stop in the STOP zone by the STOP board."
 		"shop": return "Your order is being printed…"
 		"lot_park":
 			if lg.get("park", "") == "parallel":
@@ -181,22 +182,54 @@ func objective() -> String:
 	if nx == "":
 		return "All missions so far are complete. Practise any mission again from the reception desk."
 	var mm := mission(nx)
-	return "Next: Mission %d · %s — get in your car (bay 1)." % [int(mm.n), str(mm.title)]
+	return "Next: Mission %d · %s — walk to your car in bay 1 (gold arrow) and sit in." % [int(mm.n), str(mm.title)]
 
 # ---------------------------------------------------------------- walking events
 ## the reception desk: {title, text, key?, list: [[label, id]]}
+## First Hour: besides title / text / list (kept for the record) the desk gives what the new reception screen shows:
+## intro = the receptionist's few words, items = the mission cards [{id, n, title, skill, state: done|open|locked, sel}],
+## keys_new = names of car keys handed over now (each gets a "Key acquired" pop-up)
 func desk() -> Dictionary:
 	if not bool(S.get("key", false)):
 		S.key = true; S.sel = next_id(); save()
+		var m1 := mission(next_id())
 		return {"title": "Reception · Welcome, guest",
 			"text": "Welcome to Qasr Hisan al-Mamu. Here is the key to your learner car: it stands in bay 1 at the learner garage, south of the drive.\n\nAct I · The Guest has four missions. Your first: The Invitation — a first drive inside the palace walls.",
-			"key": true, "list": desk_list()}
-	var news := _fresh_keys_text()
+			"intro": "Welcome to Qasr Hisan al-Mamu, guest. This is the key to your learner car — it is parked in bay 1, in front of the garage, ready to drive out.\n\nYour first lesson: Mission %d · %s. Walk to your car (follow the gold arrow), sit in, and I will brief you there." % [int(m1.n), str(m1.title)],
+			"key": true, "list": desk_list(), "items": desk_items(), "keys_new": []}
+	var keys_new: Array = fresh_keys().map(func(c): return _car_name(c))
+	var news := ""
+	for kn in keys_new:
+		news += "New key earned: %s. Pick it up at the key board of the learner garage.\n\n" % kn
 	if held():
 		return {"title": "Reception · Your city key is held",
 			"text": news + "Too many fines in a short time (%s). The palace paid them, but your city key stays here for now.\n\nPass the courtyard lesson \"%s\" — stop at the board just inside the arena gate — and the key is yours again. Courtyard practice is open as usual." % [str(S.hold.get("why", "")), _ex_title(hold_lesson())],
 			"list": []}
-	return {"title": "Reception · Act %s · %s" % [_roman(cur_act()), act_title(cur_act())], "text": news + desk_text(), "list": desk_list()}
+	return {"title": "Reception · Act %s · %s" % [_roman(cur_act()), act_title(cur_act())], "text": news + desk_text(), "list": desk_list(),
+		"intro": desk_intro(), "items": desk_items(), "keys_new": keys_new}
+
+## the receptionist's words: what to do next, in one or two sentences
+func desk_intro() -> String:
+	var id := str(S.get("sel", "")) if str(S.get("sel", "")) != "" and unlocked(str(S.get("sel", ""))) else next_id()
+	if id == "":
+		return "Every mission so far is passed — well done. Tap any mission to practise it again; it starts when you sit in your car."
+	var m := mission(id)
+	var t := "Next: Mission %d · %s. Your car waits in bay 1 — sit in to start." % [int(m.n), str(m.title)]
+	if done(id):
+		t = "Practising Mission %d · %s again. Your car waits in bay 1." % [int(m.n), str(m.title)]
+	return t + " Tap another mission to change."
+
+func desk_items() -> Array:
+	var out: Array = []
+	var cur := str(S.get("sel", "")) if str(S.get("sel", "")) != "" and unlocked(str(S.get("sel", ""))) else next_id()
+	for m in missions():
+		var st := "done" if done(m.id) else ("open" if unlocked(m.id) else "locked")
+		var why := ""
+		if st == "locked" and str(m.get("needs", "")) == "arena_test":
+			why = "needs the courtyard test"
+		out.append({"id": m.id, "n": int(m.n), "act": int(m.act), "title": str(m.title), "skill": str(m.get("skill", "")), "state": st,
+			"sel": str(m.id) == cur, "why": why, "best": int(S.m.get(m.id, {}).get("best", -1)) if S.m.has(m.id) else -1})
+	return out
 
 func act_title(n: int) -> String:
 	for a in DATA.get("acts", []):
@@ -312,7 +345,7 @@ func _next_leg() -> void:
 	match str(lg.to):
 		"lesson":
 			phase = "lesson_wait"
-			_say("hint", "Courtyard lesson", "Drive into the arena (gate at the end of the garage apron) and stop in the yellow start box, facing the cones.")
+			_say("hint", "Courtyard lesson", "Drive into the arena (gate at the end of the garage apron) and stop anywhere in the green START zone, facing along the cones.")
 		"bay":
 			phase = "home"
 			if gps and route_to.is_valid():
@@ -574,12 +607,13 @@ func _lesson(dt: float) -> void:
 	var sim := d.sim
 	var q := local(sim.x, sim.y)
 	var LX := float(LS.lx)
-	var south := absf(G.wrapA(sim.a - PI)) < 0.35
+	var south := absf(G.wrapA(sim.a - PI)) < 0.5
 	if phase == "lesson_wait":
-		if absf(q.x - LX) < 2.2 and absf(q.y - float(LS.boxY)) < 2.8 and absf(sim.v) < 0.15 and south and sim.engine:
+		var zn := float(LS.get("zoneN", float(LS.boxY) + 2.8)); var zs := float(LS.get("zoneS", float(LS.boxY) - 2.8))
+		if absf(q.x - LX) < float(LS.laneHw) and q.y < zn and q.y > zs and absf(sim.v) < 0.15 and south and sim.engine:
 			phase = "lesson_run"
 			L = {"acc": 0.0, "max_acc": 0.0, "hard": false, "vmax": 0.0, "v0": sim.v, "dist": 0.0, "still": 0.0}
-			_say("hint", "Smooth start and stop", "Move off gently, reach about 15 km/h, then stop with your front bumper ON the line. No hard braking.")
+			_say("hint", "Smooth start and stop", "Move off gently, then stop with your front bumper inside the STOP zone — between the two white lines, next to the STOP board.")
 		return
 	var a := (sim.v - float(L.v0)) / maxf(dt, 1e-4)
 	L.v0 = sim.v
@@ -608,16 +642,18 @@ func _lesson_end(q: Vector2) -> void:
 	var smooth := float(L.max_acc) <= float(LS.smoothAcc)
 	var fast_enough := float(L.vmax) * 3.6 >= float(LS.minKmh)
 	var on_line := absf(over) <= float(LS.lineOk)
-	var ok := smooth and not bool(L.hard) and fast_enough and on_line
+	var ok := smooth and fast_enough and on_line   # First Hour: hard braking is a tip, never a fail
 	var lines: Array = []
-	lines.append(("✓ Smooth start." if smooth else "✗ Too quick off the mark: press the gas gently at first."))
-	lines.append(("✓ Gentle stop." if not bool(L.hard) else "✗ Hard braking: brake earlier and softer."))
+	lines.append(("✓ Gentle start." if smooth else "✗ Too quick off the mark: press the gas gently at first."))
 	if not fast_enough:
-		lines.append("✗ Too slow: reach about 15 km/h before you brake.")
+		lines.append("✗ Too slow: get going a little (about 10–15 km/h) before you brake.")
 	if on_line:
-		lines.append("✓ Bumper on the line (%s%.1f m)." % ["+" if over >= 0 else "−", absf(over)])
+		lines.append("✓ Stopped in the STOP zone.")
 	else:
-		lines.append("✗ %.1f m %s the line." % [absf(over), "past" if over > 0 else "short of"])
+		var miss := absf(over) - float(LS.lineOk)
+		lines.append("✗ %.1f m %s the STOP zone — %s." % [miss, "past" if over > 0 else "short of", "brake a little earlier" if over > 0 else "roll a little further before you stop"])
+	if bool(L.hard):
+		lines.append("Tip: you braked hard — next time start braking a bit earlier and softer.")
 	if ok:
 		M.lesson = {"over": over}
 		result.emit("lesson", "Courtyard lesson · Passed", lines, true)

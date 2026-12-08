@@ -365,9 +365,11 @@ func _ground(V: PB, A: PB, W: PB, PV: PB) -> void:
 	W.rect(LR(Rect2(CIRCLE.x + CIRCLE_R - 1, -6, ZONE - CIRCLE.x - CIRCLE_R + 0.4, 12)), 0.035, Color.WHITE)
 	# guest parking (10 bays off the drive)
 	A.rect(LR(L_PARKING), 0.04, Color.WHITE)
-	for i in 11:
+	for i in 11:   # First Hour (owner: "the ped crossing is still inside my palace"): full-length stall lines in a row
+		# read as a zebra from the drive — now short ticks at the back line and the front corners only
 		var x := L_PARKING.position.x + 1.5 + i * 2.7
-		V.rect(LR(Rect2(x - 0.06, 10.0, 0.12, 5.4)), 0.06, WHITE)
+		V.rect(LR(Rect2(x - 0.06, 14.35, 0.12, 1.0)), 0.06, WHITE)
+		V.rect(LR(Rect2(x - 0.06, 10.0, 0.12, 0.45)), 0.06, WHITE)
 	V.rect(LR(Rect2(L_PARKING.position.x + 1.5, 15.35, 27.0, 0.12)), 0.06, WHITE)
 	# garage apron + the service lane from the drive (also the way to the arena gate)
 	A.rect(LR(L_APRON), 0.04, Color.WHITE)

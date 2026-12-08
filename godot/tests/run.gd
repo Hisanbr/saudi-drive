@@ -2001,7 +2001,7 @@ func t_m3() -> void:
 				bad += 1
 	ok(bad == 0, "walker: 3 x 60 s of random walking, never inside a wall / outside the area / off the floor (%d bad frames, walked %.0f m)" % [bad, W.walked])
 	W.area = rooms.list.guest.area; W.boxes = rooms.list.guest.boxes; W.circles = []
-	W.place(P.L(96.2, 27.2), 0.0)
+	W.place(P.L(94.1, 27.6), 0.0)   # First Hour: the desk moved under the north window
 	ok(W.spot_ahead(rooms.list.guest.spots).get("id", "") == "desk", "facing the study desk: its spot is offered")
 	rooms.free()
 
