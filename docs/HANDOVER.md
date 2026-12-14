@@ -10,6 +10,16 @@
 > section "Later: Minhajur Rihlah") — say so in one line and do not build it. The airport (plan below) is Rihlah now.**
 > **NEXT CHAT (#06) = "Continue Rukhsah": give status + the M10 plan (graduation fund + its screens), wait for the owner's go.
 > Then M10 -> M11 -> v1.0.**
+> **FIRST THING IN CHAT #06 (owner's phone note on g17-b, 14 Dec): the walking joystick is unstable — "keeps moving
+> around, and jogging barely ever triggers".** Causes found (not fixed yet, ride along with M10):
+> (a) walkpad.gd: the stick's centre is wherever the thumb lands AND follows the thumb past the edge (`stick.c = stick.p -
+>     dv.normalized() * R`), so the base wanders; (b) walker.gd: jog needs |move| > 0.95 for 0.5 s plus a 0.6 s ramp, and
+>     any dip below 0.95 (thumb jitter) resets `_push_t` to 0.
+> Fix plan: a fixed stick base (left-bottom, like the driving controls; touch anywhere in the left zone still moves it),
+> no follow; jog = stick past ~0.85 with hysteresis (keep jogging until it drops under ~0.6), reached in ~0.25 s, plus a
+> visible "JOG" ring/state on the stick; consider a sprint toggle button. Add a walk test (`walker` jitter -> still jogging).
+> **Owner state of mind (14 Dec): "forgot most of the project, I just want a finished product I can spend time on" —
+> keep chats short and decisive, finish M10 -> M11 -> v1.0, no new features (scope freeze).**
 > **(chat #05, later) g17-b "Less friction" (owner: "forgot most of it, I just want a finished product; walk faster, less
 > friction on non-driving stuff"):** walking 6.5 m/s, jog 11 (walker.gd); door fades 0.18 s; Story mode starts IN your
 > car once you have the key (guest room only the first time); shortcut buttons (StoryUI.set_quick, main._quick_update):
