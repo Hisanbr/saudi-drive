@@ -27,6 +27,12 @@
 > 11 rule cats + signs ≈ 290 questions). Main menu row "THEORY TEST · Practise · real test" -> action "theory" ->
 > the Theory centre over the menu (sui moved on top; _start / _story_start move it back under). show_card: > 10
 > buttons = 3 columns, wider card. Topic buttons use short names (main SHORT_T).
+> **g19-d (owner: "real stuff from the exam bank, what comes often in the real test"):** the real bank is not public,
+> so: topics of the real computer test from prep sites (lifeinsaudiarabia.net topic list, open-exam-prep domain list)
+> rewritten in our words — +43 questions (sign shapes/colours, kit, triangle, rail crossings, school bus, first aid,
+> dashboard lights, points, insurance, licence class…) = 264 rule questions; THEORY.common = 97 most-asked ids;
+> topic "★ Most asked" (8 signs + 12 common, 20 questions with explanations). Not used: their fine/points tables
+> (old, they disagree with js/rules.js) and speed-limit numbers (unclear).
 > **v1.0 only when the owner says he is satisfied. NEXT = he plays g19-c on the phone; when he says it's good, relabel BUILD "v1.0" (+ version/name),
 > push, done. Small fixes from his notes ride along with that relabel.**
 > **(chat #06) M10 DONE = build g18-a (content patch over base 11). The owner said "go" in his first message (no discussion).**

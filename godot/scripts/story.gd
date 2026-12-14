@@ -1363,6 +1363,17 @@ func theory_set(cat: String, n: int, pool: Array = [], seed := -1) -> Array:
 	var out: Array = []
 	if cat == "mixed":
 		return theory_new(pool, seed)
+	if cat == "common":   # "Most asked": 8 signs + 12 rule questions from the most-asked list, like the real test
+		_shuffle(ask_s, rng)
+		for k in ask_s.slice(0, int(T.get("signs", 8))):
+			out.append(_sign_q(str(k), all_s, rng))
+		var cm: Array = T.get("common", [])
+		var cb: Array = (T.get("bank", []) as Array).filter(func(q): return cm.has(str(q.id)))
+		_shuffle(cb, rng)
+		for q in cb.slice(0, int(T.get("rules", 12))):
+			out.append(_rule_q(q, rng))
+		_shuffle(out, rng)
+		return out
 	if cat == "signs":
 		_shuffle(ask_s, rng)
 		for k in ask_s.slice(0, n):
@@ -1420,7 +1431,7 @@ func theory_mark(q: Dictionary, right: bool) -> void:
 		th.miss.append(id)
 
 func theory_cats() -> Array:   # [[key, title]] incl. signs
-	var out: Array = [["signs", "Road signs"]]
+	var out: Array = [["common", "Most asked"], ["signs", "Road signs"]]
 	var C: Dictionary = TD().get("cats", {})
 	for k in C:
 		out.append([k, str(C[k])])
@@ -1430,6 +1441,7 @@ func theory_centre_text() -> String:
 	var th: Dictionary = S.theory
 	var n := int(TD().get("n", 20))
 	var t := "Learn every rule and sign of the Saudi road. Practise by topic with the answer explained after every question, go over your own mistakes, or take the real test (%d questions, pass with %d)." % [n, int(ceil(float(TD().get("pass", 0.85)) * n - 0.001))]
+	t += "\n\nShort on time? \"★ Most asked\" (under Practise) drills what the real computer test asks most: sign shapes and colours, seat belts, roundabouts, lines, crossings, first aid, the safety kit, points."
 	t += "\n\nAlready driving in Saudi? Take the real test right now: a pass counts for your licence (the driving test comes after the campaign).\n\n"
 	t += ("Real test: PASSED ✓ (best %d / %d)" % [int(th.get("best", 0)), n]) if theory_passed() else (("Real test: best %d / %d, not passed yet" % [int(th.best), n]) if int(th.get("best", -1)) >= 0 else "Real test: not taken yet")
 	t += "\nQuestions in the bank: %d rules + %d signs\n" % [(TD().get("bank", []) as Array).size(), sign_pool().size()]

@@ -4,7 +4,7 @@ extends Node3D
 ## The loop runs like the web game's v0.35: each frame n = ceil(frameDt / STEP) equal physics steps (each <= 1/90 s),
 ## so every frame shows the true state (no judder).
 
-const BUILD := "g19-c"
+const BUILD := "g19-d"
 const STEP := 1.0 / 90.0
 const QUALITY := [   # 3D picture height in pixels (the screen's own size at most), fog / view distance, sun shadows (PC only)
 	{"name": "high", "h": 1080, "fog": 700.0, "shadow": true, "sd": 90.0},
@@ -1854,17 +1854,17 @@ func _theory_centre() -> void:
 
 func _theory_topics() -> void:
 	var b: Array = []
-	const SHORT_T := {"signs": "Signs", "right": "Right of way", "lanes": "Lanes", "speed": "Speed", "lights": "Lights", "safety": "Safety",
+	const SHORT_T := {"common": "★ Most asked", "signs": "Signs", "right": "Right of way", "lanes": "Lanes", "speed": "Speed", "lights": "Lights", "safety": "Safety",
 		"park": "Parking", "xway": "Expressways", "fines": "Fines", "marks": "Markings", "hazard": "Hazards", "law": "The law"}
 	for c in story.theory_cats():
 		var key := str(c[0])
 		b.append([str(SHORT_T.get(key, c[1])), func(): _practice(key)])
 	b.append(["Back", _theory_centre])
-	sui.show_card("Practise a topic", "10 questions, every answer explained.", b)
+	sui.show_card("Practise a topic", "Every answer explained. ★ Most asked = 20 questions like the real test.", b)
 
 func _practice(cat: String) -> void:
 	_prcat = cat
-	_prq = story.theory_set(cat, 10, _quiz_pool())
+	_prq = story.theory_set(cat, 20 if cat == "common" else 10, _quiz_pool())
 	_pri = 0; _prok = 0
 	if _prq.is_empty():
 		sui.show_card("Nothing to practise", "No questions here right now." if cat != "mistakes" else "No mistakes left to go over. Well done!", [["Back", _theory_centre]])
