@@ -540,6 +540,570 @@
     "None if the road was empty"
    ],
    "why": "Not stopping at a STOP sign: SAR 500–900."
+  },
+  {
+   "id": "r_tjunc",
+   "cat": "right",
+   "q": "At a T-junction you come from the road that ends. Who goes first?",
+   "a": [
+    "Traffic on the through road",
+    "You, because you are turning",
+    "Whoever is on the right",
+    "Whoever is bigger"
+   ],
+   "why": "The road that ends gives way. Wait for a safe gap on the through road."
+  },
+  {
+   "id": "r_unmarked",
+   "cat": "right",
+   "q": "Two cars meet at a junction with no signs, no lights and no markings.",
+   "a": [
+    "Give way to the car coming from your right",
+    "The faster car goes first",
+    "The car going straight always goes first",
+    "Both may go together if careful"
+   ],
+   "why": "With no signs or lights, give way to traffic coming from the right."
+  },
+  {
+   "id": "r_ringexit",
+   "cat": "right",
+   "q": "You are on a roundabout and want the next exit.",
+   "a": [
+    "Signal right before the exit and leave from the right lane",
+    "Signal left the whole way round",
+    "Leave from the inner lane, it is quicker",
+    "No signal is needed on a roundabout"
+   ],
+   "why": "Signal right just before your exit and leave from the right (outer) lane."
+  },
+  {
+   "id": "r_school_bus",
+   "cat": "right",
+   "q": "A school bus has stopped with its stop sign out and children are getting off.",
+   "a": [
+    "Stop and wait until the sign folds in and the children are safe",
+    "Pass slowly on the left",
+    "Sound the horn and pass",
+    "Pass only if no child is on the road yet"
+   ],
+   "why": "A school bus with its stop sign out means stop. Children can run out from behind it."
+  },
+  {
+   "id": "r_reverse_out",
+   "cat": "right",
+   "q": "You reverse out of a parking space into a street.",
+   "a": [
+    "Everyone on the street goes first; reverse slowly and look all round",
+    "Cars on the street must wait for you",
+    "Use the horn and reverse quickly",
+    "Look only in the mirrors"
+   ],
+   "why": "Reversing out, you give way to everyone. Go slowly and look all round, not just in the mirrors."
+  },
+  {
+   "id": "r_arrow",
+   "cat": "right",
+   "q": "A green arrow next to a red light points right.",
+   "a": [
+    "You may turn right, giving way to people crossing",
+    "You must wait for the full green",
+    "Everyone may go straight",
+    "Only buses may turn"
+   ],
+   "why": "A green arrow lets you go in its direction only, still giving way to people crossing."
+  },
+  {
+   "id": "l_lanechoose",
+   "cat": "lanes",
+   "q": "You want to turn left at the next big junction on a three-lane road.",
+   "a": [
+    "Move into the left lane early and signal",
+    "Stay right and cut across at the junction",
+    "Turn from the middle lane",
+    "Use the shoulder to get there"
+   ],
+   "why": "Pick the lane for your turn early (left lane for a left turn) and signal well before."
+  },
+  {
+   "id": "l_dashed",
+   "cat": "lanes",
+   "q": "What does a broken (dashed) white line between two lanes mean?",
+   "a": [
+    "You may change lanes when it is safe and you signal",
+    "You must never cross it",
+    "It marks a bus lane",
+    "It means the road ends soon"
+   ],
+   "why": "A broken line may be crossed to change lanes — safely and with a signal."
+  },
+  {
+   "id": "l_double",
+   "cat": "lanes",
+   "q": "What does a double solid line in the middle of the road mean?",
+   "a": [
+    "Never cross it: no overtaking, no turning across it",
+    "You may cross it to overtake slow trucks",
+    "It is a parking line",
+    "Cross it only at night"
+   ],
+   "why": "A double solid line must never be crossed."
+  },
+  {
+   "id": "l_slowleft",
+   "cat": "lanes",
+   "q": "A slow car is holding up the left lane and there is no way past.",
+   "a": [
+    "Stay behind with a safe gap, signal left or flash once, wait for him to move right",
+    "Overtake him on the right",
+    "Tailgate so he gets the message",
+    "Use the shoulder to pass"
+   ],
+   "why": "Never pass on the right and never tailgate. Keep your gap, give a short signal, and wait."
+  },
+  {
+   "id": "l_overtaken",
+   "cat": "lanes",
+   "q": "Another car is overtaking you.",
+   "a": [
+    "Keep your lane and do not speed up",
+    "Speed up so he can't get in front",
+    "Move left to block him",
+    "Brake hard to let him in"
+   ],
+   "why": "Being overtaken: hold your lane and speed. Never race the overtaking car."
+  },
+  {
+   "id": "l_nopass",
+   "cat": "lanes",
+   "q": "Where is overtaking NOT allowed?",
+   "a": [
+    "Near the top of a hill, on a bend, and at junctions or crossings",
+    "On any road with two lanes each way",
+    "On expressways",
+    "Anywhere at night"
+   ],
+   "why": "Never overtake where you can't see far enough: hill tops, bends, junctions and crossings."
+  },
+  {
+   "id": "l_bus",
+   "cat": "lanes",
+   "q": "A lane is marked BUS ONLY.",
+   "a": [
+    "Don't drive in it (except where the markings allow crossing it to turn)",
+    "Use it when traffic is heavy",
+    "Use it at night",
+    "Use it to overtake"
+   ],
+   "why": "Bus lanes are only for buses; cross them only where the markings allow."
+  },
+  {
+   "id": "s_wet",
+   "cat": "speed",
+   "q": "It is raining. What happens to your stopping distance?",
+   "a": [
+    "It gets longer: slow down and double your gap",
+    "It stays the same",
+    "It gets shorter because the road is cool",
+    "Only trucks are affected"
+   ],
+   "why": "Wet roads (especially the first rain, with oil on top) are slippery: slow down and keep a bigger gap."
+  },
+  {
+   "id": "s_twosec",
+   "cat": "speed",
+   "q": "How do you check a 2-second gap?",
+   "a": [
+    "When the car ahead passes a mark, count two seconds before you reach it",
+    "Keep two car lengths at any speed",
+    "Stay close enough to read its number plate",
+    "Count the cars in front of you"
+   ],
+   "why": "Pick a mark (a sign or lamp post): you should pass it at least two seconds after the car ahead."
+  },
+  {
+   "id": "s_limit_none",
+   "cat": "speed",
+   "q": "You turned into a street and have not seen a speed sign yet. Which limit applies?",
+   "a": [
+    "The limit of the last sign you passed, and never faster than is safe",
+    "No limit until the next sign",
+    "Always 120 km/h",
+    "Whatever the car ahead does"
+   ],
+   "why": "A limit stays until a new sign changes it. In towns keep it low and drive to the conditions."
+  },
+  {
+   "id": "s_conditions",
+   "cat": "speed",
+   "q": "The limit is 100 km/h but there is heavy dust and you can see 50 m.",
+   "a": [
+    "Drive much slower, so you can stop within what you can see",
+    "Keep 100: it is the limit",
+    "Drive at 100 with hazard lights",
+    "Follow the car ahead closely to see its lights"
+   ],
+   "why": "The limit is a maximum, not a target. Slow down so you can stop within the distance you can see."
+  },
+  {
+   "id": "s_bump",
+   "cat": "speed",
+   "q": "A speed bump is ahead.",
+   "a": [
+    "Slow down well before it and cross it gently",
+    "Speed up to fly over it",
+    "Swerve around it on the shoulder",
+    "Brake hard on top of it"
+   ],
+   "why": "Slow down before the bump and cross it slowly and straight."
+  },
+  {
+   "id": "s_camera",
+   "cat": "speed",
+   "q": "What is the right way to drive near speed cameras?",
+   "a": [
+    "At or under the limit all the time, not only at the camera",
+    "Brake hard just before the camera",
+    "Speed up after the camera",
+    "Change lanes to avoid it"
+   ],
+   "why": "Cameras are everywhere and limits apply everywhere. Sudden braking at a camera causes crashes."
+  },
+  {
+   "id": "g_flash",
+   "cat": "lights",
+   "q": "A traffic light flashes amber.",
+   "a": [
+    "Slow down and go carefully, giving way as at a give-way sign",
+    "Stop and wait for green",
+    "It means the same as green",
+    "The road is closed"
+   ],
+   "why": "Flashing amber = proceed with care and give way."
+  },
+  {
+   "id": "g_redarrow",
+   "cat": "lights",
+   "q": "A red arrow light is on for your turn, but the straight-on light is green.",
+   "a": [
+    "You may go straight, but not turn",
+    "You may turn carefully",
+    "Nobody may move",
+    "You may turn after a full stop"
+   ],
+   "why": "Each arrow controls its own direction. A red arrow means no turning yet."
+  },
+  {
+   "id": "g_fog",
+   "cat": "lights",
+   "q": "When do you use dipped headlights during the day?",
+   "a": [
+    "In dust, rain or poor visibility",
+    "Never during the day",
+    "Only on expressways",
+    "Only when overtaking"
+   ],
+   "why": "In dust, rain or poor light, dipped headlights help others see you."
+  },
+  {
+   "id": "g_hazard_move",
+   "cat": "lights",
+   "q": "Should you drive with hazard lights on in heavy rain?",
+   "a": [
+    "No: use dipped headlights; hazards are for a stopped car or a sudden hazard ahead",
+    "Yes, always",
+    "Yes, but only at night",
+    "Only on roundabouts"
+   ],
+   "why": "Hazard lights hide your turn signals. Use them when stopped or to warn of a sudden stop ahead."
+  },
+  {
+   "id": "g_cancel",
+   "cat": "lights",
+   "q": "You finished your turn but the indicator is still blinking.",
+   "a": [
+    "Switch it off at once: it tells others a wrong story",
+    "Leave it on until the next turn",
+    "It does not matter",
+    "Use the hazards instead"
+   ],
+   "why": "A forgotten signal misleads others. Cancel it after every turn or lane change."
+  },
+  {
+   "id": "g_horn",
+   "cat": "lights",
+   "q": "When may you use the horn?",
+   "a": [
+    "Only to warn of danger",
+    "To greet friends",
+    "To ask the car ahead to hurry",
+    "At every junction"
+   ],
+   "why": "The horn is for warning of danger only. Using it near hospitals or in no-horn zones is fined."
+  },
+  {
+   "id": "y_phone_red",
+   "cat": "safety",
+   "q": "You are waiting at a red light. May you use your phone in your hand?",
+   "a": [
+    "No: not while you are in charge of the car on the road",
+    "Yes, the car is not moving",
+    "Yes, for messages only",
+    "Yes, if the engine is off"
+   ],
+   "why": "Holding the phone while driving — waiting at a light included — is not allowed."
+  },
+  {
+   "id": "y_front_child",
+   "cat": "safety",
+   "q": "Where should a young child sit?",
+   "a": [
+    "In the back, in a proper child seat",
+    "On the lap of the front passenger",
+    "In the front seat with a belt",
+    "Anywhere for short trips"
+   ],
+   "why": "Children under 10 sit in the back, in a child seat that fits them."
+  },
+  {
+   "id": "y_tyre",
+   "cat": "safety",
+   "q": "A tyre bursts at speed on the expressway.",
+   "a": [
+    "Hold the wheel firmly, ease off the gas, brake gently and move right",
+    "Brake as hard as you can",
+    "Steer quickly to the shoulder",
+    "Switch off the engine"
+   ],
+   "why": "Hold the wheel straight, let the car slow down, brake gently and pull over when safe."
+  },
+  {
+   "id": "y_breakdown",
+   "cat": "safety",
+   "q": "Your car breaks down on the expressway.",
+   "a": [
+    "Move onto the shoulder, hazards on, warning triangle far behind, wait behind the barrier",
+    "Stop in your lane and fix it",
+    "Push the car along the road",
+    "Sit in the car with the lights off"
+   ],
+   "why": "Get off the lanes, hazards on, put the triangle well behind, and wait in a safe place."
+  },
+  {
+   "id": "y_mirror",
+   "cat": "safety",
+   "q": "Before you change lanes, what is the correct order?",
+   "a": [
+    "Mirrors, signal, check the blind spot, then move",
+    "Signal and move at once",
+    "Move, then signal",
+    "Horn, then move"
+   ],
+   "why": "Mirror – signal – look over the shoulder (blind spot) – move."
+  },
+  {
+   "id": "y_heat",
+   "cat": "safety",
+   "q": "In summer heat, what should you check most often?",
+   "a": [
+    "Tyre pressure, coolant and that you carry water",
+    "The radio",
+    "Only the fuel",
+    "Nothing: cars are built for heat"
+   ],
+   "why": "Heat is hard on tyres and engines. Check tyres and coolant, and carry water."
+  },
+  {
+   "id": "y_camel",
+   "cat": "safety",
+   "q": "On a desert road you see a camel crossing sign.",
+   "a": [
+    "Slow down and watch the sides of the road, especially at dusk and night",
+    "Speed up to pass the area",
+    "Sound the horn all the way",
+    "Switch to high beam always"
+   ],
+   "why": "Camels are big and hard to see at night. Slow down and watch the roadside."
+  },
+  {
+   "id": "y_sand",
+   "cat": "safety",
+   "q": "There is drifting sand across the road.",
+   "a": [
+    "Slow down before it and keep the wheel straight",
+    "Brake hard on the sand",
+    "Swerve around it into the next lane",
+    "Speed up to get through"
+   ],
+   "why": "Sand is slippery. Slow down before it and drive straight over it."
+  },
+  {
+   "id": "p_hydrant",
+   "cat": "park",
+   "q": "Where must you never park?",
+   "a": [
+    "At a fire hydrant, on a pedestrian crossing, or in a disabled bay without a permit",
+    "Next to a mosque at any time",
+    "On any street with shops",
+    "In any marked bay"
+   ],
+   "why": "Hydrants, crossings and disabled bays must stay free."
+  },
+  {
+   "id": "p_double",
+   "cat": "park",
+   "q": "May you stop next to a parked car (double parking) 'just for a minute'?",
+   "a": [
+    "No: it blocks the lane and the parked car",
+    "Yes, with hazards on",
+    "Yes, if you stay in the car",
+    "Yes, at night"
+   ],
+   "why": "Double parking blocks traffic and the other car. Find a legal space."
+  },
+  {
+   "id": "p_hill",
+   "cat": "park",
+   "q": "You park on a slope.",
+   "a": [
+    "Handbrake on, P (or a gear), wheels turned towards the kerb",
+    "Leave it in N",
+    "Handbrake only, wheels straight",
+    "Nothing special"
+   ],
+   "why": "Handbrake, P, and turn the wheels towards the kerb so the car can't roll into the road."
+  },
+  {
+   "id": "p_door",
+   "cat": "park",
+   "q": "Before you open your door on the street side, you…",
+   "a": [
+    "Check the mirror and look back for cars and bikes",
+    "Open quickly and get out",
+    "Sound the horn",
+    "Switch on the hazards and open"
+   ],
+   "why": "Look first: an opened door can hit a passing car or rider."
+  },
+  {
+   "id": "x_entry",
+   "cat": "xway",
+   "q": "How do you join an expressway from the ramp?",
+   "a": [
+    "Build up to the traffic's speed on the ramp, signal, and merge into a gap",
+    "Stop at the end of the ramp and wait",
+    "Join slowly and let them brake",
+    "Cross straight to the left lane"
+   ],
+   "why": "Use the ramp to match the speed, signal, find a gap and merge smoothly."
+  },
+  {
+   "id": "x_stop",
+   "cat": "xway",
+   "q": "Is it allowed to stop on the expressway shoulder to make a phone call?",
+   "a": [
+    "No: the shoulder is for emergencies only",
+    "Yes, with hazards on",
+    "Yes, for under 5 minutes",
+    "Yes, at night"
+   ],
+   "why": "The shoulder is for breakdowns and emergencies only."
+  },
+  {
+   "id": "x_uturn_bridge",
+   "cat": "xway",
+   "q": "You need to go back the way you came on an elevated expressway.",
+   "a": [
+    "Take an exit, use the U-turn under the bridge and come back up",
+    "Turn round across the median",
+    "Reverse on the shoulder",
+    "Use the emergency crossing"
+   ],
+   "why": "Saudi expressways turn you round at the interchanges: exit, U-turn under the bridge, and back up."
+  },
+  {
+   "id": "x_truck",
+   "cat": "xway",
+   "q": "Which lane should heavy trucks use on the expressway?",
+   "a": [
+    "The right lane",
+    "The left lane",
+    "Any lane",
+    "The shoulder"
+   ],
+   "why": "Trucks keep right; the left lanes are for overtaking."
+  },
+  {
+   "id": "f_belt",
+   "cat": "fines",
+   "q": "What is the fine for not wearing a seat belt?",
+   "a": [
+    "SAR 150 to 300",
+    "SAR 3,000 to 6,000",
+    "SAR 1,000",
+    "No fine"
+   ],
+   "why": "No seat belt: SAR 150–300 — and far worse in a crash."
+  },
+  {
+   "id": "f_signal",
+   "cat": "fines",
+   "q": "What is the fine for not using your turn signal?",
+   "a": [
+    "SAR 150 to 300",
+    "SAR 3,000 to 6,000",
+    "SAR 900 to 1,500",
+    "No fine"
+   ],
+   "why": "No turn signal: SAR 150–300."
+  },
+  {
+   "id": "f_rightpass",
+   "cat": "fines",
+   "q": "What is the fine for overtaking on the right?",
+   "a": [
+    "SAR 300 to 500",
+    "SAR 50 to 100",
+    "SAR 3,000 to 6,000",
+    "No fine"
+   ],
+   "why": "Overtaking on the right: SAR 300–500."
+  },
+  {
+   "id": "f_shoulder",
+   "cat": "fines",
+   "q": "What is the fine for driving on the shoulder?",
+   "a": [
+    "SAR 1,000 to 2,000",
+    "SAR 100 to 150",
+    "SAR 150 to 300",
+    "No fine"
+   ],
+   "why": "Driving on the shoulder: SAR 1,000–2,000."
+  },
+  {
+   "id": "f_noentry",
+   "cat": "fines",
+   "q": "What is the fine for driving into a no-entry road?",
+   "a": [
+    "SAR 3,000 to 6,000",
+    "SAR 150 to 300",
+    "SAR 500 to 900",
+    "No fine"
+   ],
+   "why": "Entering a no-entry road: SAR 3,000–6,000."
+  },
+  {
+   "id": "f_ped",
+   "cat": "fines",
+   "q": "What is the fine for not giving way to a pedestrian?",
+   "a": [
+    "SAR 500 to 900",
+    "SAR 50",
+    "SAR 3,000 to 6,000",
+    "Only a warning"
+   ],
+   "why": "Not giving way to a pedestrian: SAR 500–900."
   }
  ]
 }

@@ -259,7 +259,7 @@ func desk_intro() -> String:
 	var news := (str(S.lic.news) + "\n\n") if S.lic.has("news") else ""
 	var hi := ""
 	if not S.get("said", {}).has("a01"):
-		hi = mentor_once("a01") + "\n" + mentor_once("a02") + "\n" + mentor_once("a03") + "\n\n"
+		hi = mentor_once("a01") + "\n" + mentor_once("a02") + "\n" + mentor_once("a03") + "\n\nAlready driving in Saudi? Tap \"Theory\" at the top any time: practise every topic, or take the real theory test right away.\n\n"
 	return hi + news + _desk_intro()
 
 func _desk_intro() -> String:
@@ -1325,23 +1325,12 @@ func theory_new(pool: Array = [], seed := -1) -> Array:
 	else:
 		rng.randomize()
 	var T := TD()
-	var names: Dictionary = G.data.get("signs", {}).get("names", {})
 	var all_s := sign_pool()
 	var ask: Array = (pool if not pool.is_empty() else all_s).filter(func(k): return all_s.has(k))
 	_shuffle(ask, rng)
 	var out: Array = []
 	for k in ask.slice(0, int(T.get("signs", 8))):
-		var fam: String = str(k).substr(0, 2)
-		var others: Array = all_s.filter(func(o): return o != k and str(o).begins_with(fam) and _sign_en(names, o) != _sign_en(names, k))
-		_shuffle(others, rng)
-		var opts: Array = [_sign_en(names, k)]
-		for o in others:
-			if opts.size() >= 4:
-				break
-			if not opts.has(_sign_en(names, o)):
-				opts.append(_sign_en(names, o))
-		out.append(_q_shuffled({"id": "sign:" + str(k), "cat": "signs", "q": "What does this sign mean?", "a": opts, "sign": k,
-			"why": "This sign means: %s." % _sign_en(names, k)}, rng))
+		out.append(_sign_q(str(k), all_s, rng))
 	# rules: one of every category first, then any
 	var bank: Array = (T.get("bank", []) as Array).duplicate()
 	_shuffle(bank, rng)
@@ -1360,6 +1349,101 @@ func theory_new(pool: Array = [], seed := -1) -> Array:
 	for q in picked:
 		out.append(_q_shuffled({"id": str(q.id), "cat": str(q.cat), "q": str(q.q), "a": (q.a as Array).duplicate(), "sign": "", "why": str(q.get("why", ""))}, rng))
 	return out
+
+## chat #06: the Theory centre — a practice set: cat = "signs", a rule category, "mistakes" (your misses) or "mixed"
+func theory_set(cat: String, n: int, pool: Array = [], seed := -1) -> Array:
+	var rng := RandomNumberGenerator.new()
+	if seed >= 0:
+		rng.seed = seed
+	else:
+		rng.randomize()
+	var T := TD()
+	var all_s := sign_pool()
+	var ask_s: Array = (pool if not pool.is_empty() else all_s).filter(func(k): return all_s.has(k))
+	var out: Array = []
+	if cat == "mixed":
+		return theory_new(pool, seed)
+	if cat == "signs":
+		_shuffle(ask_s, rng)
+		for k in ask_s.slice(0, n):
+			out.append(_sign_q(str(k), all_s, rng))
+		return out
+	if cat == "mistakes":
+		for id in (S.theory.get("miss", []) as Array).duplicate():
+			if str(id).begins_with("sign:"):
+				var k := str(id).substr(5)
+				if all_s.has(k):
+					out.append(_sign_q(k, all_s, rng))
+			else:
+				for q in T.get("bank", []):
+					if str(q.id) == str(id):
+						out.append(_rule_q(q, rng))
+		_shuffle(out, rng)
+		return out.slice(0, n)
+	var bank: Array = (T.get("bank", []) as Array).filter(func(q): return str(q.cat) == cat)
+	_shuffle(bank, rng)
+	for q in bank.slice(0, n):
+		out.append(_rule_q(q, rng))
+	return out
+
+func _sign_q(k: String, all_s: Array, rng: RandomNumberGenerator) -> Dictionary:
+	var names: Dictionary = G.data.get("signs", {}).get("names", {})
+	var fam: String = k.substr(0, 2)
+	var others: Array = all_s.filter(func(o): return o != k and str(o).begins_with(fam) and _sign_en(names, o) != _sign_en(names, k))
+	_shuffle(others, rng)
+	var opts: Array = [_sign_en(names, k)]
+	for o in others:
+		if opts.size() >= 4:
+			break
+		if not opts.has(_sign_en(names, o)):
+			opts.append(_sign_en(names, o))
+	return _q_shuffled({"id": "sign:" + k, "cat": "signs", "q": "What does this sign mean?", "a": opts, "sign": k,
+		"why": "This sign means: %s." % _sign_en(names, k)}, rng)
+
+func _rule_q(q: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
+	return _q_shuffled({"id": str(q.id), "cat": str(q.cat), "q": str(q.q), "a": (q.a as Array).duplicate(), "sign": "", "why": str(q.get("why", ""))}, rng)
+
+## one answer (practice or the real test): topic score + the mistakes list (a right answer takes it off)
+func theory_mark(q: Dictionary, right: bool) -> void:
+	var th: Dictionary = S.theory
+	if not th.has("cat"):
+		th.cat = {}
+	if not th.has("miss"):
+		th.miss = []
+	var c: Array = th.cat.get(str(q.cat), [0, 0])
+	c[0] = int(c[0]) + (1 if right else 0); c[1] = int(c[1]) + 1
+	th.cat[str(q.cat)] = c
+	var id := str(q.id)
+	if right:
+		th.miss.erase(id)
+	elif not (th.miss as Array).has(id):
+		th.miss.append(id)
+
+func theory_cats() -> Array:   # [[key, title]] incl. signs
+	var out: Array = [["signs", "Road signs"]]
+	var C: Dictionary = TD().get("cats", {})
+	for k in C:
+		out.append([k, str(C[k])])
+	return out
+
+func theory_centre_text() -> String:
+	var th: Dictionary = S.theory
+	var n := int(TD().get("n", 20))
+	var t := "Learn every rule and sign of the Saudi road. Practise by topic with the answer explained after every question, go over your own mistakes, or take the real test (%d questions, pass with %d)." % [n, int(ceil(float(TD().get("pass", 0.85)) * n - 0.001))]
+	t += "\n\nAlready driving in Saudi? Take the real test right now: a pass counts for your licence (the driving test comes after the campaign).\n\n"
+	t += ("Real test: PASSED ✓ (best %d / %d)" % [int(th.get("best", 0)), n]) if theory_passed() else (("Real test: best %d / %d, not passed yet" % [int(th.best), n]) if int(th.get("best", -1)) >= 0 else "Real test: not taken yet")
+	t += "\nQuestions in the bank: %d rules + %d signs\n" % [(TD().get("bank", []) as Array).size(), sign_pool().size()]
+	var cat: Dictionary = th.get("cat", {})
+	if not cat.is_empty():
+		t += "\nYour topics:\n"
+		for c in theory_cats():
+			var v: Array = cat.get(c[0], [0, 0])
+			if int(v[1]) > 0:
+				t += "  %s: %d %% of %d\n" % [c[1], int(round(100.0 * int(v[0]) / float(v[1]))), int(v[1])]
+	var mn := (th.get("miss", []) as Array).size()
+	if mn > 0:
+		t += "\nMistakes to go over: %d" % mn
+	return t
 
 static func _shuffle(a: Array, rng: RandomNumberGenerator) -> void:
 	for i in range(a.size() - 1, 0, -1):
@@ -1380,6 +1464,7 @@ func theory_grade(qs: Array, answers: Array) -> Dictionary:
 	for i in qs.size():
 		var q: Dictionary = qs[i]
 		var a := int(answers[i]) if i < answers.size() else -1
+		theory_mark(q, a == int(q.ok))
 		if a == int(q.ok):
 			right += 1
 		else:

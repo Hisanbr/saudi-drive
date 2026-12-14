@@ -310,6 +310,33 @@ func _ready() -> void:
 			await get_tree().process_frame
 		await _shot("q-4-desk")
 		get_tree().quit(); return
+	if args.has("theory"):
+		# chat #06: the Theory centre, a practice question with its explanation
+		main._story_start()
+		for i in 20:
+			await get_tree().process_frame
+		main.story.desk(); main.sui.close_card()
+		main._theory_centre()
+		for i in 6:
+			await get_tree().process_frame
+		await _shot("th-1-centre")
+		main._practice("signs")
+		for i in 6:
+			await get_tree().process_frame
+		await _shot("th-2-practice-q")
+		var q: Dictionary = main._prq[0]
+		main.sui.close_card()
+		main.story.theory_mark(q, false)
+		main._pri = 1
+		main.sui.show_card("Not quite", "You: %s\nRight: %s\n\n%s" % [str(q.a[(int(q.ok) + 1) % 4]), str(q.a[int(q.ok)]), str(q.why)], [["Stop", Callable()], ["Next", main._practice_q]], Color(1.0, 0.72, 0.3))
+		for i in 6:
+			await get_tree().process_frame
+		await _shot("th-3-feedback")
+		main._theory_topics()
+		for i in 6:
+			await get_tree().process_frame
+		await _shot("th-4-topics")
+		get_tree().quit(); return
 	if args.has("m10"):
 		# M10: the fund in the apply card, the graduation card, the Fund tab, the overview; chat #06 walking stick + JOG
 		main._story_start()

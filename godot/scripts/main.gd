@@ -4,7 +4,7 @@ extends Node3D
 ## The loop runs like the web game's v0.35: each frame n = ceil(frameDt / STEP) equal physics steps (each <= 1/90 s),
 ## so every frame shows the true state (no judder).
 
-const BUILD := "g19-a"
+const BUILD := "g19-b"
 const STEP := 1.0 / 90.0
 const QUALITY := [   # 3D picture height in pixels (the screen's own size at most), fog / view distance, sun shadows (PC only)
 	{"name": "high", "h": 1080, "fog": 700.0, "shadow": true, "sd": 90.0},
@@ -1827,6 +1827,66 @@ func _theory_start() -> void:
 			_thq = story.theory_new(_quiz_pool()); _tha = []
 			_theory_q()]])
 
+# ---- chat #06: the Theory centre (practice by topic with instant explanations, your mistakes, the real test any time)
+var _prq: Array = []
+var _pri := 0
+var _prok := 0
+var _prcat := ""
+
+func _theory_centre() -> void:
+	var mn := (story.S.theory.get("miss", []) as Array).size()
+	var b: Array = [["Real test", _theory_start], ["Practise a topic", _theory_topics]]
+	if mn > 0:
+		b.append(["My mistakes (%d)" % mn, func(): _practice("mistakes")])
+	b.append(["Close", Callable()])
+	sui.show_card("Theory centre", story.theory_centre_text(), b)
+
+func _theory_topics() -> void:
+	var b: Array = []
+	for c in story.theory_cats():
+		var key := str(c[0])
+		b.append([str(c[1]), func(): _practice(key)])
+	b.append(["Back", _theory_centre])
+	sui.show_card("Practise a topic", "10 questions, every answer explained.", b)
+
+func _practice(cat: String) -> void:
+	_prcat = cat
+	_prq = story.theory_set(cat, 10, _quiz_pool())
+	_pri = 0; _prok = 0
+	if _prq.is_empty():
+		sui.show_card("Nothing to practise", "No questions here right now." if cat != "mistakes" else "No mistakes left to go over. Well done!", [["Back", _theory_centre]])
+		return
+	_practice_q()
+
+func _practice_q() -> void:
+	if _pri >= _prq.size():
+		story.save()
+		var pct := int(round(100.0 * _prok / float(_prq.size())))
+		snd.play("good" if pct >= 85 else "tick", -4.0)
+		sui.show_card("Practice — %d of %d right (%d %%)" % [_prok, _prq.size(), pct],
+			"%s\n\nThe real test needs 85 %%." % ("Excellent — you are ready for this topic." if pct >= 85 else "Go over it once more: every question explains itself."),
+			[["Theory centre", _theory_centre], ["Again", func(): _practice(_prcat)]], Color(0.4, 0.95, 0.55) if pct >= 85 else Color(1.0, 0.72, 0.3))
+		return
+	var q: Dictionary = _prq[_pri]
+	sui.show_quiz("Practice · %d / %d" % [_pri + 1, _prq.size()], str(q.q), _quiz_tex(str(q.sign)), q.a,
+		func(i: int):
+			var ok := i == int(q.ok)
+			story.theory_mark(q, ok)
+			if ok:
+				_prok += 1
+			snd.play("good" if ok else "stalk", -8.0)
+			var ex: Control = null
+			var tex := _quiz_tex(str(q.sign))
+			if tex:
+				var tr := TextureRect.new(); tr.texture = tex; tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+				tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; tr.custom_minimum_size = Vector2(56, 56) * sui.k
+				ex = tr
+			var body := ("✓ %s\n\n%s" % [str(q.a[int(q.ok)]), str(q.why)]) if ok else ("You: %s\nRight: %s\n\n%s" % [str(q.a[i]), str(q.a[int(q.ok)]), str(q.why)])
+			_pri += 1
+			sui.show_card("Right ✓" if ok else "Not quite", body, [["Stop", func(): story.save()], ["Next", _practice_q]],
+				Color(0.4, 0.95, 0.55) if ok else Color(1.0, 0.72, 0.3), ex),
+		func(): story.save())
+
 func _theory_q() -> void:
 	if _tha.size() >= _thq.size():
 		_theory_done(); return
@@ -1844,15 +1904,18 @@ func _theory_done() -> void:
 	var t := "%d of %d right (pass: %d).\n" % [int(r.score), int(r.n), int(r.need)]
 	if bool(r.pass):
 		var ex := story._exam_mission()
-		t += "\nWell done — the theory part is passed. Next: the driving test, Mission %d. Your car waits in bay 1: sit in and the examiner briefs you.\n" % int(ex.get("n", 15))
-		story.choose(str(ex.get("id", "")))
+		if story.unlocked(str(ex.get("id", ""))):
+			t += "\nWell done — the theory part is passed. Next: the driving test, Mission %d. Your car waits in bay 1: sit in and the examiner briefs you.\n" % int(ex.get("n", 15))
+			story.choose(str(ex.get("id", "")))
+		else:
+			t += "\nWell done — the theory part of your licence is passed for good. The driving test (Mission %d) opens after the campaign.\n" % int(ex.get("n", 15))
 	else:
 		t += "\nNot passed yet. Read the answers below, then take the test again at the desk — no penalty.\n"
 	for w in r.wrong:
 		t += "\n✗ %s%s\n   You: %s\n   Right: %s\n   %s\n" % [str(w.q), (" (sign)" if str(w.sign) != "" else ""), str(w.yours), str(w.right), str(w.why)]
 	snd.play("good" if r.pass else "stalk", -4.0)
 	sui.show_card("Theory test — %s" % ("Passed" if r.pass else "Not passed yet"), t,
-		[["OK", func(): sui.set_objective(story.objective())]] if r.pass else [["Later", Callable()], ["Try again", _theory_start]],
+		[["OK", func(): sui.set_objective(story.objective())]] if r.pass else [["Later", Callable()], ["Practise", _theory_centre], ["Try again", _theory_start]],
 		Color(0.4, 0.95, 0.55) if r.pass else Color(1.0, 0.72, 0.3))
 	sui.set_objective(story.objective())
 
@@ -1972,9 +2035,9 @@ func _take_car(k: String) -> void:
 func _quick_update() -> void:
 	var it: Array = []
 	if state == "walk" and in_story and bool(story.S.get("key", false)):
-		it = [["Reception desk", _quick_desk], ["My car", func(): sui.fade_through(_seat)]]
+		it = [["Reception desk", _quick_desk], ["My car", func(): sui.fade_through(_seat)], ["Theory", _theory_centre]]
 	elif state == "play" and in_story and story.phase in ["", "brief"] and absf(drive.sim.v) < 0.3:
-		it = [["Missions", func(): story.phase = ""; _reception_desk()]]
+		it = [["Missions", func(): story.phase = ""; _reception_desk()], ["Theory", _theory_centre]]
 		if story.in_bay():
 			it.append(["Get out", func(): sui.fade_through(_leave_car)])
 	sui.set_quick(it)

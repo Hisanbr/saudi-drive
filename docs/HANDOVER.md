@@ -13,7 +13,15 @@
 > ever (f05 side card), key held / back (f06 / f07), crash (f08 side card, ≤ 1 per 5 min), relief office first visit
 > (r01), relief done (r02), theory card (l01), application sent (l02), approved / more practice news (l03 / l04),
 > graduation card (l05). Menu: the logo (icon.png) beside the name. No local test run (owner); CI ran the full suite.
-> **NEXT = v1.0: the owner plays g19-a on the phone; when he says it's good, relabel BUILD "v1.0" (+ version/name),
+> **(chat #06, last) g19-b = THEORY CENTRE (owner: "option to do the theory test right away for drivers who already
+> drive in Saudi; really improve the theory test, better than the Dallah app" — he lifted the freeze for this).**
+> "Theory" shortcut button (walking with the key, and in the car at a standstill) -> main `_theory_centre()`: real test
+> any time (a pass counts for the licence; m15 is chosen only if it is open), practise a topic (9: signs + 8 rule cats,
+> 10 questions, instant "Right ✓ / Not quite" card with the answer + why), "My mistakes" (S.theory.miss: wrong answers,
+> a right answer removes it), per-topic % (S.theory.cat). Story.theory_set / _sign_q / _rule_q / theory_mark /
+> theory_cats / theory_centre_text; theory_grade marks every exam answer too. Bank 42 -> 89 rule questions
+> (js/theory.js "the bigger bank"). StoryUI.show_card: > 8 buttons = small text box. Screens: `godot-play.sh ... theory`.
+> **NEXT = v1.0: the owner plays g19-b on the phone; when he says it's good, relabel BUILD "v1.0" (+ version/name),
 > push, done. Small fixes from his notes ride along with that relabel.**
 > **(chat #06) M10 DONE = build g18-a (content patch over base 11). The owner said "go" in his first message (no discussion).**
 > 1. Walking stick (his g17-b phone note): walkpad.gd = FIXED base bottom-left (`base()`), a thumb anywhere in the left

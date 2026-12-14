@@ -107,7 +107,7 @@ func show_card(title: String, body: String, buttons: Array, accent := GOLD, extr
 	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; vb.add_child(t)
 	var sc := ScrollContainer.new(); sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var vw := size if size.x > 10 else Vector2(844, 390)
-	sc.custom_minimum_size = Vector2(0, minf(vw.y * (0.30 if buttons.size() > 2 or extra != null else 0.52), 230 * k))   # M7: 3–4 buttons too; M9: an extra (licence card) too
+	sc.custom_minimum_size = Vector2(0, minf(vw.y * (0.11 if buttons.size() > 8 else (0.30 if buttons.size() > 2 or extra != null else 0.52)), 230 * k))   # chat #06: 9–10 buttons (theory topics) need the room   # M7: 3–4 buttons too; M9: an extra (licence card) too
 	var bl := Label.new(); bl.text = body; bl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	bl.add_theme_font_size_override("font_size", int(12.5 * k)); bl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sc.add_child(bl); vb.add_child(sc)
