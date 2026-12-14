@@ -115,7 +115,7 @@ func show_card(title: String, body: String, buttons: Array, accent := GOLD, extr
 		vb.add_child(extra)   # M7: e.g. the colour swatches at the key board
 	var row: Container
 	if buttons.size() > 4:   # M5: long lists (practice menus) in two columns so the card fits a phone screen
-		var gr := GridContainer.new(); gr.columns = 2
+		var gr := GridContainer.new(); gr.columns = 3 if buttons.size() > 10 else 2   # chat #06: 12 theory topics
 		gr.add_theme_constant_override("h_separation", int(6 * k)); gr.add_theme_constant_override("v_separation", int(6 * k))
 		row = gr
 	else:
@@ -136,7 +136,7 @@ func show_card(title: String, body: String, buttons: Array, accent := GOLD, extr
 		row.add_child(bt)
 	add_child(card)
 	move_child(card, get_child_count() - 2)   # under the fade
-	card.custom_minimum_size = Vector2(minf(vw.x * 0.40, 420 * k), 0)
+	card.custom_minimum_size = Vector2(minf(vw.x * (0.58 if buttons.size() > 10 else 0.40), 620 * k), 0)
 	_place_card()
 	if pad.visible:
 		obj.visible = false   # walking: the card sits where the objective line is

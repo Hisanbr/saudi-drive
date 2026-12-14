@@ -1251,6 +1251,13 @@ func show_menu(car: String, color_i: int, time: String) -> void:
 	fb.size_flags_horizontal = Control.SIZE_EXPAND_FILL; fb.pressed.connect(func(): if load_frac >= 1.0: action.emit("drive", null))
 	f_row.add_child(fb); fd_holder.add_child(f_row)
 	fd_holder.add_child(Control.new())
+	# chat #06: theory test prep straight from the menu (for someone whose real test is in a few days)
+	divider.call()
+	var th_row := HBoxContainer.new(); th_row.custom_minimum_size = Vector2(CW, row_h)
+	th_row.add_child(cap.call("THEORY TEST"))
+	var thb := Button.new(); thb.text = "Practise · real test  ›"; flat.call(thb, int(14 * kk)); thb.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	thb.size_flags_horizontal = Control.SIZE_EXPAND_FILL; thb.pressed.connect(func(): if load_frac >= 1.0: action.emit("theory", null))
+	th_row.add_child(thb); col.add_child(th_row)
 	# M7: the Garage row left the menu — your car (and its colour) is chosen at the key board of the learner garage
 	divider.call()
 	var t_row := HBoxContainer.new(); t_row.custom_minimum_size = Vector2(CW, row_h)

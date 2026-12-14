@@ -4,7 +4,7 @@ extends Node3D
 ## The loop runs like the web game's v0.35: each frame n = ceil(frameDt / STEP) equal physics steps (each <= 1/90 s),
 ## so every frame shows the true state (no judder).
 
-const BUILD := "g19-b"
+const BUILD := "g19-c"
 const STEP := 1.0 / 90.0
 const QUALITY := [   # 3D picture height in pixels (the screen's own size at most), fog / view distance, sun shadows (PC only)
 	{"name": "high", "h": 1080, "fog": 700.0, "shadow": true, "sd": 90.0},
@@ -268,6 +268,8 @@ func _menu(locked_name := "", silhouette := "") -> void:
 	ui.show_menu(("Locked · " + locked_name) if locked_name != "" else str(G.car().get("name", "")), int(G.SET.get("color", 0)), G.SET.get("time", "day"))
 
 func _start() -> void:
+	if sui:
+		sui.close_card(); ui.root.move_child(sui, 1)
 	if gate_on() and not cloud.unlocked():
 		ui.show_access(cloud); return
 	_drive_end()
@@ -864,6 +866,13 @@ func _input(ev: InputEvent) -> void:
 func _on_action(name: String, arg) -> void:
 	match name:
 		"drive": _start()
+		"theory":   # chat #06: the Theory centre over the menu (no palace walk needed)
+			if story == null:
+				return
+			if gate_on() and not cloud.unlocked():
+				ui.show_access(cloud); return
+			ui.root.move_child(sui, ui.root.get_child_count() - 1)
+			_theory_centre()
 		"story": _story_start()
 		"car":
 			# v0.85: locked slots (silhouettes) are shown in the cycle but can't be driven; your car stays the last real one
@@ -1533,6 +1542,8 @@ func _lesson_marks() -> MeshInstance3D:
 	return mi
 
 func _story_start() -> void:
+	sui.close_card()
+	ui.root.move_child(sui, 1)   # back under pause + menu (the menu's theory row lifts it)
 	if gate_on() and not cloud.unlocked():
 		ui.show_access(cloud); return
 	if story == null:
@@ -1843,9 +1854,11 @@ func _theory_centre() -> void:
 
 func _theory_topics() -> void:
 	var b: Array = []
+	const SHORT_T := {"signs": "Signs", "right": "Right of way", "lanes": "Lanes", "speed": "Speed", "lights": "Lights", "safety": "Safety",
+		"park": "Parking", "xway": "Expressways", "fines": "Fines", "marks": "Markings", "hazard": "Hazards", "law": "The law"}
 	for c in story.theory_cats():
 		var key := str(c[0])
-		b.append([str(c[1]), func(): _practice(key)])
+		b.append([str(SHORT_T.get(key, c[1])), func(): _practice(key)])
 	b.append(["Back", _theory_centre])
 	sui.show_card("Practise a topic", "10 questions, every answer explained.", b)
 
@@ -1915,9 +1928,10 @@ func _theory_done() -> void:
 		t += "\n✗ %s%s\n   You: %s\n   Right: %s\n   %s\n" % [str(w.q), (" (sign)" if str(w.sign) != "" else ""), str(w.yours), str(w.right), str(w.why)]
 	snd.play("good" if r.pass else "stalk", -4.0)
 	sui.show_card("Theory test — %s" % ("Passed" if r.pass else "Not passed yet"), t,
-		[["OK", func(): sui.set_objective(story.objective())]] if r.pass else [["Later", Callable()], ["Practise", _theory_centre], ["Try again", _theory_start]],
+		[["OK", func(): if state != "menu": sui.set_objective(story.objective())], ["Theory centre", _theory_centre]] if r.pass else [["Later", Callable()], ["Practise", _theory_centre], ["Try again", _theory_start]],
 		Color(0.4, 0.95, 0.55) if r.pass else Color(1.0, 0.72, 0.3))
-	sui.set_objective(story.objective())
+	if state != "menu":
+		sui.set_objective(story.objective())
 
 ## mission 16: the application, Mamu's answer, the graduation
 func _licence_card() -> void:

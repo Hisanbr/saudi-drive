@@ -312,6 +312,14 @@ func _ready() -> void:
 		get_tree().quit(); return
 	if args.has("theory"):
 		# chat #06: the Theory centre, a practice question with its explanation
+		main._on_action("theory", null)
+		for i in 6:
+			await get_tree().process_frame
+		await _shot("th-0-from-menu")
+		main._theory_topics()
+		for i in 6:
+			await get_tree().process_frame
+		await _shot("th-0b-topics-menu")
 		main._story_start()
 		for i in 20:
 			await get_tree().process_frame

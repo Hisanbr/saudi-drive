@@ -21,7 +21,13 @@
 > a right answer removes it), per-topic % (S.theory.cat). Story.theory_set / _sign_q / _rule_q / theory_mark /
 > theory_cats / theory_centre_text; theory_grade marks every exam answer too. Bank 42 -> 89 rule questions
 > (js/theory.js "the bigger bank"). StoryUI.show_card: > 8 buttons = small text box. Screens: `godot-play.sh ... theory`.
-> **NEXT = v1.0: the owner plays g19-b on the phone; when he says it's good, relabel BUILD "v1.0" (+ version/name),
+> **g19-c (owner: "no 1.0 until I'm satisfied"; "as many questions as the Dallah prep apps"; "you get more freedom —
+> no customised style, just a finished product I can give to someone whose real test is in 5 days"):** bank 89 -> 221
+> rule questions + 3 new categories (marks = road markings, hazard = hazards/situations, law = documents/crashes/law;
+> 11 rule cats + signs ≈ 290 questions). Main menu row "THEORY TEST · Practise · real test" -> action "theory" ->
+> the Theory centre over the menu (sui moved on top; _start / _story_start move it back under). show_card: > 10
+> buttons = 3 columns, wider card. Topic buttons use short names (main SHORT_T).
+> **v1.0 only when the owner says he is satisfied. NEXT = he plays g19-c on the phone; when he says it's good, relabel BUILD "v1.0" (+ version/name),
 > push, done. Small fixes from his notes ride along with that relabel.**
 > **(chat #06) M10 DONE = build g18-a (content patch over base 11). The owner said "go" in his first message (no discussion).**
 > 1. Walking stick (his g17-b phone note): walkpad.gd = FIXED base bottom-left (`base()`), a thumb anywhere in the left
