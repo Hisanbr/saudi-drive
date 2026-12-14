@@ -211,11 +211,11 @@ func _touches(e: Dictionary, n: Dictionary) -> bool:
 
 func net_track() -> Dictionary:
 	var prev: Dictionary = NP.node
-	var n := net.node_at(d.sim.x, d.sim.y)
+	var n := net.node_at(d.sim.x, d.sim.y, d.hz)
 	NP.node = n
 	NP.flip = false
 	if n.is_empty():
-		var L := net.nearest_edge(d.sim.x, d.sim.y)
+		var L := net.pick_xway(net.nearest_edge(d.sim.x, d.sim.y, 60.0, d.hz), d.sim.x, d.sim.y, d.hz)
 		if not L.is_empty():
 			var e: Dictionary = L.e
 			var c := cos(d.sim.a - Net.hd(e, float(L.s)))
@@ -242,7 +242,7 @@ func approach_of() -> Dictionary:
 
 func turn_of(n: Dictionary, from: Dictionary, to: Dictionary) -> String:
 	var t := G.wrapA(net.edge_end(to, n).hIn + PI - net.edge_end(from, n).hIn)
-	return "U" if absf(t) > 2.6 else ("R" if t > 0.6 else ("L" if t < -0.6 else "S"))
+	return Net.turn_k(t, to)
 
 # ---------------------------------------------------------------- stop line, entering / leaving a junction or roundabout
 func line_check(n: Dictionary, e: Dictionary) -> void:
@@ -538,7 +538,12 @@ func _network(dt: float, kmh: float) -> void:
 	if near_corner:
 		_corner_kerb(dt)
 	else:
-		T.shoulder = (T.shoulder + dt) if dl > hw + 0.55 else 0.0
+		# H1: the expressway's shoulders are asphalt inside the barriers: more than a little over the edge line (either side)
+		# = driving on the shoulder
+		var sh_lim := hw + 0.55
+		if Net.xway(e2):
+			sh_lim = Net.LANE * float(e2.lanes) / 2.0 + 0.9
+		T.shoulder = (T.shoulder + dt) if (dl > sh_lim or (Net.xway(e2) and dl < -sh_lim)) else 0.0
 		if T.shoulder > 0.7:
 			fine("shoulder", {"once": "sh_e%d" % pid})
 	T.wrong = (T.wrong + dt) if (e2.oneway != 0 and e2.oneway != NP.dir and fwd) else 0.0
@@ -580,7 +585,7 @@ func _network(dt: float, kmh: float) -> void:
 				var sd := 1 if li > NP.li else -1
 				if RUN.t - float(NP.sigT[sd]) > 3.0:
 					fine("signal", {"once": "lc%d:%d" % [e2.id, roundi(NP.s / 80.0)], "en": "No signal when changing lanes", "ar": "عدم استخدام الإشارة عند تغيير المسار"})
-				elif e2.type == "freeway" and li > NP.li and li == lanes - 1:
+				elif Net.fwy(e2.type) and li > NP.li and li == lanes - 1:
 					good("keepright", "Back to the right lane, signalled", "عدت إلى المسار الأيمن مع الإشارة")
 				else:
 					good("lanesig", "Signalled the lane change", "استخدمت الإشارة عند تغيير المسار")
@@ -643,7 +648,7 @@ func _traffic_rules(dt: float, kmh: float) -> void:
 	else:
 		T.hb = 0.0
 	var e: Dictionary = NP.get("e", {})
-	if e.is_empty() or not NP.node.is_empty() or e.type != "freeway" or int(NP.get("li", -1)) < 0:
+	if e.is_empty() or not NP.node.is_empty() or not Net.fwy(e.type) or int(NP.get("li", -1)) < 0:
 		T.keep = 0.0; T.tail = 0.0
 		return
 	var dir: int = NP.dir

@@ -14,8 +14,12 @@ const TYPES := {
 	"city": {"lanes": 1, "med": 0.0, "edge": 2.4}, "rural": {"lanes": 1, "med": 0.0, "edge": 0.0},
 	"highway": {"lanes": 2, "med": 0.0, "edge": 0.0}, "avenue": {"lanes": 2, "med": 3.0, "edge": 0.6},
 	"avenue3": {"lanes": 3, "med": 4.0, "edge": 0.6}, "freeway": {"lanes": 4, "med": 8.0, "edge": 3.2},
+	# H1 (owner, Dec 2026: "the Jeddah–Makkah road looks different: exits, ramps, an elevated expressway"): ONE carriageway
+	# of the expressway (always one-way, 4 lanes) and a one-lane ramp. A negative median puts the lanes centred on the
+	# centre line (lane_off / hw / off all stay the same formulas): med = −lanes · LANE.
+	"carriage": {"lanes": 4, "med": -15.0, "edge": 2.5}, "ramp": {"lanes": 1, "med": -3.75, "edge": 1.6},
 }
-const DEF_LIM := {"city": 50, "avenue": 70, "avenue3": 80, "rural": 80, "highway": 100, "freeway": 120}
+const DEF_LIM := {"city": 50, "avenue": 70, "avenue3": 80, "rural": 80, "highway": 100, "freeway": 120, "carriage": 120, "ramp": 60}
 const RING := {"Ro": 17.0, "Ri": 8.5, "Rl": 12.75, "ST": 8.0}
 const ZB := {"school": 1, "nouturn": 2, "noovertake": 4, "nostop": 8, "minspeed": 16, "works": 32, "nohorn": 64, "uopen": 128}
 
@@ -27,6 +31,8 @@ var bounds := Rect2()
 var places: Array = []      # v0.80: map.places (road index + at + dir), real map only
 var reserved: Array = []    # v0.80: map.reserved — plots kept free of buildings ({kind, x, y, w, h})
 var credit := ""
+var gantries: Array = []
+var cameras: Array = []
 const CELL := 100.0         # v0.80 spatial grid (the real map has ~250 roads: nearest_edge / node_at no longer loop them all)
 var grid_e := {}            # cell -> [edge]
 var grid_n := {}            # cell -> [node]
@@ -41,6 +47,38 @@ static func corner_r(hw: float) -> float:
 
 static func urban(t: String) -> bool:
 	return t == "city" or t == "avenue" or t == "avenue3"
+
+## the kind of turn from road `from` into road `to` at a junction (t = the angle turned, + = right). H1: taking an exit
+## ramp (it leaves the carriageway at a small angle) counts as a right turn: signal right, keep right, the GPS says "Exit"
+static func turn_k(t: float, to: Dictionary) -> String:
+	if absf(t) <= 0.6 and str(to.get("def", {}).get("ramp", "")) == "exit":
+		return "R"
+	return "U" if absf(t) > 2.6 else ("R" if t > 0.6 else ("L" if t < -0.6 else "S"))
+
+## H1: a motorway carriageway (the old 2-way freeway or one carriageway of the expressway): keep right, overtake on the
+## left, flashing, no stopping — the freeway rules and the freeway traffic behaviour
+static func fwy(t: String) -> bool:
+	return t == "freeway" or t == "carriage"
+
+## H1: the edge's height above the ground at s (bridges, ramps up to them); 0 on every ordinary road
+static func z_at(e: Dictionary, s: float) -> float:
+	var zs: PackedFloat32Array = e.get("zs", PackedFloat32Array())
+	if zs.is_empty():
+		return 0.0
+	var f: float = clampf(s / e.len, 0.0, 1.0) * e.n
+	var i := mini(floori(f), e.n - 1)
+	return lerpf(zs[i], zs[i + 1], f - i)
+
+## H1: the road's slope (rise per metre along its own direction) at s
+static func slope_at(e: Dictionary, s: float) -> float:
+	var zs: PackedFloat32Array = e.get("zs", PackedFloat32Array())
+	if zs.is_empty():
+		return 0.0
+	return (z_at(e, s + 2.0) - z_at(e, s - 2.0)) / 4.0
+
+## H1: is something at height h on the level of edge e at s? (a car on the bridge is not on the ring under it)
+static func level_ok(e: Dictionary, s: float, h: float) -> bool:
+	return is_nan(h) or absf(z_at(e, s) - h) < 3.0
 
 static func median(t: String) -> bool:
 	return t == "avenue" or t == "avenue3" or t == "freeway"
@@ -71,6 +109,14 @@ func build(M: Dictionary) -> Net:
 		for v in r.get("via", []):
 			P.append(Vector2(float(v[0]), float(v[1])))
 		P.append(Vector2(Bn.x, Bn.y))
+		# H1: a ramp meets its carriageway in the carriageway's right lane, not on its centre line: "aoff" / "boff" =
+		# metres to the right of the road's own direction at its from / to end
+		if r.has("aoff"):
+			var d0: Vector2 = P[1] - P[0]
+			P[0] = P[0] + G.RT(atan2(d0.x, d0.y)) * float(r["aoff"])
+		if r.has("boff"):
+			var d1: Vector2 = P[P.size() - 1] - P[P.size() - 2]
+			P[P.size() - 1] = P[P.size() - 1] + G.RT(atan2(d1.x, d1.y)) * float(r["boff"])
 		polys.append(P)
 		A.get_or_add("arms", []).append({"ri": polys.size() - 1, "u": (P[1] - P[0]).normalized(), "hw": type_of(r.get("type", "city")).hw})
 		Bn.get_or_add("arms", []).append({"ri": polys.size() - 1, "u": (P[P.size() - 2] - P[P.size() - 1]).normalized(), "hw": type_of(r.get("type", "city")).hw, "end": true})
@@ -135,6 +181,23 @@ func build(M: Dictionary) -> Net:
 					if lim[i] > 50:
 						lim[i] = 50; lz[i] = "e%dw" % e.id
 		e.lim = lim; e.zone = zone; e.lz = lz; e.uo = uo
+		# H1: height profile "zp": [[s, z], ...] (s = metres from the `from` node, before its set-back; z = metres above the
+		# ground), eased between the points (smoothstep: no kink where a ramp starts or tops out)
+		if r.has("zp"):
+			var zp: Array = r["zp"]
+			var zs := PackedFloat32Array(); zs.resize(np + 1)
+			for i in np + 1:
+				var s0 := L * i / np + tA
+				var z := float(zp[0][1])
+				for k in range(zp.size() - 1):
+					var a0 := float(zp[k][0]); var a1 := float(zp[k + 1][0])
+					if s0 >= a0 and s0 <= a1:
+						z = lerpf(float(zp[k][1]), float(zp[k + 1][1]), smoothstep(a0, a1, s0)); break
+					if s0 > a1:
+						z = float(zp[k + 1][1])
+				zs[i] = z
+			e.zs = zs
+			e.zmax = Array(zs).max()
 		A.edges.append(e)
 		if Bn != A:
 			Bn.edges.append(e)
@@ -175,6 +238,8 @@ func build(M: Dictionary) -> Net:
 				if absf(G.wrapA(h1 - h2)) < deg_to_rad(35.0):
 					n.nogps.append([e1, e2])
 	places = M.get("places", [])
+	gantries = M.get("gantries", [])   # H1: overhead exit signs {road, at, k, en, ar, dist}
+	cameras = M.get("cameras", [])     # H1: speed cameras {road, at}
 	reserved = M.get("reserved", [])
 	credit = str(M.get("credit", ""))
 	_build_grid()
@@ -198,6 +263,15 @@ func _arm_u(n: Dictionary, ri: int, end: bool) -> Vector2:
 func _arm_trims(n: Dictionary) -> void:
 	var arms: Array = n.get("arms", [])
 	n.axis = arms.all(func(a): return absf(a.u.x) < 1e-3 or absf(a.u.y) < 1e-3)
+	# H1: an expressway diverge / merge (a ramp leaving or joining a carriageway at a small angle): no junction box —
+	# the roads just run on from the point (a Y-junction's kerb-corner set-backs would be 70 m of blank asphalt)
+	if n.def.get("fork", false):
+		n.axis = false
+		for a in arms:
+			a.h = atan2(a.u.x, a.u.y)
+			n.trim["%d%s" % [a.ri, "b" if a.get("end", false) else "a"]] = 3.0
+		n.B = n.hw + 4.0
+		return
 	for a in arms:
 		a.h = atan2(a.u.x, a.u.y)
 	if n.axis:
@@ -354,12 +428,18 @@ func _build_grid() -> void:
 				grid_n.get_or_add(Vector2i(cx, cy), []).append(n)
 
 ## nearest road: {e, s (along the edge), d (+ = right of the edge direction), dist, i (point index)} or {} if none within 60 m
-func nearest_edge(x: float, y: float, maxd := 60.0) -> Dictionary:
+func nearest_edge(x: float, y: float, maxd := 60.0, h := NAN) -> Dictionary:
 	var best := {}
 	var bd := maxd
 	var X := Vector2(x, y)
 	var cand: Array = grid_e.get(_cell(x, y), []) if maxd <= 60.0 and not grid_e.is_empty() else edges
 	for e in cand:
+		# H1: with a height h, roads on another level (the bridge over you / the road under you) don't count
+		if not is_nan(h) and (e.has("zs") or h > 3.0):
+			var ne2 := _nearest_on(e, X, bd)
+			if not ne2.is_empty() and level_ok(e, float(ne2.s), h):
+				bd = ne2.dist; best = ne2
+			continue
 		if e.straight:
 			var A := Vector2(e.x0, e.y0)
 			var D := Vector2(e.x1, e.y1) - A
@@ -388,13 +468,73 @@ func nearest_edge(x: float, y: float, maxd := 60.0) -> Dictionary:
 				best = {"e": e, "s": (i + t2) * step, "d": (X - q2).dot(r2), "dist": dist2, "i": roundi(i + t2)}
 	return best
 
+## H1: where a ramp leaves / joins a carriageway the two roads overlap: the nearest CENTRE LINE is then often the other
+## road's (a car in the right lane is closer to the ramp's centre than to the carriageway's). Among the expressway roads
+## on your level that you are inside, the one you are deepest inside (half width − distance from its centre) is yours.
+## Ordinary roads keep the plain nearest road (nothing changes in town).
+static func xway(e: Dictionary) -> bool:
+	return e.type == "carriage" or e.type == "ramp"
+
+func pick_xway(ne: Dictionary, x: float, y: float, h: float) -> Dictionary:
+	if ne.is_empty() or not xway(ne.e):
+		return ne
+	var X := Vector2(x, y)
+	var best := ne
+	var bm: float = float(ne.e.hw) - absf(float(ne.d))
+	for e in grid_e.get(_cell(x, y), []):
+		if is_same(e, ne.e) or not xway(e):
+			continue
+		var q := _nearest_on(e, X, float(e.hw) + 1.0)
+		if q.is_empty() or (not is_nan(h) and not level_ok(e, float(q.s), h)):
+			continue
+		var m: float = float(e.hw) - absf(float(q.d))
+		if m > bm + 0.05:
+			bm = m; best = q
+	return best
+
+## H1: nearest point of one edge (within maxd) — {e, s, d, dist, i} or {}
+func _nearest_on(e: Dictionary, X: Vector2, maxd: float) -> Dictionary:
+	var best := {}
+	var bd := maxd
+	if not e.bb.grow(bd).has_point(X):
+		return best
+	var pts: PackedVector2Array = e.pts
+	var step: float = e.len / e.n
+	var stride := 1 if e.n < 400 else 4
+	var i0 := 0
+	var i1: int = e.n
+	if stride > 1:   # long roads: coarse pass, then the best stretch at 1 m
+		var bi := -1; var bdc := INF
+		for i in range(0, e.n + 1, stride):
+			var dc := X.distance_squared_to(pts[i])
+			if dc < bdc:
+				bdc = dc; bi = i
+		if sqrt(bdc) > bd + stride * step:
+			return best
+		i0 = maxi(0, bi - stride - 1); i1 = mini(e.n, bi + stride + 1)
+	for i in range(i0, i1):
+		var A2: Vector2 = pts[i]
+		var D2: Vector2 = pts[i + 1] - A2
+		var t2 := clampf((X - A2).dot(D2) / maxf(D2.length_squared(), 1e-6), 0.0, 1.0)
+		var q2 := A2 + D2 * t2
+		var dist2 := X.distance_to(q2)
+		if dist2 < bd:
+			bd = dist2
+			var r2 := G.RT(atan2(D2.x, D2.y))
+			best = {"e": e, "s": (i + t2) * step, "d": (X - q2).dot(r2), "dist": dist2, "i": roundi(i + t2)}
+	return best
+
 ## v0.95 (owner photos 5 Dec): is p on the driving surface of a road other than `skip` (inside its length, `margin` m in
 ## from its edge) or on a roundabout's asphalt? Pavements and kerbs are never drawn there, and a kerb never stops you
 ## there (world.gd draw_road / drive.gd _kerbs use the same test, so what you see is what stops you).
-func on_carriage(p: Vector2, skip = null, margin := 0.05) -> bool:
+func on_carriage(p: Vector2, skip = null, margin := 0.05, h := NAN) -> bool:
 	for e in grid_e.get(_cell(p.x, p.y), []):
 		if skip != null and is_same(e, skip):
 			continue
+		if not is_nan(h) and (e.has("zs") or h > 3.0):   # H1: only roads on the same level
+			var ne2 := _nearest_on(e, p, float(e.hw))
+			if ne2.is_empty() or not level_ok(e, float(ne2.s), h):
+				continue
 		var hw: float = float(e.hw) - margin
 		if not e.bb.grow(hw).has_point(p):
 			continue
@@ -420,6 +560,8 @@ func on_carriage(p: Vector2, skip = null, margin := 0.05) -> bool:
 			if s > 0.3 and s < float(e.len) - 0.3 and p.distance_squared_to(A2 + D2 * t2) < hw2:
 				return true
 	for nd in grid_n.get(_cell(p.x, p.y), []):
+		if not is_nan(h) and h > 3.0:   # H1: every junction / roundabout is on the ground
+			break
 		if nd.kind == "ring":
 			var rr := Vector2(nd.x, nd.y).distance_to(p)
 			if rr < RING.Ro + 0.3:
@@ -439,7 +581,9 @@ func on_carriage(p: Vector2, skip = null, margin := 0.05) -> bool:
 	return false
 
 ## node the point is inside (junction box or roundabout disc incl. entry stubs), or {}
-func node_at(x: float, y: float) -> Dictionary:
+func node_at(x: float, y: float, h := NAN) -> Dictionary:
+	if not is_nan(h) and h > 3.0:   # H1: up on a bridge, never in a junction (they are all on the ground)
+		return {}
 	for n in (grid_n.get(_cell(x, y), []) if not grid_n.is_empty() else nodes):
 		if n.kind == "junction":
 			if absf(x - n.x) <= n.B and absf(y - n.y) <= n.B:

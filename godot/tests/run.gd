@@ -713,7 +713,7 @@ func t_real() -> void:
 	var kinds := {}
 	for e in net.edges:
 		kinds[e.type] = kinds.get(e.type, 0) + 1
-	ok(kinds.get("avenue3", 0) > 10 and kinds.get("avenue", 0) > 10 and kinds.get("city", 0) > 50 and kinds.get("freeway", 0) == 1, "road types (dual carriageways merged into avenues): %s" % kinds)
+	ok(kinds.get("avenue3", 0) > 10 and kinds.get("avenue", 0) > 10 and kinds.get("city", 0) > 50 and kinds.get("freeway", 0) == 0 and kinds.get("carriage", 0) == 14, "road types (dual carriageways merged into avenues; H1: the expressway = 14 carriageway pieces): %s" % kinds)
 	var lights := net.nodes.filter(func(n): return n.light).size()
 	var rings := net.nodes.filter(func(n): return n.kind == "ring").size()
 	var stops := 0
@@ -3000,21 +3000,22 @@ func t_m8() -> void:
 	go_home.call()
 	ok(res.size() == 1 and res[0][0] == "m12" and res[0][1] and st.time_now == "", "m12 passed with the lights on, time back to the player's %s" % [res[0][2] if res.size() else "-"])
 	d.rules.C.beam = 0; d.rules.C.night = false
-	# --- mission 13: the Desert Highway (truck to overtake), to the Desert turnaround and back
+	# --- mission 13 (H1): the expressway — Exit 3, turn round under the bridge, Exit 2, home
 	depart.call("m13")
-	ok(not tgt[0].is_empty() and str(tgt[0].e.name) == "Desert Highway", "m13 starts: GPS to the Desert Highway")
+	ok(not tgt[0].is_empty() and str(tgt[0].e.type) == "ramp", "m13 starts: GPS to Exit 3's ramp up from the roundabout under the bridge (%s)" % str(tgt[0].get("e", {}).get("name", "-")))
 	var t13 := Time.get_ticks_msec()
-	leg_run.call("m13", "out to the Desert turnaround", tgt[0], 2.2, 1500.0)
-	ok(str(st.watch.X.ov.state) != "wait", "m13: the slow truck appeared on the Desert Highway (%s)" % str(st.watch.X.ov.state))
+	leg_run.call("m13", "out to Exit 3, round under the bridge", tgt[0], 2.2, 1500.0)
+	ok(str(st.watch.X.ov.state) != "wait", "m13: the slow truck appeared on the expressway (%s)" % str(st.watch.X.ov.state))
+	leg_run.call("m13", "back to Exit 2", tgt[0], 2.2, 1500.0)
 	leg_run.call("m13", "home", tgt[0], 2.2, 1500.0)
 	go_home.call()
 	ok(res.size() == 1 and res[0][0] == "m13" and res[0][1], "m13 passed (%d ms) %s" % [Time.get_ticks_msec() - t13, res[0][2] if res.size() else "-"])
 	# overtaking it yourself: left, past, back right
-	var dh: Dictionary = _RNET.edges.filter(func(e): return str(e.name) == "Desert Highway")[0]
-	var dird := 1 if str(dh.n0.id) == "hw_ring" else -1
+	var dh: Dictionary = _RNET.edges.filter(func(e): return e.type == "carriage" and str(e.n0.id) == "x1_ms")[0]
+	var dird := 1
 	tf.reset_all(); d.sim.ready_to_drive()
 	st.start("m13"); st.phase = "go"
-	var s1 := 2000.0 if dird > 0 else float(dh.len) - 2000.0
+	var s1 := 500.0
 	lane[0] = Traffic.lane_off(dh, 0)
 	d.place(dh, s1, float(lane[0]), dird, 110.0); d.rules.clear_run()
 	RD[0] = dh; RD[1] = dird
@@ -3052,3 +3053,95 @@ func t_m8() -> void:
 	ok(res.size() == 1 and not res[0][1] and str(res[0][2][0]).contains("3 mistakes"), "m14: 3 mistakes (max 2) -> not passed (%s)" % [res[0][2][0] if res.size() else "-"])
 	d.traffic = null
 
+
+# ---------------------------------------------------------------- H1: the Jeddah–Makkah Expressway (bridges, ramps, U-turn)
+func _xw_place(id: String) -> Dictionary:
+	for p in _RNET.places:
+		if str(p.id) == id:
+			var e: Dictionary = _RNET.edges[int(p.road)]
+			return {"e": e, "s": float(p.at) if int(p.dir) > 0 else float(e.len) - float(p.at), "dir": int(p.dir)}
+	return {}
+
+func t_h1() -> void:
+	var d := _real()
+	var N := _RNET
+	var cw: Array = N.edges.filter(func(e): return e.type == "carriage")
+	var rp: Array = N.edges.filter(func(e): return e.type == "ramp")
+	ok(cw.size() == 14 and rp.size() == 12, "H1: the expressway = 14 one-way carriageway pieces + 12 ramps (%d, %d)" % [cw.size(), rp.size()])
+	ok(N.edges.filter(func(e): return str(e.name) == "Desert Highway").is_empty(), "H1: the made-up Desert Highway is gone")
+	var br: Array = cw.filter(func(e): return e.has("zs"))
+	ok(br.size() == 6 and br.all(func(e): return absf(float(e.zmax) - 8.0) < 0.01), "H1: 6 bridges (3 interchanges × 2 directions), decks 8 m up")
+	var b0: Dictionary = br[0]
+	ok(Net.z_at(b0, 0.0) == 0.0 and absf(Net.z_at(b0, b0.len / 2.0) - 8.0) < 0.01, "H1: a bridge starts on the ground and is 8 m up in the middle")
+	var sl := 0.0
+	for i in range(0, int(b0.n), 5):
+		sl = maxf(sl, absf(Net.slope_at(b0, float(b0.len) * i / b0.n)))
+	ok(sl < 0.065, "H1: the steepest part of a ramp up to a bridge is %.1f %% (gentle)" % [sl * 100.0])
+	# the roundabout under the first bridge: from the ground you find it, from the deck you don't
+	var rg: Dictionary = N.by_id["x1_ring"]
+	ok(not N.node_at(rg.x, rg.y + 5.0, 0.0).is_empty() and N.node_at(rg.x, rg.y + 5.0, 8.0).is_empty(), "H1: the roundabout under the bridge is found on the ground, not from the deck above it")
+	var up := N.nearest_edge(rg.x, rg.y - 11.5, 60.0, 8.0)
+	var dn := N.nearest_edge(rg.x, rg.y - 11.5, 60.0, 0.0)
+	ok(not up.is_empty() and up.e.type == "carriage" and (dn.is_empty() or dn.e.type != "carriage"), "H1: over the roundabout: on the deck = the expressway, on the ground = not the expressway (%s / %s)" % [up.get("e", {}).get("type", "-"), dn.get("e", {}).get("type", "-")])
+	ok(d.world.pillars > 20 and d.world.solids.filter(func(s): return s.get("low", false)).size() == d.world.pillars, "H1: %d bridge pillars (solids for the road below)" % d.world.pillars)
+	ok(N.edges.all(func(e): return not (e.type == "carriage" or e.type == "ramp") or int(e.oneway) == 1), "H1: every carriageway and ramp is one-way")
+	var gn: Array = G.data["map-real"].get("gantries", [])
+	ok(gn.size() == 18 and G.data["map-real"].get("cameras", []).size() >= 6, "H1: 18 overhead exit signs, %d speed cameras" % G.data["map-real"].get("cameras", []).size())
+	# GPS: taking an exit is "Exit k" (a right turn: signal right)
+	var st: Dictionary = _xw_place("xway")
+	var r := Route.new(N)
+	ok(r.go(st, _xw_place("exit2"), "t"), "H1: route from the expressway to Exit 2")
+	# drive it: on the expressway, off at Exit 2, under the bridge, the street
+	d.place(st.e, st.s, Traffic.lane_off(st.e, 0), st.dir, 90.0)
+	var res := pilot_to(d, _xw_place("exit2"), 900.0)
+	ok(res.ok and res.fines.is_empty() and res.mistakes.is_empty(), "H1: autopilot along the expressway, off at Exit 2 to its street: SAR 0 (%s %s %s %s)" % [res.get("why", ""), res.get("fines", []), res.get("mistakes", []), res.get("t", 0)])
+	# the U-turn under the bridge: from the expressway going east, back to Jeddah on the westbound side
+	var d2 := _real()
+	var bk: Dictionary = {"e": N.edges.filter(func(e): return e.type == "carriage" and str(e.n1.id) == "hw_ring")[0]}
+	bk.s = float(bk.e.len) - 300.0; bk.dir = 1
+	d2.place(st.e, st.s, Traffic.lane_off(st.e, 0), st.dir, 90.0)
+	var r2 := Route.new(N)
+	r2.go({"e": st.e, "dir": 1, "s": st.s}, bk, "t")
+	var via := r2.items.map(func(it): return str(it.get("n", {}).get("id", "")))
+	ok(via.has("x1_ring"), "H1: the GPS turns you round at Exit 1's roundabout under the bridge (%s)" % [via])
+	var res2 := pilot_to(d2, bk, 900.0)
+	ok(res2.ok and res2.fines.is_empty() and res2.mistakes.is_empty(), "H1: autopilot: exit, U-turn under the bridge, back up onto the expressway to Jeddah: SAR 0 (%s %s %s)" % [res2.get("why", ""), res2.get("fines", []), res2.get("mistakes", [])])
+	# barriers: steering into the side of the bridge stops you there — you stay up on the deck
+	var d3 := _real()
+	var brd: Dictionary = N.edges.filter(func(e): return e.type == "carriage" and str(e.n0.id) == "x2_ds")[0]
+	d3.place(brd, 520.0, Traffic.lane_off(brd, 0), 1, 60.0)
+	var acc: Array = []
+	d3.accident.connect(func(w): acc.append(w))
+	run_r(d3, 4.0, 0.3, 0.0, 0.8)
+	ok(acc.has("You hit the crash barrier") and d3.hz > 7.5, "H1: steering into the bridge's side = the crash barrier stops you, still on the deck (%s, %.1f m up)" % [acc, d3.hz])
+	# levels: a car on the roundabout under the bridge is not in your way up on the deck (no crash)
+	var d4 := _real()
+	var tf4 := Traffic.new(N, d4.world, d4, "normal"); tf4.on = false; d4.traffic = tf4
+	d4.place(brd, 520.0, Traffic.lane_off(brd, 0), 1, 50.0)
+	var rg2: Dictionary = N.by_id["x2_ring"]
+	var under := Vector2(d4.sim.x, d4.sim.y)
+	var ring_arm: Dictionary = rg2.edges[0]
+	var c4 := tf4.put(ring_arm, 3.0, N.edge_end(ring_arm, rg2).away, 0, 0.0)
+	c4.x = under.x + 6.0; c4.y = under.y; c4.z = 0.0; c4.a = d4.sim.a
+	var crashes := [0]
+	d4.crashed.connect(func(k): crashes[0] += 1)
+	run_r(d4, 1.0, 0.0, 0.0, 0.0)
+	ok(crashes[0] == 0 and d4.hz > 7.0, "H1: a car on the road under the bridge is no crash for you up on the deck")
+	# traffic on the expressway: cars take exits (over to the right lane first) and nobody gets stuck on a carriageway
+	var d5 := _real()
+	var tf5 := Traffic.new(N, d5.world, d5, "normal"); d5.traffic = tf5
+	var xr: Dictionary = N.edges.filter(func(e): return e.type == "ramp" and str(e.n0.id) == "x1_ds")[0]
+	d5.place(xr, 120.0, 0.0, 1, 0.0)   # (watching from Exit 1's ramp, just past the fork)
+	var exits := {}
+	var wrong_lane_exit := 0
+	for i in 1800:
+		tf5.update(0.1)
+		for c in tf5.cars:
+			if not c.active:
+				continue
+			if c.mode == "edge" and c.e.type == "ramp" and str(c.e.def.get("ramp", "")) == "exit":
+				exits[c.id] = true
+			if c.mode == "node" and c.nx.get("turn", "") == "R" and str(c.nx.to.def.get("ramp", "")) == "exit" and float(c.nx.get("kin", 0.0)) > 0.5:
+				wrong_lane_exit += 1
+	ok(exits.size() >= 1, "H1: traffic takes the exits (%d cars left the expressway at an exit)" % exits.size())
+	ok(wrong_lane_exit == 0, "H1: nobody takes an exit from a left lane (cuts across at the fork): %d" % wrong_lane_exit)

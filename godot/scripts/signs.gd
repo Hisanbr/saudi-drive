@@ -39,7 +39,7 @@ func place_all(net: Net) -> void:
 			elif ctl == "none":
 				_put("p_yield", sp, E.hIn)
 	for e in net.edges:
-		if e.oneway != 0:
+		if e.oneway != 0 and not (e.n1 if e.oneway > 0 else e.n0).def.get("fork", false):   # H1: not where a ramp merges
 			var n: Dictionary = e.n1 if e.oneway > 0 else e.n0
 			var E2 := net.edge_end(e, n)
 			var f2 := G.F(E2.hIn); var r2 := G.RT(E2.hIn)
@@ -88,16 +88,20 @@ func place_all(net: Net) -> void:
 				if int(w.dir) == dir:
 					_put_e(net, e, "t_works", w.s0 - dir * 40.0, dir)
 
-func _put(key: String, p: Vector2, face: float) -> void:
+func _put(key: String, p: Vector2, face: float, z := 0.0) -> void:
 	cell_of(key)
-	list.append({"key": key, "x": p.x, "y": p.y, "face": face})
+	list.append({"key": key, "x": p.x, "y": p.y, "face": face, "z": z})
 
 func _put_e(net: Net, e: Dictionary, key: String, s: float, dir: int) -> void:
 	s = clampf(s, 1.0, float(e.len) - 1.0)
 	var p := Net.at(e, s)
 	var h: float = Net.hd_dir(e, s, dir)
 	var o: float = float(e.hw) + (1.6 if Net.urban(e.type) else 2.4)
-	_put(key, p + G.RT(h) * o, h)
+	# H1: on a bridge / ramp the sign stands on the deck, just inside the crash barrier
+	var z := Net.z_at(e, s)
+	if z > 0.5:
+		o = float(e.hw) - 0.2
+	_put(key, p + G.RT(h) * o, h, z)
 
 ## add every sign (plate + pole) into the world's mesh builders: plates use the atlas, poles are grey paint
 var back_mb: World.MB
@@ -107,7 +111,8 @@ func build_meshes(plates: World.MB, poles: World.MB) -> void:
 		var p := Vector2(sg.x, sg.y)
 		var f := G.F(sg.face); var r := G.RT(sg.face)
 		var w := 0.45
-		var h0 := 1.9
+		var z0 := float(sg.get("z", 0.0))
+		var h0 := 1.9 + z0
 		var h1 := h0 + 0.9
 		# the plate faces the drivers coming along `face`: its front looks back at them
 		var a := p - r * w; var b := p + r * w
@@ -116,7 +121,7 @@ func build_meshes(plates: World.MB, poles: World.MB) -> void:
 		var pw := 0.05
 		var q0 := p + f * 0.05
 		for pr in [[q0 - r * pw, q0 + r * pw], [q0 + r * pw + f * 0.1, q0 - r * pw + f * 0.1]]:
-			poles.vquad(pr[0], pr[1], 0.0, h0 + 0.1, Color(0.55, 0.57, 0.6))
+			poles.vquad(pr[0], pr[1], z0, h0 + 0.1, Color(0.55, 0.57, 0.6))
 		back_mb.vquad_uv(p + f * 0.03 + r * w, p + f * 0.03 - r * w, h0, h1, uv, f)   # back of the plate: same shape, dim grey (back_mat)
 
 var back_mat: StandardMaterial3D

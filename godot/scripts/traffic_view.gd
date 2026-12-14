@@ -91,7 +91,11 @@ func update(delta: float) -> void:
 			views[c.id] = vw
 		var root: Node3D = vw.root
 		root.visible = true
-		root.position = G.v3(c.x, c.y)
+		root.position = G.v3(c.x, c.y, float(c.z))
+		# H1: nose up / down on a ramp (eased like the heading)
+		var pt := atan(Net.slope_at(c.e, c.s) * c.dir) if c.mode == "edge" else 0.0
+		vw.pt = lerpf(float(vw.get("pt", pt)), pt, 1.0 - exp(-6.0 * delta))
+		root.rotation.x = float(vw.pt)
 		# M3 (owner: "traffic cars turn laggy / steppy"): the logic's heading is the heading of the path piece the car is
 		# on (1.5 m pieces through a junction, map polyline pieces on curved roads) = small jumps every piece. The picture
 		# eases towards it (~70 ms); a big jump (new spawn) snaps.

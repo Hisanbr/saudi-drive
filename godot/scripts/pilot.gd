@@ -64,7 +64,7 @@ func build(start_s: float) -> void:
 			var nd: Dictionary = nxt.n
 			if nd.kind == "junction":
 				var t := G.wrapA(net.edge_end(nxt.to, nd).hIn + PI - net.edge_end(e, nd).hIn)
-				turn = "U" if absf(t) > 2.6 else ("R" if t > 0.6 else ("L" if t < -0.6 else "S"))
+				turn = Net.turn_k(t, nxt.to)
 			else:
 				turn = "ring"
 		var lim_cap := func(s: float) -> float:

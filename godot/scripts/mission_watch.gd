@@ -488,7 +488,7 @@ func _merge(dt: float) -> void:
 	var W2: Dictionary = W.get("merge", {})
 	var NP: Dictionary = d.rules.NP
 	var o := _on_road()
-	var fast: bool = not o.is_empty() and str(o.e.type) in ["highway", "freeway"]
+	var fast: bool = not o.is_empty() and (str(o.e.type) == "highway" or Net.fwy(str(o.e.type)))
 	# the set piece: a slow truck in the right lane, faster cars coming up behind in the left lane (once, on the way out)
 	var T: Dictionary = W2.get("truck", {})
 	if fast and str(o.e.type) == "highway" and not has("overtake") and not bool(mg.truck) and st.phase == "go" and d.traffic != null and int(o.e.lanes) >= 2 \
@@ -533,7 +533,7 @@ func _overtake(dt: float) -> void:
 	var W2: Dictionary = W.get("overtake", {})
 	if str(ov.state) == "wait":
 		var o := _on_road()
-		if o.is_empty() or str(o.e.type) != "freeway" or st.phase != "go" or d.traffic == null:
+		if o.is_empty() or not Net.fwy(str(o.e.type)) or st.phase != "go" or d.traffic == null:
 			return
 		if float(o.done) < float(W2.get("minS", 1500)) or float(o.left) < float(W2.get("minLeft", 3000)):
 			return
@@ -668,7 +668,7 @@ func _lights(dt: float) -> void:
 		lt.bad = true
 		if st.time_now == "sunset":   # (at night the rules give "lightsoff" themselves)
 			d.rules.mistake("lightsoff", {"once": "mlo", "en": "No headlights at dusk"})
-	if st.time_now == "night" and kmh > 40.0 and str(d.rules.NP.get("e", {}).get("type", "")) in ["highway", "freeway", "rural"]:
+	if st.time_now == "night" and kmh > 40.0 and str(d.rules.NP.get("e", {}).get("type", "")) in ["highway", "freeway", "rural", "carriage", "ramp"]:
 		lt.dark = float(lt.dark) + dt
 		if beam == 2:
 			lt.hb = float(lt.hb) + dt

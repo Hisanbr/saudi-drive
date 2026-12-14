@@ -65,6 +65,25 @@ class MB:
 		var U := [Vector2(uv.position.x, uv.end.y), Vector2(uv.end.x, uv.end.y), Vector2(uv.end.x, uv.position.y), uv.position]
 		for i in [0, 1, 2, 0, 2, 3]:
 			m[0].append(P[i]); m[1].append(U[i]); m[2].append(Color.WHITE); m[3].append(n)
+	## H1: a face with its own height at each corner (bridge decks, ramps); n = its normal
+	func quad_h(a: Vector2, b: Vector2, c: Vector2, d: Vector2, ha: float, hb: float, hc: float, hd: float, col := Color.WHITE) -> void:
+		if off: return
+		var m := _cell(a.x, a.y)
+		var P: Array[Vector3] = [Vector3(a.x, ha, -a.y), Vector3(b.x, hb, -b.y), Vector3(c.x, hc, -c.y), Vector3(d.x, hd, -d.y)]
+		var n: Vector3 = (P[1] - P[0]).cross(P[2] - P[0]).normalized()
+		var I := [0, 1, 2, 0, 2, 3]
+		if n.y < 0.0:
+			n = -n; I = [0, 3, 2, 0, 2, 1]
+		for i in I:
+			m[0].append(P[i]); m[1].append(Vector2(P[i].x, P[i].z)); m[2].append(col); m[3].append(n)
+	## H1: a vertical-ish face a -> b, bottom heights a0 / b0, top heights a1 / b1 (bridge sides, barriers)
+	func wall_h(a: Vector2, b: Vector2, a0: float, b0: float, a1: float, b1: float, col := Color.WHITE) -> void:
+		if off: return
+		var m := _cell(a.x, a.y)
+		var n := Vector3(b.y - a.y, 0, b.x - a.x).normalized()
+		var P := [Vector3(a.x, a0, -a.y), Vector3(b.x, b0, -b.y), Vector3(b.x, b1, -b.y), Vector3(a.x, a1, -a.y)]
+		for i in [0, 1, 2, 0, 2, 3]:
+			m[0].append(P[i]); m[1].append(Vector2(P[i].x + P[i].z, P[i].y)); m[2].append(col); m[3].append(n)
 	func tri(a: Vector2, b: Vector2, c: Vector2, h: float, col := Color.WHITE) -> void:
 		if off: return
 		var m := _cell(a.x, a.y)
@@ -194,6 +213,9 @@ func ribbon(mb: MB, p0: Vector2, p1: Vector2, a: float, l: float, r: float, h: f
 func ribbon_e(mb: MB, e: Dictionary, s0: float, s1: float, l: float, r: float, h: float, col := Color.WHITE, dash := []) -> void:
 	if s1 - s0 < 0.01:
 		return
+	if e.has("zs"):   # H1: a road with a height profile (bridge, ramp up): every piece follows the deck
+		_ribbon_z(mb, e, s0, s1, l, r, h, col, dash)
+		return
 	if e.straight:
 		ribbon(mb, Net.at(e, s0), Net.at(e, s1), e.a, l, r, h, col, dash)
 		return
@@ -215,6 +237,27 @@ func ribbon_e(mb: MB, e: Dictionary, s0: float, s1: float, l: float, r: float, h
 			mb.quad(V.call(s, l), V.call(s, r), V.call(m, r), V.call(m, l), h, col)
 			mb.quad(V.call(m, l), V.call(m, r), V.call(se, r), V.call(se, l), h, col)
 			s += float(dash[0])
+
+## H1: ribbon on a road with a height profile: pieces ≤ 8 m (5 m where it climbs), each corner at its own height
+func _ribbon_z(mb: MB, e: Dictionary, s0: float, s1: float, l: float, r: float, h: float, col: Color, dash: Array) -> void:
+	var V := func(s: float, o: float) -> Vector2: return Net.at(e, s, o)
+	var Z := func(s: float) -> float: return Net.z_at(e, s) + h
+	var pieces: Array = []
+	if dash.is_empty():
+		var s := s0
+		while s < s1 - 0.01:
+			var stp := 8.0 if absf(Net.slope_at(e, s)) < 0.005 and e.straight else 5.0
+			var se := minf(s + stp, s1)
+			pieces.append([s, se]); s = se
+	else:
+		var s2 := s0
+		while s2 < s1:
+			pieces.append([s2, minf(s2 + float(dash[1]), s1)])
+			s2 += float(dash[0])
+	for pc in pieces:
+		var a: float = pc[0]; var b: float = pc[1]
+		var za: float = Z.call(a); var zb: float = Z.call(b)
+		mb.quad_h(V.call(a, l), V.call(a, r), V.call(b, r), V.call(b, l), za, za, zb, zb, col)
 
 ## red-white kerb along edge e (1 m blocks), vertical face towards the road
 func kerb_e(mb: MB, e: Dictionary, s0: float, s1: float, l: float, r: float, h: float, face_l: bool) -> void:
@@ -440,9 +483,13 @@ func build_stage(n: Net, quality_tex: String, st: int) -> void:
 			if mall:
 				mall.build_meshes()
 			_desert()
+			_xway_furniture()
 			_B = {}
 
 func draw_road(B: Dictionary, e: Dictionary) -> void:
+	if e.type == "carriage" or e.type == "ramp":
+		_draw_xway(B, e)
+		return
 	var typ: String = e.type
 	var hw: float = e.hw
 	var med: float = e.med
@@ -502,6 +549,187 @@ func draw_road(B: Dictionary, e: Dictionary) -> void:
 				else:
 					ribbon_e(B.walk, e, rr[0], rr[1], -hw - W, -hw - 0.25, 0.15)
 					kerb_e(B.paint, e, rr[0], rr[1], -hw - 0.25, -hw, 0.16, false)
+
+# ---------------------------------------------------------------- H1: the expressway (carriageways, ramps, bridges)
+const CONCRETE := Color(0.78, 0.76, 0.72)
+const CONCRETE_D := Color(0.6, 0.58, 0.55)
+var pillars := 0
+## parts [s0, s1] of e where the strip at offsets l..r is clear of every other road on its level (where a ramp leaves or
+## joins a carriageway, the ramp's paint and barriers stop: the other road's asphalt goes on)
+func _clear_runs(e: Dictionary, offs: Array, STEP := 3.0) -> Array:
+	var L: float = e.len
+	var out := []
+	var start := -1.0
+	var s := 0.0
+	while true:
+		var sc := minf(s, L)
+		var z := Net.z_at(e, sc)
+		var clear := true
+		for o in offs:
+			if net.on_carriage(Net.at(e, sc, float(o)), e, 0.05, z):
+				clear = false; break
+		if clear and start < 0.0:
+			start = maxf(sc - STEP * 0.5, 0.0) if sc > 0.0 else 0.0
+		elif not clear and start >= 0.0:
+			out.append([start, maxf(start, sc - STEP * 0.5)]); start = -1.0
+		if sc >= L:
+			break
+		s += STEP
+	if start >= 0.0:
+		out.append([start, L])
+	return out.filter(func(r): return r[1] - r[0] > 0.5)
+
+func _draw_xway(B: Dictionary, e: Dictionary) -> void:
+	var hw: float = e.hw
+	var L: float = e.len
+	var half: float = Net.LANE * float(e.lanes) / 2.0   # lanes are centred on the centre line
+	var ramp: bool = e.type == "ramp"
+	# asphalt: a ramp lies a little above the carriageway it leaves (no flicker where they overlap at the fork)
+	ribbon_e(B.asphalt, e, 0.0, L, -hw, hw, 0.035 if ramp else 0.02)
+	var paint := func(l: float, r: float, col: Color, dash := []) -> void:
+		for rr in _clear_runs(e, [(l + r) / 2.0]):
+			ribbon_e(B.paint, e, rr[0], rr[1], l, r, 0.045, col, dash)
+	for k in range(1, int(e.lanes)):   # lane lines
+		var u: float = -half + k * Net.LANE
+		paint.call(u - 0.08, u + 0.08, WHITE, [9, 4])
+	paint.call(half + 0.05, half + 0.25, WHITE)        # right edge: solid white
+	paint.call(-half - 0.25, -half - 0.05, YELLOW)     # left edge: solid yellow (Saudi)
+	# crash barriers (concrete, 0.85 m) on both sides, open where another road joins on this level
+	for sd in [-1.0, 1.0]:
+		var o: float = sd * (hw - 0.05)
+		for rr in _clear_runs(e, [o, sd * (hw - 1.0)]):
+			_barrier(B.paint, e, rr[0], rr[1], o, sd)
+	if e.has("zs"):
+		_bridge(B, e)
+
+## concrete barrier along e from s0 to s1 at offset o (sd = which side: its face looks into the road)
+func _barrier(mb: MB, e: Dictionary, s0: float, s1: float, o: float, sd: float) -> void:
+	var s := s0
+	while s < s1 - 0.01:
+		var se := minf(s + (5.0 if e.has("zs") or not e.straight else 12.0), s1)
+		var za := Net.z_at(e, s); var zb := Net.z_at(e, se)
+		var ai := Net.at(e, s, o - sd * 0.45); var bi := Net.at(e, se, o - sd * 0.45)
+		var ao := Net.at(e, s, o); var bo := Net.at(e, se, o)
+		mb.wall_h(ai, bi, za, zb, za + 0.85, zb + 0.85, CONCRETE)               # face towards the road
+		mb.quad_h(ai, bi, bo, ao, za + 0.85, zb + 0.85, zb + 0.85, za + 0.85, CONCRETE)   # top
+		mb.wall_h(ao, bo, za, zb, za + 0.85, zb + 0.85, CONCRETE_D)              # back
+		s = se
+
+## the bridge under a raised road: side faces (a retaining wall down to the ground where it is low, a deck edge where it
+## is high), the deck's underside, pillars (solids: you can hit them from the road below)
+func _bridge(B: Dictionary, e: Dictionary) -> void:
+	var hw: float = e.hw
+	var L: float = e.len
+	var s := 0.0
+	var next_pillar := 16.0
+	while s < L - 0.01:
+		var se := minf(s + 5.0, L)
+		var za := Net.z_at(e, s); var zb := Net.z_at(e, se)
+		if za > 0.05 or zb > 0.05:
+			var deep := za > 3.0 and zb > 3.0
+			for sd in [-1.0, 1.0]:
+				var a := Net.at(e, s, sd * hw); var b := Net.at(e, se, sd * hw)
+				var ba := maxf(0.0, za - 1.4) if deep else -0.2
+				var bb := maxf(0.0, zb - 1.4) if deep else -0.2
+				B.paint.wall_h(a, b, ba, bb, za + 0.02, zb + 0.02, CONCRETE if sd > 0 else CONCRETE_D)
+			if deep:
+				B.paint.quad_h(Net.at(e, s, -hw), Net.at(e, s, hw), Net.at(e, se, hw), Net.at(e, se, -hw), za - 1.4, za - 1.4, zb - 1.4, zb - 1.4, CONCRETE_D)
+		if s >= next_pillar:
+			var zp := Net.z_at(e, s)
+			if zp > 4.0:
+				for o in [-hw + 2.0, 0.0, hw - 2.0]:
+					var c := Net.at(e, s, o)
+					if net.on_carriage(c, null, -2.0, 0.0) or _near_ring(c, 4.0):
+						continue   # never on a road below (the roundabout under the bridge)
+					var f := G.F(Net.hd(e, s)); var r := G.RT(Net.hd(e, s))
+					var q := [c - r * 0.8 - f * 0.6, c + r * 0.8 - f * 0.6, c + r * 0.8 + f * 0.6, c - r * 0.8 + f * 0.6]
+					for k in 4:
+						B.paint.vquad(q[k], q[(k + 1) % 4], 0.0, zp - 1.4, CONCRETE if k % 2 == 0 else CONCRETE_D)
+					solids.append({"x": c.x, "y": c.y, "r": 0.9, "pal": true, "low": true, "what": "You hit a bridge pillar"})
+					pillars += 1
+			next_pillar += 30.0
+		s = se
+
+## H1: overhead exit signs (green, like the real road: "EXIT 2 · Camel market road · 1 km" over the right lanes, the
+## city straight on over the left lanes) and Saher speed cameras at the roadside
+const SIGN_GREEN := Color(0.05, 0.42, 0.2)
+const STEEL := Color(0.52, 0.55, 0.58)
+var gantry_n := 0
+func _xway_furniture() -> void:
+	if net.gantries.is_empty() and net.cameras.is_empty():
+		return
+	var root := Node3D.new(); root.name = "Xway"; add_child(root)
+	var mb := MB.new(); mb.colored = true
+	var arb: Font = null
+	if ResourceLoader.exists("res://fonts/NotoSansArabic-Bold.woff2"):
+		var fv := FontVariation.new(); fv.base_font = load("res://fonts/NotoSansArabic-Bold.woff2"); fv.fallbacks = [ThemeDB.fallback_font]
+		arb = fv
+	var box := func(c: Vector2, f: Vector2, r: Vector2, wl: float, wf: float, h0: float, h1: float, col: Color) -> void:
+		var q := [c - r * wl - f * wf, c + r * wl - f * wf, c + r * wl + f * wf, c - r * wl + f * wf]
+		for k in 4:
+			mb.vquad(q[k], q[(k + 1) % 4], h0, h1, col)
+		mb.quad(q[0], q[1], q[2], q[3], h1, col)
+	var label := func(txt: String, pos: Vector3, yaw: float, size: int) -> void:
+		var l := Label3D.new(); l.text = txt; l.font_size = size; l.pixel_size = 0.01
+		if arb:
+			l.font = arb
+		l.modulate = Color(0.97, 0.97, 0.95); l.outline_size = 0; l.shaded = false; l.double_sided = false
+		l.position = pos; l.rotation.y = yaw; l.visibility_range_end = 520.0
+		root.add_child(l)
+	for g in net.gantries:
+		var e: Dictionary = net.edges[int(g.road)]
+		var s: float = float(g.at)
+		var hd := Net.hd(e, s)
+		var f := G.F(hd); var r := G.RT(hd)
+		var c := Net.at(e, s)
+		var z := Net.z_at(e, s)
+		var hw: float = e.hw
+		for sd in [-1.0, 1.0]:   # two posts just outside the barriers
+			box.call(c + r * sd * (hw + 0.7), f, r, 0.22, 0.22, z, z + 7.4, STEEL)
+		for hb in [6.75, 7.25]:   # the beam across (two tubes)
+			var a0 := c - r * (hw + 0.7); var a1 := c + r * (hw + 0.7)
+			mb.vquad(a0 - f * 0.12, a1 - f * 0.12, z + hb - 0.12, z + hb + 0.12, STEEL)
+			mb.vquad(a1 + f * 0.12, a0 + f * 0.12, z + hb - 0.12, z + hb + 0.12, STEEL)
+		var face := -f * 0.2   # plates hang on the side the drivers come from
+		var toward_makkah := hd > 0.0 and hd < PI   # heading east
+		var city_en := "Makkah" if toward_makkah else "Jeddah"
+		var city_ar := "مكة" if toward_makkah else "جدة"
+		var yaw := -hd
+		var gore: bool = str(g.get("dist", "")) == ""
+		# the exit plate over the right-hand lanes
+		var pr := c + r * (3.75 if not gore else 6.3) + face
+		var wr := 3.6 if not gore else 2.6
+		mb.vquad(pr - r * wr, pr + r * wr, z + 4.4, z + 6.95, SIGN_GREEN)
+		mb.vquad(pr + r * wr + f * 0.04, pr - r * wr + f * 0.04, z + 4.4, z + 6.95, Color(0.4, 0.42, 0.44))
+		var ptx := G.v3(pr.x - f.x * 0.04, pr.y - f.y * 0.04, z + 5.68)
+		if gore:
+			label.call("EXIT %d ↗\n%s\nمخرج %d" % [int(g.k), str(g.en), int(g.k)], ptx, yaw, 58)
+		else:
+			label.call("EXIT %d  ·  %s\n%s  ·  مخرج %d\n%s" % [int(g.k), str(g.dist), str(g.ar), int(g.k), str(g.en)], ptx, yaw, 52)
+		# the straight-on plate over the left lanes
+		var pl := c - r * (3.75 if not gore else 2.6) + face
+		var wl := 3.4 if not gore else 4.6
+		mb.vquad(pl - r * wl, pl + r * wl, z + 4.7, z + 6.95, SIGN_GREEN)
+		mb.vquad(pl + r * wl + f * 0.04, pl - r * wl + f * 0.04, z + 4.7, z + 6.95, Color(0.4, 0.42, 0.44))
+		label.call("%s  ↑\n%s" % [city_en, city_ar], G.v3(pl.x - f.x * 0.04, pl.y - f.y * 0.04, z + 5.85), yaw, 70)
+		gantry_n += 1
+	for cm in net.cameras:   # Saher: a grey box with a dark lens on a pole at the right-hand roadside
+		var e2: Dictionary = net.edges[int(cm.road)]
+		var s2: float = float(cm.at)
+		var h2 := Net.hd(e2, s2)
+		var f2 := G.F(h2); var r2 := G.RT(h2)
+		var z2 := Net.z_at(e2, s2)
+		var pc := Net.at(e2, s2, float(e2.hw) + 1.6)
+		box.call(pc, f2, r2, 0.09, 0.09, z2, z2 + 5.2, STEEL)
+		box.call(pc - r2 * 0.4, f2, r2, 0.42, 0.32, z2 + 5.0, z2 + 5.75, Color(0.88, 0.88, 0.86))
+		mb.vquad(pc - r2 * 0.65 - f2 * 0.33, pc - r2 * 0.25 - f2 * 0.33, z2 + 5.15, z2 + 5.55, Color(0.08, 0.09, 0.1))
+	mb.build(root, mats.paint, 900.0, stats)
+
+func _near_ring(p: Vector2, pad: float) -> bool:
+	for nd in net.grid_n.get(Net._cell(p.x, p.y), []):
+		if nd.kind == "ring" and Vector2(nd.x, nd.y).distance_to(p) < Net.RING.Ro + Net.RING.ST + pad:
+			return true
+	return false
 
 ## parts [s0, s1] of edge e where its pavement on side sd (+1 right, -1 left) is clear of every other road
 func _walk_runs(e: Dictionary, sd: float, W: float) -> Array:

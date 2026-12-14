@@ -77,8 +77,8 @@
   "overtake": {
    "kmh": 80,
    "ahead": 170,
-   "minS": 1500,
-   "minLeft": 3000,
+   "minS": 300,
+   "minLeft": 1200,
    "backSecs": 30
   },
   "brake": {
@@ -664,7 +664,7 @@
    "id": "m13",
    "act": 3,
    "n": 13,
-   "title": "Desert Highway",
+   "title": "The Expressway",
    "reward": 220,
    "failMistakes": [
     "keepright",
@@ -677,16 +677,24 @@
     "overtake"
    ],
    "traffic": true,
-   "skill": "Overtaking on the left, keep right, 120–140 zones",
-   "brief": "The long one: the Desert Highway to the Desert turnaround, 12 km into the sand, and back.\n\nThe limit steps up 100 → 120 → 140 → no limit, and down again one step at a time: watch every sign. KEEP RIGHT unless you are overtaking. To overtake: mirror, signal left, wait for a 2-second gap behind, pass on the LEFT, then signal right and come back to the right lane. NEVER pass on the right.\n\nTo pass: no fine, no cut-ins, back to the right lane after every overtake.",
+   "skill": "Exits and ramps, turning round under the bridge, overtaking on the left",
+   "brief": "Out on the Jeddah–Makkah Expressway, built like the real one: two separate carriageways, exits on the right, bridges.\n\n1. Drive to EXIT 3. The green signs over the road count it down: 1 km, 500 m. Move to the RIGHT lane early, signal right, and take the ramp slowly (60).\n2. The ramp runs down to a roundabout UNDER the bridge. Go round it and take the ramp up on the other side: you are back on the expressway, now heading for Jeddah. That is how you turn round on an expressway.\n3. Take EXIT 2 to the Camel market road.\n\nThen drive home. KEEP RIGHT unless you are overtaking. Overtake on the LEFT only, then come back to the right lane.\n\nTo pass: no fine, no cut-ins, back to the right lane after every overtake.",
    "legs": [
     {
      "to": "road",
-     "from": "hw_ring",
-     "to_node": "hw_end",
-     "at": 11600,
+     "from": "x3_ring",
+     "to_node": "x3_mn",
+     "at": 120,
      "pass": true,
-     "label": "Desert turnaround"
+     "label": "Exit 3 · turn round under the bridge"
+    },
+    {
+     "to": "road",
+     "from": "x2_ring",
+     "to_node": "x2_st",
+     "at": 300,
+     "pass": true,
+     "label": "Exit 2 · Camel market road"
     },
     {
      "to": "bay"

@@ -128,8 +128,10 @@ func next_step(i: int, s: float) -> Dictionary:
 	if nd.kind == "ring":
 		return {"kind": "ring", "exit": ring_exit(nd, e, to), "dist": left, "name": name}
 	var t := G.wrapA(net.edge_end(to, nd).hIn + PI - net.edge_end(e, nd).hIn)
-	var k := "U" if absf(t) > 2.6 else ("R" if t > 0.6 else ("L" if t < -0.6 else "S"))
-	return {"kind": k, "dist": left, "name": name}
+	var k := Net.turn_k(t, to)
+	# H1: an exit ramp: the GPS names the exit ("Exit 2 · Rest area")
+	var ex := str(to.get("def", {}).get("exit", "")) if str(to.get("def", {}).get("ramp", "")) == "exit" else ""
+	return {"kind": k, "dist": left, "name": name, "exit": ex}
 
 ## roundabout exit number (counted the way you drive round: anticlockwise)
 func ring_exit(nd: Dictionary, from: Dictionary, to: Dictionary) -> int:

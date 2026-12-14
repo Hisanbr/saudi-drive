@@ -1216,7 +1216,149 @@
    "y": 117.8,
    "kind": "ring",
    "cars": 2,
-   "name": "Desert turnaround"
+   "name": "Expressway turnaround"
+  },
+  {
+   "id": "x1_ds",
+   "x": 6357.7,
+   "y": 106.3,
+   "kind": "junction",
+   "fork": true
+  },
+  {
+   "id": "x1_ms",
+   "x": 7397.7,
+   "y": 106.3,
+   "kind": "junction",
+   "fork": true,
+   "ctl": {
+    "266": "none"
+   }
+  },
+  {
+   "id": "x1_dn",
+   "x": 7397.7,
+   "y": 129.3,
+   "kind": "junction",
+   "fork": true
+  },
+  {
+   "id": "x1_mn",
+   "x": 6357.7,
+   "y": 129.3,
+   "kind": "junction",
+   "fork": true,
+   "ctl": {
+    "268": "none"
+   }
+  },
+  {
+   "id": "x1_ring",
+   "x": 6877.7,
+   "y": 117.8,
+   "kind": "ring",
+   "cars": 1,
+   "name": "Exit 1 roundabout"
+  },
+  {
+   "id": "x2_ds",
+   "x": 9857.7,
+   "y": 106.3,
+   "kind": "junction",
+   "fork": true
+  },
+  {
+   "id": "x2_ms",
+   "x": 10897.7,
+   "y": 106.3,
+   "kind": "junction",
+   "fork": true,
+   "ctl": {
+    "271": "none"
+   }
+  },
+  {
+   "id": "x2_dn",
+   "x": 10897.7,
+   "y": 129.3,
+   "kind": "junction",
+   "fork": true
+  },
+  {
+   "id": "x2_mn",
+   "x": 9857.7,
+   "y": 129.3,
+   "kind": "junction",
+   "fork": true,
+   "ctl": {
+    "273": "none"
+   }
+  },
+  {
+   "id": "x2_ring",
+   "x": 10377.7,
+   "y": 117.8,
+   "kind": "ring",
+   "cars": 1,
+   "name": "Exit 2 roundabout"
+  },
+  {
+   "id": "x3_ds",
+   "x": 12857.7,
+   "y": 106.3,
+   "kind": "junction",
+   "fork": true
+  },
+  {
+   "id": "x3_ms",
+   "x": 13897.7,
+   "y": 106.3,
+   "kind": "junction",
+   "fork": true,
+   "ctl": {
+    "276": "none"
+   }
+  },
+  {
+   "id": "x3_dn",
+   "x": 13897.7,
+   "y": 129.3,
+   "kind": "junction",
+   "fork": true
+  },
+  {
+   "id": "x3_mn",
+   "x": 12857.7,
+   "y": 129.3,
+   "kind": "junction",
+   "fork": true,
+   "ctl": {
+    "278": "none"
+   }
+  },
+  {
+   "id": "x3_ring",
+   "x": 13377.7,
+   "y": 117.8,
+   "kind": "ring",
+   "cars": 1,
+   "name": "Exit 3 roundabout"
+  },
+  {
+   "id": "x1_st",
+   "x": 6877.7,
+   "y": -402.2,
+   "kind": "ring",
+   "cars": 1,
+   "name": "Rest area turnaround"
+  },
+  {
+   "id": "x2_st",
+   "x": 10377.7,
+   "y": 637.8,
+   "kind": "ring",
+   "cars": 1,
+   "name": "Camel market road turnaround"
   },
   {
    "id": "pal_gate",
@@ -1225,7 +1367,7 @@
    "kind": "junction",
    "name": "Qasr Hisan al-Mamu gate junction",
    "ctl": {
-    "253": "stop"
+    "280": "stop"
    }
   },
   {
@@ -1254,7 +1396,7 @@
    "y": -202.2,
    "kind": "junction",
    "ctl": {
-    "259": "stop"
+    "286": "stop"
    }
   },
   {
@@ -4336,117 +4478,749 @@
   },
   {
    "from": "hw_ring",
-   "to": "hw_end",
-   "type": "freeway",
-   "name": "Desert Highway",
-   "ar": "الطريق الصحراوي",
-   "limit": 100,
+   "to": "x1_ds",
+   "type": "carriage",
+   "name": "Jeddah–Makkah Expressway",
+   "ar": "طريق جدة مكة السريع",
+   "limit": 120,
+   "oneway": 1,
+   "center": "none",
+   "via": [
+    [
+     3917.7,
+     93.8
+    ],
+    [
+     4047.7,
+     106.3
+    ]
+   ],
+   "r": 120,
+   "signs": [
+    {
+     "id": "i_motorway",
+     "at": 90,
+     "dir": 1
+    },
+    {
+     "id": "g_mecca",
+     "at": 600,
+     "dir": 1
+    },
+    {
+     "id": "w_camel",
+     "at": 1500,
+     "dir": 1
+    }
+   ],
    "zones": [
     {
      "z": "limit",
      "at": 0,
-     "len": 1000,
+     "len": 450,
      "limit": 100
-    },
+    }
+   ]
+  },
+  {
+   "from": "x1_ds",
+   "to": "x1_ms",
+   "type": "carriage",
+   "name": "Jeddah–Makkah Expressway",
+   "ar": "طريق جدة مكة السريع",
+   "limit": 120,
+   "oneway": 1,
+   "center": "none",
+   "zp": [
+    [
+     0,
+     0
+    ],
+    [
+     190,
+     0
+    ],
+    [
+     390,
+     8
+    ],
+    [
+     650,
+     8
+    ],
+    [
+     850,
+     0
+    ],
+    [
+     1040,
+     0
+    ]
+   ]
+  },
+  {
+   "from": "x1_ms",
+   "to": "x2_ds",
+   "type": "carriage",
+   "name": "Jeddah–Makkah Expressway",
+   "ar": "طريق جدة مكة السريع",
+   "limit": 120,
+   "oneway": 1,
+   "center": "none"
+  },
+  {
+   "from": "x2_ds",
+   "to": "x2_ms",
+   "type": "carriage",
+   "name": "Jeddah–Makkah Expressway",
+   "ar": "طريق جدة مكة السريع",
+   "limit": 120,
+   "oneway": 1,
+   "center": "none",
+   "zp": [
+    [
+     0,
+     0
+    ],
+    [
+     190,
+     0
+    ],
+    [
+     390,
+     8
+    ],
+    [
+     650,
+     8
+    ],
+    [
+     850,
+     0
+    ],
+    [
+     1040,
+     0
+    ]
+   ]
+  },
+  {
+   "from": "x2_ms",
+   "to": "x3_ds",
+   "type": "carriage",
+   "name": "Jeddah–Makkah Expressway",
+   "ar": "طريق جدة مكة السريع",
+   "limit": 120,
+   "oneway": 1,
+   "center": "none",
+   "signs": [
+    {
+     "id": "w_dunes",
+     "at": 900,
+     "dir": 1
+    }
+   ]
+  },
+  {
+   "from": "x3_ds",
+   "to": "x3_ms",
+   "type": "carriage",
+   "name": "Jeddah–Makkah Expressway",
+   "ar": "طريق جدة مكة السريع",
+   "limit": 120,
+   "oneway": 1,
+   "center": "none",
+   "zp": [
+    [
+     0,
+     0
+    ],
+    [
+     190,
+     0
+    ],
+    [
+     390,
+     8
+    ],
+    [
+     650,
+     8
+    ],
+    [
+     850,
+     0
+    ],
+    [
+     1040,
+     0
+    ]
+   ]
+  },
+  {
+   "from": "x3_ms",
+   "to": "hw_end",
+   "type": "carriage",
+   "name": "Jeddah–Makkah Expressway",
+   "ar": "طريق جدة مكة السريع",
+   "limit": 120,
+   "oneway": 1,
+   "center": "none",
+   "via": [
+    [
+     15707.7,
+     106.3
+    ],
+    [
+     15837.7,
+     93.8
+    ]
+   ],
+   "r": 120
+  },
+  {
+   "from": "hw_end",
+   "to": "x3_dn",
+   "type": "carriage",
+   "name": "Jeddah–Makkah Expressway",
+   "ar": "طريق جدة مكة السريع",
+   "limit": 120,
+   "oneway": 1,
+   "center": "none",
+   "via": [
+    [
+     15837.7,
+     141.8
+    ],
+    [
+     15707.7,
+     129.3
+    ]
+   ],
+   "r": 120,
+   "signs": [
+    {
+     "id": "w_camel",
+     "at": 1200,
+     "dir": 1
+    }
+   ]
+  },
+  {
+   "from": "x3_dn",
+   "to": "x3_mn",
+   "type": "carriage",
+   "name": "Jeddah–Makkah Expressway",
+   "ar": "طريق جدة مكة السريع",
+   "limit": 120,
+   "oneway": 1,
+   "center": "none",
+   "zp": [
+    [
+     0,
+     0
+    ],
+    [
+     190,
+     0
+    ],
+    [
+     390,
+     8
+    ],
+    [
+     650,
+     8
+    ],
+    [
+     850,
+     0
+    ],
+    [
+     1040,
+     0
+    ]
+   ]
+  },
+  {
+   "from": "x3_mn",
+   "to": "x2_dn",
+   "type": "carriage",
+   "name": "Jeddah–Makkah Expressway",
+   "ar": "طريق جدة مكة السريع",
+   "limit": 120,
+   "oneway": 1,
+   "center": "none"
+  },
+  {
+   "from": "x2_dn",
+   "to": "x2_mn",
+   "type": "carriage",
+   "name": "Jeddah–Makkah Expressway",
+   "ar": "طريق جدة مكة السريع",
+   "limit": 120,
+   "oneway": 1,
+   "center": "none",
+   "zp": [
+    [
+     0,
+     0
+    ],
+    [
+     190,
+     0
+    ],
+    [
+     390,
+     8
+    ],
+    [
+     650,
+     8
+    ],
+    [
+     850,
+     0
+    ],
+    [
+     1040,
+     0
+    ]
+   ]
+  },
+  {
+   "from": "x2_mn",
+   "to": "x1_dn",
+   "type": "carriage",
+   "name": "Jeddah–Makkah Expressway",
+   "ar": "طريق جدة مكة السريع",
+   "limit": 120,
+   "oneway": 1,
+   "center": "none"
+  },
+  {
+   "from": "x1_dn",
+   "to": "x1_mn",
+   "type": "carriage",
+   "name": "Jeddah–Makkah Expressway",
+   "ar": "طريق جدة مكة السريع",
+   "limit": 120,
+   "oneway": 1,
+   "center": "none",
+   "zp": [
+    [
+     0,
+     0
+    ],
+    [
+     190,
+     0
+    ],
+    [
+     390,
+     8
+    ],
+    [
+     650,
+     8
+    ],
+    [
+     850,
+     0
+    ],
+    [
+     1040,
+     0
+    ]
+   ]
+  },
+  {
+   "from": "x1_mn",
+   "to": "hw_ring",
+   "type": "carriage",
+   "name": "Jeddah–Makkah Expressway",
+   "ar": "طريق جدة مكة السريع",
+   "limit": 120,
+   "oneway": 1,
+   "center": "none",
+   "via": [
+    [
+     4047.7,
+     129.3
+    ],
+    [
+     3917.7,
+     141.8
+    ]
+   ],
+   "r": 120,
+   "zones": [
     {
      "z": "limit",
-     "at": 1000,
-     "len": 1500,
-     "limit": 120
-    },
-    {
-     "z": "limit",
-     "at": 2500,
-     "len": 2000,
-     "limit": 140
-    },
-    {
-     "z": "limit",
-     "at": 4500,
-     "len": 3000,
-     "limit": 999
-    },
-    {
-     "z": "limit",
-     "at": 7500,
-     "len": 2000,
-     "limit": 140
-    },
-    {
-     "z": "limit",
-     "at": 9500,
-     "len": 1500,
-     "limit": 120
-    },
-    {
-     "z": "limit",
-     "at": 11000,
-     "len": 1000,
+     "at": 1837,
+     "len": 650,
      "limit": 100
-    },
-    {
-     "z": "uopen",
-     "at": 5980,
-     "len": 40
-    },
-    {
-     "z": "minspeed",
-     "at": 2600,
-     "len": 1800
     }
    ],
    "signs": [
     {
-     "id": "i_motorway",
-     "at": 60,
-     "dir": 1
-    },
-    {
-     "id": "i_motorway",
-     "at": 60,
-     "dir": -1
-    },
-    {
-     "id": "g_mecca",
-     "at": 400,
-     "dir": 1
-    },
-    {
-     "id": "w_camel",
-     "at": 3200,
-     "dir": 1
-    },
-    {
-     "id": "w_camel",
-     "at": 3200,
-     "dir": -1
-    },
-    {
-     "id": "w_dunes",
-     "at": 6800,
-     "dir": 1
-    },
-    {
-     "id": "w_dunes",
-     "at": 6800,
-     "dir": -1
-    },
-    {
-     "id": "m_minspeed",
-     "at": 2620,
-     "dir": 1
-    },
-    {
-     "id": "m_minspeed",
-     "at": 7620,
-     "dir": -1
-    },
-    {
      "id": "i_motorway_end",
-     "at": 11800,
+     "at": 2237,
      "dir": 1
     }
    ]
+  },
+  {
+   "from": "x1_ds",
+   "to": "x1_ring",
+   "type": "ramp",
+   "name": "Exit 1",
+   "ar": "مخرج 1",
+   "limit": 60,
+   "oneway": 1,
+   "center": "none",
+   "ramp": "exit",
+   "exit": "Exit 1 · Rest area",
+   "via": [
+    [
+     6477.7,
+     93.8
+    ],
+    [
+     6677.7,
+     89.3
+    ],
+    [
+     6832.7,
+     69.8
+    ]
+   ],
+   "r": 45,
+   "aoff": 5.6
+  },
+  {
+   "from": "x1_ring",
+   "to": "x1_ms",
+   "type": "ramp",
+   "name": "Exit 1",
+   "ar": "مخرج 1",
+   "limit": 60,
+   "oneway": 1,
+   "center": "none",
+   "ramp": "entry",
+   "exit": "Exit 1 · Rest area",
+   "via": [
+    [
+     6922.7,
+     69.8
+    ],
+    [
+     7077.7,
+     89.3
+    ],
+    [
+     7277.7,
+     93.8
+    ]
+   ],
+   "r": 45,
+   "boff": 5.6
+  },
+  {
+   "from": "x1_dn",
+   "to": "x1_ring",
+   "type": "ramp",
+   "name": "Exit 1",
+   "ar": "مخرج 1",
+   "limit": 60,
+   "oneway": 1,
+   "center": "none",
+   "ramp": "exit",
+   "exit": "Exit 1 · Rest area",
+   "via": [
+    [
+     7277.7,
+     141.8
+    ],
+    [
+     7077.7,
+     146.3
+    ],
+    [
+     6922.7,
+     165.8
+    ]
+   ],
+   "r": 45,
+   "aoff": 5.6
+  },
+  {
+   "from": "x1_ring",
+   "to": "x1_mn",
+   "type": "ramp",
+   "name": "Exit 1",
+   "ar": "مخرج 1",
+   "limit": 60,
+   "oneway": 1,
+   "center": "none",
+   "ramp": "entry",
+   "exit": "Exit 1 · Rest area",
+   "via": [
+    [
+     6832.7,
+     165.8
+    ],
+    [
+     6677.7,
+     146.3
+    ],
+    [
+     6477.7,
+     141.8
+    ]
+   ],
+   "r": 45,
+   "boff": 5.6
+  },
+  {
+   "from": "x1_ring",
+   "to": "x1_st",
+   "type": "rural",
+   "name": "Rest area",
+   "ar": "استراحة",
+   "limit": 60
+  },
+  {
+   "from": "x2_ds",
+   "to": "x2_ring",
+   "type": "ramp",
+   "name": "Exit 2",
+   "ar": "مخرج 2",
+   "limit": 60,
+   "oneway": 1,
+   "center": "none",
+   "ramp": "exit",
+   "exit": "Exit 2 · Camel market road",
+   "via": [
+    [
+     9977.7,
+     93.8
+    ],
+    [
+     10177.7,
+     89.3
+    ],
+    [
+     10332.7,
+     69.8
+    ]
+   ],
+   "r": 45,
+   "aoff": 5.6
+  },
+  {
+   "from": "x2_ring",
+   "to": "x2_ms",
+   "type": "ramp",
+   "name": "Exit 2",
+   "ar": "مخرج 2",
+   "limit": 60,
+   "oneway": 1,
+   "center": "none",
+   "ramp": "entry",
+   "exit": "Exit 2 · Camel market road",
+   "via": [
+    [
+     10422.7,
+     69.8
+    ],
+    [
+     10577.7,
+     89.3
+    ],
+    [
+     10777.7,
+     93.8
+    ]
+   ],
+   "r": 45,
+   "boff": 5.6
+  },
+  {
+   "from": "x2_dn",
+   "to": "x2_ring",
+   "type": "ramp",
+   "name": "Exit 2",
+   "ar": "مخرج 2",
+   "limit": 60,
+   "oneway": 1,
+   "center": "none",
+   "ramp": "exit",
+   "exit": "Exit 2 · Camel market road",
+   "via": [
+    [
+     10777.7,
+     141.8
+    ],
+    [
+     10577.7,
+     146.3
+    ],
+    [
+     10422.7,
+     165.8
+    ]
+   ],
+   "r": 45,
+   "aoff": 5.6
+  },
+  {
+   "from": "x2_ring",
+   "to": "x2_mn",
+   "type": "ramp",
+   "name": "Exit 2",
+   "ar": "مخرج 2",
+   "limit": 60,
+   "oneway": 1,
+   "center": "none",
+   "ramp": "entry",
+   "exit": "Exit 2 · Camel market road",
+   "via": [
+    [
+     10332.7,
+     165.8
+    ],
+    [
+     10177.7,
+     146.3
+    ],
+    [
+     9977.7,
+     141.8
+    ]
+   ],
+   "r": 45,
+   "boff": 5.6
+  },
+  {
+   "from": "x2_ring",
+   "to": "x2_st",
+   "type": "rural",
+   "name": "Camel market road",
+   "ar": "طريق سوق الإبل",
+   "limit": 60
+  },
+  {
+   "from": "x3_ds",
+   "to": "x3_ring",
+   "type": "ramp",
+   "name": "Exit 3",
+   "ar": "مخرج 3",
+   "limit": 60,
+   "oneway": 1,
+   "center": "none",
+   "ramp": "exit",
+   "exit": "Exit 3 · U-turn",
+   "via": [
+    [
+     12977.7,
+     93.8
+    ],
+    [
+     13177.7,
+     89.3
+    ],
+    [
+     13332.7,
+     69.8
+    ]
+   ],
+   "r": 45,
+   "aoff": 5.6
+  },
+  {
+   "from": "x3_ring",
+   "to": "x3_ms",
+   "type": "ramp",
+   "name": "Exit 3",
+   "ar": "مخرج 3",
+   "limit": 60,
+   "oneway": 1,
+   "center": "none",
+   "ramp": "entry",
+   "exit": "Exit 3 · U-turn",
+   "via": [
+    [
+     13422.7,
+     69.8
+    ],
+    [
+     13577.7,
+     89.3
+    ],
+    [
+     13777.7,
+     93.8
+    ]
+   ],
+   "r": 45,
+   "boff": 5.6
+  },
+  {
+   "from": "x3_dn",
+   "to": "x3_ring",
+   "type": "ramp",
+   "name": "Exit 3",
+   "ar": "مخرج 3",
+   "limit": 60,
+   "oneway": 1,
+   "center": "none",
+   "ramp": "exit",
+   "exit": "Exit 3 · U-turn",
+   "via": [
+    [
+     13777.7,
+     141.8
+    ],
+    [
+     13577.7,
+     146.3
+    ],
+    [
+     13422.7,
+     165.8
+    ]
+   ],
+   "r": 45,
+   "aoff": 5.6
+  },
+  {
+   "from": "x3_ring",
+   "to": "x3_mn",
+   "type": "ramp",
+   "name": "Exit 3",
+   "ar": "مخرج 3",
+   "limit": 60,
+   "oneway": 1,
+   "center": "none",
+   "ramp": "entry",
+   "exit": "Exit 3 · U-turn",
+   "via": [
+    [
+     13332.7,
+     165.8
+    ],
+    [
+     13177.7,
+     146.3
+    ],
+    [
+     12977.7,
+     141.8
+    ]
+   ],
+   "r": 45,
+   "boff": 5.6
   },
   {
    "from": "o163",
@@ -4522,7 +5296,7 @@
   }
  ],
  "spawn": {
-  "road": 252,
+  "road": 279,
   "at": 150,
   "dir": -1
  },
@@ -4559,7 +5333,7 @@
    "name": "Qasr Hisan al-Mamu",
    "ar": "قصر حسان المامو",
    "star": true,
-   "road": 253,
+   "road": 280,
    "at": 110,
    "dir": 1
   },
@@ -4679,7 +5453,214 @@
    "road": 250,
    "at": 600,
    "dir": 1
+  },
+  {
+   "id": "xway",
+   "kind": "road",
+   "name": "Jeddah–Makkah Expressway",
+   "ar": "طريق جدة مكة السريع",
+   "road": 251,
+   "at": 1500,
+   "dir": 1
+  },
+  {
+   "id": "exit1",
+   "kind": "road",
+   "name": "Exit 1 · Rest area",
+   "ar": "مخرج 1 · استراحة",
+   "road": 269,
+   "at": 300,
+   "dir": 1
+  },
+  {
+   "id": "exit2",
+   "kind": "road",
+   "name": "Exit 2 · Camel market road",
+   "ar": "مخرج 2 · طريق سوق الإبل",
+   "road": 274,
+   "at": 300,
+   "dir": 1
   }
  ],
- "missions": []
+ "missions": [],
+ "gantries": [
+  {
+   "at": 1487,
+   "k": 1,
+   "en": "Rest area",
+   "ar": "استراحة",
+   "dist": "1 km",
+   "road": 251
+  },
+  {
+   "at": 1987,
+   "k": 1,
+   "en": "Rest area",
+   "ar": "استراحة",
+   "dist": "500 m",
+   "road": 251
+  },
+  {
+   "at": 2442,
+   "k": 1,
+   "en": "Rest area",
+   "ar": "استراحة",
+   "dist": "",
+   "road": 251
+  },
+  {
+   "at": 1460,
+   "k": 1,
+   "en": "Rest area",
+   "ar": "استراحة",
+   "dist": "1 km",
+   "road": 262
+  },
+  {
+   "at": 1960,
+   "k": 1,
+   "en": "Rest area",
+   "ar": "استراحة",
+   "dist": "500 m",
+   "road": 262
+  },
+  {
+   "at": 2415,
+   "k": 1,
+   "en": "Rest area",
+   "ar": "استراحة",
+   "dist": "",
+   "road": 262
+  },
+  {
+   "at": 1460,
+   "k": 2,
+   "en": "Camel market road",
+   "ar": "طريق سوق الإبل",
+   "dist": "1 km",
+   "road": 253
+  },
+  {
+   "at": 1960,
+   "k": 2,
+   "en": "Camel market road",
+   "ar": "طريق سوق الإبل",
+   "dist": "500 m",
+   "road": 253
+  },
+  {
+   "at": 2415,
+   "k": 2,
+   "en": "Camel market road",
+   "ar": "طريق سوق الإبل",
+   "dist": "",
+   "road": 253
+  },
+  {
+   "at": 960,
+   "k": 2,
+   "en": "Camel market road",
+   "ar": "طريق سوق الإبل",
+   "dist": "1 km",
+   "road": 260
+  },
+  {
+   "at": 1460,
+   "k": 2,
+   "en": "Camel market road",
+   "ar": "طريق سوق الإبل",
+   "dist": "500 m",
+   "road": 260
+  },
+  {
+   "at": 1915,
+   "k": 2,
+   "en": "Camel market road",
+   "ar": "طريق سوق الإبل",
+   "dist": "",
+   "road": 260
+  },
+  {
+   "at": 960,
+   "k": 3,
+   "en": "U-turn",
+   "ar": "الرجوع",
+   "dist": "1 km",
+   "road": 255
+  },
+  {
+   "at": 1460,
+   "k": 3,
+   "en": "U-turn",
+   "ar": "الرجوع",
+   "dist": "500 m",
+   "road": 255
+  },
+  {
+   "at": 1915,
+   "k": 3,
+   "en": "U-turn",
+   "ar": "الرجوع",
+   "dist": "",
+   "road": 255
+  },
+  {
+   "at": 987,
+   "k": 3,
+   "en": "U-turn",
+   "ar": "الرجوع",
+   "dist": "1 km",
+   "road": 258
+  },
+  {
+   "at": 1487,
+   "k": 3,
+   "en": "U-turn",
+   "ar": "الرجوع",
+   "dist": "500 m",
+   "road": 258
+  },
+  {
+   "at": 1942,
+   "k": 3,
+   "en": "U-turn",
+   "ar": "الرجوع",
+   "dist": "",
+   "road": 258
+  }
+ ],
+ "cameras": [
+  {
+   "road": 251,
+   "at": 1368
+  },
+  {
+   "road": 253,
+   "at": 1353
+  },
+  {
+   "road": 255,
+   "at": 1078
+  },
+  {
+   "road": 257,
+   "at": 1093
+  },
+  {
+   "road": 258,
+   "at": 1093
+  },
+  {
+   "road": 260,
+   "at": 1078
+  },
+  {
+   "road": 262,
+   "at": 1353
+  },
+  {
+   "road": 264,
+   "at": 1368
+  }
+ ]
 }

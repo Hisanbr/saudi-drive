@@ -31,7 +31,8 @@ window.MISSIONS = {
                 ≥ gapS seconds away (its speed × gapS, at least minGap m) -> else mistake "cutin". On the way out a slow
                 truck waits in the right lane (`truck`) with faster cars coming up in the left lane (`stream`: [metres
                 behind you, km/h]) — overtake it only through a real gap.
-       overtake the Desert Highway: a slow truck in the right lane; pass it on the LEFT, then back to the right lane
+       overtake the expressway (H1: the Jeddah–Makkah Expressway): a slow truck in the right lane; pass it on the LEFT, then
+                back to the right lane
                 within backSecs (the rules fine passing on the right and "keep right" dawdling).
        brake    a car ahead brakes hard to a stop (leg `leg`): put `ahead` m in front of you at `kmh`; it brakes when you
                 are within max(trig m, your speed × trigS s); stands `wait` s, then drives on. Hitting it = accident.
@@ -40,7 +41,7 @@ window.MISSIONS = {
        lights   from dusk on: headlights on whenever you drive faster than kmh (secs s grace) -> mistake "lightsoff";
                 high beam counted on dark roads (the rules give "highbeam" for dazzling oncoming cars). */
     merge: { gapS: 2.0, minGap: 8, truck: { kmh: 70, ahead: 110, minS: 300, minLeft: 900 }, stream: [[60, 100], [140, 100]] },
-    overtake: { kmh: 80, ahead: 170, minS: 1500, minLeft: 3000, backSecs: 30 },
+    overtake: { kmh: 80, ahead: 170, minS: 300, minLeft: 1200, backSecs: 30 },
     brake: { after: 40, kmh: 40, ahead: 110, trig: 24, trigS: 1.8, wait: 3.0, minLeft: 220 },
     pullout: { ahead: 60, trig: 24, trigS: 2.2, kerb: -0.5, v0: 0.55, minLeft: 110 },
     lights: { kmh: 10, secs: 4.0 }
@@ -151,10 +152,11 @@ window.MISSIONS = {
       skill: "Headlights at dusk, high beam manners",
       brief: "The sun is going down. Drive to the Coffee Bean on Prince Saud Al Faisal Street, then out onto dark Makkah Road, and home.\n\nHeadlights ON as soon as it gets dusky — before night falls, not after. On a dark road with nobody ahead, use the HIGH beam; DIP it the moment a car comes towards you or you follow someone closely.\n\nTo pass: no fine, lights on the whole drive, never dazzle anyone.",
       legs: [{ to: "place", place: "cafe1" }, { to: "road", from: "o163", to_node: "hw_ring", at: 1300, pass: true, time: "night", label: "Makkah Road" }, { to: "bay" }] },
-    { id: "m13", act: 3, n: 13, title: "Desert Highway", reward: 220, failMistakes: ["keepright", "tailgate", "minspeed", "cutin"], checks: ["merge", "overtake"], traffic: true,
-      skill: "Overtaking on the left, keep right, 120–140 zones",
-      brief: "The long one: the Desert Highway to the Desert turnaround, 12 km into the sand, and back.\n\nThe limit steps up 100 → 120 → 140 → no limit, and down again one step at a time: watch every sign. KEEP RIGHT unless you are overtaking. To overtake: mirror, signal left, wait for a 2-second gap behind, pass on the LEFT, then signal right and come back to the right lane. NEVER pass on the right.\n\nTo pass: no fine, no cut-ins, back to the right lane after every overtake.",
-      legs: [{ to: "road", from: "hw_ring", to_node: "hw_end", at: 11600, pass: true, label: "Desert turnaround" }, { to: "bay" }] },
+    { id: "m13", act: 3, n: 13, title: "The Expressway", reward: 220, failMistakes: ["keepright", "tailgate", "minspeed", "cutin"], checks: ["merge", "overtake"], traffic: true,
+      skill: "Exits and ramps, turning round under the bridge, overtaking on the left",
+      brief: "Out on the Jeddah–Makkah Expressway, built like the real one: two separate carriageways, exits on the right, bridges.\n\n1. Drive to EXIT 3. The green signs over the road count it down: 1 km, 500 m. Move to the RIGHT lane early, signal right, and take the ramp slowly (60).\n2. The ramp runs down to a roundabout UNDER the bridge. Go round it and take the ramp up on the other side: you are back on the expressway, now heading for Jeddah. That is how you turn round on an expressway.\n3. Take EXIT 2 to the Camel market road.\n\nThen drive home. KEEP RIGHT unless you are overtaking. Overtake on the LEFT only, then come back to the right lane.\n\nTo pass: no fine, no cut-ins, back to the right lane after every overtake.",
+      legs: [{ to: "road", from: "x3_ring", to_node: "x3_mn", at: 120, pass: true, label: "Exit 3 · turn round under the bridge" },
+             { to: "road", from: "x2_ring", to_node: "x2_st", at: 300, pass: true, label: "Exit 2 · Camel market road" }, { to: "bay" }] },
     { id: "m14", act: 3, n: 14, title: "On Your Own", reward: 250, quiet: true, maxMistakes: 2,
       skill: "Your own route to 3 places, no GPS, no hints",
       brief: "No GPS, no hints. Three errands, then home:\n\n1. Kayyal Mosque on Al Kayyal Street\n2. Edmark Intl on Ali Al Harithi\n3. Albaik on Nahdat At Talif\n\nPlan your way on the map (they are marked there), stop at each one, then drive home and park in bay 1.\n\nTo pass: no fine and at most 2 mistakes.",

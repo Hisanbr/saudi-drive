@@ -22,7 +22,7 @@ It's a private hobby project: it will never be sold, and only the owner and his 
 | `.github/workflows/godot-android.yml` | Runs the tests, then builds and publishes `RukhsaGodot.apk` to the release `godot-test`. | Claude owns it |
 
 Godot scripts (`godot/scripts/`):
-- `net.gd`: the road network. Roads have curves (via points plus arc radius), junctions can be at any angle, and there's a spatial grid. Always use `Net.at/hd/at_dir/hd_dir`.
+- `net.gd`: the road network. Roads have curves (via points plus arc radius), junctions can be at any angle, and there's a spatial grid. Always use `Net.at/hd/at_dir/hd_dir`. H1: roads can have a height (`zp` -> `Net.z_at`); pass a height to `nearest_edge / node_at / on_carriage` wherever two levels can meet.
 - `world.gd`: builds the 3D city.
 - `rules.gd`: fines, mistakes and lights.
 - `route.gd`: GPS and places.
@@ -69,6 +69,11 @@ Coordinates are x = east and y = north, in metres. Heading 0 = north, turning cl
   `story.gd`, `walker.gd`, `walkpad.gd`, `rooms.gd`, `story_ui.gd`, `press.gd`, `shaders/sand.gdshader`. See `docs/HANDOVER.md`.
 - **6 Dec 2026 night: M1 (g7-a, base 10)** — Firebase accounts (password per phone), learner record sync, admin page, releases
   repo. `godot/scripts/cloud.gd`, `firebase/`, `admin/`. See `docs/HANDOVER.md` top box.
+
+- **14 Dec 2026: H1 "Real Expressway" (g16-a, content patch over base 11)** — heights in the engine (bridges, ramps),
+  one-way carriageways + ramps, the Jeddah–Makkah Expressway with 3 interchanges (U-turn under the bridge), overhead exit
+  signs, speed cameras, traffic exits, mission 13 rewritten. Test `h1`. See `docs/HANDOVER.md` top box (also the airport
+  plan). Next: M9 on the owner's go.
 
 ## 4. Design decisions and restrictions (do not change without the owner)
 - **Numbers live in data, never in GDScript.** Add tuning to `js/tuning.js` and run `node tools/build.js`.
@@ -118,7 +123,7 @@ Coordinates are x = east and y = north, in metres. Heading 0 = north, turning cl
 npm i @gltf-transform/cli@4                       # once
 node tools/build.js                               # after any js/*.js data change
 GLTF=node_modules/.bin/gltf-transform sh tools/godot-sync.sh
-GODOT=/path/to/Godot_v4.7.2 sh tools/godot-test.sh data net physics ignition world drive touch car rules routes g2 curves v075 real carlook traffic trafficrules trafficdrive v090 v095sound g5b mapcheck v095
+GODOT=/path/to/Godot_v4.7.2 sh tools/godot-test.sh data net physics ignition world drive touch car rules routes g2 curves v075 real carlook traffic trafficrules trafficdrive v090 v095sound g5b mapcheck v095 g6b m1 m2 g8 g9 g10 m3 m4 m5 m6 m7 m8 h1
 GODOT=... sh tools/godot-play.sh day touch 1200x540 phone v075   # screenshots in /tmp/sdz-shots (needs xvfb)
 ```
 - Every PR has all tests passing. A new feature or bug fix comes with a new test.

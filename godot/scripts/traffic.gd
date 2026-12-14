@@ -32,6 +32,7 @@ class TCar:
 	var v0 := 0.85
 	var x := 0.0
 	var y := 0.0
+	var z := 0.0                # H1: height above the ground (on a bridge / ramp)
 	var a := 0.0
 	var acc := 0.0
 	var stopped := false
@@ -120,12 +121,16 @@ func _node_ahead(c: TCar) -> Dictionary:
 
 func turn_of(n: Dictionary, from: Dictionary, to: Dictionary) -> String:
 	var tt := G.wrapA(net.edge_end(to, n).hIn + PI - net.edge_end(from, n).hIn)
-	return "U" if absf(tt) > 2.6 else ("R" if tt > 0.6 else ("L" if tt < -0.6 else "S"))
+	return Net.turn_k(tt, to)
 
 func _player() -> Dictionary:
 	if d == null:
 		return {}
-	return {"is_player": true, "x": d.sim.x, "y": d.sim.y, "a": d.sim.a, "v": absf(d.sim.v)}
+	return {"is_player": true, "x": d.sim.x, "y": d.sim.y, "z": d.hz, "a": d.sim.a, "v": absf(d.sim.v)}
+
+## H1: height of a vehicle (traffic car or you)
+static func z_of(o) -> float:
+	return float(o.get("z", 0.0)) if o is Dictionary else float(o.z)
 
 # ---------------------------------------------------------------- paths through a node
 static func _cum(P: PackedVector2Array) -> PackedFloat32Array:
@@ -198,7 +203,7 @@ func _clear_corners(P: PackedVector2Array, nd: Dictionary) -> void:
 				P[i] = c.c + w.normalized() * need
 
 ## what a car does at the node it drives to: exit road, lane, path (web tfPlan)
-func plan(c: TCar) -> Dictionary:
+func plan(c: TCar, no_exit := false) -> Dictionary:
 	var n := _node_ahead(c)
 	if n.kind != "junction" and n.kind != "ring":
 		return {}
@@ -220,6 +225,8 @@ func plan(c: TCar) -> Dictionary:
 			continue
 		var tk := "ring" if n.kind == "ring" else turn_of(n, c.e, o)
 		if tk == "U":
+			continue
+		if (no_exit or c.vmax > 0.0) and str(o.def.get("ramp", "")) == "exit":   # (a mission's truck stays on)   # H1: missed its exit: carries on
 			continue
 		opts.append(o)
 		w.append(1.0 if n.kind == "ring" else {"S": 3.0, "R": 2.0, "L": 1.4}.get(tk, 0.5))
@@ -254,8 +261,11 @@ func plan(c: TCar) -> Dictionary:
 func gap_ahead(me, V2: Array, x: float, y: float, h: float, half_w := 1.9) -> Dictionary:
 	var f := G.F(h); var r := G.RT(h)
 	var g := 99.0; var lv := 0.0; var lead = null
+	var mz := z_of(me) if me != null else (d.hz if d else 0.0)
 	for o in V2:
 		if is_same(o, me):
+			continue
+		if absf(z_of(o) - mz) > 3.0:   # H1: on the bridge over / the road under: not in the way
 			continue
 		var dx: float = o.x - x; var dy: float = o.y - y
 		if absf(dx) > 45.0 or absf(dy) > 45.0:
@@ -277,6 +287,8 @@ func prio_conflict(n: Dictionary, e: Dictionary, me, V2: Array):
 		if is_same(o, me):
 			continue
 		var ov: float = o.v
+		if z_of(o) > 3.0:   # H1: up on a bridge, never in a junction (they are all on the ground)
+			continue
 		if n.kind == "ring":
 			var dx: float = float(o.x) - n.x; var dy: float = float(o.y) - n.y
 			if Vector2(dx, dy).length() > Net.RING.Ro + 0.5:
@@ -425,7 +437,7 @@ func spawn(near: bool) -> void:
 				clash = true; break
 		if clash:
 			continue
-		var fw: bool = e.type == "freeway"
+		var fw: bool = Net.fwy(e.type)
 		c.look = _pick_look()
 		var key: String = "sedan" if c.look == "taxi" else c.look
 		var CD := G.car(key)
@@ -474,7 +486,7 @@ func put(e: Dictionary, s: float, dir: int, kr := 0, kmh := 30.0, pers := "norma
 	c.look = look; var CD := G.car("sedan" if look == "taxi" else look); c.len = float(CD.get("len", 4.8)); c.width = float(CD.get("width", 1.85))
 	c.active = true; c.e = e; c.s = s; c.dir = dir; c.kr = kr; c.kf = float(kr); c.mode = "edge"; c.u = 0.0; c.nx = {}
 	c.stopped = false; c.stop_t = 0.0; c.box_t = 0.0; c.block_t = 0.0; c.crash_t = 0.0; c.honked = false
-	c.v = kmh / 3.6; c.v0 = 0.85; c.x = p.x; c.y = p.y; c.a = Net.hd_dir(e, s, dir); c.pers = pers; c.left_t = 0.0
+	c.v = kmh / 3.6; c.v0 = 0.85; c.x = p.x; c.y = p.y; c.z = Net.z_at(e, s); c.a = Net.hd_dir(e, s, dir); c.pers = pers; c.left_t = 0.0
 	c.told_stub = false; c.flashed = false; c.lc_t = 0.0; c.lc_sig = 0; c.rel_p = 99.0; c.laps = 0.0; c.slow = false
 	c.color = Color.WHITE; c.parked = false; c.vmax = 0.0
 	return c
@@ -538,7 +550,7 @@ func _car(c: TCar, dt: float) -> void:
 		var e := c.e
 		var dn := dn_of(c)
 		var n := _node_ahead(c)
-		if e.type == "freeway":
+		if Net.fwy(e.type):
 			_highway(c, e, dt)
 		elif c.parked:
 			c.lc_sig = 0
@@ -549,7 +561,8 @@ func _car(c: TCar, dt: float) -> void:
 			c.kf = float(c.kr); c.lc_sig = 0
 		var li := net.idx_at(e, c.s)
 		lim = minf(float(e.lim[li]), 150.0) / 3.6
-		if c.nx.is_empty() and dn < 70.0:
+		# H1: on the expressway a car knows its exit early (it needs the room to get over to the right lane)
+		if c.nx.is_empty() and dn < (460.0 if e.type == "carriage" else 70.0):
 			c.nx = plan(c)
 			if c.nx.is_empty():
 				if dn < 4.0 and not in_view(Vector2(c.x, c.y)):
@@ -578,7 +591,7 @@ func _car(c: TCar, dt: float) -> void:
 		if not c.nx.is_empty():
 			# get into the right lane for the turn: right turns from the right lane, left turns from the inner lane
 			var lanes3: int = int(e.lanes)
-			if lanes3 >= 2 and e.type != "freeway" and dn > 4.0 and absf(c.kf - c.kr) < 0.01:
+			if lanes3 >= 2 and not Net.fwy(e.type) and dn > 4.0 and absf(c.kf - c.kr) < 0.01:
 				var want_k := c.kr
 				if c.nx.turn == "R":
 					want_k = 0
@@ -592,7 +605,9 @@ func _car(c: TCar, dt: float) -> void:
 				var right_lane: bool = (c.nx.turn == "R" and c.kr == 0) or (c.nx.turn == "L" and c.kr == lanes3 - 1) or c.nx.turn == "S" or c.nx.turn == "ring"
 				if not right_lane and dn < 10.0:
 					d_stop = minf(d_stop, dn + 0.2)
-			if c.nx.turn != "S":
+			if c.nx.turn != "S" and str(c.nx.to.def.get("ramp", "")) == "exit":
+				lim = minf(lim, 70.0 / 3.6 + dn * 0.12)   # H1: an exit ramp is taken at ramp speed, not like a street corner
+			elif c.nx.turn != "S":
 				lim = minf(lim, 25.0 / 3.6 + dn * 0.25)
 			var ctl: String = "ring" if n.kind == "ring" else n.ctl.get(e.id, "prio")
 			var hold := false
@@ -724,6 +739,7 @@ func _car(c: TCar, dt: float) -> void:
 			c.laps += absf(G.wrapA(th1 - th0)) / TAU
 			max_ring_laps = maxf(max_ring_laps, c.laps)
 	c.x = q.x; c.y = q.y; c.a = qa
+	c.z = Net.z_at(c.e, c.s) if c.mode == "edge" else 0.0
 	if d and Vector2(d.sim.x, d.sim.y).distance_to(q) > float(TU.get("despawn", 480)) and not in_view(q, 1.0, 760.0):
 		c.active = false
 
@@ -777,10 +793,26 @@ func lane_occupied(e: Dictionary, dir: int, s: float, kk: float, back: float, ah
 func _highway(c: TCar, e: Dictionary, dt: float) -> void:
 	c.left_t = (c.left_t + dt) if c.kr > 0 else 0.0
 	var lanes: int = int(e.lanes)
+	# H1: taking an exit: over to the right lane in time. Most drivers start ~450 m before; a stubborn one stays in its
+	# lane and cuts across late (~170 m, a lane a second) — the real road's last-second exits. Still not there 30 m
+	# before the ramp: it misses the exit and carries on.
+	var exiting: bool = not c.nx.is_empty() and str(c.nx.get("turn", "")) == "R"
+	if exiting and c.kr > 0:
+		var dn := dn_of(c)
+		var late: bool = c.pers == "stubborn"
+		if dn < 30.0:
+			c.nx = plan(c, true)
+			exiting = false
+		elif absf(c.kf - c.kr) < 0.01 and dn < (170.0 if late else 450.0) and lane_occupied(e, c.dir, c.s, float(c.kr - 1), 8.0 if late else 14.0, 20.0 if late else 35.0, c) == null:
+			c.kr -= 1
 	if absf(c.kf - c.kr) > 0.01:
-		c.kf += signf(c.kr - c.kf) * minf(absf(c.kr - c.kf), dt * 0.33)   # ~3 s per lane, signalling
+		var rate := 0.75 if (exiting and c.pers == "stubborn") else 0.33
+		c.kf += signf(c.kr - c.kf) * minf(absf(c.kr - c.kf), dt * rate)   # ~3 s per lane, signalling
 		c.lc_sig = -1 if c.kr > c.kf else 1
 		return
+	if exiting:
+		c.kf = float(c.kr); c.lc_sig = 0
+		return   # no overtaking on the way to the exit
 	c.kf = float(c.kr); c.lc_sig = 0
 	c.lc_t -= dt
 	if c.lc_t > 0.0:

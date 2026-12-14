@@ -124,10 +124,14 @@ func _tap(sp: Vector2) -> void:
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0.86, 0.8, 0.68))
-	for e in net.edges:
+	# H1: ground roads first, then the expressway and its ramps on top (bridges cross over the roads under them)
+	var ord: Array = net.edges.filter(func(e): return not (Net.fwy(e.type) or e.type == "ramp"))
+	ord.append_array(net.edges.filter(func(e): return e.type == "ramp"))
+	ord.append_array(net.edges.filter(func(e): return Net.fwy(e.type)))
+	for e in ord:
 		var w := maxf(2.0, float(e.hw) * 2.0 * scale_k)
 		var col := Color(1, 1, 1) if Net.urban(e.type) else Color(0.98, 0.9, 0.6)
-		if e.type == "freeway":
+		if Net.fwy(e.type) or e.type == "ramp":
 			col = Color(1.0, 0.75, 0.35)
 		var pl := PackedVector2Array()
 		for k in e.knots:

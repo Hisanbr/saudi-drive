@@ -2,8 +2,68 @@
 
 > ## ROAD TO v1.0 (owner approved 4 Dec 2026, **standing approval** for all steps: push to main, Android builds, doc updates, OSM file + Drive sounds when needed)
 > New chat: say **"Continue Rukhsa"** → read this box and AI_HANDOVER.md, then **do NOT start working**: give the owner a short status + the plan for the next step and **wait** — the owner discusses first and then says when to start (owner rule, 4 Dec 2026).
-> **CHAT SERIAL (owner, 7 Dec 2026): number every "Continue Rukhsah" chat. Last used: #03 (M8). The next chat is #04 —
-> put "Rukhsah #04" at the top of its first reply (Claude can't rename chats; the owner renames them).**
+> **CHAT SERIAL (owner, 7 Dec 2026): number every "Continue Rukhsah" chat. Last used: #04 (H1). The next chat is #05 —
+> put "Rukhsah #05" at the top of its first reply (Claude can't rename chats; the owner renames them).**
+> **NEXT CHAT START HERE (14 Dec 2026, chat #04): H1 "Real Expressway" DONE = build g16-a (content patch over base 11).
+> The owner drove Jeddah -> Makkah for real and said the game's road looked nothing like it ("the exits, ramps, the
+> expressway, driver behaviour; you take an exit, go down, U-turn and come back up on the same elevated road"). H1 was
+> put BEFORE M9 (owner: "your call on everything, go"). Next = M9 (theory test + Act IV + licence application + owner's
+> review) on his go, then M10, M11 -> v1.0. Then the airport (plan below).**
+> **H1 / g16-a, what was built (test `h1` 18 + m8's new m13; all old ones):**
+> 1. Heights in the engine. Road def `zp` [[metres from its from-node, height]...] -> edge `zs` per point (smoothstep
+>    between points), `Net.z_at / slope_at / level_ok`. Every level-sensitive lookup takes a height: `nearest_edge(x, y,
+>    maxd, h)`, `node_at(x, y, h)`, `on_carriage(p, skip, margin, h)` (junctions / roundabouts are ALWAYS on the ground;
+>    h = NAN = old behaviour). Drive keeps `hz` (your height) + `pitch` (nose up/down, picture only); the car, chase /
+>    cockpit / menu cameras, traffic cars (`TCar.z`, view pitch), signs (`z`) all follow it. Traffic `gap_ahead` /
+>    `prio_conflict`, your crashes (`_traffic_hits`), pillars (`solids` with `low`) and corner kerbs ignore other levels.
+> 2. New road types: `carriage` (ONE carriageway, one-way, 4 lanes, centred on the centre line via med = −lanes·LANE, so
+>    lane_off/hw/off keep their formulas) and `ramp` (1 lane). `Net.fwy(t)` = freeway or carriage (freeway rules + freeway
+>    traffic behaviour), `Net.xway(e)` = carriage/ramp. Crash barriers both sides (`Drive._kerbs`: "You hit the crash
+>    barrier"), open where another road on the same level overlaps (fork). Shoulder = > 0.9 m past an edge line (rules).
+> 3. Forks: node def `fork: true` = a diverge/merge with 3 m set-backs (no junction box). Ramps meet the carriageway in its
+>    RIGHT lane (road `aoff` / `boff` = lateral offset of the road's start / end). `Net.pick_xway`: in an overlap you are on
+>    the road you are deepest inside (not the nearest centre line) — Drive.locate + Rules.net_track. `Net.turn_k(t, to)`:
+>    a road with def `ramp: "exit"` is a right turn even at a small angle (signal right; GPS "Take the exit" + def `exit`
+>    name, main `_gps`). Merges: the ramp arm has ctl "none" (give way). Traffic: plans its exit 460 m early on a
+>    carriageway, moves right in time (stubborn drivers late, ~170 m, a lane a second), misses the exit if still not right
+>    30 m before (`plan(c, true)`); a mission car with `vmax` never exits; exit-ramp speed 70.
+> 4. Map (`tools/osm-jeddah.py` `xway()`): Makkah Road (o163 -> Highway roundabout) unchanged; the made-up 12 km Desert
+>    Highway is replaced by the **Jeddah–Makkah Expressway**: two carriageways (axis ±11.5 m, 3 m median, 120 km/h, 100 near
+>    the city), 3 interchanges at +3.0 / +6.5 / +9.5 km (`x{k}_ds/ms/dn/mn` forks, `x{k}_ring` under the bridge): the
+>    carriageway climbs to an 8 m bridge (4–6 %), the exit ramp leaves before it and runs down to the roundabout UNDER the
+>    bridge, entry ramps climb back = the U-turn. Exit 1 Rest area (street south), Exit 2 Camel market road (north), Exit 3
+>    U-turn only; streets end in turnaround roundabouts (a dead end made the autopilot drive off the road). End of the map:
+>    "Expressway turnaround" ring at +12 km. Map lists `gantries` (18 overhead exit signs: 1 km, 500 m, at the exit) +
+>    `cameras` (8 Saher speed cameras). Places `xway`, `exit1`, `exit2`.
+> 5. Drawing (world.gd): `_draw_xway` (asphalt, lane lines, white right / yellow left edge, concrete barriers via
+>    `_clear_runs`), `_bridge` (retaining walls where low, deck edges + underside + pillars every 30 m where high, never on
+>    a road below), `MB.quad_h / wall_h` (per-corner heights), `ribbon_e` follows `zs` (`_ribbon_z`). `_xway_furniture`:
+>    gantries (steel frame, green plates, Label3D EN/AR) + cameras. Map view draws the expressway on top.
+> 6. Mission 13 is now "The Expressway": Exit 3, round under the bridge, back to Exit 2, home (overtake truck kept:
+>    tuning minS 300 / minLeft 1200 — carriageway pieces are 2–2.5 km).
+> Screens: `godot-play.sh day touch 844x390 phone h1`.
+> **Fines policy unchanged:** the game judges everywhere (in real life fines come from Saher cameras, fixed and mobile);
+> the cameras are the real road's furniture.
+> **Open (tell the owner):** the limit is a steady 120 (the real road's), the old 140 / no-limit stretches are gone; the
+> real alignment's curves and hills are not copied (the layout of exits / bridges / ramps is); mobile Saher cars not added.
+>
+> **PLAN — Jeddah airport (owner asked 14 Dec 2026 "plan the airport terminals soon"). Not built. First big update AFTER
+> v1.0 (the owner's earlier rule: the airport is a big update; it needs H1's heights). Step A1, ~1.5 days:**
+> - Where: King Abdulaziz International (KAIA) lies ~15 km north of Al-Rawdah. In the game: a new expressway branch north
+>   from the Highway roundabout area ("Airport Road", H1 tech, 2 interchanges), ~6 km, ending at the airport. North of
+>   the Highway roundabout is already kept free for future roads.
+> - What: Terminal 1 (the big new terminal: one long curved-roof building), its two-level forecourt — DEPARTURES on an
+>   elevated road (drop-off only) and ARRIVALS below (pick-up) — short-term car park, taxi lane, a control tower and a
+>   runway with parked planes as scenery (simple low-poly, drawn only near). The North Terminal / Hajj Terminal tents can
+>   follow later as scenery only.
+> - Rules to teach: no waiting at the departures kerb (stop, unload, go — over ~2 min = fine), no stopping in the taxi /
+>   bus lane, airport speed limits (40/60), follow the overhead signs (Departures / Arrivals / Parking), pay-and-leave car
+>   park (gate barrier).
+> - Missions / jobs: "Drop a guest at Departures", "Pick a guest up at Arrivals (park, wait, meet)" — fits the after-1.0
+>   job idea (hitchhikers / guests from the palace).
+> - Cost on the phone: one building + 2 forecourt levels, a few cars; only built when you are on Airport Road. Real-name
+>   check (terminal names, layout) is done by web search at the start of A1.
+
 > **NEXT CHAT START HERE (8 Dec 2026, chat #03): FIRST HOUR DONE = build g15-a = NEW APP (version code 11, base 11 —
 > the boot splash can only change in an APK; content patches from now on are made over base 11). The owner's Acts I–II
 > phone notes became this step. Next = M9 (theory test + Act IV + licence application + owner's review) on his go.**

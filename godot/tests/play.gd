@@ -364,6 +364,50 @@ func _ready() -> void:
 			await get_tree().process_frame
 		await _shot("m7-10-gate-held")
 		get_tree().quit(); return
+	if args.has("h1"):
+		# H1: the Jeddah–Makkah Expressway — exit signs, the fork, on the bridge, the ramp down, the roundabout under the
+		# bridge, an aerial view of an interchange, the map
+		main._story_start()
+		for i in 10:
+			await get_tree().process_frame
+		main.story.desk(); main.sui.close_card()
+		main._go_outside(main.world.palace.L(31, -40.5), -0.55)
+		main._seat()
+		main.sui.close_card()
+		G.SET.cam = "chase"
+		var dx = main.drive
+		dx.sim.ready_to_drive(); dx.sim.select_gear("D", true); main.belt = true
+		var N: Net = main.net
+		var first: Dictionary = N.edges.filter(func(e): return e.type == "carriage" and str(e.n0.id) == "hw_ring")[0]
+		var bridge: Dictionary = N.edges.filter(func(e): return e.type == "carriage" and str(e.n0.id) == "x1_ds")[0]
+		var exr: Dictionary = N.edges.filter(func(e): return e.type == "ramp" and str(e.n0.id) == "x1_ds")[0]
+		var shots := [["h1-1-gantry-1km", first, float(first.len) - 1060.0, 0, "chase"], ["h1-2-fork", first, float(first.len) - 50.0, 0, "chase"],
+			["h1-3-cockpit-fork", first, float(first.len) - 520.0, 0, "cockpit"], ["h1-4-ramp-up", bridge, 230.0, 1, "chase"],
+			["h1-5-on-bridge", bridge, 520.0, 0, "chase"], ["h1-6-exit-ramp", exr, 140.0, 0, "chase"],
+			["h1-7-exit-cockpit", exr, float(exr.len) - 150.0, 0, "cockpit"]]
+		for sh in shots:
+			G.SET.cam = sh[4]
+			dx.place(sh[1], sh[2], Traffic.lane_off(sh[1], sh[3]) if sh[1].type == "carriage" else 0.0, 1, 60.0)
+			for i in 30:
+				dx.sim.v = 0.0
+				await get_tree().process_frame
+			await _shot(sh[0])
+		G.SET.cam = "chase"
+		var camx := Camera3D.new(); camx.fov = 60.0; camx.far = 1500.0
+		main.add_child(camx)
+		var rg: Dictionary = N.by_id["x1_ring"]
+		var ds: Dictionary = N.by_id["x1_ds"]
+		for vw in [["h1-8-aerial", Vector2(rg.x - 230, rg.y - 170), 85.0, Vector2(rg.x - 20, rg.y), 0.0], ["h1-9-under-bridge", Vector2(rg.x - 30, rg.y - 40), 2.0, Vector2(rg.x + 10, rg.y + 30), 3.0],
+				["h1-10-fork-aerial", Vector2(ds.x - 40, ds.y - 45), 18.0, Vector2(ds.x + 70, ds.y - 10), 0.0], ["h1-11-gantry", Vector2(ds.x - 535, ds.y - 3), 3.0, Vector2(ds.x - 500, ds.y + 1), 5.6],
+				["h1-12-interchange", Vector2(rg.x - 160, rg.y - 120), 45.0, Vector2(rg.x - 10, rg.y), 2.0]]:
+			for k in 12:
+				camx.make_current()
+				camx.position = G.v3(vw[1].x, vw[1].y, vw[2]); camx.look_at(G.v3(vw[3].x, vw[3].y, vw[4]), Vector3.UP)
+				await get_tree().process_frame
+			await _shot(vw[0])
+		camx.current = false
+		print("h1 fines: ", dx.rules.RUN.fines.map(func(f): return [f.key, f.where]), " mistakes ", dx.rules.RUN.mistakes.map(func(m): return m.key))
+		get_tree().quit(); return
 	if args.has("act3"):
 		# M8: Act III — road works on Ash Shibsey, the truck on Makkah Road (mission 10), dusk + night (mission 12)
 		main._story_start()

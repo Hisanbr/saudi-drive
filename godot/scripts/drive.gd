@@ -31,6 +31,8 @@ var god := false            # practice ground / test: no accidents recorded (wal
 var rules: Rules
 var traffic: Traffic = null   # v0.85: traffic around you (collisions + the rules that need other cars)
 var mission_peds: Array = []   # M6: people crossing in front of you in a mission (world points; traffic + autopilot stop)
+var hz := 0.0                 # H1: your height above the ground (on a bridge / ramp); every lookup asks for roads on this level
+var pitch := 0.0              # H1: the car's nose up (+) / down (−), radians (eased; the picture only)
 
 func _init(n: Net, w: World, car: Dictionary) -> void:
 	net = n; world = w
@@ -46,6 +48,7 @@ func place(e: Dictionary, s: float, dl: float, dir: int, kmh: float) -> void:
 	var a: float = Net.hd_dir(e, s, dir)
 	var p := Net.at_dir(e, s, dir, dl)
 	sim.place(p.x, p.y, a, kmh / 3.6)
+	hz = Net.z_at(e, s); pitch = atan(Net.slope_at(e, s) * dir)
 	_safe_q.clear(); safe = {}
 	crumb = {"e": e, "s": s, "dir": dir}
 	locate()
@@ -53,9 +56,9 @@ func place(e: Dictionary, s: float, dl: float, dir: int, kmh: float) -> void:
 		rules.reset(); rules.net_track()
 
 func locate() -> void:
-	var nd := net.node_at(sim.x, sim.y)
+	var nd := net.node_at(sim.x, sim.y, hz)
 	NP.node = nd
-	var ne := net.nearest_edge(sim.x, sim.y)
+	var ne := net.pick_xway(net.nearest_edge(sim.x, sim.y, 60.0, hz), sim.x, sim.y, hz)
 	if ne.is_empty():
 		NP.e = {}; NP.dist = 1e9
 		return
@@ -68,6 +71,13 @@ func locate() -> void:
 	NP.dl = ne.d * dir
 	NP.p_hw = e.hw; NP.type = e.type; NP.name = e.name
 	NP.lim = e.lim[ne.i]
+	# H1: on the level of the road under you (a junction / roundabout is always on the ground)
+	if nd.is_empty():
+		hz = Net.z_at(e, ne.s)
+		var want := atan(Net.slope_at(e, ne.s) * dir)
+		pitch += (want - pitch) * 0.08
+	else:
+		hz = 0.0; pitch *= 0.9
 
 ## one physics step: controls -> car -> where you are -> kerbs, sand, bounds
 func step(dt: float, gas: float, brake: float, steer: float) -> void:
@@ -137,6 +147,13 @@ func _kerbs() -> void:
 		_corner_kerb(); return
 	var e2: Dictionary = NP.e
 	var hw: float = e2.hw
+	# H1: the expressway and its ramps have crash barriers on both sides (a bridge has nothing else between you and the
+	# drop); not where another road joins on the same level (a ramp leaving / merging: its own asphalt goes on)
+	if e2.type == "carriage" or e2.type == "ramp":
+		var out_b: float = absf(NP.dl) - (hw - 0.45)
+		if out_b > 0.0 and not net.on_carriage(Vector2(sim.x, sim.y), e2, 0.6, hz):
+			_hit("You hit the crash barrier")
+		return
 	var near_corner: bool = NP.dist > hw and (NP.s < 1.5 or NP.s > e2.len - 1.5)
 	if near_corner:
 		_corner_kerb(); return
@@ -178,6 +195,8 @@ func _solids(dt: float) -> void:
 			continue
 		if s.get("off", false):
 			continue
+		if s.get("low", false) and hz > 3.0:   # H1: a bridge pillar is under you, not in your way
+			continue
 		if s.has("r"):   # round (fountain, bollard)
 			if rel.length() < float(s.r) + 1.15:
 				_hit(s.what)
@@ -192,7 +211,7 @@ var _kerb_prev := {}     # g5-b: last kerb distances (a kerb stops you only when
 var _corner_prev := -1.0
 var _corner_t := -99.0
 func _corner_kerb() -> void:
-	if world == null:
+	if world == null or hz > 3.0:
 		return
 	var cd := world.corner_depth(sim.x, sim.y)
 	var over := cd.x - cd.y - 1.2
@@ -232,7 +251,7 @@ func _traffic_hits() -> void:
 	var L := float(sim.C.get("len", 4.8)); var W := float(sim.C.get("width", 1.85))
 	var me := Traffic.circles(sim.x, sim.y, sim.a, L, W)
 	for c in traffic.cars:
-		if not c.active or absf(c.x - sim.x) > 12.0 or absf(c.y - sim.y) > 12.0:
+		if not c.active or absf(c.x - sim.x) > 12.0 or absf(c.y - sim.y) > 12.0 or absf(float(c.z) - hz) > 3.0:
 			continue
 		var cs := Traffic.circles(c.x, c.y, c.a, c.len, c.width)
 		var hit := {}

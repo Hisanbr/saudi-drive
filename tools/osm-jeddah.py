@@ -850,6 +850,104 @@ def write(graph, D, png=None):
     return nodes, roads
 
 
+# ---- H1 (owner, Dec 2026, after driving Jeddah -> Makkah: "everything looked different: the exits, ramps, the
+# expressway ... you can take an exit, go down and make a U-turn to return on the same elevated road"): the made-up 12 km
+# Desert Highway (one 2-way freeway with a roundabout at its end) becomes the Jeddah–Makkah Expressway the way it is
+# built: two separate one-way carriageways (4 lanes, concrete barriers), and at every interchange the expressway rises
+# onto a bridge; its exit ramp leaves on the right BEFORE the bridge, runs down to a roundabout UNDER the bridge, and the
+# entry ramps climb back on — so one exit is also the way to turn round. Three exits, 12 km, a turnaround at the end of
+# the map (the road to Makkah itself comes later). Heights: road "zp" [[metres from its `from` node, height], ...].
+XWAY = {"gantries": [], "cameras": []}
+def xway(N, roads, by, P_of, HX, Y):
+    XW, XA = "Jeddah–Makkah Expressway", "طريق جدة مكة السريع"
+    C = 11.5          # carriageway centre line, metres from the axis (3 m median between the two barriers)
+    H = 8.0           # bridge deck height
+    HE = HX + 12000
+    N("hw_end", HE, Y, kind="ring", cars=2, name="Expressway turnaround")
+    IC = [(HX + 3000, 1, "Rest area", "استراحة", "S"), (HX + 6500, 2, "Camel market road", "طريق سوق الإبل", "N"),
+          (HX + 9500, 3, "U-turn", "الرجوع", None)]
+    def length(r):
+        P = P_of(r)
+        return sum(math.dist(a, b) for a, b in zip(P, P[1:]))
+    def carr(a, b, via=None, zp=None, zones=None, signs=None):
+        r = {"from": a, "to": b, "type": "carriage", "name": XW, "ar": XA, "limit": 120, "oneway": 1, "center": "none"}
+        if via:
+            r["via"] = [[round(x, 1), round(y, 1)] for x, y in via]; r["r"] = 120
+        if zp:
+            r["zp"] = zp
+        if zones:
+            r["zones"] = zones
+        if signs:
+            r["signs"] = signs
+        roads.append(r)
+        return r
+    def ramp(a, b, via, kind, k, name, ar):
+        r = {"from": a, "to": b, "type": "ramp", "name": "Exit %d" % k, "ar": "مخرج %d" % k, "limit": 60, "oneway": 1,
+             "center": "none", "ramp": kind, "exit": "Exit %d · %s" % (k, name), "via": [[round(x, 1), round(y, 1)] for x, y in via], "r": 45}
+        roads.append(r)
+        return r
+    ZP = [[0, 0], [190, 0], [390, H], [650, H], [850, 0], [1040, 0]]
+    # fork nodes: south carriageway (eastbound) diverge before / merge after each bridge; north (westbound) mirrored
+    for X, k, name, ar, st in IC:
+        N("x%d_ds" % k, X - 520, Y - C, fork=True); N("x%d_ms" % k, X + 520, Y - C, fork=True)
+        N("x%d_dn" % k, X + 520, Y + C, fork=True); N("x%d_mn" % k, X - 520, Y + C, fork=True)
+        N("x%d_ring" % k, X, Y, kind="ring", cars=1, name="Exit %d roundabout" % k)
+    # eastbound (towards Makkah)
+    first = carr("hw_ring", "x1_ds", via=[(HX + 40, Y - 24), (HX + 170, Y - C)],
+                 signs=[{"id": "i_motorway", "at": 90, "dir": 1}, {"id": "g_mecca", "at": 600, "dir": 1}, {"id": "w_camel", "at": 1500, "dir": 1}])
+    first["zones"] = [{"z": "limit", "at": 0, "len": 450, "limit": 100}]
+    XWAY["start"] = first
+    eb = [first]
+    for i, (X, k, name, ar, st) in enumerate(IC):
+        eb.append(carr("x%d_ds" % k, "x%d_ms" % k, zp=ZP))
+        nxt = "x%d_ds" % IC[i + 1][1] if i + 1 < len(IC) else "hw_end"
+        via = [(HE - 170, Y - C), (HE - 40, Y - 24)] if nxt == "hw_end" else None
+        eb.append(carr("x%d_ms" % k, nxt, via=via, signs=[{"id": "w_dunes", "at": 900, "dir": 1}] if k == 2 else None))
+    # westbound (back to Jeddah)
+    wb = [carr("hw_end", "x3_dn", via=[(HE - 40, Y + 24), (HE - 170, Y + C)], signs=[{"id": "w_camel", "at": 1200, "dir": 1}])]
+    for i, (X, k, name, ar, st) in reversed(list(enumerate(IC))):
+        wb.append(carr("x%d_dn" % k, "x%d_mn" % k, zp=ZP))
+        nxt = "x%d_dn" % IC[i - 1][1] if i > 0 else "hw_ring"
+        via = [(HX + 170, Y + C), (HX + 40, Y + 24)] if nxt == "hw_ring" else None
+        wb.append(carr("x%d_mn" % k, nxt, via=via))
+    last = wb[-1]
+    L = length(last)
+    last["zones"] = [{"z": "limit", "at": round(L - 650), "len": 650, "limit": 100}]
+    last["signs"] = [{"id": "i_motorway_end", "at": round(L - 250), "dir": 1}]
+    XWAY["back"] = last
+    # ramps + the roundabout under each bridge (+ the street the exit is named after)
+    for X, k, name, ar, st in IC:
+        rg = "x%d_ring" % k
+        ex_e = ramp("x%d_ds" % k, rg, [(X - 400, Y - 24), (X - 200, Y - 28.5), (X - 45, Y - 48)], "exit", k, name, ar)
+        en_e = ramp(rg, "x%d_ms" % k, [(X + 45, Y - 48), (X + 200, Y - 28.5), (X + 400, Y - 24)], "entry", k, name, ar)
+        ex_w = ramp("x%d_dn" % k, rg, [(X + 400, Y + 24), (X + 200, Y + 28.5), (X + 45, Y + 48)], "exit", k, name, ar)
+        en_w = ramp(rg, "x%d_mn" % k, [(X - 45, Y + 48), (X - 200, Y + 28.5), (X - 400, Y + 24)], "entry", k, name, ar)
+        for rr in (ex_e, ex_w):   # the ramp starts / ends in the carriageway's right lane (its lane carries straight on)
+            rr["aoff"] = 5.6
+        for rr in (en_e, en_w):
+            rr["boff"] = 5.6
+        by["x%d_ms" % k]["_ctl"] = [(en_e, "none")]   # joining the expressway: give way to the traffic on it
+        by["x%d_mn" % k]["_ctl"] = [(en_w, "none")]
+        if st:
+            sy = -1 if st == "S" else 1
+            N("x%d_st" % k, X, Y + sy * 520, kind="ring", cars=1, name="%s turnaround" % name)
+            roads.append({"from": rg, "to": "x%d_st" % k, "type": "rural", "name": name, "ar": ar, "limit": 60})
+            XWAY.setdefault("streets", []).append((roads[-1], k, name, ar))
+        # overhead exit signs on the carriageway before each exit: 1 km, 500 m, and at the exit itself
+        for chain, d_node in ((eb, "x%d_ds" % k), (wb, "x%d_dn" % k)):
+            r_in = next(r for r in chain if r["to"] == d_node)
+            Lr = length(r_in)
+            for dist, label in ((1000, "1 km"), (500, "500 m"), (45, "")):
+                if Lr - dist > 30:
+                    XWAY["gantries"].append({"road": r_in, "at": round(Lr - dist), "k": k, "en": name, "ar": ar, "dist": label})
+    # Saher speed cameras (fixed boxes on poles at the roadside) — fines are judged everywhere in the game; these are
+    # the real road's furniture
+    for chain in (eb, wb):
+        for r in chain:
+            if not r.get("zp") and length(r) > 1500:
+                XWAY["cameras"].append({"road": r, "at": round(length(r) * 0.55)})
+
+
 def build_all(png=None):
     graph, D = main()
     nodes, roads = write(graph, D)
@@ -875,7 +973,10 @@ def build_all(png=None):
             n["ctl"] = c
     M = {"name": "Jeddah — Al-Rawdah (real streets)", "arabic": "جدة — حي الروضة",
          "credit": "Map data © OpenStreetMap contributors (ODbL)", "nodes": nodes, "roads": roads,
-         "spawn": SPAWN, "reserved": RESERVED, "places": PLACES_OUT, "missions": []}
+         "spawn": SPAWN, "reserved": RESERVED, "places": PLACES_OUT, "missions": [],
+         # H1: the expressway's overhead exit signs + speed cameras (road index + metres along it)
+         "gantries": [dict({k: v for k, v in g.items() if k != "road"}, road=idx[id(g["road"])]) for g in XWAY["gantries"]],
+         "cameras": [{"road": idx[id(c["road"])], "at": c["at"]} for c in XWAY["cameras"]]}
     with open(OUT, "w") as f:
         f.write("/* GENERATED by tools/osm-jeddah.py from OpenStreetMap (© OpenStreetMap contributors, ODbL). Do not edit by hand:\n"
                 "   change the builder and run it again. Same format as js/map-jeddah.js, plus: node.ctl {road index: 'stop'|'none'}\n"
@@ -1013,16 +1114,8 @@ def extras(nodes, roads, D):
                   "zones": [{"z": "limit", "at": 0, "len": 260, "limit": 80}, {"z": "limit", "at": 260, "len": 300, "limit": 100}, {"z": "minspeed", "at": 700, "len": 600},
                             {"z": "limit", "at": 1460, "len": 270, "limit": 100}, {"z": "limit", "at": 1730, "len": 300, "limit": 80}],
                   "signs": [{"id": "m_minspeed", "at": 700, "dir": 1}, {"id": "w_camel", "at": 1000, "dir": 1}, {"id": "w_dunes", "at": 500, "dir": -1}]})
-    HW0, HWL = x0 + 2000, 12000
-    N("hw_end", HW0 + HWL, y0, kind="ring", cars=2, name="Desert turnaround")
-    lims = [[0, 100], [1000, 120], [2500, 140], [4500, 999], [7500, 140], [9500, 120], [11000, 100]]
-    zones = [{"z": "limit", "at": a, "len": (lims[i + 1][0] if i + 1 < len(lims) else HWL) - a, "limit": v} for i, (a, v) in enumerate(lims)]
-    zones += [{"z": "uopen", "at": 5980, "len": 40}, {"z": "minspeed", "at": 2600, "len": 1800}]
-    roads.append({"from": "hw_ring", "to": "hw_end", "type": "freeway", "name": "Desert Highway", "ar": "الطريق الصحراوي", "limit": 100, "zones": zones,
-                  "signs": [{"id": "i_motorway", "at": 60, "dir": 1}, {"id": "i_motorway", "at": 60, "dir": -1}, {"id": "g_mecca", "at": 400, "dir": 1},
-                            {"id": "w_camel", "at": 3200, "dir": 1}, {"id": "w_camel", "at": 3200, "dir": -1}, {"id": "w_dunes", "at": 6800, "dir": 1},
-                            {"id": "w_dunes", "at": 6800, "dir": -1}, {"id": "m_minspeed", "at": 2620, "dir": 1}, {"id": "m_minspeed", "at": 7620, "dir": -1},
-                            {"id": "i_motorway_end", "at": 11800, "dir": 1}]})
+    HW0 = x0 + 2000
+    xway(N, roads, by, P_of, HW0, y0)
     # v0.95 (owner, g5-b check: "the palace is too far from the city — it will be a major part of the game"): Qasr Hisan
     # al-Mamu moves to the city's own edge, the Makkah Road roundabout (east end of Tahlia): Palace Road leaves the ring
     # south (its free side) to the gate junction, Palace Drive east into the estate. The whole estate plot stays reserved
@@ -1151,6 +1244,12 @@ def extras(nodes, roads, D):
                 break
     mk = next(ri2 for ri2, r2_ in enumerate(roads) if r2_["name"] == "Makkah Road")
     out.append({"id": "makkah", "kind": "road", "name": "Makkah Road (east)", "ar": "طريق مكة", "road": mk, "at": 600, "dir": 1})
+    # H1: the expressway and the two exit streets
+    xs = next(ri2 for ri2, r2_ in enumerate(roads) if r2_ is XWAY["start"])
+    out.append({"id": "xway", "kind": "road", "name": "Jeddah–Makkah Expressway", "ar": "طريق جدة مكة السريع", "road": xs, "at": 1500, "dir": 1})
+    for rr, k, name, ar in XWAY.get("streets", []):
+        ri3 = next(ri2 for ri2, r2_ in enumerate(roads) if r2_ is rr)
+        out.append({"id": "exit%d" % k, "kind": "road", "name": "Exit %d · %s" % (k, name), "ar": "مخرج %d · %s" % (k, ar), "road": ri3, "at": 300, "dir": 1})
     PLACES_OUT[:] = out
 
 
@@ -1164,7 +1263,7 @@ def draw(nodes, roads, png):
     im = Image.new("RGB", (int((x1 - x0) * S), int((y1 - y0) * S)), "white")
     d = ImageDraw.Draw(im)
     T = lambda x, y: ((x - x0) * S, (y1 - y) * S)
-    col = {"avenue3": (220, 120, 0), "avenue": (230, 170, 0), "city": (120, 120, 120), "highway": (200, 0, 0), "freeway": (200, 0, 0), "rural": (0, 120, 0)}
+    col = {"avenue3": (220, 120, 0), "avenue": (230, 170, 0), "city": (120, 120, 120), "highway": (200, 0, 0), "freeway": (200, 0, 0), "rural": (0, 120, 0), "carriage": (200, 0, 0), "ramp": (0, 0, 220)}
     f = ImageFont.load_default(size=14)
     for r in roads:
         P = [(by[r["from"]]["x"], by[r["from"]]["y"])] + [tuple(v) for v in r.get("via", [])] + [(by[r["to"]]["x"], by[r["to"]]["y"])]

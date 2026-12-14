@@ -4,7 +4,7 @@ extends Node3D
 ## The loop runs like the web game's v0.35: each frame n = ceil(frameDt / STEP) equal physics steps (each <= 1/90 s),
 ## so every frame shows the true state (no judder).
 
-const BUILD := "g15-a"
+const BUILD := "g16-a"
 const STEP := 1.0 / 90.0
 const QUALITY := [   # 3D picture height in pixels (the screen's own size at most), fog / view distance, sun shadows (PC only)
 	{"name": "high", "h": 1080, "fog": 700.0, "shadow": true, "sd": 90.0},
@@ -382,8 +382,9 @@ func _step(dt: float) -> void:
 
 func _visuals(delta: float) -> void:
 	var sim := drive.sim
-	car.position = G.v3(sim.x, sim.y)
+	car.position = G.v3(sim.x, sim.y, drive.hz)
 	car.rotation.y = -sim.a
+	car.rotation.x = drive.pitch   # H1: nose up / down on a ramp
 	var bl := int(Time.get_ticks_msec() / 380) % 2 == 0
 	if (ind != 0 or haz) and state == "play" and bl != blink:
 		snd.play("tick" if bl else "tock", -8.0)
@@ -444,8 +445,8 @@ func _camera(dt: float) -> void:
 		var a := sim.a + 2.2 + gt
 		var R := float(C.len) * 1.35 + 2.2
 		var off := float(C.len) * 0.32
-		cam.position = G.v3(sim.x + sin(a) * R, sim.y + cos(a) * R, 1.6 + float(C.seat) * 0.35)
-		cam.look_at(G.v3(sim.x + cos(a) * off, sim.y - sin(a) * off, 0.7))
+		cam.position = G.v3(sim.x + sin(a) * R, sim.y + cos(a) * R, 1.6 + float(C.seat) * 0.35 + drive.hz)
+		cam.look_at(G.v3(sim.x + cos(a) * off, sim.y - sin(a) * off, 0.7 + drive.hz))
 		cam.fov = _vfov(70); cam.near = 0.3
 		_cockpit_body(false)
 		_wheels_visible(true)
@@ -497,11 +498,11 @@ func _camera(dt: float) -> void:
 		# under it; the speed-up / braking dip is smoothed so the bonnet never jitters
 		lon_s += (sim.feel_lon - lon_s) * (1.0 - exp(-3.0 * dt))
 		var eye: Vector3 = car.bonnet_eye if car.bonnet_eye != null else Vector3(-0.12, float(C.seat) + 0.06, -0.25)
-		var h := eye.y + clampf(lon_s * 0.002, -0.02, 0.02)
+		var h := eye.y + clampf(lon_s * 0.002, -0.02, 0.02) + drive.hz
 		var cx := sim.x + f.x * (-eye.z) + r.x * eye.x
 		var cy := sim.y + f.y * (-eye.z) + r.y * eye.x
 		cam.position = G.v3(cx, cy, h)
-		cam.look_at(G.v3(cx + fl.x * 20.0, cy + fl.y * 20.0, h - 1.15))   # g10: ~1.5° lower: the bonnet stays in view above the HUD strip
+		cam.look_at(G.v3(cx + fl.x * 20.0, cy + fl.y * 20.0, h - 1.15 + tan(drive.pitch) * 20.0))   # g10: ~1.5° lower: the bonnet stays in view above the HUD strip
 	elif mode == "driver":
 		cam.near = 0.05
 		var eye := car.global_transform * car.seat
@@ -517,12 +518,12 @@ func _camera(dt: float) -> void:
 		var fb := G.F(cam_a + look_yaw)
 		var ck := float(G.SET.get("chase", 0.85))
 		var dist := (float(G.tune("view.chaseBase", 4.9)) + float(C.len) * float(G.tune("view.chasePerLen", 0.42))) * ck
-		var want := G.v3(sim.x - fb.x * dist * back, sim.y - fb.y * dist * back, (float(G.tune("view.chaseH", 2.55)) + float(C.seat) * 0.38) * (0.55 + 0.45 * ck))
+		var want := G.v3(sim.x - fb.x * dist * back, sim.y - fb.y * dist * back, (float(G.tune("view.chaseH", 2.55)) + float(C.seat) * 0.38) * (0.55 + 0.45 * ck) + drive.hz - tan(drive.pitch) * dist)
 		if cam_pos == Vector3.ZERO:
 			cam_pos = want
 		cam_pos = cam_pos.lerp(want, 1.0 - exp(-11.0 * dt))
 		cam.position = cam_pos
-		cam.look_at(G.v3(sim.x + fb.x * 7.0 * back, sim.y + fb.y * 7.0 * back, 0.2))
+		cam.look_at(G.v3(sim.x + fb.x * 7.0 * back, sim.y + fb.y * 7.0 * back, 0.2 + drive.hz + tan(drive.pitch) * 7.0))
 	if drive.shake > 0.0:
 		drive.shake -= dt
 		var sh := drive.shake * 0.4
@@ -625,8 +626,8 @@ func _rearcam_update() -> void:
 
 # ---------------------------------------------------------------- driving aids (web 13-aids): wheel paths + parking sensor
 func _kerb_dist(p: Vector2) -> float:
-	var ne := net.nearest_edge(p.x, p.y)
-	var nd := net.node_at(p.x, p.y)
+	var ne := net.nearest_edge(p.x, p.y, 60.0, drive.hz)
+	var nd := net.node_at(p.x, p.y, drive.hz)
 	var best := 99.0
 	if not ne.is_empty() and nd.is_empty() and Net.urban(ne.e.type):
 		best = ne.e.hw - absf(ne.d)
@@ -1002,7 +1003,7 @@ func _bench_start() -> void:
 	for e in net.edges:
 		if e.type == "avenue3" and e.len > 500 and city.is_empty():
 			city = e
-		if e.type == "freeway":
+		if Net.fwy(e.type) and (fw.is_empty() or float(e.len) > float(fw.len)):
 			fw = e
 	bench = {"i": -1, "t": 0.0, "res": [], "city": city, "fw": fw, "q0": q_level, "cam0": G.SET.get("cam", "chase"), "rid": get_viewport().get_viewport_rid()}
 	RenderingServer.viewport_set_measure_render_time(bench.rid, true)
@@ -1266,7 +1267,10 @@ func _gps(delta: float) -> void:
 			ui.set_gps("ring%d" % stp.exit, dist_t.call(stp.dist) + " · Exit %d" % stp.exit, stp.name if stp.name != "" else "Roundabout")
 		else:
 			var what: String = GPS_WORDS.get(stp.kind, "")
-			ui.set_gps(stp.kind, dist_t.call(stp.dist) + " · " + what, stp.name)
+			if str(stp.get("exit", "")) != "":   # H1: an expressway exit: "1.0 km · Take the exit" / "Exit 2 · Camel market road"
+				ui.set_gps("R", dist_t.call(stp.dist) + " · Take the exit", str(stp.exit))
+			else:
+				ui.set_gps(stp.kind, dist_t.call(stp.dist) + " · " + what, stp.name)
 	else:
 		var nm := ""
 		if not NP.node.is_empty():
