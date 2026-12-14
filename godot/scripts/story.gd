@@ -33,6 +33,7 @@ var arena: Arena:            # M5: the courtyard arena (optional practice; its t
 		arena = v
 		if v and not v.result.is_connected(_arena_done):
 			v.result.connect(_arena_done)   # M7: relief lessons and the key-holding lesson are courtyard exercises
+var in_car := false           # chat #06: you sit in your car (the objective says "tap Missions", not "walk to your car")
 var live := false             # M7: the game is in the story (fines, km and habits go into the learner record)
 var _rconn: Rules = null      # the rules whose fines we log (a new car = new rules)
 var _dconn: Drive = null
@@ -207,6 +208,8 @@ func objective() -> String:
 	if nx == "":
 		return "All missions so far are complete. Practise any mission again from the reception desk."
 	var mm := mission(nx)
+	if in_car and unlocked(nx) and not (str(mm.get("kind", "")) == "licence" or (bool(mm.get("theory", false)) and not theory_passed())):
+		return "Next: Mission %d · %s — tap Missions to start it (or pick another)." % [int(mm.n), str(mm.title)]
 	if not unlocked(nx) and lock_why(nx) != "":
 		return "Mission %d %s. %s" % [int(mm.n), lock_why(nx), practice_text() if not practice_ok() else ""]
 	if str(mm.get("kind", "")) == "licence" or (bool(mm.get("theory", false)) and not theory_passed()):

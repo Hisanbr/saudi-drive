@@ -7,8 +7,8 @@ class_name Walker
 
 const EYE := 1.65
 const R := 0.3            # your own radius
-const SPEED := 4.2        # m/s at full stick (First Hour: 1.9 was "insufferable")
-const RUN := 7.5          # m/s jogging: the stick pushed to the edge for a moment
+const SPEED := 6.5        # m/s at full stick (First Hour: 1.9 was "insufferable"; chat #06: 4.2 still slow)
+const RUN := 11.0         # m/s jogging: the stick pushed to the edge for a moment
 
 var x := 0.0
 var y := 0.0

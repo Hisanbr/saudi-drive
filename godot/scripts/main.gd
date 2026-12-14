@@ -4,7 +4,7 @@ extends Node3D
 ## The loop runs like the web game's v0.35: each frame n = ceil(frameDt / STEP) equal physics steps (each <= 1/90 s),
 ## so every frame shows the true state (no judder).
 
-const BUILD := "g17-a"
+const BUILD := "g17-b"
 const STEP := 1.0 / 90.0
 const QUALITY := [   # 3D picture height in pixels (the screen's own size at most), fog / view distance, sun shadows (PC only)
 	{"name": "high", "h": 1080, "fog": 700.0, "shadow": true, "sd": 90.0},
@@ -322,6 +322,7 @@ func _process(delta: float) -> void:
 			_obj_t -= delta
 			if _obj_t <= 0.0:
 				_obj_t = 0.5; sui.set_objective(story.objective())
+			_quick_update()
 		_gate_card()
 		if world.palace and world.palace.refused != _refused:
 			_refused = world.palace.refused
@@ -1383,7 +1384,12 @@ func _story_setup() -> void:
 		ui.card(kind, title, text, null, 6.0)
 		snd.play("good" if kind == "good" else "stalk", -8.0))
 	story.brief.connect(func(id: String, title: String, text: String, btn: String) -> void:
-		sui.show_card(title, text, [["Later", func(): story.phase = ""], [btn, func(): story.start(id)]]))
+		sui.show_card(title, text.replace("\n\n⚠ Traffic is OFF in Settings: switch it on (Normal or Busy) to drive this mission.", ""),
+			[["Missions", func(): story.phase = ""; _reception_desk()], ["Later", func(): story.phase = ""], [btn, func():
+				if bool(story.mission(id).get("traffic", false)) and drive.traffic == null:   # chat #06: no Settings detour
+					G.SET.traffic = "normal"; G.save_settings(); _make_traffic()
+					ui.toast("Traffic switched on (Normal) for this mission.", 3.0, "hint")
+				story.start(id)]]))
 	story.result.connect(func(id: String, title: String, lines: Array, ok: bool) -> void:
 		snd.play("good" if ok else "stalk", -4.0)
 		sui.show_card(title, "\n".join(lines), [["OK", Callable()]], Color(0.4, 0.95, 0.55) if ok else Color(1.0, 0.72, 0.3)))
@@ -1392,10 +1398,11 @@ func _story_setup() -> void:
 			cloud.add_drive({"at": int(rec.at), "secs": int(rec.get("secs", 0)), "km": 0.0, "sar": 0, "fines": [], "mistakes": [],
 				"good": 0, "crashes": 0, "map": "real", "mode": "%s-%s" % [rec.what, "pass" if rec.ok else "retry"], "build": G.build(BUILD)})
 			cloud.sync())
-	story.home.connect(func() -> void:
-		get_tree().create_timer(0.6).timeout.connect(func():
-			if state == "play" and in_story:
-				sui.fade_through(_leave_car)))
+	story.home.connect(func() -> void:   # chat #06: you stay in the car; the next briefing comes when the cards are read
+		get_tree().create_timer(0.6).timeout.connect(func(): _after_cards(func():
+			if state == "play" and in_story and story.phase == "":
+				story.seated()
+				sui.set_objective(story.objective()))))
 	add_child(_lesson_marks())
 	_arena_setup()
 	gview = GarageView.new(); gview.name = "LearnerGarage"; add_child(gview)
@@ -1550,6 +1557,10 @@ func _story_start() -> void:
 	ctl.visible = false; ctl.release_all()
 	state = "walk"
 	sui.walking(true)
+	if bool(story.S.get("key", false)):   # chat #06: straight into your car (shortcuts: Missions / Get out)
+		_go_outside(Vector2(drive.sim.x, drive.sim.y) - G.RT(drive.sim.a) * 1.7, G.wrapA(drive.sim.a + PI))
+		_seat()
+		return
 	_enter_room("guest")
 	sui.set_objective(story.objective())
 	if not bool(story.S.get("key", false)):
@@ -1571,7 +1582,7 @@ func _story_stop() -> void:
 		return
 	in_story = false
 	if story:
-		story.live = false
+		story.live = false; story.in_car = false
 		story.phase = ""
 		story.M = {}
 		story.watch.stop()
@@ -1584,7 +1595,7 @@ func _story_stop() -> void:
 	world.visible = true; car.visible = true
 	if tview:
 		tview.visible = true
-	sui.walking(false); sui.set_objective(""); sui.close_card()
+	sui.walking(false); sui.set_objective(""); sui.close_card(); sui.set_quick([])
 	if beacon:
 		beacon.visible = false
 
@@ -1644,6 +1655,7 @@ func _spots() -> Array:
 func _walk_step(delta: float) -> void:
 	walker.step(delta, sui.pad.move, sui.pad.take_look())
 	_walk_guides(delta)
+	_quick_update()
 	_spot = walker.spot_ahead(_spots())
 	sui.pad.set_action("" if sui.card_open() else str(_spot.get("short", "")))
 	_obj_t -= delta
@@ -1777,6 +1789,8 @@ func _reception_desk() -> void:
 				story.choose(id); _theory_start(); return
 			story.choose(id)
 			sui.set_objective(story.objective())
+			if state == "play" and in_story:   # chat #06: picked from the car — its briefing right away
+				story.phase = ""; story.seated(); return
 			var m := story.mission(id)
 			ui.card("good", "Mission %d chosen" % int(m.n), "%s — it starts when you sit in your car (bay 1)." % str(m.title), null, 4.0))
 	sui.set_objective(story.objective())
@@ -1940,6 +1954,29 @@ func _take_car(k: String) -> void:
 		_go_outside(at, yaw)
 		ui.card("good", "Your car: %s" % str(G.car(k).get("name", k)), "It stands in bay 1, ready.", null, 4.0))
 
+## chat #06: the shortcut buttons (see StoryUI.set_quick)
+func _quick_update() -> void:
+	var it: Array = []
+	if state == "walk" and in_story and bool(story.S.get("key", false)):
+		it = [["Reception desk", _quick_desk], ["My car", func(): sui.fade_through(_seat)]]
+	elif state == "play" and in_story and story.phase in ["", "brief"] and absf(drive.sim.v) < 0.3:
+		it = [["Missions", func(): story.phase = ""; _reception_desk()]]
+		if story.in_bay():
+			it.append(["Get out", func(): sui.fade_through(_leave_car)])
+	sui.set_quick(it)
+
+func _quick_desk() -> void:
+	sui.fade_through(func():
+		_enter_room("reception")
+		_reception_desk())
+
+## call f once no card is open (the result card is read first)
+func _after_cards(f: Callable) -> void:
+	if sui.card_open():
+		get_tree().create_timer(0.3).timeout.connect(func(): _after_cards(f))
+	else:
+		f.call()
+
 func _seat() -> void:
 	state = "play"
 	sui.walking(false)
@@ -1955,6 +1992,7 @@ func _seat() -> void:
 	_drive_begin()
 	snd.play("door", -5.0)
 	ui.toast("Seat belt on, hold the brake and press START.", 4.0, "hint")
+	story.in_car = true
 	story.seated()
 	sui.set_objective(story.objective())
 
@@ -1963,6 +2001,7 @@ func _leave_car() -> void:
 		arena.cancel(false)
 	_drive_end("story")
 	_route_clear()
+	story.in_car = false
 	state = "walk"
 	ctl.visible = false; ctl.release_all()
 	drive.sim.v = 0.0; drive.sim.engine = false; drive.sim.park = true; drive.sim.sel = "P"; drive.sim.gear = 0

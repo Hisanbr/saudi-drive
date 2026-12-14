@@ -10,6 +10,14 @@
 > section "Later: Minhajur Rihlah") — say so in one line and do not build it. The airport (plan below) is Rihlah now.**
 > **NEXT CHAT (#06) = "Continue Rukhsah": give status + the M10 plan (graduation fund + its screens), wait for the owner's go.
 > Then M10 -> M11 -> v1.0.**
+> **(chat #05, later) g17-b "Less friction" (owner: "forgot most of it, I just want a finished product; walk faster, less
+> friction on non-driving stuff"):** walking 6.5 m/s, jog 11 (walker.gd); door fades 0.18 s; Story mode starts IN your
+> car once you have the key (guest room only the first time); shortcut buttons (StoryUI.set_quick, main._quick_update):
+> walking = "Reception desk" (fade straight into the reception + its mission list) / "My car"; in the car at a standstill
+> with no mission running = "Missions" (the reception's mission list in the car; picking one shows its briefing at once)
+> / "Get out" (in bay 1 only). The briefing has a "Missions" button too. Coming home no longer throws you out of the car:
+> after the result card the next briefing comes. A traffic mission switches Traffic on (Normal) by itself on Start.
+> Story.in_car (objective says "tap Missions"). Screens: `godot-play.sh day touch 844x390 phone quick`.
 > **(chat #05) M9 DONE = build g17-a (content patch over base 11): theory test + Act IV + licence application + owner's review.**
 > **✋ Owner, before testing the licence: paste `firebase/firestore.rules` into the Firebase console (Firestore Database →
 > Rules → Publish) — the player may now write `players/{uid}.licence` (state "applied" only). Then approve a test licence

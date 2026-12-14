@@ -285,6 +285,31 @@ func _ready() -> void:
 			await get_tree().process_frame
 		await _shot("story-10-gate-opening")
 		get_tree().quit(); return
+	if args.has("quick"):
+		# chat #06: the story starts in your car (briefing + Missions / Get out); walking has Reception desk / My car
+		main._story_start()
+		for i in 10:
+			await get_tree().process_frame
+		main.story.desk(); main.sui.close_card()
+		main.story.S.m.m1 = {"pass": true, "tries": 1, "paid": true}
+		main.story.S.sel = "m2"
+		main._story_start()
+		for i in 20:
+			await get_tree().process_frame
+		await _shot("q-1-start-in-car")
+		main.sui.close_card(); main.story.phase = ""
+		for i in 6:
+			await get_tree().process_frame
+		await _shot("q-2-car-shortcuts")
+		main._leave_car()
+		for i in 10:
+			await get_tree().process_frame
+		await _shot("q-3-walking-shortcuts")
+		main._quick_desk()
+		for i in 40:
+			await get_tree().process_frame
+		await _shot("q-4-desk")
+		get_tree().quit(); return
 	if args.has("m9"):
 		# M9: the reception with Act IV, a theory question (sign), the result, the application, the graduation + licence
 		main._story_start()

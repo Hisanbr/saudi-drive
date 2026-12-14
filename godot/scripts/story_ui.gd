@@ -53,6 +53,36 @@ func under_objective(w: float) -> Vector2:
 	var y := 6 * k + (obj.size.y + 6 * k if obj.visible else 0.0)
 	return Vector2((vw.x - w) * 0.5, y)
 
+## chat #06 (less friction): shortcut buttons — walking: Reception desk / My car; in the car at the palace: Missions /
+## Get out. items = [[label, Callable]]; rebuilt only when the labels change
+var quick: HBoxContainer
+var _quick_sig := ""
+func set_quick(items: Array) -> void:
+	var sig := ",".join(items.map(func(i): return str(i[0])))
+	if quick == null:
+		quick = HBoxContainer.new(); quick.add_theme_constant_override("separation", int(6 * k)); add_child(quick)
+	if sig != _quick_sig:
+		_quick_sig = sig
+		for c in quick.get_children():
+			c.queue_free()
+		for it in items:
+			var b := Button.new(); b.text = str(it[0]); b.add_theme_font_size_override("font_size", int(12.5 * k))
+			b.custom_minimum_size = Vector2(0, 32 * k)
+			var stn := UI.card_box(GOLD, 9.0 * k)
+			for kk in ["normal", "hover", "pressed", "focus"]:
+				b.add_theme_stylebox_override(kk, stn)
+			b.pressed.connect(it[1])
+			quick.add_child(b)
+	quick.visible = not items.is_empty() and not card_open()
+	if quick.visible:
+		quick.reset_size()
+		var vw := size if size.x > 10 else Vector2(844, 390)
+		if pad.visible:
+			quick.position = Vector2(12 * k, (obj.position.y + obj.size.y + 6 * k) if obj.visible else 12 * k)
+		else:
+			quick.position = under_objective(quick.size.x)
+		move_child(quick, get_child_count() - 2)
+
 func set_objective(t: String) -> void:
 	obj.visible = t != "" and not (pad.visible and card_open())   # walking: an open card sits where the objective is
 	obj_lbl.text = "▸ " + t if t != "" else ""
@@ -191,7 +221,7 @@ func card_open() -> bool:
 	return card != null and is_instance_valid(card)
 
 ## black out, call `mid`, fade back in (doors, getting in / out of the car)
-func fade_through(mid: Callable, secs := 0.35) -> void:
+func fade_through(mid: Callable, secs := 0.18) -> void:
 	var tw := create_tween()
 	tw.tween_property(fade, "color:a", 1.0, secs)
 	tw.tween_callback(mid)
