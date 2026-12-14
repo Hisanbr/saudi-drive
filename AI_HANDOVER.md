@@ -73,9 +73,11 @@ Coordinates are x = east and y = north, in metres. Heading 0 = north, turning cl
 - **14 Dec 2026: H1 "Real Expressway" (g16-a, content patch over base 11)** — heights in the engine (bridges, ramps),
   one-way carriageways + ramps, the Jeddah–Makkah Expressway with 3 interchanges (U-turn under the bridge), overhead exit
   signs, speed cameras, traffic exits, mission 13 rewritten. Test `h1`. See `docs/HANDOVER.md` top box (also the airport
-  plan). Next: M9 on the owner's go.
+  plan). Next: M9 on the owner's go (then M10, M11 = v1.0; scope frozen).
 
 ## 4. Design decisions and restrictions (do not change without the owner)
+- **Scope freeze (owner, 14 Dec 2026):** nothing new until Minhajur Rukhsah v1.0 is finished. Only M9, M10, M11 and bug
+  fixes. Every new idea goes to the extended game, Minhajur Rihlah (incl. the airport plan in `docs/HANDOVER.md`).
 - **Numbers live in data, never in GDScript.** Add tuning to `js/tuning.js` and run `node tools/build.js`.
 - Being responsive matters more than being realistic. Pop-ups never cover the road. The HUD style is fixed: solid slate skin panels (textures/hud, g10), cyan accent, an 8 px grid and 12 px corners.
 - No artificial speed limiter: keeping to the limit is the player's job. No fines inside the palace grounds.

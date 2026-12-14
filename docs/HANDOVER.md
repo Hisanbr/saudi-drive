@@ -4,7 +4,12 @@
 > New chat: say **"Continue Rukhsa"** → read this box and AI_HANDOVER.md, then **do NOT start working**: give the owner a short status + the plan for the next step and **wait** — the owner discusses first and then says when to start (owner rule, 4 Dec 2026).
 > **CHAT SERIAL (owner, 7 Dec 2026): number every "Continue Rukhsah" chat. Last used: #04 (H1). The next chat is #05 —
 > put "Rukhsah #05" at the top of its first reply (Claude can't rename chats; the owner renames them).**
-> **NEXT CHAT START HERE (14 Dec 2026, chat #04): H1 "Real Expressway" DONE = build g16-a (content patch over base 11).
+> **SCOPE FREEZE (owner, 14 Dec 2026, end of chat #04): "no more new things until Rukhsah is finished — everything moves
+> to the extended version." Until v1.0 ships, only the planned steps M9, M10, M11 (+ bug fixes riding along). ANY new
+> idea or request (from the owner, his nephew's feedback or ChatGPT) goes on the Minhajur Rihlah list (planning doc, last
+> section "Later: Minhajur Rihlah") — say so in one line and do not build it. The airport (plan below) is Rihlah now.**
+> **NEXT CHAT (#05) = "Continue Rukhsah": give status + the M9 plan, wait for the owner's go. Then M9 -> M10 -> M11 -> v1.0.**
+> **(chat #04) H1 "Real Expressway" DONE = build g16-a (content patch over base 11).
 > The owner drove Jeddah -> Makkah for real and said the game's road looked nothing like it ("the exits, ramps, the
 > expressway, driver behaviour; you take an exit, go down, U-turn and come back up on the same elevated road"). H1 was
 > put BEFORE M9 (owner: "your call on everything, go"). Next = M9 (theory test + Act IV + licence application + owner's
@@ -47,8 +52,8 @@
 > **Open (tell the owner):** the limit is a steady 120 (the real road's), the old 140 / no-limit stretches are gone; the
 > real alignment's curves and hills are not copied (the layout of exits / bridges / ramps is); mobile Saher cars not added.
 >
-> **PLAN — Jeddah airport (owner asked 14 Dec 2026 "plan the airport terminals soon"). Not built. First big update AFTER
-> v1.0 (the owner's earlier rule: the airport is a big update; it needs H1's heights). Step A1, ~1.5 days:**
+> **PLAN — Jeddah airport (owner asked 14 Dec 2026 "plan the airport terminals soon"). Not built. MOVED TO MINHAJUR RIHLAH
+> (scope freeze above) — kept here so the plan isn't lost. Step A1, ~1.5 days, uses H1's heights:**
 > - Where: King Abdulaziz International (KAIA) lies ~15 km north of Al-Rawdah. In the game: a new expressway branch north
 >   from the Highway roundabout area ("Airport Road", H1 tech, 2 interchanges), ~6 km, ending at the airport. North of
 >   the Highway roundabout is already kept free for future roads.
