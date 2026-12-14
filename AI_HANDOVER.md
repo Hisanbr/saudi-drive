@@ -83,6 +83,9 @@ Coordinates are x = east and y = north, in metres. Heading 0 = north, turning cl
   admin page, frozen at graduation) + its screens (Fund tab, apply / graduation cards), fixed walking stick with steady
   jogging. Test `m10`. See `docs/HANDOVER.md` top box. Next: M11 (= v1.0) on the owner's go.
 
+- **14 Dec 2026: M11 (g19-a, content patch over base 11)** — mentor lines as text (no voice clips: owner), logo in the
+  menu. Next: the owner's v1.0 phone check, then relabel v1.0.
+
 ## 4. Design decisions and restrictions (do not change without the owner)
 - **Scope freeze (owner, 14 Dec 2026):** nothing new until Minhajur Rukhsah v1.0 is finished. Only M11 and bug
   fixes (M9, M10 done). Every new idea goes to the extended game, Minhajur Rihlah (incl. the airport plan in `docs/HANDOVER.md`).

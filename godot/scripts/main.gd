@@ -4,7 +4,7 @@ extends Node3D
 ## The loop runs like the web game's v0.35: each frame n = ceil(frameDt / STEP) equal physics steps (each <= 1/90 s),
 ## so every frame shows the true state (no judder).
 
-const BUILD := "g18-a"
+const BUILD := "g19-a"
 const STEP := 1.0 / 90.0
 const QUALITY := [   # 3D picture height in pixels (the screen's own size at most), fog / view distance, sun shadows (PC only)
 	{"name": "high", "h": 1080, "fog": 700.0, "shadow": true, "sd": 90.0},
@@ -1822,7 +1822,7 @@ func _theory_start() -> void:
 	var need := int(ceil(float(T.get("pass", 0.85)) * n - 0.001))
 	sui.show_card("Theory test", "%d questions: %d about signs, %d about the rules of the road. You pass with %d right answers (%d %%).\n\nTake your time — there is no clock. You see your mistakes at the end, and you may take the test again whenever you like.%s" % [
 		n, int(T.get("signs", 8)), int(T.get("rules", 12)), need, int(round(float(T.get("pass", 0.85)) * 100.0)),
-		"\n\nBest so far: %d / %d." % [int(story.S.theory.best), n] if int(story.S.theory.get("best", -1)) >= 0 else ""],
+		("\n\nBest so far: %d / %d." % [int(story.S.theory.best), n] if int(story.S.theory.get("best", -1)) >= 0 else "") + "\n\n" + story.mentor("l01")],
 		[["Later", Callable()], ["Begin", func():
 			_thq = story.theory_new(_quiz_pool()); _tha = []
 			_theory_q()]])
@@ -1904,7 +1904,7 @@ func _licence_card() -> void:
 					sui.show_card("Not sent", err, [["OK", Callable()]], Color(1.0, 0.72, 0.3)); return
 				story.licence_applied(nm)
 				snd.play("good", -4.0)
-				sui.show_card("Application sent ✓", "Mamu has your application and your learner record. His answer comes here and as a message.", [["OK", func(): sui.set_objective(story.objective())]], Color(0.4, 0.95, 0.55))]],
+				sui.show_card("Application sent ✓", "Mamu has your application and your learner record. His answer comes here and as a message.\n\n" + story.mentor("l02"), [["OK", func(): sui.set_objective(story.objective())]], Color(0.4, 0.95, 0.55))]],
 			StoryUI.GOLD, nf)
 		return
 	sui.show_card("Mission %d · %s" % [int(lm.n), str(lm.title)], head + "The way to your licence:\n\n" + steps, [["Close", Callable()]])
@@ -1918,7 +1918,7 @@ func _fund_card(lv: Callable) -> void:
 		t += " (never below SAR %s)" % Story._sar(int(story.FD().get("floor", 6000)))
 	if int(f.get("merit", 0)) > 0:
 		t += " + SAR %s merit bonus from Mamu" % Story._sar(int(f.merit))
-	t += "."
+	t += ".\n" + story.mentor("l05")
 	sui.show_card("Graduated ✓", t, [["OK", func(): sui.set_objective(story.objective())],
 		["Full record", func(): sui.show_book("Learner record", story.record_book(), story.record_book().size() - 1)]], StoryUI.GOLD, lv.call())
 

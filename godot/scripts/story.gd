@@ -52,6 +52,20 @@ func _say(kind: String, title: String, text: String) -> void:
 	note.emit(kind, title, text)
 
 ## M8: a mission's time of day (Night Drive: dusk, then night); "" = back to the player's setting
+## M11: a mentor line as card text ("" if the code has no line)
+func mentor(code: String) -> String:
+	var l := str(DATA.get("mentor", {}).get(code, ""))
+	return "" if l == "" else "Mamu: “%s”" % l
+
+## the line once in the whole story (then ""): S.said remembers
+func mentor_once(code: String) -> String:
+	if not S.has("said"):
+		S.said = {}
+	if S.said.has(code):
+		return ""
+	S.said[code] = true
+	return mentor(code)
+
 func time_to(t: String) -> void:
 	if t == time_now:
 		return
@@ -243,7 +257,10 @@ func desk() -> Dictionary:
 ## the receptionist's words: what to do next, in one or two sentences
 func desk_intro() -> String:
 	var news := (str(S.lic.news) + "\n\n") if S.lic.has("news") else ""
-	return news + _desk_intro()
+	var hi := ""
+	if not S.get("said", {}).has("a01"):
+		hi = mentor_once("a01") + "\n" + mentor_once("a02") + "\n" + mentor_once("a03") + "\n\n"
+	return hi + news + _desk_intro()
 
 func _desk_intro() -> String:
 	var id := str(S.get("sel", "")) if str(S.get("sel", "")) != "" and unlocked(str(S.get("sel", ""))) else next_id()
@@ -346,6 +363,12 @@ func seated() -> void:
 		var tail := ("\n\nReward: SAR %d (first pass)." % int(m.reward)) if not bool(S.m[id].get("paid", false)) else "\n\nPractice run (passed before)."
 		if bool(m.get("traffic", false)) and d.traffic == null:
 			tail += "\n\n⚠ Traffic is OFF in Settings: switch it on (Normal or Busy) to drive this mission."
+		var mm := mentor("m%02d" % int(m.n))
+		if mm != "":
+			tail += "\n\n" + mm
+		var m6 := mentor_once("a06")
+		if m6 != "":
+			tail += "\n" + m6
 		brief.emit(id, "Mission %d · %s" % [int(m.n), str(m.title)], str(m.brief) + tail, "Start")
 
 func start(id: String) -> void:
@@ -582,6 +605,9 @@ func _finish() -> void:
 			lines.append(wl)
 	if not ok:
 		lines.append("Try again whenever you like: no penalty for a retry.")
+	var mres := mentor("f02" if ok and mist.is_empty() else ("f01" if ok else ("f04" if int(S.m[id].get("tries", 0)) >= 3 and not done(id) else "f03")))
+	if mres != "":
+		lines.append(mres)
 	if ok and not done(id):
 		S.m[id].at = int(Time.get_unix_time_from_system())
 	S.m[id]["pass"] = done(id) or ok
@@ -757,9 +783,14 @@ func _hook() -> void:
 		d.crashed.connect(_on_crash)
 		d.accident.connect(_on_hit)
 
+var _crash_said := -999.0
 func _on_crash(_kmh: float) -> void:
 	if live:
 		S.stat.crashes = int(S.stat.crashes) + 1
+		var now := Time.get_ticks_msec() / 1000.0
+		if now - _crash_said > 300.0:   # Mamu's word after a crash, at most every 5 minutes
+			_crash_said = now
+			_say("mistake", "Mamu", mentor("f08").trim_prefix("Mamu: "))
 
 func _on_hit(_what: String) -> void:
 	if live:
@@ -797,6 +828,9 @@ func _on_fined(rec: Dictionary) -> void:
 	S.fines.append({"n": S.fines.size() + 1, "key": k, "en": str(rec.get("en", k)), "sar": int(rec.get("min", 0)), "at": _now(),
 		"where": str(rec.get("where", "")), "m": str(M.get("id", "")), "rel": 0, "pk": float(S.prac.m)})
 	_chk(_cat_of(k, "bad"), 1)
+	var mf := mentor_once("f05")
+	if mf != "":
+		_say("hint", "Mamu", mf.trim_prefix("Mamu: "))
 	_hold_check()
 	save()
 
@@ -820,7 +854,7 @@ func _hold_check() -> void:
 		S.hold = {"at": _now(), "why": "%d fines in %d minutes" % [n, int(H.get("minutes", 20))]}
 		if P:
 			P.held = true
-		_say("mistake", "Reception will keep your city key", "%d fines in a short time. Drive back calmly. The Grand Gate stays shut for city drives until you pass the courtyard lesson \"%s\"." % [n, _ex_title(hold_lesson())])
+		_say("mistake", "Reception will keep your city key", "%d fines in a short time. Drive back calmly. The Grand Gate stays shut for city drives until you pass the courtyard lesson \"%s\".\n%s" % [n, _ex_title(hold_lesson()), mentor("f06")])
 
 func _ex_title(id: String) -> String:
 	if arena:
@@ -837,14 +871,14 @@ func _arena_done(id: String, _title: String, _lines: Array, ok: bool) -> void:
 		S.hold = {}; S.hold_from = S.fines.size()
 		if P:
 			P.held = false
-		_say("good", "City key back ✓", "Lesson passed. Reception gives you the city key again: the Grand Gate opens for you.")
+		_say("good", "City key back ✓", "Lesson passed. Reception gives you the city key again: the Grand Gate opens for you.\n" + mentor("f07"))
 	var R: Dictionary = S.get("relief", {})
 	if not R.is_empty() and str(R.ex) == id:
 		var f := fine_no(int(R.n))
 		S.relief = {}
 		if not f.is_empty() and int(f.rel) == 0:
 			f.rel = relief_back(f); f.rel_at = _now()
-			_say("good", "Fine relieved ✓  SAR %s won back" % _sar(int(f.rel)), "\"%s\" stays in your record, together with the lesson you passed." % str(f.en))
+			_say("good", "Fine relieved ✓  SAR %s won back" % _sar(int(f.rel)), "\"%s\" stays in your record, together with the lesson you passed.\n%s" % [str(f.en), mentor("r02")])
 			record.emit({"what": "relief-" + str(f.key), "ok": true, "at": _now(), "fines": 0, "mistakes": 0, "secs": 0})
 	save()
 
@@ -884,7 +918,7 @@ func fines_back() -> int:
 
 func office_text() -> String:
 	var op := relief_open()
-	var t := "A quiet office and a desk. Pick one fine: the officer explains the rule, then you take a short courtyard lesson (about 2 minutes). Pass it and you win back half of that fine. Bring as many fines as you like; each fine can be relieved once. The record always keeps the offence and the lesson.\n\n"
+	var t := ((mentor_once("r01") + "\n\n") if not S.get("said", {}).has("r01") else "") + "A quiet office and a desk. Pick one fine: the officer explains the rule, then you take a short courtyard lesson (about 2 minutes). Pass it and you win back half of that fine. Bring as many fines as you like; each fine can be relieved once. The record always keeps the offence and the lesson.\n\n"
 	t += "Paid by the palace: SAR %s · won back: SAR %s\n" % [_sar(fines_paid()), _sar(fines_back())]
 	var R: Dictionary = S.get("relief", {})
 	if not R.is_empty():
@@ -1445,10 +1479,10 @@ func licence_from_server(l: Dictionary) -> String:
 		var note := str(l.get("note", ""))
 		match stt:
 			"approved":
-				news = "Mamu approved your licence! Collect it at the reception (Mission 16)."
+				news = "Mamu approved your licence! Collect it at the reception (Mission 16). " + mentor("l03")
 			"practice":
 				S.prac.from = float(S.prac.m)
-				news = "Mamu asks for more practice: drive another %d km on your own, then apply again." % int(_PR().get("km", 50))
+				news = "Mamu asks for more practice: drive another %d km on your own, then apply again. %s" % [int(_PR().get("km", 50)), mentor("l04")]
 			"retest":
 				S.theory.pass = false
 				var ex := _exam_mission()

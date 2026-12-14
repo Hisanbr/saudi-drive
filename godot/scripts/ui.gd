@@ -1181,10 +1181,19 @@ func show_menu(car: String, color_i: int, time: String) -> void:
 	var arb: Font = load("res://fonts/NotoSansArabic-Bold.woff2")
 	if arb:
 		ar.add_theme_font_override("font", arb)
-	col.add_child(ar)
+	# M11: the logo beside the name
+	var head := HBoxContainer.new(); head.add_theme_constant_override("separation", int(12 * kk)); col.add_child(head)
+	var logo := TextureRect.new(); logo.texture = load("res://icon.png")
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	logo.custom_minimum_size = Vector2(66 * kk, 66 * kk); logo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	head.add_child(logo)
+	var names := VBoxContainer.new(); names.add_theme_constant_override("separation", 0); names.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(names)
+	names.add_child(ar)
 	var lat := Label.new(); lat.text = "MINHAJUR RUKHSAH"; lat.add_theme_font_size_override("font_size", int(15 * kk))
 	var fv := FontVariation.new(); fv.base_font = ThemeDB.fallback_font; fv.spacing_glyph = int(3 * kk); fv.variation_embolden = 0.6
-	lat.add_theme_font_override("font", fv); col.add_child(lat)
+	lat.add_theme_font_override("font", fv); names.add_child(lat)
 	var rule := ColorRect.new(); rule.color = Color(GOLD, 0.85); rule.custom_minimum_size = Vector2(48 * kk, maxf(2.0, 2.0 * kk))
 	rule.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	var rr := MarginContainer.new(); rr.add_theme_constant_override("margin_top", int(7 * kk)); rr.add_theme_constant_override("margin_bottom", int(6 * kk))

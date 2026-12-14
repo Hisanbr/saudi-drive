@@ -2,14 +2,19 @@
 
 > ## ROAD TO v1.0 (owner approved 4 Dec 2026, **standing approval** for all steps: push to main, Android builds, doc updates, OSM file + Drive sounds when needed)
 > New chat: say **"Continue Rukhsa"** → read this box and AI_HANDOVER.md, then **do NOT start working**: give the owner a short status + the plan for the next step and **wait** — the owner discusses first and then says when to start (owner rule, 4 Dec 2026).
-> **CHAT SERIAL (owner, 7 Dec 2026): number every "Continue Rukhsah" chat. Last used: #06 (M10). The next chat is #07 —
-> put "Rukhsah #07" at the top of its first reply (Claude can't rename chats; the owner renames them).**
-> **SCOPE FREEZE (owner, 14 Dec 2026, end of chat #04): "no more new things until Rukhsah is finished — everything moves
-> to the extended version." Until v1.0 ships, only M11 remains (+ bug fixes riding along). ANY new
-> idea or request (from the owner, his nephew's feedback or ChatGPT) goes on the Minhajur Rihlah list (planning doc, last
-> section "Later: Minhajur Rihlah") — say so in one line and do not build it. The airport (plan below) is Rihlah now.**
-> **NEXT CHAT (#07) = "Continue Rukhsah": give status + the M11 plan (mentor voice lines as text + the owner's clips if he
-> has them, polish, menu with the new logo, full test run), wait for the owner's go. Then v1.0 on the phone ✋.**
+> **CHAT SERIAL (owner, 7 Dec 2026): number every "Continue Rukhsah" chat. Last used: #06 (M10 + M11). The next chat is
+> #07 — put "Rukhsah #07" at the top of its first reply (Claude can't rename chats; the owner renames them).**
+> **SCOPE FREEZE (owner, 14 Dec 2026): nothing new — every new idea goes on the Minhajur Rihlah list (planning doc, last
+> section) — say so in one line and do not build it.**
+> **(chat #06, later) M11 DONE = build g19-a (content patch over base 11). Owner: "no testing, just push; no voice clip
+> bullshit, no time."** So: mentor = TEXT only, for good (no clips planned): `js/missions.js` `mentor` (36 lines from the
+> mentor doc, codes = old clip names), Story.mentor(code) / mentor_once(code) (S.said). Where: first reception visit
+> (a01–a03 on top of the desk intro), every briefing (mNN + a06 once), every mission result (f01/f02/f03/f04), first fine
+> ever (f05 side card), key held / back (f06 / f07), crash (f08 side card, ≤ 1 per 5 min), relief office first visit
+> (r01), relief done (r02), theory card (l01), application sent (l02), approved / more practice news (l03 / l04),
+> graduation card (l05). Menu: the logo (icon.png) beside the name. No local test run (owner); CI ran the full suite.
+> **NEXT = v1.0: the owner plays g19-a on the phone; when he says it's good, relabel BUILD "v1.0" (+ version/name),
+> push, done. Small fixes from his notes ride along with that relabel.**
 > **(chat #06) M10 DONE = build g18-a (content patch over base 11). The owner said "go" in his first message (no discussion).**
 > 1. Walking stick (his g17-b phone note): walkpad.gd = FIXED base bottom-left (`base()`), a thumb anywhere in the left
 >    zone steers from it, no follow; knob clamped to the ring; gold ring + knob + "JOG" under the ring while jogging (main
