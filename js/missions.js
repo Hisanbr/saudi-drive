@@ -54,7 +54,7 @@ window.MISSIONS = {
           building: [42, 72, -45, 45] },
   /* M7: the learner record, the Fine Relief Office, key holding and the learner garage.
      record: road types for "km by road" (net edge type -> group); lastN = drives shown.
-     relief: a fine of the story is paid by the palace at once (it comes off the graduation fund later, M10); at the Fine
+     relief: a fine of the story is paid by the palace at once (it comes off the graduation fund, M10); at the Fine
        Relief Office you pick one fine -> the officer explains the rule -> a short courtyard exercise (`lesson` by fine key,
        else `default`). Passed = `back` (half) of that fine won back. Each fine once; the offence stays in the record.
      hold: `fines` fines within `minutes` (story driving) -> reception keeps the CITY key (the Grand Gate does not open
@@ -104,6 +104,24 @@ window.MISSIONS = {
   practice: { km: 50, window: 50, maxFines: 2 },
   licence: { prefix: "MR-SA-", note: "Virtual — not an official licence",
              states: { applied: "Waiting for Mamu's review", approved: "Approved", practice: "More practice asked", retest: "Retest asked", declined: "Declined" } },
+  /* M10: the graduation fund (planning doc): fund = max × (base + (1 − base) × (score ÷ 100)²), rounded to `round`, minus the
+     campaign fines (after relief), never below `floor`; plus Mamu's merit bonus (admin page, ≤ meritMax). Frozen at the
+     graduation (mission 16). score = the weighted parts below, each 0–100:
+       recent: the last drives (record lastN): each drive 100 − fine·fines − mistake·mistakes, averaged (`none` = no drives yet)
+       exams: average of theory (best ÷ n × 100 − theoryTry per extra try, ≥ theoryMin) and the driving test
+              (100 − examMistake per mistake on the passing run − examTry per extra try, ≥ examMin)
+       all: all-time per 100 km (km counted at least minKm): 100 − fine·fines − crash·crashes − hit·hits − hard·hard brakes
+       missions: `missions` × share of missions passed + `medals` × medal points (gold 3, silver 2, bronze 1) out of the most possible
+       resp: no fines = 100; else `relief` × share of fines relieved + `repeat` × share of fines that were NOT a repeat */
+  fund: { max: 30000, floor: 6000, base: 0.2, round: 100, meritMax: 5000,
+          weights: { recent: 0.40, exams: 0.25, all: 0.15, missions: 0.10, resp: 0.10 },
+          recent: { fine: 30, mistake: 6, none: 50 },
+          exams: { theoryTry: 5, theoryMin: 50, examMistake: 15, examTry: 10, examMin: 40 },
+          all: { fine: 8, crash: 10, hit: 3, hard: 1, minKm: 20 },
+          missions: { missions: 70, medals: 30 },
+          resp: { relief: 70, repeat: 30 },
+          titles: { recent: "Recent driving (last 10 drives)", exams: "Exams (theory + driving test)", all: "All-time record (per 100 km)",
+                    missions: "Missions and courtyard medals", resp: "Responsibility (relief lessons, no repeats)" } },
   keys: [ { car: "sedan", after: "" }, { car: "pickup", after: "act1" }, { car: "cls", after: "act2" } ],
   list: [
     { id: "m1", act: 1, n: 1, title: "The Invitation", reward: 100, beltFirst: true,

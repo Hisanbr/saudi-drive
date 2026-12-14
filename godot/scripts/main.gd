@@ -4,7 +4,7 @@ extends Node3D
 ## The loop runs like the web game's v0.35: each frame n = ceil(frameDt / STEP) equal physics steps (each <= 1/90 s),
 ## so every frame shows the true state (no judder).
 
-const BUILD := "g17-b"
+const BUILD := "g18-a"
 const STEP := 1.0 / 90.0
 const QUALITY := [   # 3D picture height in pixels (the screen's own size at most), fog / view distance, sun shadows (PC only)
 	{"name": "high", "h": 1080, "fog": 700.0, "shadow": true, "sd": 90.0},
@@ -1654,6 +1654,7 @@ func _spots() -> Array:
 
 func _walk_step(delta: float) -> void:
 	walker.step(delta, sui.pad.move, sui.pad.take_look())
+	sui.pad.set_jog(walker.jogging)
 	_walk_guides(delta)
 	_quick_update()
 	_spot = walker.spot_ahead(_spots())
@@ -1873,11 +1874,11 @@ func _licence_card() -> void:
 				story.graduate()
 				snd.play("good", -2.0)
 				sui.key_popup("Licence acquired", str(L.get("no", "")))
-				sui.show_card("Graduated ✓", "You are a graduate of Qasr Hisan al-Mamu.\n\nYour graduation fund is worked out from your record in the next update.\n\nThis licence is virtual — it is not an official Saudi driving licence.", [["OK", func(): sui.set_objective(story.objective())]], StoryUI.GOLD, lv.call())]],
+				_fund_card(lv)]],
 			StoryUI.GOLD, lv.call())
 		return
 	if stt == "approved":
-		sui.show_card("Your licence", "Approved by Mamu." + note, [["Close", Callable()]], StoryUI.GOLD, lv.call())
+		sui.show_card("Your licence", "Approved by Mamu." + note, [["Close", Callable()], ["My fund", func(): _fund_card(lv)]], StoryUI.GOLD, lv.call())
 		return
 	if stt == "applied":
 		sui.show_card("Mission %d · %s" % [int(lm.n), str(lm.title)],
@@ -1891,7 +1892,7 @@ func _licence_card() -> void:
 	if story.can_apply():
 		var nf := sui.name_field(str(L.get("name", cloud.st.get("name", "") if cloud else "")))
 		sui.show_card("Mission %d · Apply for your licence" % int(lm.n),
-			head + "Everything is done:\n\n" + steps + "\nType your name as it should be printed on the licence, then send. Mamu receives your learner record with it. (Needs the internet.)",
+			head + "Your graduation fund today: SAR %s (driver score %d / 100) — fixed on the day you graduate.\n\nEverything is done:\n\n" % [Story._sar(int(story.fund_now().fund)), int(story.fund_now().score)] + steps + "\nType your name as it should be printed on the licence, then send. Mamu receives your learner record with it. (Needs the internet.)",
 			[["Later", Callable()], ["Send application", func():
 				var nm := nf.text.strip_edges()
 				if nm.length() < 2:
@@ -1907,6 +1908,19 @@ func _licence_card() -> void:
 			StoryUI.GOLD, nf)
 		return
 	sui.show_card("Mission %d · %s" % [int(lm.n), str(lm.title)], head + "The way to your licence:\n\n" + steps, [["Close", Callable()]])
+
+## M10: the graduation fund ceremony (and later: "My fund" on the licence card)
+func _fund_card(lv: Callable) -> void:
+	var f := story.fund_now()
+	var t := "You are a graduate of Qasr Hisan al-Mamu.\nGraduation fund: SAR %s (driver score %d / 100)\n" % [Story._sar(int(f.fund)), int(f.score)]
+	t += "SAR %s for your score − SAR %s of fines after relief" % [Story._sar(int(f.pre)), Story._sar(int(f.fines))]
+	if bool(f.get("floored", false)):
+		t += " (never below SAR %s)" % Story._sar(int(story.FD().get("floor", 6000)))
+	if int(f.get("merit", 0)) > 0:
+		t += " + SAR %s merit bonus from Mamu" % Story._sar(int(f.merit))
+	t += "."
+	sui.show_card("Graduated ✓", t, [["OK", func(): sui.set_objective(story.objective())],
+		["Full record", func(): sui.show_book("Learner record", story.record_book(), story.record_book().size() - 1)]], StoryUI.GOLD, lv.call())
 
 # ---------------------------------------------------------------- M7: the Fine Relief Office and the key board
 func _office_card() -> void:

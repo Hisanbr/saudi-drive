@@ -8,7 +8,11 @@ class_name Walker
 const EYE := 1.65
 const R := 0.3            # your own radius
 const SPEED := 6.5        # m/s at full stick (First Hour: 1.9 was "insufferable"; chat #06: 4.2 still slow)
-const RUN := 11.0         # m/s jogging: the stick pushed to the edge for a moment
+const RUN := 11.0         # m/s jogging: the stick pushed near its edge for a moment
+const JOG_ON := 0.85      # chat #06: stick past this for JOG_T s = jog; jogging lasts until the stick drops under JOG_OFF
+const JOG_OFF := 0.6
+const JOG_T := 0.25
+const JOG_RAMP := 0.3     # s from walking speed to jogging speed (and back)
 
 var x := 0.0
 var y := 0.0
@@ -21,6 +25,8 @@ var circles: Array = []   # {c: Vector2, r}
 var turned: Array = []    # {c: Vector2, a, hl, hw}
 var walked := 0.0
 var _push_t := 0.0
+var jogging := false      # the pad draws a JOG ring while this is on
+var _jog_k := 0.0
 
 func place(p: Vector2, a: float) -> void:
 	x = p.x; y = p.y; yaw = a; pitch = -0.08
@@ -34,8 +40,21 @@ func step(dt: float, move: Vector2, look: Vector2) -> void:
 	pitch = clampf(pitch + look.y, -1.1, 0.9)
 	if move.length() > 1.0:
 		move = move.normalized()
-	_push_t = (_push_t + dt) if move.length() > 0.95 else 0.0
-	var sp := lerpf(SPEED, RUN, clampf((_push_t - 0.5) / 0.6, 0.0, 1.0))
+	var ml := move.length()
+	if jogging:
+		if ml < JOG_OFF:   # hysteresis: thumb jitter near the edge never drops you back to walking
+			jogging = false; _push_t = 0.0
+	else:
+		if ml > JOG_ON:
+			_push_t += dt
+		elif ml < JOG_OFF:
+			_push_t = 0.0   # a dip between JOG_OFF and JOG_ON (thumb jitter) only pauses the count, never resets it
+		if _push_t >= JOG_T:
+			jogging = true
+	_jog_k = move_toward(_jog_k, 1.0 if jogging else 0.0, dt / JOG_RAMP)
+	var sp := lerpf(SPEED, RUN, _jog_k)
+	if jogging and ml > 0.01:
+		move = move / ml   # jogging = full speed in the stick's direction (a thumb at 0.85 runs as fast as one at the edge)
 	var f := Vector2(sin(yaw), cos(yaw)); var rt := Vector2(cos(yaw), -sin(yaw))
 	var dv := (f * move.y + rt * move.x) * sp * dt
 	# small sub-steps so a fast frame never jumps through a thin wall

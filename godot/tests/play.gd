@@ -310,6 +310,56 @@ func _ready() -> void:
 			await get_tree().process_frame
 		await _shot("q-4-desk")
 		get_tree().quit(); return
+	if args.has("m10"):
+		# M10: the fund in the apply card, the graduation card, the Fund tab, the overview; chat #06 walking stick + JOG
+		main._story_start()
+		for i in 20:
+			await get_tree().process_frame
+		var st: Story = main.story
+		st.desk(); main.sui.close_card()
+		for i in 15:
+			st.S.m["m%d" % (i + 1)] = {"pass": true, "tries": 1, "paid": true, "at": 1796600000}
+		st.S.log.append({"what": "m15", "ok": true, "at": 1796600000, "fines": 0, "mistakes": 1, "secs": 700})
+		st.S.theory = {"pass": true, "best": 18, "tries": 2, "log": []}
+		st.S.prac.m = 52000.0
+		st.S.stat.m = {"City streets": 180000.0, "Highways": 60000.0}
+		st.S.stat.hits = 4; st.S.stat.hard = 9; st.S.stat.crashes = 1
+		for i in 10:
+			st.S.drives.append({"at": 1796600000 + i * 4000, "km": 7.5, "secs": 1000, "fines": 1 if i == 6 else 0, "mistakes": 2, "sar": 0})
+		for f in [["redlight", "Ran a red light", 3000, 1500], ["speed", "Speeding", 300, 0], ["signal", "No signal", 300, 150]]:
+			st.S.fines.append({"n": st.S.fines.size() + 1, "key": f[0], "en": f[1], "sar": f[2], "at": 1796500000, "where": "Tahlia St", "m": "", "rel": f[3], "pk": 0.0})
+		if st.arena:
+			st.arena.A.test = {"pass": true}
+		main._enter_room("reception")
+		main.walker.pitch = -0.12
+		main.sui.pad.move = Vector2(0.05, 0.92)
+		main.sui.pad.stick.id = 0
+		for i in 30:
+			await get_tree().process_frame
+		await _shot("m10-0-walk-jog")
+		main.sui.pad.release()
+		main._licence_card()
+		for i in 6:
+			await get_tree().process_frame
+		await _shot("m10-1-apply-fund")
+		st.licence_applied("Ahmad Khan")
+		st.licence_from_server({"state": "approved", "name": "Ahmad Khan", "no": "MR-SA-000001", "dec_at": 1796700000, "merit": 1000})
+		main.sui.show_book("Learner record", st.record_book(), st.record_book().size() - 1)
+		for i in 6:
+			await get_tree().process_frame
+		await _shot("m10-2-fund-tab")
+		st.graduate()
+		var lv := func() -> Control:
+			return main.sui.licence_view("Ahmad Khan", "MR-SA-000001", Story._date(1796700000), str(st.LD().get("note", "")))
+		main._fund_card(lv)
+		for i in 6:
+			await get_tree().process_frame
+		await _shot("m10-3-graduation-fund")
+		main.sui.show_book("Learner record", st.record_book(), 0)
+		for i in 6:
+			await get_tree().process_frame
+		await _shot("m10-4-overview")
+		get_tree().quit(); return
 	if args.has("m9"):
 		# M9: the reception with Act IV, a theory question (sign), the result, the application, the graduation + licence
 		main._story_start()

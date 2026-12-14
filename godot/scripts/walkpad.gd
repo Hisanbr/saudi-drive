@@ -1,6 +1,7 @@
 extends Control
 class_name WalkPad
-## M3: touch controls for walking — a floating stick on the left half (put your thumb down anywhere there), drag on the
+## M3: touch controls for walking — a FIXED stick bottom-left (chat #06: the floating one wandered; a thumb anywhere in the
+## left zone steers it, measured from the fixed base), "JOG" ring while jogging, drag on the
 ## right half to look around, a round ACTION button (shows what it does: "Enter", "Get in", …) and a pause button.
 ## Keyboard / mouse on a PC: WASD or arrows, mouse drag to look, E / Space / Enter = action, Esc = pause.
 
@@ -12,12 +13,29 @@ var _look := Vector2.ZERO
 var stick := {"id": -1, "c": Vector2.ZERO, "p": Vector2.ZERO}
 var look := {"id": -1, "p": Vector2.ZERO}
 var action_label := ""
+var jog := false          # the walker jogs (main sets it every frame): gold ring + "JOG"
 var keys := {}
+const JOG_RING := 0.85    # = Walker.JOG_ON
 var k := 1.0
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
+
+func base() -> Vector2:
+	return Vector2(110.0 * k, size.y - 110.0 * k)
+
+func set_jog(on: bool) -> void:
+	if on != jog:
+		jog = on; queue_redraw()
+
+func _stick_to(p: Vector2) -> void:
+	stick.p = p
+	var R := 60.0 * k
+	var dv: Vector2 = (p - stick.c) / R
+	if dv.length() > 1.0:
+		dv = dv.normalized()   # the base stays put; the knob stops at the edge
+	move = Vector2(dv.x, -dv.y)
 
 func take_look() -> Vector2:
 	var l := _look; _look = Vector2.ZERO
@@ -47,7 +65,8 @@ func _gui_input(ev: InputEvent) -> void:
 			elif _pause_rect().grow(8).has_point(p):
 				paused.emit()
 			elif p.x < size.x * 0.45 and stick.id < 0:
-				stick = {"id": ev.index, "c": p, "p": p}
+				stick = {"id": ev.index, "c": base(), "p": p}
+				_stick_to(p)
 			elif look.id < 0:
 				look = {"id": ev.index, "p": p}
 		else:
@@ -58,13 +77,7 @@ func _gui_input(ev: InputEvent) -> void:
 		queue_redraw(); accept_event()
 	elif ev is InputEventScreenDrag:
 		if ev.index == stick.id:
-			stick.p = ev.position
-			var R := 60.0 * k
-			var dv: Vector2 = (stick.p - stick.c) / R
-			if dv.length() > 1.0:
-				stick.c = stick.p - dv.normalized() * R   # the stick follows your thumb past its edge
-				dv = dv.normalized()
-			move = Vector2(dv.x, -dv.y)
+			_stick_to(ev.position)
 			queue_redraw()
 		elif ev.index == look.id:
 			var dd: Vector2 = ev.position - look.p
@@ -85,12 +98,18 @@ func key_event(ev: InputEventKey) -> void:
 
 func _draw() -> void:
 	var R := 60.0 * k
-	# stick: a faint ring where your thumb went down (or a hint ring bottom-left)
-	var c: Vector2 = stick.c if stick.id >= 0 else Vector2(110.0 * k, size.y - 110.0 * k)
-	draw_circle(c, R, Color(0.08, 0.1, 0.12, 0.45))
-	draw_arc(c, R, 0, TAU, 40, Color(0.4, 0.86, 0.95, 0.6), 2.0 * k, true)
-	var kp: Vector2 = stick.p if stick.id >= 0 else c
-	draw_circle(kp, 24.0 * k, Color(0.85, 0.92, 0.95, 0.85))
+	# stick: fixed base bottom-left; the knob shows where it is pushed (clamped to the ring)
+	var c := base()
+	draw_circle(c, R, Color(0.0, 0.0, 0.0, 0.5))
+	draw_arc(c, R * JOG_RING, 0, TAU, 40, Color(0.4, 0.86, 0.95, 0.25), 1.0 * k, true)   # push past this ring to jog
+	draw_arc(c, R, 0, TAU, 40, Color(0.88, 0.75, 0.42, 1.0) if jog else Color(0.4, 0.86, 0.95, 0.6), (4.0 if jog else 2.0) * k, true)
+	var kp: Vector2 = c + Vector2(move.x, -move.y) * R
+	draw_circle(kp, 24.0 * k, Color(1.0, 0.9, 0.6, 0.95) if jog else Color(0.85, 0.92, 0.95, 0.85))
+	if jog:
+		var jf := ThemeDB.fallback_font
+		var js := int(13 * k)
+		var jw := jf.get_string_size("JOG", HORIZONTAL_ALIGNMENT_LEFT, -1, js).x
+		draw_string(jf, Vector2(c.x - jw / 2, c.y + R + 17.0 * k), "JOG", HORIZONTAL_ALIGNMENT_LEFT, -1, js, Color(0.95, 0.82, 0.48))
 	# action button
 	var ar := _act_rect()
 	var on := action_label != ""

@@ -1079,7 +1079,7 @@ func _per100(n: int, km: float) -> String:
 
 ## [[tab name, bbcode]] — Overview · Fines · Habits · Missions · Courtyard
 func record_book() -> Array:
-	return [["Overview", _pg_overview()], ["Fines", _pg_fines()], ["Habits", _pg_habits()], ["Missions", _pg_missions()], ["Courtyard", _pg_courtyard()], ["Licence", _pg_licence()]]
+	return [["Overview", _pg_overview()], ["Fines", _pg_fines()], ["Habits", _pg_habits()], ["Missions", _pg_missions()], ["Courtyard", _pg_courtyard()], ["Licence", _pg_licence()], ["Fund", _pg_fund()]]
 
 func _pg_overview() -> String:
 	var st: Dictionary = S.stat
@@ -1102,8 +1102,10 @@ func _pg_overview() -> String:
 	t += _h("Money")
 	t += "[table=2]" + _row(["Savings (rewards)", "SAR " + _sar(int(S.get("savings", 0)))])
 	t += _row(["Fines paid by the palace", "SAR " + _sar(fines_paid())]) + _row(["Won back at the Fine Relief Office", "SAR " + _sar(fines_back())])
-	t += _row(["Still counting against your fund", "[color=%s]SAR %s[/color]" % [C_BAD if fines_paid() - fines_back() > 0 else C_OK, _sar(fines_paid() - fines_back())]]) + "[/table]\n"
-	t += "[color=%s]The graduation fund comes with the licence (later update).[/color]\n\n" % C_DIM
+	t += _row(["Still counting against your fund", "[color=%s]SAR %s[/color]" % [C_BAD if fines_paid() - fines_back() > 0 else C_OK, _sar(fines_paid() - fines_back())]])
+	var fn := fund_now()
+	t += _row(["Graduation fund" + ("" if graduated() else " (if you graduated today)"), "[color=%s]SAR %s[/color]" % [C_GOLD, _sar(int(fn.fund))]]) + "[/table]\n"
+	t += "[color=%s]Driver score %d / 100 — see the Fund tab.[/color]\n\n" % [C_DIM, int(fn.score)]
 	t += _h("City key")
 	t += ("[color=%s]Held by the reception (%s) — pass the courtyard lesson \"%s\".[/color]\n\n" % [C_BAD, str(S.hold.get("why", "")), _ex_title(hold_lesson())]) if held() else "[color=%s]With you.[/color]\n\n" % C_OK
 	t += _h("Last %d drives" % int(RD().get("lastN", 10)))
@@ -1421,7 +1423,7 @@ func licence_summary() -> Dictionary:
 		"fines": S.fines.size(), "paid": fines_paid(), "back": fines_back(), "practiceFines": practice_fines(),
 		"theory": int(S.theory.get("best", -1)), "theoryTries": int(S.theory.get("tries", 0)),
 		"examTries": int(S.m.get(str(ex.get("id", "")), {}).get("tries", 0)), "missions": passed,
-		"crashes": int(st.crashes), "hits": int(st.hits), "hard": int(st.hard)}
+		"crashes": int(st.crashes), "hits": int(st.hits), "hard": int(st.hard), "score": fund_score(), "fund": int(fund_now().fund)}
 
 ## the application went to the server
 func licence_applied(name: String) -> void:
@@ -1457,7 +1459,8 @@ func licence_from_server(l: Dictionary) -> String:
 				news = "Mamu declined the application."
 		if note != "":
 			news += " Mamu's note: \"%s\"" % note
-	for k in ["state", "name", "no", "note", "dec_at", "at"]:
+	S.lic.erase("merit")
+	for k in ["state", "name", "no", "note", "dec_at", "at", "merit"]:
 		if l.has(k):
 			S.lic[k] = l[k]
 	if news != "":
@@ -1470,13 +1473,158 @@ func graduate() -> bool:
 	var m := _lic_mission()
 	if m.is_empty() or licence_state() != "approved" or done(m.id):
 		return false
+	var f := fund_now()   # M10: the fund is fixed now (before m16 counts as passed, so it is the record Mamu approved)
+	f.at = _now()
 	S.m[m.id]["pass"] = true
 	S.m[m.id].at = _now()
 	S.m[m.id].tries = int(S.m[m.id].get("tries", 0)) + 1
+	S.fund = f
 	S.lic.erase("news")
 	save()
 	record.emit({"what": m.id, "ok": true, "at": _now(), "fines": 0, "mistakes": 0, "secs": 0})
 	return true
+
+# ---------------------------------------------------------------- M10: the graduation fund
+func FD() -> Dictionary:
+	return DATA.get("fund", {})
+
+## the five parts of the driver score, each 0–100: {recent, exams, all, missions, resp}
+func fund_parts() -> Dictionary:
+	var F := FD()
+	var p := {}
+	# recent: the last drives
+	var R: Dictionary = F.get("recent", {})
+	var dl: Array = S.get("drives", [])
+	if dl.is_empty():
+		p.recent = float(R.get("none", 50))
+	else:
+		var t := 0.0
+		for r in dl:
+			t += clampf(100.0 - float(R.get("fine", 30)) * int(r.get("fines", 0)) - float(R.get("mistake", 6)) * int(r.get("mistakes", 0)), 0.0, 100.0)
+		p.recent = t / dl.size()
+	# exams: theory + the driving test
+	var E: Dictionary = F.get("exams", {})
+	var th := 0.0
+	if int(S.theory.get("best", -1)) >= 0:
+		th = maxf(float(E.get("theoryMin", 50)), 100.0 * int(S.theory.best) / maxf(1.0, float(TD().get("n", 20))) - float(E.get("theoryTry", 5)) * maxi(0, int(S.theory.get("tries", 1)) - 1))
+	var dr := 0.0
+	var ex := _exam_mission()
+	if not ex.is_empty() and done(ex.id):
+		var mk := 0
+		for r in S.get("log", []):
+			if str(r.get("what", "")) == str(ex.id) and bool(r.get("ok", false)):
+				mk = int(r.get("mistakes", 0))   # the last passing run counts
+		dr = maxf(float(E.get("examMin", 40)), 100.0 - float(E.get("examMistake", 15)) * mk - float(E.get("examTry", 10)) * maxi(0, int(S.m[ex.id].get("tries", 1)) - 1))
+	p.exams = (th + dr) / 2.0
+	# all-time, per 100 km
+	var A: Dictionary = F.get("all", {})
+	var st: Dictionary = S.stat
+	var k100 := maxf(km_total(), float(A.get("minKm", 20))) / 100.0
+	p.all = clampf(100.0 - (float(A.get("fine", 8)) * S.fines.size() + float(A.get("crash", 10)) * int(st.crashes)
+		+ float(A.get("hit", 3)) * int(st.hits) + float(A.get("hard", 1)) * int(st.hard)) / k100, 0.0, 100.0)
+	# missions + courtyard medals
+	var Mi: Dictionary = F.get("missions", {})
+	var n := 0; var ok := 0
+	for m in missions():
+		if str(m.get("kind", "")) != "licence":
+			n += 1
+			ok += 1 if done(m.id) else 0
+	var pts := 0; var most := 0
+	var AR: Dictionary = S.get("arena", {})
+	for x in G.data.get("arena", {}).get("list", []):
+		if str(x.get("kind", "")) == "challenge":
+			most += 3
+			pts += {"gold": 3, "silver": 2, "bronze": 1}.get(str(AR.get(x.id, {}).get("medal", "")), 0)
+	p.missions = float(Mi.get("missions", 70)) * ok / maxf(1.0, n) + float(Mi.get("medals", 30)) * pts / maxf(1.0, most)
+	# responsibility: relief lessons done, no repeat offences
+	var Rs: Dictionary = F.get("resp", {})
+	if S.fines.is_empty():
+		p.resp = 100.0
+	else:
+		var rel := 0; var rep := 0
+		var seen := {}
+		for f in S.fines:
+			rel += 1 if int(f.get("rel", 0)) > 0 else 0
+			if seen.has(str(f.key)):
+				rep += 1
+			seen[str(f.key)] = true
+		var nf := float(S.fines.size())
+		p.resp = float(Rs.get("relief", 70)) * rel / nf + float(Rs.get("repeat", 30)) * (1.0 - rep / nf)
+	return p
+
+## the driver score 0–100 (whole number)
+func fund_score() -> int:
+	var w: Dictionary = FD().get("weights", {})
+	var p := fund_parts()
+	var t := 0.0
+	for k in p:
+		t += float(w.get(k, 0.0)) * float(p[k])
+	return clampi(int(round(t)), 0, 100)
+
+## the fund for a score: {pre (before fines), fines (net, after relief), merit, fund}
+func fund_for(score: int, net_fines: int, merit := 0) -> Dictionary:
+	var F := FD()
+	var mx := float(F.get("max", 30000)); var b := float(F.get("base", 0.2)); var rd := float(F.get("round", 100))
+	var pre := int(round(mx * (b + (1.0 - b) * pow(score / 100.0, 2.0)) / rd) * rd)
+	var mer := clampi(merit, 0, int(F.get("meritMax", 5000)))
+	var f := maxi(int(F.get("floor", 6000)), pre - maxi(0, net_fines))
+	return {"score": score, "pre": pre, "fines": maxi(0, net_fines), "merit": mer, "fund": f + mer, "floored": pre - maxi(0, net_fines) < int(F.get("floor", 6000))}
+
+## the fund as things stand now (or the frozen one after the graduation)
+func fund_now() -> Dictionary:
+	if graduated():
+		return S.fund
+	var r := fund_for(fund_score(), fines_paid() - fines_back(), int(S.lic.get("merit", 0)) if licence_state() == "approved" else 0)
+	r.parts = fund_parts()
+	return r
+
+func graduated() -> bool:
+	return not (S.get("fund", {}) as Dictionary).is_empty()
+
+## the weakest part (the best place to win more): [title, score] or []
+func fund_tip() -> Array:
+	var p := fund_parts()
+	var w: Dictionary = FD().get("weights", {})
+	var best := ""; var gain := -1.0
+	for k in p:
+		var g := float(w.get(k, 0.0)) * (100.0 - float(p[k]))
+		if g > gain:
+			gain = g; best = k
+	return [] if best == "" or gain < 1.0 else [str(FD().get("titles", {}).get(best, best)), best]
+
+const FUND_HOW := {"recent": "Drive clean now: your last 10 drives weigh the most. No fines, few mistakes.",
+	"exams": "The exams are done once you pass, but a clean driving test (no mistakes) and passing the theory on the first try score best.",
+	"all": "Your whole record per 100 km: every clean kilometre makes old fines, crashes and hard braking count less.",
+	"missions": "Pass every mission and win medals in the courtyard challenges (gold counts most).",
+	"resp": "Take your fines to the Fine Relief Office: every relief lesson counts, and never repeat the same offence."}
+
+func _pg_fund() -> String:
+	var f := fund_now()
+	var done_ := graduated()
+	var t := _h("Your graduation fund · final" if done_ else "Your graduation fund · if you graduated today")
+	t += "[font_size=30][color=%s]SAR %s[/color][/font_size]\n" % [C_GOLD, _sar(int(f.fund))]
+	t += "[color=%s]%s[/color]\n\n" % [C_DIM, "Paid at your graduation on %s. It carries over to Minhajur Rihlah later." % _date(int(f.get("at", 0))) if done_ else "It is worked out from your learner record and fixed on the day you graduate (Mission 16). Careful driving pays."]
+	t += _h("Driver score %d / 100" % int(f.score)) + "[table=3]"
+	var w: Dictionary = FD().get("weights", {})
+	var p: Dictionary = f.get("parts", {})
+	for k in ["recent", "exams", "all", "missions", "resp"]:
+		var v := float(p.get(k, 0.0))
+		t += _row([str(FD().get("titles", {}).get(k, k)), "[color=%s]%d[/color]" % [C_DIM, int(round(float(w.get(k, 0.0)) * 100))] + "%", "[color=%s]%d[/color]" % [C_OK if v >= 80 else (C_GOLD if v >= 55 else C_BAD), int(round(v))]])
+	t += "[/table]\n[color=%s]Score of each part (0–100) and its weight.[/color]\n\n" % C_DIM
+	t += _h("The sum") + "[table=2]"
+	t += _row(["Fund for a score of %d" % int(f.score), "SAR " + _sar(int(f.pre))])
+	t += _row(["Fines paid by the palace, after relief", "[color=%s]− SAR %s[/color]" % [C_BAD if int(f.fines) > 0 else C_OK, _sar(int(f.fines))]])
+	if bool(f.get("floored", false)):
+		t += _row(["Never below", "SAR " + _sar(int(FD().get("floor", 6000)))])
+	if int(f.get("merit", 0)) > 0:
+		t += _row(["Mamu's merit bonus", "[color=%s]+ SAR %s[/color]" % [C_OK, _sar(int(f.merit))]])
+	t += _row(["[b]Graduation fund[/b]", "[b][color=%s]SAR %s[/color][/b]" % [C_GOLD, _sar(int(f.fund))]]) + "[/table]\n\n"
+	if not done_:
+		var tip := fund_tip()
+		if not tip.is_empty():
+			t += _h("Where you can win the most") + "%s\n[color=%s]%s[/color]\n\n" % [str(tip[0]), C_DIM, str(FUND_HOW.get(tip[1], ""))]
+	t += "[color=%s]The top fund is SAR %s (a perfect record). Your savings from rewards (SAR %s) stay yours on top of it.[/color]" % [C_DIM, _sar(int(FD().get("max", 30000))), _sar(int(S.get("savings", 0)))]
+	return t
 
 func _pg_licence() -> String:
 	var t := _h("The way to your licence") + "[table=2]"

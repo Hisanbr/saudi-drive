@@ -2842,7 +2842,7 @@ func t_m7() -> void:
 		st.drive_done({"secs": 600.0, "m": 4000.0, "fines": i % 2, "mistakes": 1, "sar": 0})
 	ok(st.S.drives.size() == 10 and int(st.S.stat.drives) == 12 and float(st.S.stat.secs) == 7200.0, "last 10 drives kept, totals add up")
 	var bk := st.record_book()
-	ok(bk.size() == 6 and bk.map(func(p): return p[0]) == ["Overview", "Fines", "Habits", "Missions", "Courtyard", "Licence"], "record screens: Overview · Fines · Habits · Missions · Courtyard · Licence (M9)")
+	ok(bk.size() == 7 and bk.map(func(p): return p[0]) == ["Overview", "Fines", "Habits", "Missions", "Courtyard", "Licence", "Fund"], "record screens: Overview · Fines · Habits · Missions · Courtyard · Licence (M9) · Fund (M10)")
 	ok(str(bk[0][1]).contains("City streets") and str(bk[0][1]).contains("2 h 00 min") and str(bk[0][1]).contains("SAR 3,800") and str(bk[0][1]).contains("1,575"), "overview: km by road, time, money (paid / won back)")
 	ok(str(bk[1][1]).contains("Running a red light") or str(bk[1][1]).contains("red"), "fines page lists the red light")
 	ok(str(bk[1][1]).contains("+1,500 back") and str(bk[1][1]).contains("Relief never deletes"), "fines page shows the relief beside the kept offence")
@@ -3327,3 +3327,112 @@ func t_m9() -> void:
 	var err := await c.apply_licence("Ahmad", sm)
 	ok(err != "" and err.contains("connect"), "applying offline: '%s'" % err)
 	c.queue_free()
+
+# ---------------------------------------------------------------- M10: the graduation fund + chat #06 walking stick
+func _m10_learner(d: Drive, L: Dictionary) -> Story:
+	G._career = {}
+	var st := Story.new(d, _RW.palace, _RW.press)
+	for m in st.missions():
+		if str(m.get("kind", "")) != "licence":
+			st.S.m[m.id] = {"pass": true, "tries": 1, "paid": true}
+	st.S.m.m15.tries = int(L.examTries)
+	st.S.log.append({"what": "m15", "ok": true, "at": 1, "fines": 0, "mistakes": int(L.examMist), "secs": 600})
+	st.S.theory = {"pass": true, "best": int(L.theory), "tries": int(L.theoryTries), "log": []}
+	st.S.drives = []
+	for i in 10:
+		st.S.drives.append({"at": i, "km": 6.0, "secs": 900, "fines": int(L.recentFines[i]), "mistakes": int(L.recentMist[i]), "sar": 0})
+	st.S.stat.m = {"City streets": float(L.km) * 1000.0}
+	st.S.stat.crashes = int(L.crashes); st.S.stat.hits = int(L.hits); st.S.stat.hard = int(L.hard)
+	st.S.fines = []
+	for f in L.fines:   # [key, sar, relieved]
+		st.S.fines.append({"n": st.S.fines.size() + 1, "key": f[0], "en": f[0], "sar": int(f[1]), "at": 1, "where": "", "m": "", "rel": int(f[1]) / 2 if f[2] else 0, "pk": 0.0})
+	st.S.arena = {}
+	var md: Array = L.medals
+	var ch: Array = G.data.arena.list.filter(func(x): return str(x.kind) == "challenge")
+	for i in ch.size():
+		st.S.arena[ch[i].id] = {"pass": true, "medal": md[i] if i < md.size() else "", "tries": 1, "paid": []}
+	return st
+
+func t_m10() -> void:
+	# --- chat #06: the walking stick (fixed base, jogging that holds through thumb jitter)
+	var W := Walker.new()
+	W.area = Rect2(-500, -500, 1000, 1000)
+	W.place(Vector2.ZERO, 0.0)
+	var rng := RandomNumberGenerator.new(); rng.seed = 6
+	var y0 := 0.0
+	for i in 240:   # 4 s, the thumb near the edge, jittering between 0.82 and 1.0
+		if i == 180:
+			y0 = W.y
+		W.step(1.0 / 60.0, Vector2(0, rng.randf_range(0.82, 1.0)), Vector2.ZERO)
+	var v := (W.y - y0) / 1.0
+	ok(W.jogging and v > Walker.RUN * 0.8, "walk: thumb jitter near the edge (0.82–1.0) still jogs — %.1f m/s in the last second" % v)
+	var t_on := 0.0
+	var W2 := Walker.new(); W2.area = W.area
+	for i in 120:
+		W2.step(1.0 / 60.0, Vector2(0, 1), Vector2.ZERO)
+		if W2.jogging and t_on == 0.0:
+			t_on = (i + 1) / 60.0
+	ok(t_on > 0.0 and t_on <= 0.3, "walk: jogging starts %.2f s after the stick reaches the edge (was 0.5 s + 0.6 s ramp)" % t_on)
+	for i in 30:
+		W2.step(1.0 / 60.0, Vector2(0, 0.7), Vector2.ZERO)
+	var still := W2.jogging
+	for i in 30:
+		W2.step(1.0 / 60.0, Vector2(0, 0.4), Vector2.ZERO)
+	ok(still and not W2.jogging, "walk: easing to 0.7 keeps jogging, under 0.6 walks again")
+	var pad := WalkPad.new()
+	pad.size = Vector2(844, 390)
+	var b := pad.base()
+	var tch := InputEventScreenTouch.new(); tch.index = 0; tch.pressed = true; tch.position = b + Vector2(90, -40)
+	pad._gui_input(tch)
+	var drg := InputEventScreenDrag.new(); drg.index = 0; drg.position = b + Vector2(0, -300)
+	pad._gui_input(drg)
+	ok(pad.stick.c == b and absf(pad.move.length() - 1.0) < 0.01 and pad.move.y > 0.99, "walk pad: the stick base stays bottom-left (thumb far past the edge = full forward, base did not move)")
+	pad.free()
+	# --- the fund formula = the planning doc's three example learners
+	G._career = {}
+	var d := _real()
+	var st := Story.new(d, _RW.palace, _RW.press)
+	var ex := [[65, 1650 - 150, 14600], [80, 4400 - 2250, 19250], [92, 150, 26150]]
+	var fm := true
+	for e in ex:
+		var r := st.fund_for(e[0], e[1])
+		fm = fm and int(r.fund) == int(e[2])
+	ok(fm, "fund formula: scores 65 / 80 / 92 with the doc's fines give SAR 14,600 / 19,250 / 26,150")
+	var lo := st.fund_for(30, 20000)
+	ok(int(lo.fund) == 6000 and lo.floored, "fund never below SAR 6,000 (score 30, SAR 20,000 of fines)")
+	ok(int(st.fund_for(100, 0, 9000).fund) == 35000 and int(st.fund_for(100, 0).fund) == 30000, "a perfect record = SAR 30,000; Mamu's merit bonus is capped at SAR 5,000")
+	# --- three simulated learners from whole records
+	var ordinary := {"examTries": 2, "examMist": 2, "theory": 18, "theoryTries": 2, "recentFines": [1, 0, 0, 1, 0, 0, 1, 0, 1, 0], "recentMist": [3, 2, 3, 2, 3, 2, 3, 2, 3, 2],
+		"km": 150, "crashes": 1, "hits": 6, "hard": 15, "medals": ["bronze", "bronze", "silver"],
+		"fines": [["speed", 150, false], ["speed", 300, false], ["signal", 300, true], ["signal", 500, false], ["stop", 400, false]]}
+	var improving := {"examTries": 1, "examMist": 2, "theory": 18, "theoryTries": 2, "recentFines": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "recentMist": [2, 2, 2, 2, 2, 2, 2, 2, 2, 2],
+		"km": 250, "crashes": 1, "hits": 5, "hard": 10, "medals": ["gold", "silver", "bronze", "bronze"],
+		"fines": [["redlight", 3000, true], ["speed", 300, false], ["speed", 300, false], ["signal", 300, true], ["stop", 300, true], ["tailgate", 200, true]]}
+	var excellent := {"examTries": 1, "examMist": 0, "theory": 20, "theoryTries": 1, "recentFines": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "recentMist": [0, 1, 0, 0, 1, 0, 0, 1, 0, 0],
+		"km": 300, "crashes": 0, "hits": 1, "hard": 3, "medals": ["gold", "gold", "gold", "silver", "silver"],
+		"fines": [["speed", 150, false]]}
+	var res := []
+	for L in [[ordinary, 65], [improving, 80], [excellent, 92]]:
+		var s := _m10_learner(d, L[0])
+		var f := s.fund_now()
+		res.append(f)
+		ok(absi(int(f.score) - int(L[1])) <= 3, "learner (plan score %d): score %d · parts %s · fund SAR %s" % [int(L[1]), int(f.score), JSON.stringify((f.parts as Dictionary).values().map(func(x): return int(round(x)))), Story._sar(int(f.fund))])
+	ok(int(res[0].fund) < int(res[1].fund) and int(res[1].fund) < int(res[2].fund), "careful driving pays: ordinary < improving < excellent")
+	ok(int(res[1].fines) < int(res[1].pre) - 6000 and int(res[0].fund) > 6000, "nobody gets stuck at the floor in the examples")
+	# --- screens, the application, merit, the graduation freezes it
+	var s3 := _m10_learner(d, improving)
+	var book := s3.record_book()
+	ok(book[-1][0] == "Fund" and str(book[-1][1]).contains("Driver score") and str(book[-1][1]).contains("if you graduated today") and str(book[-1][1]).contains("Where you can win the most"), "record book: a Fund tab (score parts, the sum, the best place to win more)")
+	ok(str(book[0][1]).contains("Graduation fund (if you graduated today)") and not str(book[0][1]).contains("later update"), "overview shows the fund (no 'later update' line)")
+	var sm := s3.licence_summary()
+	ok(sm.size() <= 20 and int(sm.score) == s3.fund_score() and int(sm.fund) == int(s3.fund_now().fund), "the application sends score + fund (%d keys, rules allow 20)" % sm.size())
+	s3.licence_applied("Test")
+	s3.licence_from_server({"state": "approved", "name": "Test", "no": "MR-SA-000009", "dec_at": 50, "merit": 1500})
+	var pre := int(s3.fund_now().fund)
+	ok(int(s3.fund_now().merit) == 1500 and pre == int(res[1].fund) + 1500, "Mamu's merit bonus from the admin page is added (SAR 1,500)")
+	ok(s3.graduate() and s3.graduated() and int(s3.S.fund.fund) == pre and int(s3.S.fund.at) > 0, "graduation fixes the fund (SAR %s)" % Story._sar(pre))
+	s3.S.fines.append({"n": 99, "key": "speed", "en": "speed", "sar": 3000, "at": 1, "where": "", "m": "", "rel": 0, "pk": 0.0})
+	ok(int(s3.fund_now().fund) == pre and str(s3.record_book()[-1][1]).contains("final"), "after graduating, new fines no longer change the fund")
+	G.save_career()
+	var s4 := Story.new(d, _RW.palace, _RW.press)
+	ok(s4.graduated() and int(s4.fund_now().fund) == pre, "the fund is kept in the save")

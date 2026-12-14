@@ -79,9 +79,13 @@ Coordinates are x = east and y = north, in metres. Heading 0 = north, turning cl
   independent practice, licence application + the owner's review on the admin page (Firestore rules changed: the owner
   pastes them). Test `m9`. See `docs/HANDOVER.md` top box. Next: M10 (graduation fund) on the owner's go, then M11 = v1.0.
 
+- **14 Dec 2026: M10 (g18-a, content patch over base 11)** — graduation fund (score parts, formula, merit bonus from the
+  admin page, frozen at graduation) + its screens (Fund tab, apply / graduation cards), fixed walking stick with steady
+  jogging. Test `m10`. See `docs/HANDOVER.md` top box. Next: M11 (= v1.0) on the owner's go.
+
 ## 4. Design decisions and restrictions (do not change without the owner)
-- **Scope freeze (owner, 14 Dec 2026):** nothing new until Minhajur Rukhsah v1.0 is finished. Only M10, M11 and bug
-  fixes (M9 done). Every new idea goes to the extended game, Minhajur Rihlah (incl. the airport plan in `docs/HANDOVER.md`).
+- **Scope freeze (owner, 14 Dec 2026):** nothing new until Minhajur Rukhsah v1.0 is finished. Only M11 and bug
+  fixes (M9, M10 done). Every new idea goes to the extended game, Minhajur Rihlah (incl. the airport plan in `docs/HANDOVER.md`).
 - **Numbers live in data, never in GDScript.** Add tuning to `js/tuning.js` and run `node tools/build.js`.
 - Being responsive matters more than being realistic. Pop-ups never cover the road. The HUD style is fixed: solid slate skin panels (textures/hud, g10), cyan accent, an 8 px grid and 12 px corners.
 - No artificial speed limiter: keeping to the limit is the player's job. No fines inside the palace grounds.

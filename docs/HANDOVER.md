@@ -2,22 +2,33 @@
 
 > ## ROAD TO v1.0 (owner approved 4 Dec 2026, **standing approval** for all steps: push to main, Android builds, doc updates, OSM file + Drive sounds when needed)
 > New chat: say **"Continue Rukhsa"** → read this box and AI_HANDOVER.md, then **do NOT start working**: give the owner a short status + the plan for the next step and **wait** — the owner discusses first and then says when to start (owner rule, 4 Dec 2026).
-> **CHAT SERIAL (owner, 7 Dec 2026): number every "Continue Rukhsah" chat. Last used: #05 (M9). The next chat is #06 —
-> put "Rukhsah #06" at the top of its first reply (Claude can't rename chats; the owner renames them).**
+> **CHAT SERIAL (owner, 7 Dec 2026): number every "Continue Rukhsah" chat. Last used: #06 (M10). The next chat is #07 —
+> put "Rukhsah #07" at the top of its first reply (Claude can't rename chats; the owner renames them).**
 > **SCOPE FREEZE (owner, 14 Dec 2026, end of chat #04): "no more new things until Rukhsah is finished — everything moves
-> to the extended version." Until v1.0 ships, only the planned steps M9, M10, M11 (+ bug fixes riding along). ANY new
+> to the extended version." Until v1.0 ships, only M11 remains (+ bug fixes riding along). ANY new
 > idea or request (from the owner, his nephew's feedback or ChatGPT) goes on the Minhajur Rihlah list (planning doc, last
 > section "Later: Minhajur Rihlah") — say so in one line and do not build it. The airport (plan below) is Rihlah now.**
-> **NEXT CHAT (#06) = "Continue Rukhsah": give status + the M10 plan (graduation fund + its screens), wait for the owner's go.
-> Then M10 -> M11 -> v1.0.**
-> **FIRST THING IN CHAT #06 (owner's phone note on g17-b, 14 Dec): the walking joystick is unstable — "keeps moving
-> around, and jogging barely ever triggers".** Causes found (not fixed yet, ride along with M10):
-> (a) walkpad.gd: the stick's centre is wherever the thumb lands AND follows the thumb past the edge (`stick.c = stick.p -
->     dv.normalized() * R`), so the base wanders; (b) walker.gd: jog needs |move| > 0.95 for 0.5 s plus a 0.6 s ramp, and
->     any dip below 0.95 (thumb jitter) resets `_push_t` to 0.
-> Fix plan: a fixed stick base (left-bottom, like the driving controls; touch anywhere in the left zone still moves it),
-> no follow; jog = stick past ~0.85 with hysteresis (keep jogging until it drops under ~0.6), reached in ~0.25 s, plus a
-> visible "JOG" ring/state on the stick; consider a sprint toggle button. Add a walk test (`walker` jitter -> still jogging).
+> **NEXT CHAT (#07) = "Continue Rukhsah": give status + the M11 plan (mentor voice lines as text + the owner's clips if he
+> has them, polish, menu with the new logo, full test run), wait for the owner's go. Then v1.0 on the phone ✋.**
+> **(chat #06) M10 DONE = build g18-a (content patch over base 11). The owner said "go" in his first message (no discussion).**
+> 1. Walking stick (his g17-b phone note): walkpad.gd = FIXED base bottom-left (`base()`), a thumb anywhere in the left
+>    zone steers from it, no follow; knob clamped to the ring; gold ring + knob + "JOG" under the ring while jogging (main
+>    sets `pad.set_jog(walker.jogging)`). walker.gd: jog after the stick is past JOG_ON 0.85 for 0.25 s (a dip between
+>    0.6 and 0.85 only pauses the count), stays on until the stick drops under JOG_OFF 0.6, 0.3 s ramp, full RUN speed in
+>    the stick's direction while jogging. No sprint button (not needed).
+> 2. Graduation fund (`js/missions.js` `fund`, planning-doc formula): Story.fund_parts() (recent 40 / exams 25 / all-time
+>    15 / missions + medals 10 / responsibility 10, each 0–100), fund_score(), fund_for(score, net fines, merit) (max
+>    30,000 · base 0.2 · round 100 · floor 6,000 · merit ≤ 5,000), fund_now() (live estimate; after the graduation the
+>    frozen `S.fund`), fund_tip(). graduate() freezes it (S.fund incl. parts + at). The application `sum` now also has
+>    `score` + `fund` (16 keys; rules allow 20 — NO Firestore rules change). Admin page: shows score + fund, a "merit
+>    bonus" box on approval -> licence.merit (game copies it in licence_from_server).
+> 3. Screens: record tab "Fund" (amount, score parts, the sum, "where you can win the most"); overview Money shows the
+>    fund; apply card shows "your fund today"; graduation card = `_fund_card()` (fund, score, the sum, merit) + "Full
+>    record" (opens the Fund tab); the approved licence card has "My fund".
+> Test `m10` 19 (walk jitter/jog/pad + the doc's 3 example learners: scores 65/80/91 vs plan 65/80/92). m7 record-tab
+> test now expects 7 tabs. Screens: `godot-play.sh day touch 844x390 phone m10` (delete user://career.json first —
+> play shots load the saved career). Not built (planning doc "gentle spending": café / wish list) — not in any M step;
+> ask the owner in #07 whether it waits for Rihlah (default: yes, scope freeze).
 > **Owner state of mind (14 Dec): "forgot most of the project, I just want a finished product I can spend time on" —
 > keep chats short and decisive, finish M10 -> M11 -> v1.0, no new features (scope freeze).**
 > **(chat #05, later) g17-b "Less friction" (owner: "forgot most of it, I just want a finished product; walk faster, less

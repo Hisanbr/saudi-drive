@@ -211,13 +211,16 @@ async function load() {
     const STATES = { applied: 'waiting for you', approved: 'approved', practice: 'more practice asked', retest: 'retest asked', declined: 'declined' };
     const sumRows = L && L.sum ? Object.entries({ km: 'km in the game', practiceKm: 'km practised alone', hours: 'hours driven', missions: 'missions passed',
       theory: 'theory test (best of 20)', theoryTries: 'theory tries', examTries: 'driving test tries', fines: 'fines', paid: 'SAR paid by the palace',
-      back: 'SAR won back (relief)', practiceFines: 'fines in the last 50 km alone', crashes: 'crashes', hits: 'kerb / wall hits', hard: 'hard brakes' })
+      back: 'SAR won back (relief)', practiceFines: 'fines in the last 50 km alone', crashes: 'crashes', hits: 'kerb / wall hits', hard: 'hard brakes',
+      score: 'driver score (of 100)', fund: 'graduation fund (SAR, before your bonus)' })
       .filter(([k]) => k in L.sum).map(([k, t]) => `<div class="stat"><b>${esc(L.sum[k])}</b><span>${t}</span></div>`).join('') : '';
     const licHtml = !L ? '' : `<div class="lic ${L.state === 'applied' ? '' : 'done'}"><h3>Licence · ${esc(STATES[L.state] || L.state)}${L.no ? ' · ' + esc(L.no) : ''}</h3>
       <div class="muted">Name on the licence: <b style="color:var(--txt)">${esc(L.name)}</b> · applied ${when(L.at)}${L.dec_at ? ' · last decision ' + when(L.dec_at) : ''}</div>
       ${sumRows ? `<div class="stats">${sumRows}</div>` : ''}
       ${L.note ? `<div class="muted">Your note: ${esc(L.note)}</div>` : ''}
+      ${L.merit ? `<div class="muted">Your merit bonus: ${sar(L.merit)}</div>` : ''}
       ${L.state === 'applied' ? `<label>Note to the player (optional, shown in the game)</label><textarea class="lnote" maxlength="200"></textarea>
+      <label>Merit bonus on approval (optional, SAR 0–5,000, added to the graduation fund — e.g. for clear improvement)</label><input class="lmerit" type="number" min="0" max="5000" step="100" value="0">
       <div class="row"><button class="gold lok">Approve</button><button class="lpr">More practice</button><button class="lre">Retest</button><button class="danger lno">Decline</button></div>` : ''}</div>`;
     el.innerHTML = `<div><span class="pname">${esc(d.name)}</span><span class="tag ${d.active ? 'on' : 'off'}">${d.active ? 'playing' : 'switched off'}</span>${d.relaxed ? '<span class="tag rx">fines off</span>' : ''}${L && L.state === 'applied' ? '<span class="tag ap">licence application</span>' : ''}</div>
       <div class="muted">Phone ${esc(d.pid.slice(0, 3) + ' ' + d.pid.slice(3))} · joined ${when(d.joined)} · last seen ${when(d.seen)} · ${esc(d.build)}</div>
@@ -239,11 +242,14 @@ async function load() {
       const note = (el.querySelector('.lnote')?.value || '').trim().slice(0, 200);
       if (state === 'declined' && !note) { alert('Write a reason in the note first.'); return; }
       const nl = { ...L, state, note, dec_at: Math.floor(Date.now() / 1000) };
+      delete nl.merit;
+      const merit = Math.max(0, Math.min(5000, Math.round((+el.querySelector('.lmerit')?.value || 0) / 100) * 100));
+      if (state === 'approved' && merit > 0) nl.merit = merit;
       if (state === 'approved') {   // the next number: highest number given so far + 1
         let max = 0;
         players.forEach(x => { const m = /(\d+)$/.exec(x.data().licence?.no || ''); if (m) max = Math.max(max, +m[1]); });
         nl.no = 'MR-SA-' + String(max + 1).padStart(6, '0');
-        if (!confirm(`Approve ${L.name}'s licence as ${nl.no}?`)) return;
+        if (!confirm(`Approve ${L.name}'s licence as ${nl.no}${merit ? ' with a merit bonus of ' + sar(merit) : ''}?`)) return;
       }
       await updateDoc(p.ref, { licence: nl });
       load();

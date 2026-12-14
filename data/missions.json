@@ -312,6 +312,54 @@
    "declined": "Declined"
   }
  },
+ "fund": {
+  "max": 30000,
+  "floor": 6000,
+  "base": 0.2,
+  "round": 100,
+  "meritMax": 5000,
+  "weights": {
+   "recent": 0.4,
+   "exams": 0.25,
+   "all": 0.15,
+   "missions": 0.1,
+   "resp": 0.1
+  },
+  "recent": {
+   "fine": 30,
+   "mistake": 6,
+   "none": 50
+  },
+  "exams": {
+   "theoryTry": 5,
+   "theoryMin": 50,
+   "examMistake": 15,
+   "examTry": 10,
+   "examMin": 40
+  },
+  "all": {
+   "fine": 8,
+   "crash": 10,
+   "hit": 3,
+   "hard": 1,
+   "minKm": 20
+  },
+  "missions": {
+   "missions": 70,
+   "medals": 30
+  },
+  "resp": {
+   "relief": 70,
+   "repeat": 30
+  },
+  "titles": {
+   "recent": "Recent driving (last 10 drives)",
+   "exams": "Exams (theory + driving test)",
+   "all": "All-time record (per 100 km)",
+   "missions": "Missions and courtyard medals",
+   "resp": "Responsibility (relief lessons, no repeats)"
+  }
+ },
  "keys": [
   {
    "car": "sedan",
