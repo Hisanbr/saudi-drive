@@ -75,9 +75,13 @@ Coordinates are x = east and y = north, in metres. Heading 0 = north, turning cl
   signs, speed cameras, traffic exits, mission 13 rewritten. Test `h1`. See `docs/HANDOVER.md` top box (also the airport
   plan). Next: M9 on the owner's go (then M10, M11 = v1.0; scope frozen).
 
+- **14 Dec 2026: M9 (g17-a, content patch over base 11)** — theory test (`js/theory.js`), Act IV (missions 15–16),
+  independent practice, licence application + the owner's review on the admin page (Firestore rules changed: the owner
+  pastes them). Test `m9`. See `docs/HANDOVER.md` top box. Next: M10 (graduation fund) on the owner's go, then M11 = v1.0.
+
 ## 4. Design decisions and restrictions (do not change without the owner)
-- **Scope freeze (owner, 14 Dec 2026):** nothing new until Minhajur Rukhsah v1.0 is finished. Only M9, M10, M11 and bug
-  fixes. Every new idea goes to the extended game, Minhajur Rihlah (incl. the airport plan in `docs/HANDOVER.md`).
+- **Scope freeze (owner, 14 Dec 2026):** nothing new until Minhajur Rukhsah v1.0 is finished. Only M10, M11 and bug
+  fixes (M9 done). Every new idea goes to the extended game, Minhajur Rihlah (incl. the airport plan in `docs/HANDOVER.md`).
 - **Numbers live in data, never in GDScript.** Add tuning to `js/tuning.js` and run `node tools/build.js`.
 - Being responsive matters more than being realistic. Pop-ups never cover the road. The HUD style is fixed: solid slate skin panels (textures/hud, g10), cyan accent, an 8 px grid and 12 px corners.
 - No artificial speed limiter: keeping to the limit is the player's job. No fines inside the palace grounds.
@@ -125,7 +129,7 @@ Coordinates are x = east and y = north, in metres. Heading 0 = north, turning cl
 npm i @gltf-transform/cli@4                       # once
 node tools/build.js                               # after any js/*.js data change
 GLTF=node_modules/.bin/gltf-transform sh tools/godot-sync.sh
-GODOT=/path/to/Godot_v4.7.2 sh tools/godot-test.sh data net physics ignition world drive touch car rules routes g2 curves v075 real carlook traffic trafficrules trafficdrive v090 v095sound g5b mapcheck v095 g6b m1 m2 g8 g9 g10 m3 m4 m5 m6 m7 m8 h1
+GODOT=/path/to/Godot_v4.7.2 sh tools/godot-test.sh data net physics ignition world drive touch car rules routes g2 curves v075 real carlook traffic trafficrules trafficdrive v090 v095sound g5b mapcheck v095 g6b m1 m2 g8 g9 g10 m3 m4 m5 m6 m7 m8 h1 m9
 GODOT=... sh tools/godot-play.sh day touch 1200x540 phone v075   # screenshots in /tmp/sdz-shots (needs xvfb)
 ```
 - Every PR has all tests passing. A new feature or bug fix comes with a new test.

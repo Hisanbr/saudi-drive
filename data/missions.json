@@ -23,6 +23,10 @@
   {
    "n": 3,
    "title": "Trusted Driver"
+  },
+  {
+   "n": 4,
+   "title": "The Graduate"
   }
  ],
  "watch": {
@@ -291,6 +295,22 @@
   "fines": 3,
   "minutes": 20,
   "lesson": "light"
+ },
+ "practice": {
+  "km": 50,
+  "window": 50,
+  "maxFines": 2
+ },
+ "licence": {
+  "prefix": "MR-SA-",
+  "note": "Virtual — not an official licence",
+  "states": {
+   "applied": "Waiting for Mamu's review",
+   "approved": "Approved",
+   "practice": "More practice asked",
+   "retest": "Retest asked",
+   "declined": "Declined"
+  }
  },
  "keys": [
   {
@@ -732,6 +752,67 @@
      "gps": false
     }
    ]
+  },
+  {
+   "id": "m15",
+   "act": 4,
+   "n": 15,
+   "title": "The Examination",
+   "reward": 300,
+   "needs": [
+    "arena_test",
+    "practice"
+   ],
+   "theory": true,
+   "traffic": true,
+   "maxMistakes": 2,
+   "failMistakes": [
+    "accident",
+    "tap",
+    "nosigstop",
+    "cutin",
+    "blockbox"
+   ],
+   "checks": [
+    "sig30"
+   ],
+   "skill": "Theory test (20 questions), then the driving test route",
+   "brief": "The driving test. The examiner sits beside you; the GPS gives the route.\n\nA school street, the clinic, a café, then Makkah Road and back to the palace. Everything you have learned counts: belt first, signals about 30 m before every turn, full stops, give way, keep right, the 2-second gap.\n\nTo pass: no fine and at most 2 mistakes. A crash or a touch ends it as \"not passed\".",
+   "legs": [
+    {
+     "to": "place",
+     "place": "school1"
+    },
+    {
+     "to": "place",
+     "place": "hospital1"
+    },
+    {
+     "to": "place",
+     "place": "cafe2"
+    },
+    {
+     "to": "road",
+     "from": "o163",
+     "to_node": "hw_ring",
+     "at": 900,
+     "pass": true,
+     "label": "Makkah Road"
+    },
+    {
+     "to": "bay"
+    }
+   ]
+  },
+  {
+   "id": "m16",
+   "act": 4,
+   "n": 16,
+   "title": "The Graduation",
+   "reward": 0,
+   "kind": "licence",
+   "skill": "Apply for your licence; Mamu reviews your record",
+   "brief": "Apply for your virtual licence at the reception. Mamu reads your learner record and decides."
   }
  ]
 }

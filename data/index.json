@@ -11,7 +11,8 @@
   "training-route.json": 7224,
   "assets.json": 823,
   "tuning.json": 1426,
-  "missions.json": 18984,
-  "arena.json": 6706
+  "missions.json": 20824,
+  "arena.json": 6706,
+  "theory.json": 15519
  }
 }

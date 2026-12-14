@@ -2,13 +2,45 @@
 
 > ## ROAD TO v1.0 (owner approved 4 Dec 2026, **standing approval** for all steps: push to main, Android builds, doc updates, OSM file + Drive sounds when needed)
 > New chat: say **"Continue Rukhsa"** → read this box and AI_HANDOVER.md, then **do NOT start working**: give the owner a short status + the plan for the next step and **wait** — the owner discusses first and then says when to start (owner rule, 4 Dec 2026).
-> **CHAT SERIAL (owner, 7 Dec 2026): number every "Continue Rukhsah" chat. Last used: #04 (H1). The next chat is #05 —
-> put "Rukhsah #05" at the top of its first reply (Claude can't rename chats; the owner renames them).**
+> **CHAT SERIAL (owner, 7 Dec 2026): number every "Continue Rukhsah" chat. Last used: #05 (M9). The next chat is #06 —
+> put "Rukhsah #06" at the top of its first reply (Claude can't rename chats; the owner renames them).**
 > **SCOPE FREEZE (owner, 14 Dec 2026, end of chat #04): "no more new things until Rukhsah is finished — everything moves
 > to the extended version." Until v1.0 ships, only the planned steps M9, M10, M11 (+ bug fixes riding along). ANY new
 > idea or request (from the owner, his nephew's feedback or ChatGPT) goes on the Minhajur Rihlah list (planning doc, last
 > section "Later: Minhajur Rihlah") — say so in one line and do not build it. The airport (plan below) is Rihlah now.**
-> **NEXT CHAT (#05) = "Continue Rukhsah": give status + the M9 plan, wait for the owner's go. Then M9 -> M10 -> M11 -> v1.0.**
+> **NEXT CHAT (#06) = "Continue Rukhsah": give status + the M10 plan (graduation fund + its screens), wait for the owner's go.
+> Then M10 -> M11 -> v1.0.**
+> **(chat #05) M9 DONE = build g17-a (content patch over base 11): theory test + Act IV + licence application + owner's review.**
+> **✋ Owner, before testing the licence: paste `firebase/firestore.rules` into the Firebase console (Firestore Database →
+> Rules → Publish) — the player may now write `players/{uid}.licence` (state "applied" only). Then approve a test licence
+> on the admin page (planning-doc check for M9).**
+> **M9 / g17-a, what was built (test `m9` 51; rules test +11 = 55):**
+> 1. `js/theory.js` -> `data/theory.json` (G loads "theory"): 42 rule questions in 8 categories (right of way, lanes, speed,
+>    lights, safety, parking, expressways, fines; incl. the owner's slow-car-in-the-left-lane lesson), a[0] = the right
+>    answer (shuffled in the game), `why` for every one. Sign questions are made from `signs.json` names (families w_ p_ r_
+>    m_ i_ t_, minus `signSkip`): the picture + 4 names of the same family. A test = 8 signs + 12 rules (one of every
+>    category first), pass 17/20. main `_quiz_pool()`: only signs the game can draw (in the atlas, or drawings without text).
+> 2. Act IV · The Graduate in `js/missions.js`: m15 "The Examination" (needs ["arena_test", "practice"], `theory: true`:
+>    the theory test at the reception desk first; then the driving test: school1 -> hospital1 -> cafe2 -> Makkah Road -> home,
+>    traffic, maxMistakes 2, failMistakes accident/tap/nosigstop/cutin/blockbox, check sig30; autopilot SAR 0 in the test).
+>    m16 "The Graduation" (`kind: "licence"`, no drive). `needs` may now be a list (Story._needs / lock_why()).
+> 3. Practice (`missions.practice`: 50 km, ≤ 2 fines in the last 50 km): Story._track counts metres outside missions and
+>    the palace grounds (`S.prac.m`); fines remember `pk` (practice metres then). "More practice" = `S.prac.from` = now.
+> 4. Story: theory_new / theory_grade (S.theory {pass, best, tries, log}), licence_steps, can_apply, licence_summary (sent
+>    with the application), licence_applied, licence_from_server (effects once per `dec_at`: practice -> from; retest ->
+>    theory + m15 not passed; approved -> news), graduate() (m16 passed), desk_due() (gold arrow to the reception desk),
+>    record tab "Licence". main: `_theory_start/_theory_q/_theory_done`, `_licence_card` (apply with the name field,
+>    waiting + "Check now", graduation with the licence card). StoryUI: show_quiz, licence_view, name_field.
+> 5. Server: cloud.apply_licence (PATCH players/{uid}.licence), signal licence_changed from check_in. Rules: `applying()`
+>    — only {state "applied", name ≤ 40, at, sum (≤ 20 keys), dec_at?}, only when there is no licence yet or the last
+>    decision was practice / retest / declined. Admin page: application box per player (record numbers), note,
+>    Approve (next number MR-SA-000001…) / More practice / Retest / Decline (needs a reason); applicants listed first.
+> 6. Fix riding along: World._walls skipped round solids (H1 bridge pillars have no w/d: the loop crashed at the first
+>    pillar, so later walls were not drawn).
+> Screens: `godot-play.sh day touch 844x390 phone m9`. Not tested here: the admin page end to end (its Firebase SDK comes
+> from gstatic, not reachable from the build machine) — the script was syntax-checked; the owner's ✋ check covers it.
+> **Open (tell the owner):** the graduation fund is M10 (the graduation card says so); practice km before M9 were not
+> counted (the counter starts with this build).
 > **(chat #04) H1 "Real Expressway" DONE = build g16-a (content patch over base 11).
 > The owner drove Jeddah -> Makkah for real and said the game's road looked nothing like it ("the exits, ramps, the
 > expressway, driver behaviour; you take an exit, go down, U-turn and come back up on the same elevated road"). H1 was

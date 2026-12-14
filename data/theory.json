@@ -1,0 +1,545 @@
+{
+ "n": 20,
+ "signs": 8,
+ "rules": 12,
+ "pass": 0.85,
+ "signFamilies": [
+  "w_",
+  "p_",
+  "r_",
+  "m_",
+  "i_",
+  "t_"
+ ],
+ "signSkip": [
+  "r_speed80",
+  "r_height",
+  "r_width",
+  "r_weight",
+  "r_length",
+  "m_minspeed",
+  "w_height",
+  "g_direction",
+  "g_exit",
+  "g_route",
+  "g_mecca",
+  "t_chevron",
+  "t_barrier"
+ ],
+ "cats": {
+  "right": "Right of way",
+  "lanes": "Lanes and overtaking",
+  "speed": "Speed and distance",
+  "lights": "Lights and signals",
+  "safety": "Safety",
+  "park": "Stopping and parking",
+  "xway": "Expressways",
+  "fines": "Fines"
+ },
+ "bank": [
+  {
+   "id": "ring",
+   "cat": "right",
+   "q": "You reach a roundabout. Who goes first?",
+   "a": [
+    "Cars already in the roundabout",
+    "You, if you are on the bigger road",
+    "Whoever arrives first",
+    "Cars entering from your right"
+   ],
+   "why": "Cars already in the roundabout go first: give way to the left, then join and drive round anticlockwise."
+  },
+  {
+   "id": "ringdir",
+   "cat": "right",
+   "q": "Which way do you drive round a roundabout in Saudi Arabia?",
+   "a": [
+    "Anticlockwise (to the right, keeping the island on your left)",
+    "Clockwise",
+    "Either way, whichever is shorter",
+    "Straight across if it is empty"
+   ],
+   "why": "Traffic keeps right, so you go round anticlockwise with the island on your left."
+  },
+  {
+   "id": "stopsign",
+   "cat": "right",
+   "q": "At a STOP sign the road looks completely empty. What do you do?",
+   "a": [
+    "Stop fully behind the line, look both ways, then go",
+    "Slow down and roll through",
+    "Sound the horn and go",
+    "Flash the lights and go"
+   ],
+   "why": "STOP means a complete stop behind the line, every time, even on an empty road."
+  },
+  {
+   "id": "yield",
+   "cat": "right",
+   "q": "What does a give-way sign at your road's end ask of you?",
+   "a": [
+    "Let traffic on the main road pass; stop only if you must",
+    "Always stop for 3 seconds",
+    "You have priority over the main road",
+    "Merge at the same speed as the traffic"
+   ],
+   "why": "Give way: slow down and let the main road's traffic go first. Stop if a car is coming."
+  },
+  {
+   "id": "ped",
+   "cat": "right",
+   "q": "A pedestrian steps onto a zebra crossing in front of you.",
+   "a": [
+    "Stop and let them cross completely",
+    "Drive round them carefully",
+    "Sound the horn so they wait",
+    "Keep going: cars have priority"
+   ],
+   "why": "People on a crossing always go first. Stop and wait until they are safely across."
+  },
+  {
+   "id": "ambu",
+   "cat": "right",
+   "q": "An ambulance with siren and lights comes up behind you.",
+   "a": [
+    "Move to the right as soon as it is safe and let it pass",
+    "Speed up to stay ahead of it",
+    "Stop at once in your lane",
+    "Follow closely behind it once it passes"
+   ],
+   "why": "Clear the way: signal, move right when it is safe, and let it through. Never follow it."
+  },
+  {
+   "id": "light_turn",
+   "cat": "right",
+   "q": "Your light is green and you turn left. People are crossing the road you turn into.",
+   "a": [
+    "Wait for them to cross, then turn",
+    "Turn: green means you have priority",
+    "Sound the horn and turn",
+    "Turn quickly before they get far"
+   ],
+   "why": "Green lets you go, but people crossing the road you turn into still go first."
+  },
+  {
+   "id": "keepright",
+   "cat": "lanes",
+   "q": "On a road with several lanes, which lane is for normal driving?",
+   "a": [
+    "The right lane; the left lanes are for overtaking",
+    "The left lane, it is the fastest",
+    "Any lane, the middle is best",
+    "The lane with the fewest cars"
+   ],
+   "why": "Keep right. Use the left lane to overtake, then move back right."
+  },
+  {
+   "id": "rightpass",
+   "cat": "lanes",
+   "q": "A slow car is holding up the left lane and there is room on its right. What do you do?",
+   "a": [
+    "Stay behind with a 2–3 second gap, signal or flash once, and pass on the left when he moves over",
+    "Pass him on the right",
+    "Drive close behind him so he moves over",
+    "Sound the horn until he moves"
+   ],
+   "why": "Never overtake on the right. Stay back, show him once, and wait until he moves right."
+  },
+  {
+   "id": "solid",
+   "cat": "lanes",
+   "q": "There is a solid white line between your lane and the next.",
+   "a": [
+    "Do not cross it: stay in your lane",
+    "Cross it only to overtake",
+    "Cross it if you signal",
+    "Cross it at night only"
+   ],
+   "why": "A solid line must not be crossed. Change lanes only where the line is broken."
+  },
+  {
+   "id": "lanechange",
+   "cat": "lanes",
+   "q": "What is the right order for a lane change?",
+   "a": [
+    "Mirror, signal, look over your shoulder, then move",
+    "Signal and move at once",
+    "Move, then signal",
+    "Brake, then move"
+   ],
+   "why": "Mirror, signal, check the blind spot, and move only when there is a real gap."
+  },
+  {
+   "id": "overtake_where",
+   "cat": "lanes",
+   "q": "Where is overtaking NOT allowed?",
+   "a": [
+    "Near junctions, on crests and bends, and where a sign or solid line bans it",
+    "On any road with two lanes",
+    "On expressways",
+    "When the car ahead is slower than you"
+   ],
+   "why": "Overtake only where you can see far ahead and no sign or line bans it."
+  },
+  {
+   "id": "shoulder",
+   "cat": "lanes",
+   "q": "The traffic is stuck. May you drive on the shoulder to get past?",
+   "a": [
+    "No, the shoulder is for emergencies only",
+    "Yes, if you drive slowly",
+    "Yes, with the hazard lights on",
+    "Yes, on expressways"
+   ],
+   "why": "The shoulder is not a lane. Driving on it is fined (SAR 1,000–2,000)."
+  },
+  {
+   "id": "limit",
+   "cat": "speed",
+   "q": "The sign says 80. What does that mean?",
+   "a": [
+    "80 km/h is the most you may drive; slower if the road needs it",
+    "You must drive at 80 km/h",
+    "80 km/h is the least you may drive",
+    "80 km/h only for trucks"
+   ],
+   "why": "A limit is a maximum, not a target."
+  },
+  {
+   "id": "minspeed",
+   "cat": "speed",
+   "q": "A blue round sign shows 60. What does it mean?",
+   "a": [
+    "Minimum speed: drive at least 60 km/h (unless traffic is stuck)",
+    "Maximum speed 60 km/h",
+    "Recommended speed 60 km/h",
+    "Speed camera ahead"
+   ],
+   "why": "A blue circle gives an order: here, a minimum speed."
+  },
+  {
+   "id": "gap",
+   "cat": "speed",
+   "q": "How far behind the car ahead should you stay on a dry road?",
+   "a": [
+    "At least 2 seconds",
+    "One car length",
+    "Half a second",
+    "As close as possible to stop others cutting in"
+   ],
+   "why": "Count 2 seconds from when the car ahead passes a point. More when it is dark, wet or dusty."
+  },
+  {
+   "id": "school",
+   "cat": "speed",
+   "q": "You drive past a school when the children are coming out.",
+   "a": [
+    "Slow right down and be ready to stop",
+    "Keep the normal speed",
+    "Sound the horn as a warning",
+    "Speed up to get past quickly"
+   ],
+   "why": "Children run out without looking. Slow down and cover the brake."
+  },
+  {
+   "id": "dust",
+   "cat": "speed",
+   "q": "A sandstorm makes it hard to see ahead.",
+   "a": [
+    "Slow down, lights on, bigger gap; stop off the road if you can't see",
+    "Hazard lights on and keep your speed",
+    "Follow the car ahead closely",
+    "High beam on"
+   ],
+   "why": "Slow down, dipped lights on, more gap. If you can't see, leave the road safely and wait."
+  },
+  {
+   "id": "saher",
+   "cat": "speed",
+   "q": "What is Saher?",
+   "a": [
+    "Saudi Arabia's automatic camera system for traffic offences",
+    "A traffic police car",
+    "A navigation app",
+    "The licence office"
+   ],
+   "why": "Saher cameras (fixed and mobile) record speeding, red lights and other offences."
+  },
+  {
+   "id": "amber",
+   "cat": "lights",
+   "q": "The light turns amber as you come close.",
+   "a": [
+    "Stop if you can do it safely; go on only if you are too close to stop",
+    "Speed up to beat the red",
+    "Always brake hard",
+    "Amber means go carefully"
+   ],
+   "why": "Amber means stop, unless you are so close that stopping would be dangerous."
+  },
+  {
+   "id": "red",
+   "cat": "lights",
+   "q": "Where do you stop at a red light?",
+   "a": [
+    "Behind the stop line",
+    "Inside the junction, ready to go",
+    "On the pedestrian crossing",
+    "Anywhere before the light"
+   ],
+   "why": "Stop behind the line, never on the crossing or in the junction."
+  },
+  {
+   "id": "signal30",
+   "cat": "lights",
+   "q": "When do you switch on the turn signal?",
+   "a": [
+    "Early, about 30 m before the turn or lane change",
+    "While turning",
+    "Only when other cars are near",
+    "After the turn"
+   ],
+   "why": "Signal early so others see what you will do."
+  },
+  {
+   "id": "head",
+   "cat": "lights",
+   "q": "When must the headlights be on?",
+   "a": [
+    "From sunset to sunrise, and whenever it is hard to see",
+    "Only after midnight",
+    "Only on highways",
+    "Only when it rains"
+   ],
+   "why": "Headlights on as soon as it gets dusky, not when it is already dark."
+  },
+  {
+   "id": "high",
+   "cat": "lights",
+   "q": "You drive with high beam on a dark road. A car comes towards you.",
+   "a": [
+    "Dip to low beam until it has passed",
+    "Keep high beam so you can see",
+    "Switch all lights off",
+    "Flash the high beam at it"
+   ],
+   "why": "High beam dazzles. Dip it for oncoming cars and when you follow someone closely."
+  },
+  {
+   "id": "hazard",
+   "cat": "lights",
+   "q": "What are the hazard lights for?",
+   "a": [
+    "To warn others that your car is stopped or in trouble",
+    "For parking where it is not allowed",
+    "For driving in rain",
+    "For going straight at a junction"
+   ],
+   "why": "Hazards warn of a breakdown or danger. They do not make illegal parking legal."
+  },
+  {
+   "id": "horn",
+   "cat": "lights",
+   "q": "When may you use the horn?",
+   "a": [
+    "Only to warn of danger",
+    "To say hello",
+    "To tell a slow driver to hurry",
+    "Near hospitals, to call for help"
+   ],
+   "why": "The horn is a warning. It is banned in no-horn zones, near hospitals, schools and mosques."
+  },
+  {
+   "id": "belt",
+   "cat": "safety",
+   "q": "Who must wear a seat belt?",
+   "a": [
+    "The driver and every passenger",
+    "Only the driver",
+    "Only on highways",
+    "Only the front seats in the city"
+   ],
+   "why": "Belts on for everyone, before the car moves. No belt is fined (SAR 150–300)."
+  },
+  {
+   "id": "child",
+   "cat": "safety",
+   "q": "Where does a child under 10 sit?",
+   "a": [
+    "In the back seat, in a child seat if small",
+    "In the front, on a parent's lap",
+    "In the front seat with a belt",
+    "Anywhere, if you drive slowly"
+   ],
+   "why": "Children under 10 may not sit in the front seat. Small children need a child seat."
+  },
+  {
+   "id": "phone",
+   "cat": "safety",
+   "q": "Your phone rings while you drive.",
+   "a": [
+    "Let it ring, or stop safely first",
+    "Answer it if the road is empty",
+    "Answer it at a red light",
+    "Text back quickly"
+   ],
+   "why": "Holding the phone while driving is banned and fined."
+  },
+  {
+   "id": "wadi",
+   "cat": "safety",
+   "q": "Water is flowing across the road in a wadi after rain.",
+   "a": [
+    "Do not cross it: wait or turn back",
+    "Cross it fast",
+    "Cross it slowly in first gear",
+    "Follow the car in front through it"
+   ],
+   "why": "Flood water can carry a car away. Crossing a flowing wadi is a serious offence."
+  },
+  {
+   "id": "tired",
+   "cat": "safety",
+   "q": "You feel sleepy on a long drive.",
+   "a": [
+    "Stop at a safe place and rest",
+    "Open the window and keep going",
+    "Drive faster to arrive sooner",
+    "Turn the music up"
+   ],
+   "why": "Tiredness kills. Stop, rest, then drive on."
+  },
+  {
+   "id": "crash",
+   "cat": "safety",
+   "q": "A small crash, nobody is hurt.",
+   "a": [
+    "Hazards on, take photos, move off the lanes and report it (Najm)",
+    "Leave the cars where they are and argue",
+    "Drive away",
+    "Wait in the car in the middle of the road"
+   ],
+   "why": "Make it safe, take photos, move aside and report it (Najm / 993). Call 911 if anyone is hurt."
+  },
+  {
+   "id": "redkerb",
+   "cat": "park",
+   "q": "The kerb is painted red and white.",
+   "a": [
+    "No parking or stopping there",
+    "Parking for 15 minutes",
+    "Parking for taxis",
+    "Parking for disabled drivers"
+   ],
+   "why": "Red-and-white kerb: do not park there. Use the marked bays."
+  },
+  {
+   "id": "nostop",
+   "cat": "park",
+   "q": "What does a No Stopping sign allow?",
+   "a": [
+    "Nothing: not even a short stop",
+    "A stop to drop someone off",
+    "Stopping with hazard lights",
+    "Stopping at night"
+   ],
+   "why": "No stopping means no stopping at all, not even for a moment."
+  },
+  {
+   "id": "box",
+   "cat": "park",
+   "q": "The road past the junction is jammed. Your light is green.",
+   "a": [
+    "Wait behind the line until there is room past the junction",
+    "Drive into the junction and wait there",
+    "Go round the jam on the shoulder",
+    "Sound the horn"
+   ],
+   "why": "Never stop inside a junction: you would block the cross traffic."
+  },
+  {
+   "id": "exit",
+   "cat": "xway",
+   "q": "Your exit is in 1 km on the expressway.",
+   "a": [
+    "Move to the right lane early, signal right, slow down on the ramp",
+    "Stay left and cut across at the exit",
+    "Brake in the lane and turn",
+    "Miss it, then reverse back"
+   ],
+   "why": "Get into the right lane early. Missed it? Take the next exit — never reverse."
+  },
+  {
+   "id": "uturn_xw",
+   "cat": "xway",
+   "q": "You need to turn round on an expressway.",
+   "a": [
+    "Take an exit, go round under the bridge, and come back up on the other side",
+    "U-turn across the median",
+    "Reverse on the shoulder",
+    "Stop and turn in three moves"
+   ],
+   "why": "On an expressway you turn round at an interchange: off, under the bridge, back on."
+  },
+  {
+   "id": "merge",
+   "cat": "xway",
+   "q": "You join an expressway from a ramp.",
+   "a": [
+    "Speed up on the ramp, signal, and merge into a real gap",
+    "Stop at the end of the ramp",
+    "Merge at 40 km/h",
+    "Force your way in: you have priority"
+   ],
+   "why": "Match the traffic's speed on the ramp and merge into a gap. Cars on the expressway go first."
+  },
+  {
+   "id": "missed",
+   "cat": "xway",
+   "q": "You just missed your exit.",
+   "a": [
+    "Drive on to the next exit",
+    "Stop and reverse to it",
+    "Cross the painted area to reach it",
+    "Turn round across the median"
+   ],
+   "why": "Never reverse or cross the painted area. The next exit is the way back."
+  },
+  {
+   "id": "f_red",
+   "cat": "fines",
+   "q": "What is the fine for running a red light?",
+   "a": [
+    "SAR 3,000 to 6,000",
+    "SAR 150 to 300",
+    "SAR 500 to 900",
+    "Only a warning"
+   ],
+   "why": "A red light costs SAR 3,000–6,000: it is one of the most dangerous offences."
+  },
+  {
+   "id": "f_against",
+   "cat": "fines",
+   "q": "What is the fine for driving against the traffic?",
+   "a": [
+    "SAR 3,000 to 6,000",
+    "SAR 100 to 150",
+    "SAR 300 to 500",
+    "No fine, just points"
+   ],
+   "why": "Driving against the traffic is fined SAR 3,000–6,000."
+  },
+  {
+   "id": "f_stop",
+   "cat": "fines",
+   "q": "What is the fine for not stopping fully at a STOP sign?",
+   "a": [
+    "SAR 500 to 900",
+    "SAR 3,000 to 6,000",
+    "SAR 50",
+    "None if the road was empty"
+   ],
+   "why": "Not stopping at a STOP sign: SAR 500–900."
+  }
+ ]
+}

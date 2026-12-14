@@ -285,6 +285,69 @@ func _ready() -> void:
 			await get_tree().process_frame
 		await _shot("story-10-gate-opening")
 		get_tree().quit(); return
+	if args.has("m9"):
+		# M9: the reception with Act IV, a theory question (sign), the result, the application, the graduation + licence
+		main._story_start()
+		for i in 20:
+			await get_tree().process_frame
+		var st: Story = main.story
+		st.desk(); main.sui.close_card()
+		for i in 14:
+			st.S.m["m%d" % (i + 1)] = {"pass": true, "tries": 1, "paid": true, "at": 1796600000}
+		if st.arena:
+			st.arena.A.test = {"pass": true}
+		st.S.prac.m = 52000.0; st.S.sel = "m15"
+		main._enter_room("reception")
+		main.walker.pitch = -0.12
+		for i in 10:
+			await get_tree().process_frame
+		main._reception_desk()
+		for i in 6:
+			await get_tree().process_frame
+		await _shot("m9-1-reception-act4")
+		main._thq = st.theory_new(main._quiz_pool(), 4); main._tha = []
+		var si := 0
+		for q in main._thq:
+			if str(q.sign) != "":
+				break
+			si += 1
+		for i in si:
+			main._tha.append(int(main._thq[i].ok))
+		main._theory_q()
+		for i in 6:
+			await get_tree().process_frame
+		await _shot("m9-2-theory-sign")
+		while main._tha.size() < main._thq.size():
+			var q: Dictionary = main._thq[main._tha.size()]
+			if str(q.sign) == "" and main._tha.size() > 15:
+				break
+			main._tha.append(int(q.ok))
+		main._theory_q()
+		for i in 6:
+			await get_tree().process_frame
+		await _shot("m9-3-theory-rule")
+		while main._tha.size() < main._thq.size():
+			main._tha.append((int(main._thq[main._tha.size()].ok) + (1 if main._tha.size() < 2 else 0)) % 4)
+		main._theory_done()
+		for i in 6:
+			await get_tree().process_frame
+		await _shot("m9-4-theory-result")
+		st.S.m.m15 = {"pass": true, "tries": 1, "paid": true, "at": 1796600000}
+		main._licence_card()
+		for i in 6:
+			await get_tree().process_frame
+		await _shot("m9-5-apply")
+		st.licence_applied("Ahmad Khan")
+		st.licence_from_server({"state": "approved", "name": "Ahmad Khan", "no": "MR-SA-000001", "dec_at": 1796700000})
+		main._licence_card()
+		for i in 6:
+			await get_tree().process_frame
+		await _shot("m9-6-graduation")
+		main.sui.show_book("Learner record", st.record_book(), 5)
+		for i in 6:
+			await get_tree().process_frame
+		await _shot("m9-7-record-licence")
+		get_tree().quit(); return
 	if args.has("m7"):
 		# M7: the record book, the Fine Relief Office, the key board + parked cars, the held gate, the menu without Garage
 		var P = main.world.palace

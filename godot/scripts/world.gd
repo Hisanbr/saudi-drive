@@ -1413,7 +1413,7 @@ func _bush_mesh() -> ArrayMesh:
 
 func _walls() -> void:
 	for s in solids:
-		if not s.get("draw", true):
+		if not s.get("draw", true) or not s.has("w"):   # M9 fix: round solids (H1 bridge pillars) are drawn by _bridge
 			continue
 		var mi := MeshInstance3D.new()
 		var bm := BoxMesh.new(); bm.size = Vector3(s.w, 3.0, s.d)

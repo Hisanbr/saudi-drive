@@ -71,6 +71,20 @@ await t('B (no account) cannot upload', assertFails(setDoc(doc(B, 'players/uidB/
 await t('B cannot read A\'s drives', assertFails(getDocs(collection(B, 'players/uidA/drives'))));
 await t('admin reads A\'s drives', assertSucceeds(getDocs(collection(admin, 'players/uidA/drives'))));
 
+// M9: the licence application
+const lic = (o = {}) => ({ state: 'applied', name: 'Ahmad Khan', at: now, sum: { km: 120.5, theory: 18, fines: 2 }, ...o });
+await t('A applies for the licence', assertSucceeds(updateDoc(doc(A, 'players/uidA'), { licence: lic() })));
+await t('A cannot apply twice while waiting', assertFails(updateDoc(doc(A, 'players/uidA'), { licence: lic({ at: now + 5 }) })));
+await t('A cannot approve itself', assertFails(updateDoc(doc(A, 'players/uidA'), { licence: lic({ state: 'approved' }) })));
+await t('admin asks for more practice', assertSucceeds(updateDoc(doc(admin, 'players/uidA'), { licence: { ...lic(), state: 'practice', note: 'More km', dec_at: now + 9 } })));
+await t('A cannot write a licence number', assertFails(updateDoc(doc(A, 'players/uidA'), { licence: lic({ no: 'MR-SA-000009' }) })));
+await t('A cannot send a huge record', assertFails(updateDoc(doc(A, 'players/uidA'), { licence: lic({ sum: Object.fromEntries([...Array(30)].map((_, i) => ['k' + i, i])) }) })));
+await t('A cannot apply and change the name field together', assertFails(updateDoc(doc(A, 'players/uidA'), { licence: lic(), name: 'Boss' })));
+await t('A applies again after the practice', assertSucceeds(updateDoc(doc(A, 'players/uidA'), { licence: lic({ dec_at: now + 9 }) })));
+await t('admin approves with a number', assertSucceeds(updateDoc(doc(admin, 'players/uidA'), { licence: { ...lic(), state: 'approved', no: 'MR-SA-000001', dec_at: now + 20 } })));
+await t('A cannot overwrite an approved licence', assertFails(updateDoc(doc(A, 'players/uidA'), { licence: lic() })));
+await t('B cannot apply for A', assertFails(updateDoc(doc(B, 'players/uidA'), { licence: lic() })));
+
 // switch off
 await t('admin switches A off', assertSucceeds(updateDoc(doc(admin, 'players/uidA'), { active: false })));
 await t('switched-off A cannot upload', assertFails(setDoc(doc(A, 'players/uidA/drives/d8xxxxxxxx'), drive())));

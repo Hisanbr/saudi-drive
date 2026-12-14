@@ -2842,7 +2842,7 @@ func t_m7() -> void:
 		st.drive_done({"secs": 600.0, "m": 4000.0, "fines": i % 2, "mistakes": 1, "sar": 0})
 	ok(st.S.drives.size() == 10 and int(st.S.stat.drives) == 12 and float(st.S.stat.secs) == 7200.0, "last 10 drives kept, totals add up")
 	var bk := st.record_book()
-	ok(bk.size() == 5 and bk.map(func(p): return p[0]) == ["Overview", "Fines", "Habits", "Missions", "Courtyard"], "record screens: Overview · Fines · Habits · Missions · Courtyard")
+	ok(bk.size() == 6 and bk.map(func(p): return p[0]) == ["Overview", "Fines", "Habits", "Missions", "Courtyard", "Licence"], "record screens: Overview · Fines · Habits · Missions · Courtyard · Licence (M9)")
 	ok(str(bk[0][1]).contains("City streets") and str(bk[0][1]).contains("2 h 00 min") and str(bk[0][1]).contains("SAR 3,800") and str(bk[0][1]).contains("1,575"), "overview: km by road, time, money (paid / won back)")
 	ok(str(bk[1][1]).contains("Running a red light") or str(bk[1][1]).contains("red"), "fines page lists the red light")
 	ok(str(bk[1][1]).contains("+1,500 back") and str(bk[1][1]).contains("Relief never deletes"), "fines page shows the relief beside the kept offence")
@@ -3042,7 +3042,7 @@ func t_m8() -> void:
 	ok(st.phase == "home" and not notes.any(func(n): return str(n[0]) == "hint"), "m14: three places found, no hint cards (%d notes)" % notes.size())
 	leg_run.call("m14", "home (no GPS)", st._place("palace").t, 1.2)
 	go_home.call()
-	ok(res.size() == 1 and res[0][0] == "m14" and res[0][1] and st.next_id() == "", "m14 passed: Act III complete %s" % [res[0][2] if res.size() else "-"])
+	ok(res.size() == 1 and res[0][0] == "m14" and res[0][1] and st.next_id() == "m15", "m14 passed: Act III complete (Act IV next) %s" % [res[0][2] if res.size() else "-"])
 	ok(int(st.S.savings) == 200 + 200 + 200 + 220 + 250, "Act III rewards paid once: SAR %d" % int(st.S.savings))
 	# three mistakes = not passed
 	depart.call("m14")
@@ -3145,3 +3145,185 @@ func t_h1() -> void:
 				wrong_lane_exit += 1
 	ok(exits.size() >= 1, "H1: traffic takes the exits (%d cars left the expressway at an exit)" % exits.size())
 	ok(wrong_lane_exit == 0, "H1: nobody takes an exit from a left lane (cuts across at the fork): %d" % wrong_lane_exit)
+
+
+# ---------------------------------------------------------------- M9: theory test, Act IV, the licence application
+func t_m9() -> void:
+	G._career = {}
+	var d := _real()
+	var P: Palace = _RW.palace
+	var st := _m8_story(d)
+	for m in ["m10", "m11", "m12", "m13", "m14"]:
+		st.S.m[m] = {"pass": true, "tries": 1, "paid": true}
+	var ar := Arena.new(st)
+	st.arena = ar
+	var D: Dictionary = G.data.missions
+	var T: Dictionary = G.data.theory
+	# --- data
+	var act4: Array = st.missions().filter(func(m): return int(m.act) == 4)
+	ok(act4.map(func(m): return m.id) == ["m15", "m16"] and st.act_title(4) == "The Graduate" and st.missions().size() == 16, "Act IV · The Graduate: missions 15 (The Examination) and 16 (The Graduation); 16 missions in all")
+	ok(int(T.n) == 20 and int(T.signs) + int(T.rules) == 20 and float(T.pass) == 0.85, "theory test: 20 questions (8 signs + 12 rules), pass at 85 %")
+	var bank_ok := true
+	var cats := {}
+	var ids := {}
+	for q in T.bank:
+		cats[q.cat] = true
+		if (q.a as Array).size() != 4 or str(q.why) == "" or not T.cats.has(q.cat) or ids.has(q.id):
+			bank_ok = false
+		ids[q.id] = true
+		for a in q.a:
+			if (q.a as Array).count(a) != 1:
+				bank_ok = false
+	ok(bank_ok and T.bank.size() >= 35 and cats.size() == T.cats.size(), "question bank: %d rule questions in %d categories, 4 different answers each + an explanation" % [T.bank.size(), cats.size()])
+	ok(T.bank.any(func(q): return str(q.id) == "rightpass" and str(q.a[0]).contains("left")), "the owner's lesson (the slow car in the left lane: never pass on the right) is a theory question")
+	var FN: Dictionary = G.data.rules.fines
+	ok(str(T.bank.filter(func(q): return q.id == "f_red")[0].a[0]) == "SAR %s to %s" % [Story._sar(int(FN.redlight.min)), Story._sar(int(FN.redlight.max))], "the red-light fine in the test matches the fines list (SAR %d–%d)" % [int(FN.redlight.min), int(FN.redlight.max)])
+	var pool := st.sign_pool()
+	var names: Dictionary = G.data.signs.names
+	ok(pool.size() >= 60 and pool.all(func(k): return names.has(k)) and not pool.has("r_speed80"), "%d signs may be asked (no number signs)" % pool.size())
+	# --- a test: 8 signs + 12 rules, every category, answers shuffled, the right one tracked
+	var qs := st.theory_new([], 9)
+	var sg: Array = qs.filter(func(q): return str(q.sign) != "")
+	var rl: Array = qs.filter(func(q): return str(q.sign) == "")
+	var rcats := {}
+	for q in rl:
+		rcats[q.cat] = true
+	ok(qs.size() == 20 and sg.size() == 8 and rl.size() == 12 and rcats.size() == T.cats.size(), "a test: 20 questions, 8 signs, 12 rules from all %d categories" % rcats.size())
+	ok(qs.all(func(q): return (q.a as Array).size() == 4 and int(q.ok) >= 0 and int(q.ok) < 4), "every question has 4 answers and a right one")
+	var at0 := 0
+	for q in rl:
+		var src: Dictionary = T.bank.filter(func(b): return b.id == q.id)[0]
+		if str(q.a[int(q.ok)]) != str(src.a[0]):
+			at0 = -99
+		if int(q.ok) == 0:
+			at0 += 1
+	ok(at0 >= 0 and at0 < 12, "the right answer is the bank's first, shuffled to a random place (first place %d of 12)" % at0)
+	ok(sg.all(func(q): return str(q.a[int(q.ok)]) == Story._sign_en(names, str(q.sign)) and (q.a as Array).all(func(a): return a == Story._sign_en(names, str(q.sign)) or pool.any(func(k): return Story._sign_en(names, k) == a and str(k).substr(0, 2) == str(q.sign).substr(0, 2)))), "sign questions: the right name + 3 names of the same sign family")
+	var qs2 := st.theory_new([], 10)
+	ok(qs2.map(func(q): return q.id) != qs.map(func(q): return q.id), "another test has other questions")
+	var lim := st.theory_new(["p_stop", "r_noentry", "w_round"], 3)
+	ok(lim.filter(func(q): return str(q.sign) != "").size() == 3 and lim.size() == 20, "signs only from what the game can draw (3 given -> 3 sign questions, 17 rule questions)")
+	# --- gates: m15 needs the courtyard test + 50 km practice; the theory test at the desk; the driving part after it
+	ok(st.next_id() == "m15" and not st.unlocked("m15") and st.lock_why("m15").contains("courtyard test") and st.lock_why("m15").contains("practice 0.0 / 50 km"), "after Act III: mission 15 locked — %s" % st.lock_why("m15"))
+	ar.A.test = {"pass": true}
+	st.S.sel = ""
+	ok(not st.unlocked("m15") and st.lock_why("m15") == "needs practice 0.0 / 50 km", "courtyard test passed: practice still missing (%s)" % st.lock_why("m15"))
+	ok(st.desk_items().filter(func(i): return i.id == "m15")[0].why == "needs practice 0.0 / 50 km" and st.objective().contains("practice"), "the reception card and the objective say what is missing (%s)" % st.objective())
+	# practice counts outside missions and outside the palace grounds only
+	st.live = true
+	var mk: Dictionary = _RNET.edges.filter(func(e): return str(e.name) == "Makkah Road")[0]
+	d.place(mk, 600.0, Traffic.lane_off(mk, 0), 1, 60.0)
+	var m_before := float(st.S.prac.m)
+	for i in roundi(10.0 / STEP):
+		d.sim.v = 60.0 / 3.6
+		d.step(STEP, 0.0, 0.0, 0.0); st.tick(STEP)
+	var got := float(st.S.prac.m) - m_before
+	ok(got > 140.0 and got < 190.0, "10 s at 60 km/h on Makkah Road, no mission: %.0f m of practice" % got)
+	_put(d, P.L(60, 2.0), -PI / 2, 0.0)
+	m_before = float(st.S.prac.m)
+	for i in roundi(4.0 / STEP):
+		d.sim.v = 5.0; d.step(STEP, 0.0, 0.0, 0.0); st.tick(STEP)
+	ok(absf(float(st.S.prac.m) - m_before) < 0.01, "driving in the palace grounds is not practice")
+	st.S.prac.m = 49000.0
+	ok(not st.practice_ok() and st.practice_short() == "practice 49.0 / 50 km", "49 km: not yet")
+	st.S.prac.m = 51000.0
+	ok(st.practice_ok() and st.unlocked("m15") and st.theory_due() and st.desk_due(), "51 km, no fines: mission 15 opens; its theory test is due at the reception desk (gold arrow there)")
+	for k in 3:
+		st._on_fined({"key": "signal", "en": "No turn signal", "min": 150})
+	ok(not st.practice_ok() and st.practice_fines() == 3 and st.lock_why("m15").contains("fewer fines"), "3 practice fines in the last 50 km -> no (%s)" % st.lock_why("m15"))
+	st.S.prac.m = 51000.0 + 26000.0
+	ok(st.practice_fines() == 3, "26 km later the fines are still in the window")
+	st.S.prac.m = 51000.0 + 51000.0
+	ok(st.practice_fines() == 0 and st.practice_ok(), "50 clean km later: practice OK again")
+	ok(st.held(), "(3 fines in a short time also held the city key)")
+	st.S.hold = {}; st.S.hold_from = st.S.fines.size(); P.held = false
+	# seated with m15 chosen before the theory: no briefing, a hint to the desk
+	var briefs: Array = []
+	st.brief.connect(func(id, t, x, b): briefs.append(id))
+	var notes: Array = []
+	st.note.connect(func(k, t, x): notes.append(t))
+	st.choose("m15"); st.phase = ""; st.seated()
+	ok(briefs.is_empty() and notes.has("Theory test first") and st.phase == "", "sitting in before the theory test: no briefing, 'Theory test first'")
+	st.start("m15")
+	ok(st.M.is_empty(), "the driving test can't start before the theory test")
+	# grading: 16 right = not passed, 17 = passed
+	var recs: Array = []
+	st.record.connect(func(r): recs.append(r))
+	var ans: Array = qs.map(func(q): return int(q.ok))
+	for i in 4:
+		ans[i] = (int(qs[i].ok) + 1) % 4
+	var g1 := st.theory_grade(qs, ans)
+	ok(not g1.pass and int(g1.score) == 16 and int(g1.need) == 17 and g1.wrong.size() == 4 and str(g1.wrong[0].why) != "" and not st.theory_passed(), "16 / 20 -> not passed; the 4 wrong answers come with the right one and why")
+	ans[0] = int(qs[0].ok)
+	var g2 := st.theory_grade(qs, ans)
+	ok(g2.pass and st.theory_passed() and int(st.S.theory.best) == 17 and int(st.S.theory.tries) == 2 and recs.size() == 2 and recs[1].what == "theory" and recs[1].ok, "17 / 20 -> passed, best 17, 2 tries, in the record")
+	ok(not st.theory_due() and st.objective().contains("Mission 15"), "after the theory: the driving test is next (%s)" % st.objective())
+	briefs.clear()
+	st.choose("m15"); st.phase = ""; st.seated()
+	ok(briefs == ["m15"] and st.phase == "brief", "sitting in now: the driving test's briefing")
+	# --- the driving test on the real map (autopilot, traffic), SAR 0
+	var res: Array = []
+	st.result.connect(func(id, t, lines, okk): res.append([id, okk, lines]))
+	var tgt := [{}]
+	st.route_to = func(t, lbl): tgt[0] = t
+	st.route_off = func(): tgt[0] = {}
+	var tf := Traffic.new(_RNET, _RW, d, "off")
+	tf.on = true
+	d.traffic = tf
+	_put(d, P.L(60, 2.0), -PI / 2, 0.0)
+	d.sim.ready_to_drive(); d.rules.clear_run(); d.rules.net_track(); d.rules.C.belt = true
+	st.live = false
+	var sv0 := int(st.S.savings)
+	st.start("m15")
+	ok(not st.M.is_empty() and not tgt[0].is_empty(), "m15 starts: GPS to the school street")
+	var legs := ["school street", "clinic", "café", "Makkah Road", "home"]
+	for ln in legs:
+		var r := _m6_pilot(d, st, tgt[0], tf, 2.2, 1500.0)
+		ok(r.ok and d.rules.RUN.fines.is_empty(), "m15: autopilot to the %s in %d s: SAR 0 (fines %s, mistakes %s) %s" % [ln, roundi(r.get("t", 0)), fines_of(d), _mk(d), r.get("why", "")])
+	var bp := st.bay_pose()
+	_put(d, Vector2(bp.x, bp.y), bp.a, 0.0)
+	_park_p(d, st, 1.0)
+	ok(res.size() == 1 and res[0][0] == "m15" and res[0][1] and int(st.S.savings) - sv0 == 300, "m15 passed: SAR 300 %s" % [res[0][2] if res.size() else "-"])
+	d.traffic = null
+	# --- mission 16: the application, the owner's answers
+	ok(st.next_id() == "m16" and st.unlocked("m16") and st.can_apply() and st.desk_due(), "m16 open: everything done, apply at the reception")
+	briefs.clear(); notes.clear()
+	st.choose("m16"); st.phase = ""; st.seated()
+	ok(briefs.is_empty() and notes.has("Your licence"), "sitting in with mission 16: no drive, 'apply at the reception'")
+	var sm := st.licence_summary()
+	ok(float(sm.practiceKm) >= 50.0 and int(sm.theory) == 17 and int(sm.missions) == 15 and int(sm.fines) == 3 and sm.size() <= 20, "the application carries the record: %s" % JSON.stringify(sm))
+	st.licence_applied("Ahmad Khan")
+	ok(st.licence_state() == "applied" and not st.can_apply() and st.licence_state_text() == "Waiting for Mamu's review", "applied: waiting for Mamu's review")
+	ok(st.licence_from_server({"state": "applied", "name": "Ahmad Khan", "at": 5}) == "", "the server echoing the application is no news")
+	# more practice
+	var pm := float(st.S.prac.m)
+	var n1 := st.licence_from_server({"state": "practice", "name": "Ahmad Khan", "dec_at": 100, "note": "A bit more on the avenues"})
+	ok(n1.contains("more practice") and n1.contains("A bit more on the avenues") and float(st.S.prac.from) == pm and not st.practice_ok() and not st.can_apply(), "Mamu: more practice -> another 50 km from now (%s)" % n1)
+	ok(st.licence_from_server({"state": "practice", "dec_at": 100}) == "", "the same answer again is not news again")
+	st.S.prac.m = pm + 50500.0
+	ok(st.can_apply(), "50 more km: apply again")
+	st.licence_applied("Ahmad Khan")
+	# retest
+	var n2 := st.licence_from_server({"state": "retest", "dec_at": 200})
+	ok(n2.contains("retest") and not st.theory_passed() and not st.done("m15") and st.theory_due() and st.next_id() == "m15", "Mamu: retest -> theory + driving test again")
+	st.S.theory.pass = true; st.S.m.m15.pass = true
+	st.licence_applied("Ahmad Khan")
+	# approved -> graduation at the reception
+	var n3 := st.licence_from_server({"state": "approved", "name": "Ahmad Khan", "no": "MR-SA-000001", "dec_at": 300})
+	ok(n3.contains("approved") and st.licence_state() == "approved" and st.desk_due() and st.desk_intro().contains("approved"), "Mamu approves: the reception has news (%s)" % st.desk_intro().left(60))
+	recs.clear()
+	ok(st.graduate() and st.done("m16") and st.next_id() == "" and not st.graduate() and recs.size() == 1 and recs[0].what == "m16", "graduation: mission 16 passed once — the campaign is complete")
+	ok(st.licence_state_text() == "Licence MR-SA-000001" and not st.S.lic.has("news") and st.record_book().any(func(p): return p[0] == "Licence" and str(p[1]).contains("MR-SA-000001")), "the licence is in the learner record")
+	ok(st.record_text().contains("Licence: Licence MR-SA-000001") and st.record_text().contains("Theory test: passed"), "the plain record names the licence")
+	# saved and loaded again
+	G.save_career()
+	var st2 := Story.new(d, P, _RW.press)
+	ok(st2.licence_state() == "approved" and st2.done("m16") and st2.theory_passed() and float(st2.S.prac.m) > 50000.0, "licence, theory and practice are kept in the save")
+	# --- the cloud side offline: a clear message
+	var c := Cloud.new("user://t9/")
+	root.add_child(c)
+	c.st = {"ok": true, "uid": "u9", "pid": "ABCDEF", "pid_ok": true}
+	c.emu = "127.0.0.1"; c.fs_port = 1
+	var err := await c.apply_licence("Ahmad", sm)
+	ok(err != "" and err.contains("connect"), "applying offline: '%s'" % err)
+	c.queue_free()

@@ -10,6 +10,7 @@ extends Node
 ##  • Learner record: every drive goes into a diary (user://journal.json) and uploads when online, one document per
 ##    drive (players/{uid}/drives/{id}); the server refuses a second copy of the same id, so a double upload counts once.
 signal relaxed_changed(on: bool)   # the owner switched fines off/on for this player
+signal licence_changed(l: Dictionary)   # M9: players/{uid}.licence (the application + Mamu's answer)
 signal status_changed(st: String)   # "new" no Phone ID yet · "wait" waiting for a password · "ok" · "off" switched off
 
 const PROJECT := "minhajur-rukhsah"
@@ -238,6 +239,10 @@ func _apply_player(d: Dictionary) -> void:
 	st.ok = true
 	st.off = not bool(d.get("active", false))
 	st.name = str(d.get("name", ""))
+	var lic = d.get("licence", {})
+	if lic is Dictionary and not lic.is_empty() and JSON.stringify(lic) != JSON.stringify(st.get("licence", {})):
+		st.licence = lic
+		licence_changed.emit(lic)
 	var rx := bool(d.get("relaxed", false))
 	var rx_changed := rx != bool(st.get("relaxed", false))
 	st.relaxed = rx
@@ -268,6 +273,25 @@ func check_in() -> void:
 			await ensure_phone()
 	busy = false
 	await sync()
+
+# ---------------------------------------------------------------- M9: the licence application
+## send the application (players/{uid}.licence = {state "applied", name, at, sum}). Returns "" or an error for the player.
+func apply_licence(name: String, sum: Dictionary) -> String:
+	if not unlocked():
+		return "Your account is not active."
+	if not await _auth():
+		return "No connection. Connect to the internet and try again." if not online else "The server did not answer (%s). Try again." % last_error
+	var lic := {"state": "applied", "name": name.strip_edges().left(40), "at": int(Time.get_unix_time_from_system()), "sum": sum}
+	var prev = st.get("licence", {})
+	if prev is Dictionary and prev.has("dec_at"):
+		lic.dec_at = int(prev.dec_at)   # the rules keep the last decision's time (the game knows which answer is new)
+	var r := await _req(HTTPClient.METHOD_PATCH, _url_fs("players/" + st.uid) + "?updateMask.fieldPaths=licence", {"fields": fields({"licence": lic})})
+	if r.code == 200:
+		st.licence = lic; _save()
+		return ""
+	if r.code == 0:
+		return "No connection. Connect to the internet and try again."
+	return "The server refused the application (%d). Ask Mamu." % r.code
 
 # ---------------------------------------------------------------- learner record (diary → server)
 ## one finished drive into the diary (kept until the server has it)

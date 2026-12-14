@@ -4,7 +4,7 @@ extends Node3D
 ## The loop runs like the web game's v0.35: each frame n = ceil(frameDt / STEP) equal physics steps (each <= 1/90 s),
 ## so every frame shows the true state (no judder).
 
-const BUILD := "g16-a"
+const BUILD := "g17-a"
 const STEP := 1.0 / 90.0
 const QUALITY := [   # 3D picture height in pixels (the screen's own size at most), fog / view distance, sun shadows (PC only)
 	{"name": "high", "h": 1080, "fog": 700.0, "shadow": true, "sd": 90.0},
@@ -1303,6 +1303,15 @@ func _cloud_setup() -> void:
 			drive.rules.relaxed = on
 		if state in ["play", "pause"]:
 			ui.toast("Mamu switched fines %s for you." % ("off" if on else "back on"), 4.0, "good" if on else "hint"))
+	cloud.licence_changed.connect(func(l: Dictionary):   # M9: Mamu's answer to the licence application
+		if story == null:
+			return
+		var news := story.licence_from_server(l)
+		if news != "":
+			ui.card("good" if story.licence_state() == "approved" else "hint", "Your licence", news, null, 8.0)
+			snd.play("good", -4.0)
+			if sui:
+				sui.set_objective(story.objective()))
 	cloud.status_changed.connect(func(st: String):
 		if st == "ok":
 			ui.hide_access()
@@ -1650,12 +1659,14 @@ func _walk_target() -> Dictionary:
 	match room:
 		"guest": return {"p": P.L(92, 23.2), "label": "Door · go outside", "h": 2.05}
 		"reception":
-			if not key:
+			if not key or story.desk_due():
 				return {"p": P.L(40, 26.3), "label": "Reception desk", "h": 2.9}
 			return {"p": P.L(40, 15.0), "label": "Door · your car is in bay 1", "h": 2.05}
 		"office": return {"p": P.L(58.5, 19.3), "label": "Door · back to the reception", "h": 2.05}
 	if not key:
 		return {"p": P.L(40, 12.6), "label": "Reception (get your key)", "h": 3.4}
+	if story.desk_due():   # M9: the theory test / the licence are at the reception desk
+		return {"p": P.L(40, 12.6), "label": "Reception desk", "h": 3.4}
 	return {"p": car_p, "label": "Your car · bay 1", "h": 2.6}
 
 var beacon: Node3D
@@ -1759,11 +1770,129 @@ func _reception_desk() -> void:
 		for a in G.data.missions.get("acts", []):
 			acts[int(a.n)] = str(a.title)
 		sui.show_missions(str(r.title), str(r.get("intro", "")), r.items, acts, func(id: String):
+			var mm0 := story.mission(id)
+			if str(mm0.get("kind", "")) == "licence":   # M9: the licence is made here at the desk
+				story.choose(id); _licence_card(); return
+			if bool(mm0.get("theory", false)) and story.theory_due():   # M9: the theory test, here at the desk
+				story.choose(id); _theory_start(); return
 			story.choose(id)
 			sui.set_objective(story.objective())
 			var m := story.mission(id)
 			ui.card("good", "Mission %d chosen" % int(m.n), "%s — it starts when you sit in your car (bay 1)." % str(m.title), null, 4.0))
 	sui.set_objective(story.objective())
+
+# ---------------------------------------------------------------- M9: the theory test and the licence (reception desk)
+var _thq: Array = []   # the questions of the test going on
+var _tha: Array = []   # the answers so far
+
+## a sign picture for a question: the atlas cell if the city has that sign, else the drawing (no text on it)
+func _quiz_tex(key: String) -> Texture2D:
+	if key == "" or world == null:
+		return null
+	if world.signs.cells.has(key) and world.signs.tex:
+		return world.signs.card_tex(key)
+	var sv: Dictionary = world.signs.svg_of(key)
+	var img := Image.new()
+	if str(sv.get("svg", "")) == "" or img.load_svg_from_string(str(sv.svg), 1.28) != OK:
+		return null
+	return ImageTexture.create_from_image(img)
+
+## signs the test may show: in the atlas, or drawings with no text on them (Godot's SVG reader skips text)
+func _quiz_pool() -> Array:
+	return story.sign_pool().filter(func(k): return world.signs.cells.has(k) or (world.signs.svg_of(k).get("texts", []) as Array).is_empty())
+
+func _theory_start() -> void:
+	var T: Dictionary = G.data.get("theory", {})
+	var n := int(T.get("n", 20))
+	var need := int(ceil(float(T.get("pass", 0.85)) * n - 0.001))
+	sui.show_card("Theory test", "%d questions: %d about signs, %d about the rules of the road. You pass with %d right answers (%d %%).\n\nTake your time — there is no clock. You see your mistakes at the end, and you may take the test again whenever you like.%s" % [
+		n, int(T.get("signs", 8)), int(T.get("rules", 12)), need, int(round(float(T.get("pass", 0.85)) * 100.0)),
+		"\n\nBest so far: %d / %d." % [int(story.S.theory.best), n] if int(story.S.theory.get("best", -1)) >= 0 else ""],
+		[["Later", Callable()], ["Begin", func():
+			_thq = story.theory_new(_quiz_pool()); _tha = []
+			_theory_q()]])
+
+func _theory_q() -> void:
+	if _tha.size() >= _thq.size():
+		_theory_done(); return
+	var q: Dictionary = _thq[_tha.size()]
+	sui.show_quiz("Theory test · %d / %d" % [_tha.size() + 1, _thq.size()], str(q.q), _quiz_tex(str(q.sign)), q.a,
+		func(i: int):
+			_tha.append(i)
+			snd.play("tick", -10.0)
+			_theory_q(),
+		func(): _thq = []; _tha = []; ui.card("hint", "Theory test stopped", "Not counted. Start it again at the desk whenever you like.", null, 4.0))
+
+func _theory_done() -> void:
+	var r := story.theory_grade(_thq, _tha)
+	_thq = []; _tha = []
+	var t := "%d of %d right (pass: %d).\n" % [int(r.score), int(r.n), int(r.need)]
+	if bool(r.pass):
+		var ex := story._exam_mission()
+		t += "\nWell done — the theory part is passed. Next: the driving test, Mission %d. Your car waits in bay 1: sit in and the examiner briefs you.\n" % int(ex.get("n", 15))
+		story.choose(str(ex.get("id", "")))
+	else:
+		t += "\nNot passed yet. Read the answers below, then take the test again at the desk — no penalty.\n"
+	for w in r.wrong:
+		t += "\n✗ %s%s\n   You: %s\n   Right: %s\n   %s\n" % [str(w.q), (" (sign)" if str(w.sign) != "" else ""), str(w.yours), str(w.right), str(w.why)]
+	snd.play("good" if r.pass else "stalk", -4.0)
+	sui.show_card("Theory test — %s" % ("Passed" if r.pass else "Not passed yet"), t,
+		[["OK", func(): sui.set_objective(story.objective())]] if r.pass else [["Later", Callable()], ["Try again", _theory_start]],
+		Color(0.4, 0.95, 0.55) if r.pass else Color(1.0, 0.72, 0.3))
+	sui.set_objective(story.objective())
+
+## mission 16: the application, Mamu's answer, the graduation
+func _licence_card() -> void:
+	var L: Dictionary = story.S.lic
+	var stt := story.licence_state()
+	var lm := story._lic_mission()
+	var steps := ""
+	for s0 in story.licence_steps():
+		steps += "%s  %s\n" % ["✓" if s0[0] else "·", str(s0[1])]
+	var note := ("\nMamu's note: \"%s\"\n" % str(L.note)) if str(L.get("note", "")) != "" else ""
+	var lv := func() -> Control:
+		return sui.licence_view(str(L.get("name", "")), str(L.get("no", "")), Story._date(int(L.get("dec_at", L.get("at", 0)))), str(story.LD().get("note", "")))
+	if stt == "approved" and not story.done(str(lm.id)):
+		sui.show_card("Mission %d · %s" % [int(lm.n), str(lm.title)],
+			"The receptionist stands up and hands you a gold-edged card.\n\n\"Mamu has read your record and approved it. Congratulations, driver — the licence is the beginning, the road is a story.\"" + note,
+			[["Collect my licence", func():
+				story.graduate()
+				snd.play("good", -2.0)
+				sui.key_popup("Licence acquired", str(L.get("no", "")))
+				sui.show_card("Graduated ✓", "You are a graduate of Qasr Hisan al-Mamu.\n\nYour graduation fund is worked out from your record in the next update.\n\nThis licence is virtual — it is not an official Saudi driving licence.", [["OK", func(): sui.set_objective(story.objective())]], StoryUI.GOLD, lv.call())]],
+			StoryUI.GOLD, lv.call())
+		return
+	if stt == "approved":
+		sui.show_card("Your licence", "Approved by Mamu." + note, [["Close", Callable()]], StoryUI.GOLD, lv.call())
+		return
+	if stt == "applied":
+		sui.show_card("Mission %d · %s" % [int(lm.n), str(lm.title)],
+			"Your application went to Mamu on %s, with your learner record. He reads it and decides: approve, more practice, a retest, or not yet.\n\nCome back later — you will see his answer here and as a message." % Story._date(int(L.get("at", 0))),
+			[["Close", Callable()], ["Check now", func():
+				ui.toast("Asking the server…", 2.0, "hint")
+				await cloud.check_in()
+				_licence_card()]])
+		return
+	var head := (story.licence_state_text() + "." + note + "\n") if stt != "" else ""
+	if story.can_apply():
+		var nf := sui.name_field(str(L.get("name", cloud.st.get("name", "") if cloud else "")))
+		sui.show_card("Mission %d · Apply for your licence" % int(lm.n),
+			head + "Everything is done:\n\n" + steps + "\nType your name as it should be printed on the licence, then send. Mamu receives your learner record with it. (Needs the internet.)",
+			[["Later", Callable()], ["Send application", func():
+				var nm := nf.text.strip_edges()
+				if nm.length() < 2:
+					ui.card("hint", "Your name", "Type the name to print on the licence.", null, 4.0); _licence_card(); return
+				var err := "No server."
+				if cloud:
+					err = await cloud.apply_licence(nm, story.licence_summary())
+				if err != "":
+					sui.show_card("Not sent", err, [["OK", Callable()]], Color(1.0, 0.72, 0.3)); return
+				story.licence_applied(nm)
+				snd.play("good", -4.0)
+				sui.show_card("Application sent ✓", "Mamu has your application and your learner record. His answer comes here and as a message.", [["OK", func(): sui.set_objective(story.objective())]], Color(0.4, 0.95, 0.55))]],
+			StoryUI.GOLD, nf)
+		return
+	sui.show_card("Mission %d · %s" % [int(lm.n), str(lm.title)], head + "The way to your licence:\n\n" + steps, [["Close", Callable()]])
 
 # ---------------------------------------------------------------- M7: the Fine Relief Office and the key board
 func _office_card() -> void:

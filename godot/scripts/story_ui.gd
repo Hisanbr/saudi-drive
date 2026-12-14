@@ -77,7 +77,7 @@ func show_card(title: String, body: String, buttons: Array, accent := GOLD, extr
 	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; vb.add_child(t)
 	var sc := ScrollContainer.new(); sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var vw := size if size.x > 10 else Vector2(844, 390)
-	sc.custom_minimum_size = Vector2(0, minf(vw.y * (0.30 if buttons.size() > 2 else 0.52), 230 * k))   # M7: 3–4 buttons too
+	sc.custom_minimum_size = Vector2(0, minf(vw.y * (0.30 if buttons.size() > 2 or extra != null else 0.52), 230 * k))   # M7: 3–4 buttons too; M9: an extra (licence card) too
 	var bl := Label.new(); bl.text = body; bl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	bl.add_theme_font_size_override("font_size", int(12.5 * k)); bl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sc.add_child(bl); vb.add_child(sc)
@@ -411,3 +411,77 @@ func key_popup(title: String, sub: String) -> void:
 	tw.tween_interval(2.6)
 	tw.tween_property(p, "modulate:a", 0.0, 0.5)
 	tw.tween_callback(p.queue_free)
+
+## M9: one theory-test question — a progress line, the question (with a sign picture), 4 answers that wrap
+## (the card stays at the left side while walking: nothing to cover)
+func show_quiz(title: String, question: String, tex: Texture2D, answers: Array, pick: Callable, quit: Callable) -> void:
+	close_card()
+	book_pages = []
+	card = PanelContainer.new(); card.add_theme_stylebox_override("panel", _box(GOLD, 0.98))
+	card.mouse_filter = Control.MOUSE_FILTER_STOP
+	var vw := size if size.x > 10 else Vector2(844, 390)
+	var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", int(6 * k)); card.add_child(vb)
+	var top := HBoxContainer.new(); vb.add_child(top)
+	var t := Label.new(); t.text = title; t.add_theme_font_size_override("font_size", int(14 * k)); t.add_theme_color_override("font_color", GOLD)
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL; top.add_child(t)
+	var x := Button.new(); x.text = "Stop"; x.add_theme_font_size_override("font_size", int(12 * k)); x.custom_minimum_size = Vector2(0, 26 * k)
+	x.pressed.connect(func():
+		close_card()
+		if quit.is_valid(): quit.call())
+	top.add_child(x)
+	var qrow := HBoxContainer.new(); qrow.add_theme_constant_override("separation", int(10 * k)); vb.add_child(qrow)
+	if tex:
+		var tr := TextureRect.new(); tr.texture = tex; tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; tr.custom_minimum_size = Vector2(64 * k, 64 * k)
+		qrow.add_child(tr)
+	var ql := Label.new(); ql.text = question; ql.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ql.add_theme_font_size_override("font_size", int(13.5 * k)); ql.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ql.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	qrow.add_child(ql)
+	for i in answers.size():
+		var b := Button.new()
+		b.text = "%s   %s" % [["A", "B", "C", "D", "E"][mini(i, 4)], str(answers[i])]
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		b.add_theme_font_size_override("font_size", int(12 * k))
+		b.custom_minimum_size = Vector2(0, 32 * k)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var stn := UI.card_box(CYAN, 8.0 * k)
+		for kk in ["normal", "hover", "pressed", "focus"]:
+			b.add_theme_stylebox_override(kk, stn)
+		var ii := i
+		b.pressed.connect(func():
+			close_card()
+			pick.call(ii))
+		vb.add_child(b)
+	add_child(card)
+	move_child(card, get_child_count() - 2)
+	card.custom_minimum_size = Vector2(minf(vw.x * 0.52, 500 * k), 0)
+	_place_card()
+	if pad.visible:
+		obj.visible = false
+	card.modulate.a = 0.0
+	create_tween().tween_property(card, "modulate:a", 1.0, 0.14)
+
+## M9: the virtual licence card (jet black, gold edge) — for the graduation / licence cards
+func licence_view(name: String, no: String, issued: String, note: String) -> Control:
+	var p := PanelContainer.new()
+	var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.0, 0.0, 0.0)
+	sb.border_color = GOLD; sb.set_border_width_all(maxi(2, int(2 * k))); sb.set_corner_radius_all(int(12 * k))
+	sb.content_margin_left = 14 * k; sb.content_margin_right = 14 * k; sb.content_margin_top = 6 * k; sb.content_margin_bottom = 6 * k
+	sb.shadow_color = Color(GOLD, 0.25); sb.shadow_size = int(6 * k)
+	p.add_theme_stylebox_override("panel", sb)
+	var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", 0); p.add_child(vb)
+	var lines := [["MINHAJUR RUKHSAH · VIRTUAL DRIVING LICENCE", 9.5, Color(GOLD, 0.9)], [name, 16.0, Color(1, 1, 1)],
+		[no, 13.5, GOLD], ["Issued " + issued + " · Qasr Hisan al-Mamu, Jeddah", 10.5, Color(0.75, 0.8, 0.84)], [note, 10.0, Color(1.0, 0.72, 0.3)]]
+	for l in lines:
+		var lb := Label.new(); lb.text = str(l[0]); lb.add_theme_font_size_override("font_size", int(float(l[1]) * k))
+		lb.add_theme_color_override("font_color", l[2]); lb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		vb.add_child(lb)
+	return p
+
+## M9: a one-line text field for a card (the name printed on the licence)
+func name_field(text: String) -> LineEdit:
+	var le := LineEdit.new(); le.text = text; le.max_length = 40; le.placeholder_text = "Your name as on the licence"
+	le.add_theme_font_size_override("font_size", int(14 * k)); le.custom_minimum_size = Vector2(0, 34 * k)
+	return le

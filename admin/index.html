@@ -42,6 +42,11 @@
   details summary { cursor:pointer; color:var(--gold); font-size:13px; margin-top:4px; }
   .center { text-align:center; padding:40px 10px; }
   .hidden { display:none !important; }
+  .lic { border:1px solid var(--gold); border-radius:10px; padding:10px 12px; margin:8px 0; background:#162a1a; }
+  .lic h3 { margin:0 0 4px; font-size:14px; color:var(--gold); font-weight:600; }
+  .lic textarea { width:100%; min-height:54px; padding:8px; border-radius:8px; border:1px solid var(--line); background:#081a10; color:var(--txt); font:14px system-ui, sans-serif; }
+  .lic.done { border-color:var(--line); }
+  .ap { background:#4a3f1a; color:var(--gold); }
 </style>
 </head>
 <body>
@@ -83,7 +88,7 @@
       <div class="row" style="margin-top:0"><button id="reload">Refresh</button></div>
       <div id="players" class="muted">Loading…</div>
     </div>
-    <div class="muted" style="text-align:center;margin:20px 0">Licence applications appear here in a later update.</div>
+    <div class="muted" style="text-align:center;margin:20px 0">Licence applications show at the top of each player (gold edge). Approve gives the next number (MR-SA-000001, …).</div>
   </div>
 </main>
 
@@ -191,7 +196,7 @@ async function load() {
       <button data-pid="${esc(p.id)}" class="pick">Make password</button></div>`).join('') : 'None.';
   document.querySelectorAll('.pick').forEach(b => b.onclick = () => { $('pid').value = b.dataset.pid; $('pname').focus(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
 
-  const list = players.docs.sort((a, b) => (b.data().seen || 0) - (a.data().seen || 0));
+  const list = players.docs.sort((a, b) => ((b.data().licence?.state === 'applied') - (a.data().licence?.state === 'applied')) || ((b.data().seen || 0) - (a.data().seen || 0)));
   if (!list.length) { $('players').className = 'muted'; $('players').innerHTML = 'No players yet.'; return; }
   $('players').innerHTML = ''; $('players').className = '';
   for (const p of list) {
@@ -202,8 +207,21 @@ async function load() {
     const tot = drives.reduce((s, r) => ({ km: s.km + (r.km || 0), secs: s.secs + (r.secs || 0), sar: s.sar + (r.sar || 0), fines: s.fines + (r.fines || []).length,
       mis: s.mis + (r.mistakes || []).length, crash: s.crash + (r.crashes || 0) }), { km: 0, secs: 0, sar: 0, fines: 0, mis: 0, crash: 0 });
     const per100 = (n) => tot.km > 0.5 ? (n / tot.km * 100).toFixed(1) : '—';
-    el.innerHTML = `<div><span class="pname">${esc(d.name)}</span><span class="tag ${d.active ? 'on' : 'off'}">${d.active ? 'playing' : 'switched off'}</span>${d.relaxed ? '<span class="tag rx">fines off</span>' : ''}</div>
+    const L = d.licence || null;
+    const STATES = { applied: 'waiting for you', approved: 'approved', practice: 'more practice asked', retest: 'retest asked', declined: 'declined' };
+    const sumRows = L && L.sum ? Object.entries({ km: 'km in the game', practiceKm: 'km practised alone', hours: 'hours driven', missions: 'missions passed',
+      theory: 'theory test (best of 20)', theoryTries: 'theory tries', examTries: 'driving test tries', fines: 'fines', paid: 'SAR paid by the palace',
+      back: 'SAR won back (relief)', practiceFines: 'fines in the last 50 km alone', crashes: 'crashes', hits: 'kerb / wall hits', hard: 'hard brakes' })
+      .filter(([k]) => k in L.sum).map(([k, t]) => `<div class="stat"><b>${esc(L.sum[k])}</b><span>${t}</span></div>`).join('') : '';
+    const licHtml = !L ? '' : `<div class="lic ${L.state === 'applied' ? '' : 'done'}"><h3>Licence · ${esc(STATES[L.state] || L.state)}${L.no ? ' · ' + esc(L.no) : ''}</h3>
+      <div class="muted">Name on the licence: <b style="color:var(--txt)">${esc(L.name)}</b> · applied ${when(L.at)}${L.dec_at ? ' · last decision ' + when(L.dec_at) : ''}</div>
+      ${sumRows ? `<div class="stats">${sumRows}</div>` : ''}
+      ${L.note ? `<div class="muted">Your note: ${esc(L.note)}</div>` : ''}
+      ${L.state === 'applied' ? `<label>Note to the player (optional, shown in the game)</label><textarea class="lnote" maxlength="200"></textarea>
+      <div class="row"><button class="gold lok">Approve</button><button class="lpr">More practice</button><button class="lre">Retest</button><button class="danger lno">Decline</button></div>` : ''}</div>`;
+    el.innerHTML = `<div><span class="pname">${esc(d.name)}</span><span class="tag ${d.active ? 'on' : 'off'}">${d.active ? 'playing' : 'switched off'}</span>${d.relaxed ? '<span class="tag rx">fines off</span>' : ''}${L && L.state === 'applied' ? '<span class="tag ap">licence application</span>' : ''}</div>
       <div class="muted">Phone ${esc(d.pid.slice(0, 3) + ' ' + d.pid.slice(3))} · joined ${when(d.joined)} · last seen ${when(d.seen)} · ${esc(d.build)}</div>
+      ${licHtml}
       <div class="stats">
         <div class="stat"><b>${drives.length}</b><span>drives</span></div>
         <div class="stat"><b>${tot.km.toFixed(1)} km</b><span>${(tot.secs / 3600).toFixed(1)} h driven</span></div>
@@ -217,6 +235,25 @@ async function load() {
         <td>${(r.fines || []).length ? esc(r.fines.map(f => f.k).join(', ')) + '<br>' + sar(r.sar) : '—'}</td>
         <td>${(r.mistakes || []).length ? esc([...new Set(r.mistakes)].join(', ')) : '—'}</td></tr>`).join('')}</table>` : '<div class="muted">No drives yet.</div>'}</details>
       <div class="row"><button class="tog">${d.active ? 'Switch off' : 'Switch on'}</button><button class="rxb">${d.relaxed ? 'Fines on' : 'Fines off'}</button><button class="danger del">Delete player</button></div>`;
+    const decide = async (state) => {
+      const note = (el.querySelector('.lnote')?.value || '').trim().slice(0, 200);
+      if (state === 'declined' && !note) { alert('Write a reason in the note first.'); return; }
+      const nl = { ...L, state, note, dec_at: Math.floor(Date.now() / 1000) };
+      if (state === 'approved') {   // the next number: highest number given so far + 1
+        let max = 0;
+        players.forEach(x => { const m = /(\d+)$/.exec(x.data().licence?.no || ''); if (m) max = Math.max(max, +m[1]); });
+        nl.no = 'MR-SA-' + String(max + 1).padStart(6, '0');
+        if (!confirm(`Approve ${L.name}'s licence as ${nl.no}?`)) return;
+      }
+      await updateDoc(p.ref, { licence: nl });
+      load();
+    };
+    if (L && L.state === 'applied') {
+      el.querySelector('.lok').onclick = () => decide('approved');
+      el.querySelector('.lpr').onclick = () => decide('practice');
+      el.querySelector('.lre').onclick = () => decide('retest');
+      el.querySelector('.lno').onclick = () => decide('declined');
+    }
     el.querySelector('.rxb').onclick = async () => { await updateDoc(p.ref, { relaxed: !d.relaxed }); load(); };
     el.querySelector('.tog').onclick = async () => { await updateDoc(p.ref, { active: !d.active }); load(); };
     el.querySelector('.del').onclick = async () => {

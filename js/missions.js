@@ -15,7 +15,7 @@ window.MISSIONS = {
   // First Hour (owner: "absurd, impossible"): a big green START zone (zoneN..zoneS, the whole lane width) instead of a
   // tight box, a 4 m STOP zone (line ± lineOk) with a board beside it, hard braking only a tip, any speed from 8 km/h
   lesson: { lx: 90, boxY: -55.5, zoneN: -50.5, zoneS: -63, lineY: -96, laneHw: 3.6, smoothAcc: 4.0, hardDec: 6.0, lineOk: 2.0, minKmh: 8 },
-  acts: [{ n: 1, title: "The Guest" }, { n: 2, title: "The Learner" }, { n: 3, title: "Trusted Driver" }],
+  acts: [{ n: 1, title: "The Guest" }, { n: 2, title: "The Learner" }, { n: 3, title: "Trusted Driver" }, { n: 4, title: "The Graduate" }],
   /* M6: what a mission watches (its `checks`): box = no stopping inside a junction (going straight, light red for you);
      sig30 = turn signal on 30 m before every turn; gap2 = 2-second gap to the car ahead (share of following time);
      slowleft = the slow car holding up your lane (owner's lesson); peds = people crossing who must be let across;
@@ -95,6 +95,15 @@ window.MISSIONS = {
               speed: "The limit is a maximum, not a target. Check the signs and slow down early for a lower limit.",
               seatbelt: "Belt on before the car moves: for you and everyone in the car." } },
   hold: { fines: 3, minutes: 20, lesson: "light" },
+  /* M9: the licence, step by step (planning doc): campaign (missions 1–14) -> independent practice -> theory test ->
+     driving test (mission 15) -> application (mission 16) -> the owner's review on the admin page.
+     practice: km driven in the story OUTSIDE missions and outside the palace grounds count; needed `km`, and over the last
+       `window` km at most `maxFines` fines ("1 fine per 25 km over the last 50 km"). "More practice" from the owner = another
+       `km` from that day on.
+     licence: states the owner can give on the admin page (players/{uid}.licence.state). */
+  practice: { km: 50, window: 50, maxFines: 2 },
+  licence: { prefix: "MR-SA-", note: "Virtual — not an official licence",
+             states: { applied: "Waiting for Mamu's review", approved: "Approved", practice: "More practice asked", retest: "Retest asked", declined: "Declined" } },
   keys: [ { car: "sedan", after: "" }, { car: "pickup", after: "act1" }, { car: "cls", after: "act2" } ],
   list: [
     { id: "m1", act: 1, n: 1, title: "The Invitation", reward: 100, beltFirst: true,
@@ -160,6 +169,18 @@ window.MISSIONS = {
     { id: "m14", act: 3, n: 14, title: "On Your Own", reward: 250, quiet: true, maxMistakes: 2,
       skill: "Your own route to 3 places, no GPS, no hints",
       brief: "No GPS, no hints. Three errands, then home:\n\n1. Kayyal Mosque on Al Kayyal Street\n2. Edmark Intl on Ali Al Harithi\n3. Albaik on Nahdat At Talif\n\nPlan your way on the map (they are marked there), stop at each one, then drive home and park in bay 1.\n\nTo pass: no fine and at most 2 mistakes.",
-      legs: [{ to: "place", place: "mosque2", gps: false }, { to: "place", place: "market1", gps: false }, { to: "place", place: "food1", gps: false }, { to: "bay", gps: false }] }
+      legs: [{ to: "place", place: "mosque2", gps: false }, { to: "place", place: "market1", gps: false }, { to: "place", place: "food1", gps: false }, { to: "bay", gps: false }] },
+    // ---------------- Act IV · The Graduate (M9)
+    // needs: all of them before it opens. "theory" = the theory test passed (taken at the reception desk; the driving part
+    // starts only then), "practice" = the independent practice above, "arena_test" = the courtyard test.
+    { id: "m15", act: 4, n: 15, title: "The Examination", reward: 300, needs: ["arena_test", "practice"], theory: true, traffic: true, maxMistakes: 2,
+      failMistakes: ["accident", "tap", "nosigstop", "cutin", "blockbox"], checks: ["sig30"],
+      skill: "Theory test (20 questions), then the driving test route",
+      brief: "The driving test. The examiner sits beside you; the GPS gives the route.\n\nA school street, the clinic, a café, then Makkah Road and back to the palace. Everything you have learned counts: belt first, signals about 30 m before every turn, full stops, give way, keep right, the 2-second gap.\n\nTo pass: no fine and at most 2 mistakes. A crash or a touch ends it as \"not passed\".",
+      legs: [{ to: "place", place: "school1" }, { to: "place", place: "hospital1" }, { to: "place", place: "cafe2" },
+             { to: "road", from: "o163", to_node: "hw_ring", at: 900, pass: true, label: "Makkah Road" }, { to: "bay" }] },
+    { id: "m16", act: 4, n: 16, title: "The Graduation", reward: 0, kind: "licence",
+      skill: "Apply for your licence; Mamu reviews your record",
+      brief: "Apply for your virtual licence at the reception. Mamu reads your learner record and decides." }
   ]
 };

@@ -6,6 +6,8 @@ rules_version = '2';
 //   phones/{pid}                 a phone's ID (6 letters/digits) → its anonymous uid. Made by the game on first start.
 //   invites/{sha256(password)}   a password the owner made for ONE phone (uid). Only that phone can read it.
 //   players/{uid}                an account: made by the phone once it has a valid password; the owner can switch it off.
+//                                M9: .licence = the application (the player writes state "applied"); the owner's admin
+//                                page writes the decision (approved + no / practice / retest / declined, note, dec_at).
 //   players/{uid}/drives/{id}    the learner record, one document per drive; create-only, so a double upload counts once.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -19,6 +21,13 @@ service cloud.firestore {
     function me(uid) { return signedIn() && request.auth.uid == uid; }
     function str(v, n) { return v is string && v.size() > 0 && v.size() <= n; }
     function num(v, lo, hi) { return (v is int || v is float) && v >= lo && v <= hi; }
+    // M9: what a player may write as an application: {state "applied", name, at, sum (the record, a small map), dec_at?}
+    function applying(l) {
+      return l is map && l.keys().hasOnly(['state', 'name', 'at', 'sum', 'dec_at']) && l.keys().hasAll(['state', 'name', 'at', 'sum'])
+        && l.state == 'applied' && str(l.name, 40) && num(l.at, 0, 4102444800)
+        && l.sum is map && l.sum.size() <= 20
+        && (!('dec_at' in l) || num(l.dec_at, 0, 4102444800));
+    }
 
     match /phones/{pid} {
       allow get: if admin() || (signedIn() && resource.data.uid == request.auth.uid);
@@ -38,11 +47,16 @@ service cloud.firestore {
     match /players/{uid} {
       allow get: if admin() || me(uid);
       allow list, delete: if admin();
-      // the owner can change anything (switch off, name, licence later)
+      // the owner can change anything (switch off, name, the licence decision)
       allow update: if admin()
         // the player may only touch "last seen" and the build it runs
         || (me(uid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seen', 'build'])
-            && num(request.resource.data.seen, 0, 4102444800) && str(request.resource.data.build, 20));
+            && num(request.resource.data.seen, 0, 4102444800) && str(request.resource.data.build, 20))
+        // M9: the licence application — state "applied" only, never over an approval or a pending application
+        || (me(uid) && resource.data.active == true
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['licence'])
+            && applying(request.resource.data.licence)
+            && (!('licence' in resource.data) || resource.data.licence.state in ['practice', 'retest', 'declined']));
       allow create: if admin() || (me(uid)
         && request.resource.data.keys().hasOnly(['name', 'pid', 'invite', 'active', 'joined', 'seen', 'build'])
         && request.resource.data.active == true

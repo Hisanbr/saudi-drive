@@ -110,13 +110,38 @@ func done(id: String) -> bool:
 
 ## missions open in order: every passed one (practice) and the first one not passed yet. A mission with
 ## needs: "arena_test" (missions 8 and 15) also needs the courtyard test passed.
+## M9: needs may be a list ("arena_test", "practice"); lock_why() says what is still missing
 func unlocked(id: String) -> bool:
 	for m in missions():
 		if m.id == id:
-			return str(m.get("needs", "")) != "arena_test" or (arena != null and arena.test_passed()) or done(id)
+			return done(id) or _needs_missing(m).is_empty()
 		if not done(m.id):
 			return false
 	return false
+
+func _needs(m: Dictionary) -> Array:
+	var n = m.get("needs", [])
+	return n if n is Array else ([n] if str(n) != "" else [])
+
+func _needs_missing(m: Dictionary) -> Array:
+	var out: Array = []
+	for n in _needs(m):
+		if str(n) == "arena_test" and not (arena != null and arena.test_passed()):
+			out.append("the courtyard test")
+		elif str(n) == "practice" and not practice_ok():
+			out.append(practice_short())
+	return out
+
+## why a mission is locked ("" = it isn't, or the one before is not passed yet)
+func lock_why(id: String) -> String:
+	for m in missions():
+		if m.id == id:
+			if done(id):
+				return ""
+			return "needs " + " + ".join(_needs_missing(m)) if not _needs_missing(m).is_empty() else ""
+		if not done(m.id):
+			return ""
+	return ""
 
 func next_id() -> String:
 	for m in missions():
@@ -182,6 +207,10 @@ func objective() -> String:
 	if nx == "":
 		return "All missions so far are complete. Practise any mission again from the reception desk."
 	var mm := mission(nx)
+	if not unlocked(nx) and lock_why(nx) != "":
+		return "Mission %d %s. %s" % [int(mm.n), lock_why(nx), practice_text() if not practice_ok() else ""]
+	if str(mm.get("kind", "")) == "licence" or (bool(mm.get("theory", false)) and not theory_passed()):
+		return "Next: Mission %d · %s — at the reception desk (gold arrow)." % [int(mm.n), str(mm.title)]
 	return "Next: Mission %d · %s — walk to your car in bay 1 (gold arrow) and sit in." % [int(mm.n), str(mm.title)]
 
 # ---------------------------------------------------------------- walking events
@@ -210,7 +239,20 @@ func desk() -> Dictionary:
 
 ## the receptionist's words: what to do next, in one or two sentences
 func desk_intro() -> String:
+	var news := (str(S.lic.news) + "\n\n") if S.lic.has("news") else ""
+	return news + _desk_intro()
+
+func _desk_intro() -> String:
 	var id := str(S.get("sel", "")) if str(S.get("sel", "")) != "" and unlocked(str(S.get("sel", ""))) else next_id()
+	if theory_due() and id == str(_exam_mission().get("id", "")):
+		return "Mission %d · %s starts with the theory test, here at the desk: %d questions. Tap the mission to begin." % [int(_exam_mission().n), str(_exam_mission().title), int(TD().get("n", 20))]
+	var lm := _lic_mission()
+	if not lm.is_empty() and id == str(lm.id):
+		if licence_state() == "approved":
+			return "Mamu has approved your licence. Tap Mission %d to collect it." % int(lm.n)
+		if licence_state() == "applied":
+			return "Your application is with Mamu. Tap Mission %d to see where it stands." % int(lm.n)
+		return "The last step: apply for your licence. Tap Mission %d." % int(lm.n)
 	if id == "":
 		return "Every mission so far is passed — well done. Tap any mission to practise it again; it starts when you sit in your car."
 	var m := mission(id)
@@ -224,9 +266,9 @@ func desk_items() -> Array:
 	var cur := str(S.get("sel", "")) if str(S.get("sel", "")) != "" and unlocked(str(S.get("sel", ""))) else next_id()
 	for m in missions():
 		var st := "done" if done(m.id) else ("open" if unlocked(m.id) else "locked")
-		var why := ""
-		if st == "locked" and str(m.get("needs", "")) == "arena_test":
-			why = "needs the courtyard test"
+		var why := lock_why(m.id) if st == "locked" else ""
+		if str(m.get("kind", "")) == "licence" and st == "open" and not done(m.id):
+			why = licence_state_text()
 		out.append({"id": m.id, "n": int(m.n), "act": int(m.act), "title": str(m.title), "skill": str(m.get("skill", "")), "state": st,
 			"sel": str(m.id) == cur, "why": why, "best": int(S.m.get(m.id, {}).get("best", -1)) if S.m.has(m.id) else -1})
 	return out
@@ -258,8 +300,9 @@ func desk_text() -> String:
 		var st := "✓ passed" if done(m.id) else ("open" if unlocked(m.id) else "locked")
 		t += "Mission %d · %s — %s\n   %s\n" % [int(m.n), str(m.title), st, str(m.get("skill", ""))]
 	for m in missions():
-		if str(m.get("needs", "")) == "arena_test" and not unlocked(m.id) and arena and not arena.test_passed():
-			t += "\nMission %d needs the courtyard test first." % int(m.n)
+		var lw := lock_why(m.id)
+		if lw != "":
+			t += "\nMission %d %s first." % [int(m.n), lw]
 			break
 	t += "\nPick a mission: it starts when you sit in your car.\n\nCourtyard arena: practise any time — stop at the board just inside the arena gate (end of the garage apron)."
 	return t
@@ -288,6 +331,14 @@ func seated() -> void:
 		if id == "" or not unlocked(id):
 			phase = ""; return
 		var m := mission(id)
+		if str(m.get("kind", "")) == "licence":
+			phase = ""
+			_say("hint", "Your licence", "The application is made at the reception desk. Walk there and pick Mission %d." % int(m.n))
+			return
+		if bool(m.get("theory", false)) and not theory_passed():
+			phase = ""
+			_say("hint", "Theory test first", "Take the theory test at the reception desk (pick Mission %d there). The driving part starts after it." % int(m.n))
+			return
 		phase = "brief"
 		var tail := ("\n\nReward: SAR %d (first pass)." % int(m.reward)) if not bool(S.m[id].get("paid", false)) else "\n\nPractice run (passed before)."
 		if bool(m.get("traffic", false)) and d.traffic == null:
@@ -296,7 +347,10 @@ func seated() -> void:
 
 func start(id: String) -> void:
 	var m := mission(id)
-	if m.is_empty():
+	if m.is_empty() or str(m.get("kind", "")) == "licence":
+		return
+	if bool(m.get("theory", false)) and not theory_passed():
+		phase = ""
 		return
 	if held():
 		phase = ""
@@ -670,9 +724,13 @@ func _m7_init() -> void:
 			S[k] = []
 	if not S.has("stat"):
 		S.stat = {"m": {}, "secs": 0.0, "drives": 0, "crashes": 0, "hits": 0, "hard": 0, "chk": {}, "mist": {}}
-	for k in ["hold", "relief"]:
+	for k in ["hold", "relief", "lic"]:
 		if not S.has(k):
 			S[k] = {}
+	if not S.has("prac"):
+		S.prac = {"m": 0.0, "from": 0.0}   # M9: practice metres (outside missions) · "from" = counting starts here (more practice)
+	if not S.has("theory"):
+		S.theory = {"pass": false, "best": -1, "tries": 0, "log": []}
 	if P:
 		P.held = held()
 
@@ -734,7 +792,7 @@ func _on_fined(rec: Dictionary) -> void:
 		return
 	var k := str(rec.get("key", ""))
 	S.fines.append({"n": S.fines.size() + 1, "key": k, "en": str(rec.get("en", k)), "sar": int(rec.get("min", 0)), "at": _now(),
-		"where": str(rec.get("where", "")), "m": str(M.get("id", "")), "rel": 0})
+		"where": str(rec.get("where", "")), "m": str(M.get("id", "")), "rel": 0, "pk": float(S.prac.m)})
 	_chk(_cat_of(k, "bad"), 1)
 	_hold_check()
 	save()
@@ -954,6 +1012,8 @@ func _track(dt: float) -> void:
 		if not (d.world and d.world.in_open_ground(sim.x, sim.y)) and not (not e.is_empty() and (e.get("private", false) or str(e.get("name", "")) == "Palace Road")):
 			grp = str(RD().get("roads", {}).get(str(d.NP.get("type", "city")), "City streets"))
 		st.m[grp] = float(st.m.get(grp, 0.0)) + v * dt
+		if grp != "Palace grounds" and M.is_empty():   # M9: independent practice (no mission running)
+			S.prac.m = float(S.prac.m) + v * dt
 	var a := (sim.v - _v0) / maxf(dt, 1e-4)
 	_v0 = sim.v
 	_acc = lerpf(_acc, a, 1.0 - exp(-dt / 0.15))
@@ -1016,7 +1076,7 @@ func _per100(n: int, km: float) -> String:
 
 ## [[tab name, bbcode]] — Overview · Fines · Habits · Missions · Courtyard
 func record_book() -> Array:
-	return [["Overview", _pg_overview()], ["Fines", _pg_fines()], ["Habits", _pg_habits()], ["Missions", _pg_missions()], ["Courtyard", _pg_courtyard()]]
+	return [["Overview", _pg_overview()], ["Fines", _pg_fines()], ["Habits", _pg_habits()], ["Missions", _pg_missions()], ["Courtyard", _pg_courtyard()], ["Licence", _pg_licence()]]
 
 func _pg_overview() -> String:
 	var st: Dictionary = S.stat
@@ -1114,7 +1174,6 @@ func _pg_missions() -> String:
 		t += _row(["%d · %s" % [int(m.n), str(m.title)], st, "[color=%s]%s[/color]" % [C_DIM, ex]])
 	if act != 0:
 		t += "[/table]\n"
-	t += "\n[color=%s]More acts arrive with the next updates.[/color]" % C_DIM
 	return t
 
 func _pg_courtyard() -> String:
@@ -1144,5 +1203,298 @@ func record_text() -> String:
 	t += "Fines: %d (paid SAR %d, won back SAR %d)\n" % [S.fines.size(), fines_paid(), fines_back()]
 	if arena:
 		t += arena.summary()
-	t += "\nMore acts arrive with the next updates."
+	t += "Theory test: %s\n" % ("passed (%d / %d)" % [int(S.theory.best), int(TD().get("n", 20))] if theory_passed() else "not passed yet")
+	t += "Licence: %s\n" % licence_state_text()
+	return t
+
+# ---------------------------------------------------------------- M9: practice, the theory test, the licence
+## the licence data (missions.json: practice / licence) and the theory bank (theory.json)
+func TD() -> Dictionary:
+	return G.data.get("theory", {})
+
+func _PR() -> Dictionary:
+	return DATA.get("practice", {"km": 50, "window": 50, "maxFines": 2})
+
+## independent practice: km driven in the story outside missions and the palace grounds, since "from"
+func practice_km() -> float:
+	return maxf(float(S.prac.m) - float(S.prac.get("from", 0.0)), 0.0) / 1000.0
+
+## practice fines over the last `window` km (fines during a mission don't count here)
+func practice_fines() -> int:
+	var lo := maxf(float(S.prac.get("from", 0.0)), float(S.prac.m) - float(_PR().get("window", 50)) * 1000.0)
+	var n := 0
+	for f in S.fines:
+		if str(f.get("m", "")) == "" and float(f.get("pk", -1.0)) >= lo:
+			n += 1
+	return n
+
+func practice_ok() -> bool:
+	return practice_km() >= float(_PR().get("km", 50)) and practice_fines() <= int(_PR().get("maxFines", 2))
+
+func practice_short() -> String:
+	var need := float(_PR().get("km", 50))
+	if practice_km() < need:
+		return "practice %.1f / %d km" % [minf(practice_km(), need), int(need)]
+	return "fewer fines in practice (%d in the last %d km, at most %d)" % [practice_fines(), int(_PR().get("window", 50)), int(_PR().get("maxFines", 2))]
+
+func practice_text() -> String:
+	var need := int(_PR().get("km", 50))
+	return "Drive on your own (no mission, outside the palace): %.1f / %d km · fines in the last %d km: %d (at most %d)." % [
+		minf(practice_km(), float(need)), need, int(_PR().get("window", 50)), practice_fines(), int(_PR().get("maxFines", 2))]
+
+# ---- the theory test
+func theory_passed() -> bool:
+	return bool(S.theory.get("pass", false))
+
+## M9: the next thing happens at the reception desk (theory test, licence, news) — the gold arrow goes there
+func desk_due() -> bool:
+	if S.lic.has("news") or theory_due():
+		return true
+	var lm := _lic_mission()
+	return not lm.is_empty() and next_id() == str(lm.id) and (can_apply() or licence_state() == "approved")
+
+## the theory test is taken at the reception when mission 15 is open and its theory part not passed yet
+func theory_due() -> bool:
+	for m in missions():
+		if bool(m.get("theory", false)):
+			return unlocked(m.id) and not done(m.id) and not theory_passed()
+	return false
+
+## every sign that may be asked (families, minus the skipped ones)
+func sign_pool() -> Array:
+	var names: Dictionary = G.data.get("signs", {}).get("names", {})
+	var fam: Array = TD().get("signFamilies", [])
+	var skip: Array = TD().get("signSkip", [])
+	var out: Array = []
+	for k in names:
+		if skip.has(k):
+			continue
+		for f in fam:
+			if str(k).begins_with(str(f)):
+				out.append(str(k)); break
+	return out
+
+static func _sign_en(names: Dictionary, k: String) -> String:
+	var v = names.get(k, k)
+	return str(v.get("en", k)) if v is Dictionary else str(v)
+
+## a new test: [{id, cat, q, a: [4], ok: index, sign: key or "", why}]. pool = signs the game can draw ([] = all)
+func theory_new(pool: Array = [], seed := -1) -> Array:
+	var rng := RandomNumberGenerator.new()
+	if seed >= 0:
+		rng.seed = seed
+	else:
+		rng.randomize()
+	var T := TD()
+	var names: Dictionary = G.data.get("signs", {}).get("names", {})
+	var all_s := sign_pool()
+	var ask: Array = (pool if not pool.is_empty() else all_s).filter(func(k): return all_s.has(k))
+	_shuffle(ask, rng)
+	var out: Array = []
+	for k in ask.slice(0, int(T.get("signs", 8))):
+		var fam: String = str(k).substr(0, 2)
+		var others: Array = all_s.filter(func(o): return o != k and str(o).begins_with(fam) and _sign_en(names, o) != _sign_en(names, k))
+		_shuffle(others, rng)
+		var opts: Array = [_sign_en(names, k)]
+		for o in others:
+			if opts.size() >= 4:
+				break
+			if not opts.has(_sign_en(names, o)):
+				opts.append(_sign_en(names, o))
+		out.append(_q_shuffled({"id": "sign:" + str(k), "cat": "signs", "q": "What does this sign mean?", "a": opts, "sign": k,
+			"why": "This sign means: %s." % _sign_en(names, k)}, rng))
+	# rules: one of every category first, then any
+	var bank: Array = (T.get("bank", []) as Array).duplicate()
+	_shuffle(bank, rng)
+	var want := int(T.get("n", 20)) - out.size()
+	var picked: Array = []
+	var cats_seen := {}
+	for q in bank:
+		if picked.size() < want and not cats_seen.has(q.cat):
+			cats_seen[q.cat] = true; picked.append(q)
+	for q in bank:
+		if picked.size() >= want:
+			break
+		if not picked.has(q):
+			picked.append(q)
+	_shuffle(picked, rng)
+	for q in picked:
+		out.append(_q_shuffled({"id": str(q.id), "cat": str(q.cat), "q": str(q.q), "a": (q.a as Array).duplicate(), "sign": "", "why": str(q.get("why", ""))}, rng))
+	return out
+
+static func _shuffle(a: Array, rng: RandomNumberGenerator) -> void:
+	for i in range(a.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var t = a[i]; a[i] = a[j]; a[j] = t
+
+## the right answer is a[0] in the data: shuffle and remember where it went
+static func _q_shuffled(q: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
+	var right: String = q.a[0]
+	_shuffle(q.a, rng)
+	q.ok = (q.a as Array).find(right)
+	return q
+
+## grade a test: answers = chosen index per question (-1 = none). Saves the result.
+func theory_grade(qs: Array, answers: Array) -> Dictionary:
+	var right := 0
+	var wrong: Array = []
+	for i in qs.size():
+		var q: Dictionary = qs[i]
+		var a := int(answers[i]) if i < answers.size() else -1
+		if a == int(q.ok):
+			right += 1
+		else:
+			wrong.append({"q": q.q, "sign": q.sign, "yours": str(q.a[a]) if a >= 0 and a < q.a.size() else "—", "right": str(q.a[int(q.ok)]), "why": q.why})
+	var need := int(ceil(float(TD().get("pass", 0.85)) * qs.size() - 0.001))
+	var ok := qs.size() > 0 and right >= need
+	S.theory.tries = int(S.theory.get("tries", 0)) + 1
+	S.theory.best = maxi(int(S.theory.get("best", -1)), right)
+	if ok:
+		S.theory.pass = true
+		S.theory.at = _now()
+	var lg: Array = S.theory.get("log", [])
+	lg.append({"at": _now(), "score": right, "n": qs.size()})
+	S.theory.log = lg.slice(-20)
+	save()
+	record.emit({"what": "theory", "ok": ok, "at": _now(), "fines": 0, "mistakes": qs.size() - right, "secs": 0})
+	return {"score": right, "n": qs.size(), "need": need, "pass": ok, "wrong": wrong}
+
+# ---- the licence (mission 16)
+func LD() -> Dictionary:
+	return DATA.get("licence", {})
+
+func licence_state() -> String:
+	return str(S.lic.get("state", ""))
+
+func licence_state_text() -> String:
+	var s := licence_state()
+	if s == "approved" and done("m16"):
+		return "Licence %s" % str(S.lic.get("no", ""))
+	if s == "approved":
+		return "approved — collect it at the reception"
+	return str(LD().get("states", {}).get(s, "")) if s != "" else "not applied yet"
+
+func _lic_mission() -> Dictionary:
+	for m in missions():
+		if str(m.get("kind", "")) == "licence":
+			return m
+	return {}
+
+func _exam_mission() -> Dictionary:
+	for m in missions():
+		if bool(m.get("theory", false)):
+			return m
+	return {}
+
+## the steps of the planning doc, each [done, text]
+func licence_steps() -> Array:
+	var camp := true
+	for m in missions():
+		if int(m.act) < 4 and not done(m.id):
+			camp = false
+	var ex := _exam_mission()
+	var st: Array = []
+	st.append([camp, "Finish the campaign (missions 1–14)"])
+	st.append([practice_ok(), "Independent practice — " + practice_text()])
+	st.append([theory_passed(), "Theory test at the reception: %d questions, pass with %d" % [int(TD().get("n", 20)), int(ceil(float(TD().get("pass", 0.85)) * int(TD().get("n", 20)) - 0.001))] + (" (best %d)" % int(S.theory.best) if int(S.theory.get("best", -1)) >= 0 else "")])
+	st.append([not ex.is_empty() and done(ex.id), "Driving test: Mission %d · %s" % [int(ex.get("n", 15)), str(ex.get("title", ""))]])
+	st.append([licence_state() in ["applied", "approved"], "Apply at the reception (online)"])
+	st.append([licence_state() == "approved", "Mamu reviews your record and decides"])
+	return st
+
+func can_apply() -> bool:
+	var ex := _exam_mission()
+	return not ex.is_empty() and done(ex.id) and theory_passed() and practice_ok() and licence_state() not in ["applied", "approved"]
+
+## what the application sends with it (the owner sees it on the admin page)
+func licence_summary() -> Dictionary:
+	var st: Dictionary = S.stat
+	var passed := 0
+	for m in missions():
+		if done(m.id):
+			passed += 1
+	var ex := _exam_mission()
+	return {"km": snappedf(km_total(), 0.1), "practiceKm": snappedf(practice_km(), 0.1), "hours": snappedf(float(st.secs) / 3600.0, 0.1),
+		"fines": S.fines.size(), "paid": fines_paid(), "back": fines_back(), "practiceFines": practice_fines(),
+		"theory": int(S.theory.get("best", -1)), "theoryTries": int(S.theory.get("tries", 0)),
+		"examTries": int(S.m.get(str(ex.get("id", "")), {}).get("tries", 0)), "missions": passed,
+		"crashes": int(st.crashes), "hits": int(st.hits), "hard": int(st.hard)}
+
+## the application went to the server
+func licence_applied(name: String) -> void:
+	S.lic = {"state": "applied", "name": name, "at": _now(), "dec_at": int(S.lic.get("dec_at", 0))}
+	save()
+	record.emit({"what": "licence-applied", "ok": true, "at": _now(), "fines": 0, "mistakes": 0, "secs": 0})
+
+## the owner's decision came from the server (players/{uid}.licence). Effects happen once per decision.
+## Returns a news line for the player ("" = nothing new).
+func licence_from_server(l: Dictionary) -> String:
+	if l.is_empty() or str(l.get("state", "")) == "":
+		return ""
+	var stt := str(l.state)
+	var dec := int(l.get("dec_at", 0))
+	if stt == licence_state() and dec == int(S.lic.get("dec_at", 0)):
+		return ""
+	var news := ""
+	if stt != "applied" and dec != int(S.lic.get("dec_at", 0)):
+		var note := str(l.get("note", ""))
+		match stt:
+			"approved":
+				news = "Mamu approved your licence! Collect it at the reception (Mission 16)."
+			"practice":
+				S.prac.from = float(S.prac.m)
+				news = "Mamu asks for more practice: drive another %d km on your own, then apply again." % int(_PR().get("km", 50))
+			"retest":
+				S.theory.pass = false
+				var ex := _exam_mission()
+				if not ex.is_empty():
+					S.m[ex.id]["pass"] = false
+				news = "Mamu asks for a retest: the theory test and the driving test again, then apply again."
+			"declined":
+				news = "Mamu declined the application."
+		if note != "":
+			news += " Mamu's note: \"%s\"" % note
+	for k in ["state", "name", "no", "note", "dec_at", "at"]:
+		if l.has(k):
+			S.lic[k] = l[k]
+	if news != "":
+		S.lic.news = news
+	save()
+	return news
+
+## the graduation at the reception: mission 16 passed (once)
+func graduate() -> bool:
+	var m := _lic_mission()
+	if m.is_empty() or licence_state() != "approved" or done(m.id):
+		return false
+	S.m[m.id]["pass"] = true
+	S.m[m.id].at = _now()
+	S.m[m.id].tries = int(S.m[m.id].get("tries", 0)) + 1
+	S.lic.erase("news")
+	save()
+	record.emit({"what": m.id, "ok": true, "at": _now(), "fines": 0, "mistakes": 0, "secs": 0})
+	return true
+
+func _pg_licence() -> String:
+	var t := _h("The way to your licence") + "[table=2]"
+	for s in licence_steps():
+		t += _row(["[color=%s]%s[/color]" % [C_OK if s[0] else C_DIM, "✓" if s[0] else "·"], str(s[1])])
+	t += "[/table]\n\n" + _h("Licence")
+	var stt := licence_state()
+	if stt == "approved":
+		t += "[color=%s]%s · %s[/color]\n[color=%s]%s[/color]\n" % [C_GOLD, str(S.lic.get("no", "")), str(S.lic.get("name", "")), C_DIM, str(LD().get("note", ""))]
+	else:
+		t += "%s\n" % licence_state_text()
+	if str(S.lic.get("note", "")) != "":
+		t += "[color=%s]Mamu's note: %s[/color]\n" % [C_DIM, str(S.lic.note)]
+	t += "\n" + _h("Theory tests")
+	var lg: Array = S.theory.get("log", [])
+	if lg.is_empty():
+		t += "[color=%s]None yet.[/color]" % C_DIM
+	else:
+		t += "[table=2]"
+		for r in lg.slice(-8):
+			var okr := int(r.score) >= int(ceil(float(TD().get("pass", 0.85)) * int(r.n) - 0.001))
+			t += _row([_date(int(r.at)), "[color=%s]%d / %d[/color]" % [C_OK if okr else C_BAD, int(r.score), int(r.n)]])
+		t += "[/table]"
 	return t
