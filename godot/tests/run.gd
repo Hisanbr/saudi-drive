@@ -1483,7 +1483,7 @@ func t_g6b() -> void:
 	var src := FileAccess.get_file_as_string("res://scripts/ui.gd")
 	ok(src.contains("go.disabled = true") and src.contains("tick.toggled.connect"), "Continue only after ticking 'I have read and understand'")
 	ui.show_menu("Mercedes CLS 63", 0, "day")
-	ok(ui.drive_btn != null and ui.menu.find_children("*", "Button", true, false).size() == 5, "menu: Story, Free drive, time, Settings, About (M7: the Garage row moved to the learner garage)")
+	ok(ui.drive_btn != null and ui.menu.find_children("*", "Button", true, false).size() == 6, "menu: Story, Free drive, Theory test (chat #06), time, Settings, About")
 	ui.queue_free()
 
 
