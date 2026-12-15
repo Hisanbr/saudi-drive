@@ -61,6 +61,20 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	font = ThemeDB.fallback_font
 	show_touch = DisplayServer.is_touchscreen_available() or OS.has_feature("mobile") or OS.get_cmdline_user_args().has("touch")
+	_touch_base = show_touch
+
+## chat #09: with a controller connected the on-screen buttons hide (they come back the moment the screen is touched)
+var _touch_base := true
+var _pad_seen := -1
+var _touched_with_pad := false
+func _pad_touch_check() -> void:
+	var d := pad_dev()
+	if d != _pad_seen:
+		_pad_seen = d; _touched_with_pad = false
+	var want := _touch_base and (d < 0 or _touched_with_pad)
+	if want != show_touch:
+		show_touch = want
+		release_all()
 
 func lock_rad() -> float:
 	var d := float(G.SET.get("wlock", 0))
@@ -164,6 +178,8 @@ func refresh_held() -> void:
 # ---------------------------------------------------------------- touch
 func _gui_input(ev: InputEvent) -> void:
 	if ev is InputEventScreenTouch:
+		if ev.pressed and not _touched_with_pad and _pad_seen >= 0:
+			_touched_with_pad = true; _pad_touch_check()
 		if ev.pressed:
 			_down(ev.index, ev.position)
 		else:
@@ -264,6 +280,7 @@ func _up(idx: int) -> void:
 
 func release_all() -> void:
 	ptrs.clear(); py.clear(); wheel_id = -1; _look_id = -1; look_target = 0.0
+	pad.g = 0.0; pad.b = 0.0; pad.r1 = 0.0; pad.l1 = 0.0; pad.steer = 0.0; pad.looking = false
 	for k in keys_held.keys():
 		keys_held[k] = false
 	kb.gas = false; kb.brake = false
@@ -311,13 +328,97 @@ func key_held(k: String) -> float:
 func step_keys(dt: float) -> void:
 	kb.g = minf(1.0, maxf(0.05, kb.g + 1.2 * dt)) if kb.gas else 0.0
 	kb.b = minf(1.0, maxf(0.05, kb.b + 1.2 * dt)) if kb.brake else 0.0
+	step_pad(dt)
 
 func gas() -> float:
-	return maxf(IN.gas, kb.g)
+	return maxf(maxf(IN.gas, kb.g), pad.g)
 func brake() -> float:
-	return maxf(IN.brake, kb.b)
+	return maxf(maxf(IN.brake, kb.b), pad.b)
 func brake_held() -> bool:
-	return IN.brake > 0.05 or kb.brake or kb.b > 0.05
+	return IN.brake > 0.05 or kb.brake or kb.b > 0.05 or pad.b > 0.05
+
+# ---------------------------------------------------------------- game controller (chat #09: PS4-style pad on a laptop)
+## R2 = gas, L2 = brake: how far the trigger is pressed = how hard (progressive).
+## R1 = gas, L1 = brake on the shoulder buttons: they build up while held (5 % -> full in PAD_RAMP s) and drop at once
+## on release — the same progressive feel for players who like the top buttons.
+## Left stick = steering (soft centre like the wheel), right stick = look around (back to the front when let go).
+## Buttons: see PAD_TAPS / PAD_HOLDS. Works the same in the browser (standard gamepad) and in a desktop build.
+const PAD_DZ := 0.14          # stick dead zone (cheap pads drift)
+const PAD_TDZ := 0.04         # trigger dead zone
+const PAD_RAMP := 1.1         # seconds for L1 / R1 to reach full
+var pad := {"dev": -1, "g": 0.0, "b": 0.0, "r1": 0.0, "l1": 0.0, "steer": 0.0, "look": 0.0, "lx": 0.0, "ly": 0.0, "rx": 0.0, "ry": 0.0, "looking": false}
+## tap buttons -> the same actions as the keyboard / touch keys
+const PAD_TAPS := {JOY_BUTTON_A: ["shift", "K"], JOY_BUTTON_Y: ["padGear", null], JOY_BUTTON_RIGHT_STICK: ["shift", "P"],
+	JOY_BUTTON_DPAD_LEFT: ["indL", null], JOY_BUTTON_DPAD_RIGHT: ["indR", null], JOY_BUTTON_DPAD_UP: ["lights", null],
+	JOY_BUTTON_DPAD_DOWN: ["haz", null], JOY_BUTTON_LEFT_STICK: ["belt", null], JOY_BUTTON_BACK: ["cam", null],
+	JOY_BUTTON_TOUCHPAD: ["cam", null], JOY_BUTTON_START: ["pause", null]}
+## held buttons -> held keys
+const PAD_HOLDS := {JOY_BUTTON_X: "horn", JOY_BUTTON_B: "flash"}
+
+static var test_dev := -1   # tests: a pad "connected" by hand (headless Godot has no joypads)
+static func pad_dev() -> int:
+	if test_dev >= 0:
+		return test_dev
+	var ids := Input.get_connected_joypads()
+	return int(ids[0]) if not ids.is_empty() else -1
+
+static func dz(v: float, d: float) -> float:
+	if absf(v) <= d:
+		return 0.0
+	return signf(v) * (absf(v) - d) / (1.0 - d)
+
+## read the pad (every physics step while driving; also called by the walk pad)
+func read_pad() -> void:
+	var d := pad_dev()
+	pad.dev = d
+	if d < 0:
+		pad.lx = 0.0; pad.ly = 0.0; pad.rx = 0.0; pad.ry = 0.0
+		return
+	pad.lx = dz(Input.get_joy_axis(d, JOY_AXIS_LEFT_X), PAD_DZ)
+	pad.ly = dz(Input.get_joy_axis(d, JOY_AXIS_LEFT_Y), PAD_DZ)
+	pad.rx = dz(Input.get_joy_axis(d, JOY_AXIS_RIGHT_X), PAD_DZ)
+	pad.ry = dz(Input.get_joy_axis(d, JOY_AXIS_RIGHT_Y), PAD_DZ)
+
+func step_pad(dt: float) -> void:
+	read_pad()
+	var d: int = pad.dev
+	if d < 0:
+		pad.g = 0.0; pad.b = 0.0; pad.r1 = 0.0; pad.l1 = 0.0; pad.steer = 0.0
+		if pad.looking:
+			pad.looking = false; look_target = 0.0; _look_id = -1
+		return
+	var r2 := dz(clampf(Input.get_joy_axis(d, JOY_AXIS_TRIGGER_RIGHT), 0.0, 1.0), PAD_TDZ)
+	var l2 := dz(clampf(Input.get_joy_axis(d, JOY_AXIS_TRIGGER_LEFT), 0.0, 1.0), PAD_TDZ)
+	pad.r1 = minf(1.0, maxf(0.05, pad.r1 + dt / PAD_RAMP)) if Input.is_joy_button_pressed(d, JOY_BUTTON_RIGHT_SHOULDER) else 0.0
+	pad.l1 = minf(1.0, maxf(0.05, pad.l1 + dt / PAD_RAMP)) if Input.is_joy_button_pressed(d, JOY_BUTTON_LEFT_SHOULDER) else 0.0
+	pad.g = maxf(r2, pad.r1)
+	pad.b = maxf(l2, pad.l1)
+	pad.steer = pad.lx
+	# right stick: look left / right while pushed (round to the back at full push), straight ahead when let go
+	if pad.rx != 0.0:
+		look_target = clampf(pad.rx * LOOK_MAX * 0.85, -LOOK_MAX, LOOK_MAX)
+		_look_id = 998; pad.looking = true
+	elif pad.looking:
+		pad.looking = false; look_target = 0.0; _look_id = -1
+	for b in PAD_HOLDS:
+		keys_held[PAD_HOLDS[b]] = Input.is_joy_button_pressed(d, b) or (keys_held.get(PAD_HOLDS[b], false) and _key_down(PAD_HOLDS[b]))
+
+## a held key also held on the keyboard (so the pad never lets go of a key the keyboard holds)
+func _key_down(k: String) -> bool:
+	for code in KEYS:
+		if KEYS[code] == k and Input.is_physical_key_pressed(code):
+			return true
+	return false
+
+## a pad button press while driving -> the action (true = used)
+func pad_button(ev: InputEventJoypadButton) -> bool:
+	if not ev.pressed:
+		return PAD_HOLDS.has(ev.button_index)
+	if PAD_TAPS.has(ev.button_index):
+		var a: Array = PAD_TAPS[ev.button_index]
+		tapped.emit(a[0], a[1])
+		return true
+	return PAD_HOLDS.has(ev.button_index)
 func digital() -> float:
 	return (maxf(IN.right, key_held("right")) - maxf(IN.left, key_held("left")))
 func hold(k: String) -> bool:
@@ -327,6 +428,7 @@ func hold(k: String) -> bool:
 var _flash_t := {}
 var _sig: Array = []
 func _process(dt: float) -> void:
+	_pad_touch_check()
 	var vs := get_viewport_rect().size
 	if size != vs:
 		position = Vector2.ZERO; size = vs

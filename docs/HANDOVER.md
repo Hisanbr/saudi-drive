@@ -2,7 +2,23 @@
 
 > ## ROAD TO v1.0 (owner approved 4 Dec 2026, **standing approval** for all steps: push to main, Android builds, doc updates, OSM file + Drive sounds when needed)
 > New chat: say **"Continue Rukhsa"** → read this box and AI_HANDOVER.md, then **do NOT start working**: give the owner a short status + the plan for the next step and **wait** — the owner discusses first and then says when to start (owner rule, 4 Dec 2026).
-> **CHAT SERIAL: last used #08. The next chat is #09 — put "Rukhsah #09" at the top of its first reply.**
+> **CHAT SERIAL: last used #09. The next chat is #10 — put "Rukhsah #10" at the top of its first reply.**
+> **(chat #09) g21-a "Browser + game controller" (owner tests on a laptop with a PS4-style pad, P4GAMES CUH-ZCT2E):**
+> 1. BROWSER GAME: export preset "Web" (no threads = plain GitHub Pages, desktop texture formats, PWA). CI exports it,
+>    `tools/godot-web-post.sh` patches Godot's service worker so ALL files (wasm + pck, ~80 MB) are kept on the FIRST
+>    visit (Godot's own worker only kept them on the second), then publishes to the releases repo's Pages:
+>    **https://hisanbr.github.io/minhajur-rukhsah-releases/play/**. The releases repo's `main` is ONE orphan commit,
+>    force-pushed each release (no 80 MB per version in its history). Web: no in-app updater (new export = new cache
+>    name = one fresh download), no saved city (`cache_key` "" on web; signs still cached), no loading.flag (deleting a
+>    file mid IndexedDB sync aborts the sync; "Failed to save IDB file system: undefined" = Emscripten ErrnoError).
+> 2. CONTROLLER (`controls.gd` PAD_*, `step_pad`, `pad_button`; `main._pad_button`, `_pad_watch`): R2 / L2 analog gas /
+>    brake, R1 / L1 build up (5 % -> full in PAD_RAMP 1.1 s), left stick steers (sets wheel_v, soft centre), right
+>    stick looks (0.85 x LOOK_MAX, eyes front on release). ✕ engine, △ D (from P/N/R) / R (from D) = tap "padGear",
+>    □ horn, ○ flash, D-pad ◀ ▶ signals, ▲ lights, ▼ hazard, L3 belt, R3 P, Share / touchpad camera, Options pause.
+>    On foot: left stick walks, right stick looks, ✕ = the action. On-screen buttons hide while a pad is connected
+>    (back on the first touch). Joypads keep working when the window is unfocused. `Controls.test_dev` fakes a pad.
+> Checks: `godot-play.sh day touch 1280x720 pad` (17 PASS) and a Playwright run of the web build with a fake standard
+> gamepad (engine, D, 80 km/h, steer, look; second visit offline from the cache) — see /home/claude/webtest in chat #09.
 > **(chat #08) g20-b "No hanging anywhere" (owner sent a photo of "Before you drive" stuck; the photo's footer said
 > "Test build g6-b" = an OLD APK from the saudi-drive repo releases, which builds the city behind the disclaimer and
 > freezes; current builds load first). Fixed in the current game too:**

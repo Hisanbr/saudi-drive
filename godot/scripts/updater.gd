@@ -15,6 +15,10 @@ var app_build := ""
 var http: HTTPRequest
 
 func check(manual := false) -> void:
+	if OS.has_feature("web"):   # chat #09: the browser game is refreshed by its page (new files on the next load)
+		if manual:
+			info.emit("The browser version updates itself: reload the page when a new version is out.")
+		return
 	var v := G.version()
 	if v.is_empty():
 		if manual:

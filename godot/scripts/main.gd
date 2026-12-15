@@ -4,7 +4,7 @@ extends Node3D
 ## The loop runs like the web game's v0.35: each frame n = ceil(frameDt / STEP) equal physics steps (each <= 1/90 s),
 ## so every frame shows the true state (no judder).
 
-const BUILD := "g20-b"
+const BUILD := "g21-a"
 const STEP := 1.0 / 90.0
 const QUALITY := [   # 3D picture height in pixels (the screen's own size at most), fog / view distance, sun shadows (PC only)
 	{"name": "high", "h": 1080, "fog": 700.0, "shadow": true, "sd": 90.0},
@@ -116,6 +116,7 @@ func _ready() -> void:
 	if not G.testing and OS.get_cmdline_user_args().is_empty():
 		intro = Intro.new(); intro.name = "Intro"; ui.root.add_child(intro)
 	load_ms = Time.get_ticks_msec()
+	Input.set_ignore_joypad_on_unfocused_application(false)   # chat #09: the controller keeps working if the window loses focus
 	_load_guard()
 	_load()
 
@@ -188,7 +189,9 @@ var _load_box: Control = null
 var fresh_start := false     # true when this start threw the saved city away (shown in the speed line)
 
 func _load_guard() -> void:
-	if G.testing:
+	# web: no flag file — deleting a file while the browser copies the game's files to its storage spoils that copy
+	# (settings lost); a stuck browser game is fixed by reloading the page, and the watchdog box still comes up
+	if G.testing or OS.has_feature("web"):
 		return
 	if FileAccess.file_exists(LOAD_FLAG):
 		fresh_start = true
@@ -250,6 +253,10 @@ func _load_watch(delta: float) -> void:
 
 ## v0.90: what the cached city / sign atlas depend on: this build (and content update), the map, textures, phone lighting
 func cache_key(tex: String) -> String:
+	# chat #09: the browser game keeps no saved city: an 18 MB file made the browser's storage sync fail, and then the
+	# settings were lost too (the disclaimer came back every visit). The sign pictures (small) are still kept.
+	if OS.has_feature("web") and tex != "signs":
+		return ""
 	if G.testing or OS.get_cmdline_user_args().has("nocache") or not G.SET.get("cache", true):
 		return ""
 	# g9 (owner: "slow first start after every update"): the key no longer holds the build number — only what the city
@@ -386,6 +393,7 @@ func _process(delta: float) -> void:
 	# ("spiral"). The world just runs a little slower for that one frame. The speed test keeps the real frame time.
 	if state != "bench":
 		delta = minf(delta, MAX_DT)
+	_pad_watch()
 	var t0 := Time.get_ticks_usec()
 	if aview and in_story:
 		aview.update(delta)
@@ -449,6 +457,8 @@ func _step(dt: float) -> void:
 	stb.t = (stb.t + dt if signf(digital) == stb.d else 0.0) if digital != 0.0 else 0.0
 	stb.d = int(signf(digital))
 	var d_gain := minf(1.0, 0.35 + stb.t * (3.2 if absf(sim.v) < 6.0 else 1.6)) if digital != 0.0 else 0.0
+	if ctl.pad.steer != 0.0 and digital == 0.0 and ctl.wheel_id < 0:
+		ctl.wheel_v = ctl.pad.steer   # chat #09: the left stick turns the wheel (shown turning too); let go = it returns
 	var steer := digital * d_gain if digital != 0.0 else soft_centre(ctl.wheel_v) * float(G.SET.get("steer", 1.0))
 	var gas := ctl.gas()
 	var brk := ctl.brake()
@@ -539,7 +549,7 @@ func _camera(dt: float) -> void:
 		return
 	# g5-b (owner note 12): a swipe look stays where you leave it (photos of your car's side); it goes back to the
 	# centre the moment you touch the wheel / steer buttons or press a pedal
-	var steer_on: bool = ctl.wheel_id >= 0 or float(ctl.IN.left) > 0.0 or float(ctl.IN.right) > 0.0
+	var steer_on: bool = ctl.wheel_id >= 0 or float(ctl.IN.left) > 0.0 or float(ctl.IN.right) > 0.0 or float(ctl.pad.steer) != 0.0
 	var ped_on: bool = ctl.gas() > 0.02 or ctl.brake() > 0.02
 	if ((steer_on and not _steer_was) or (ped_on and not _ped_was)) and ctl._look_id < 0:
 		ctl.look_target = 0.0
@@ -871,6 +881,8 @@ func _vibrate(ms: int) -> void:
 
 # ---------------------------------------------------------------- input
 func _unhandled_input(ev: InputEvent) -> void:
+	if ev is InputEventJoypadButton:   # chat #09: game controller buttons
+		_pad_button(ev); return
 	if ev is InputEventKey and state == "walk":
 		if ev.pressed and ev.keycode == KEY_ESCAPE:
 			_toggle_pause()
@@ -892,6 +904,9 @@ func _on_tap(what: String, arg) -> void:
 					snd.play("gear", -8.0)
 		"gearRD":
 			if sim.toggle_gear(ctl.brake_held()):
+				snd.play("gear", -8.0)
+		"padGear":   # chat #09: controller △ — first press from P / N / R = D, from D = R
+			if sim.select_gear("R" if sim.sel == "D" else "D", ctl.brake_held()):
 				snd.play("gear", -8.0)
 		"indL": ind = 0 if ind == -1 else -1; snd.play("stalk", -6.0)
 		"indR": ind = 0 if ind == 1 else 1; snd.play("stalk", -6.0)
@@ -939,6 +954,29 @@ func _toggle_pause() -> void:
 			state = "walk"; ui.pause.visible = false; G.save_settings()
 		else:
 			state = "play"; ui.show_play(); _tilt_zero(); G.save_settings()
+
+## chat #09: controller buttons — driving: PAD_TAPS in controls.gd; walking: Cross = the action (door, talk), Options =
+## pause; in the pause menu Options = back to the game
+func _pad_button(ev: InputEventJoypadButton) -> void:
+	if state == "play":
+		ctl.pad_button(ev)
+	elif state == "walk":
+		if ev.pressed and ev.button_index == JOY_BUTTON_START:
+			_toggle_pause()
+		elif ev.pressed and ev.button_index == JOY_BUTTON_A and sui.pad.action_label != "":
+			sui.pad.act.emit()
+	elif state == "pause" and ev.pressed and ev.button_index == JOY_BUTTON_START:
+		_toggle_pause()
+
+var _pad_was := -1
+func _pad_watch() -> void:
+	var d := Controls.pad_dev()
+	if d != _pad_was:
+		if d >= 0:
+			print("PAD connected: ", Input.get_joy_name(d), " (", Input.get_joy_guid(d), ")")
+		if d >= 0 and ui:
+			ui.toast("Controller: R2 / R1 gas · L2 / L1 brake · left stick steer · right stick look · ✕ engine · △ D/R", 4.0)
+		_pad_was = d
 
 func _input(ev: InputEvent) -> void:
 	if ev is InputEventKey and ev.pressed and ev.keycode == KEY_F4 and G.SET.get("fps", false):
@@ -1747,7 +1785,16 @@ func _spots() -> Array:
 	return sp
 
 func _walk_step(delta: float) -> void:
-	walker.step(delta, sui.pad.move, sui.pad.take_look())
+	# chat #09: controller on foot — left stick walks (pushed hard = jog), right stick looks round
+	ctl.read_pad()
+	var mv: Vector2 = sui.pad.move
+	var lk: Vector2 = sui.pad.take_look()
+	if ctl.pad.dev >= 0:
+		var ps := Vector2(ctl.pad.lx, -ctl.pad.ly)
+		if ps != Vector2.ZERO:
+			mv = ps.limit_length(1.0)
+		lk += Vector2(ctl.pad.rx, -ctl.pad.ry) * 2.6 * delta
+	walker.step(delta, mv, lk)
 	sui.pad.set_jog(walker.jogging)
 	_walk_guides(delta)
 	_quick_update()

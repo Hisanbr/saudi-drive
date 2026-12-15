@@ -68,6 +68,97 @@ func _ready() -> void:
 			await get_tree().process_frame
 		await _shot("menu-back")
 		get_tree().quit(); return
+	if args.has("pad"):   # chat #09: PS4-style controller — triggers, shoulder buttons, sticks, buttons
+		var res := []
+		Controls.test_dev = 0
+		main._start()
+		for i in 60:
+			await get_tree().process_frame
+		var sim: CarSim = main.drive.sim
+		var ctl: Controls = main.ctl
+		var ax := func(a: int, v: float):
+			var e := InputEventJoypadMotion.new(); e.device = 0; e.axis = a; e.axis_value = v; Input.parse_input_event(e); Input.flush_buffered_events()
+		var bt := func(b: int, on: bool):
+			var e := InputEventJoypadButton.new(); e.device = 0; e.button_index = b; e.pressed = on; Input.parse_input_event(e); Input.flush_buffered_events()
+		# engine: hold L2 (brake) + Cross
+		ax.call(JOY_AXIS_TRIGGER_LEFT, 1.0)
+		for i in 10:
+			await get_tree().process_frame
+		res.append(["L2 fully pressed = full brake (%.2f)" % ctl.brake(), ctl.brake() > 0.9])
+		ax.call(JOY_AXIS_TRIGGER_LEFT, 0.4)
+		for i in 6:
+			await get_tree().process_frame
+		res.append(["L2 at 40 %% = progressive brake (%.2f)" % ctl.brake(), ctl.brake() > 0.25 and ctl.brake() < 0.45])
+		ax.call(JOY_AXIS_TRIGGER_LEFT, 1.0)
+		if not sim.engine:
+			bt.call(JOY_BUTTON_A, true); await get_tree().process_frame; bt.call(JOY_BUTTON_A, false)
+			for i in 90:
+				await get_tree().process_frame
+		res.append(["Cross starts the engine (with brake held)", sim.engine])
+		bt.call(JOY_BUTTON_Y, true); await get_tree().process_frame; bt.call(JOY_BUTTON_Y, false)
+		for i in 10:
+			await get_tree().process_frame
+		res.append(["Triangle selects D (%s)" % sim.sel, sim.sel == "D"])
+		ax.call(JOY_AXIS_TRIGGER_LEFT, 0.0)
+		for i in 4:
+			await get_tree().process_frame
+		res.append(["let go of L2 = no brake", ctl.brake() < 0.01])
+		# R1: builds up while held
+		bt.call(JOY_BUTTON_RIGHT_SHOULDER, true)
+		for i in 6:
+			await get_tree().process_frame
+		var g1 := ctl.gas()
+		for i in 40:
+			await get_tree().process_frame
+		var g2 := ctl.gas()
+		res.append(["R1 builds up gas (%.2f -> %.2f)" % [g1, g2], g1 > 0.0 and g1 < 0.9 and g2 > g1 + 0.2])
+		bt.call(JOY_BUTTON_RIGHT_SHOULDER, false)
+		for i in 3:
+			await get_tree().process_frame
+		res.append(["let go of R1 = no gas", ctl.gas() < 0.01])
+		ax.call(JOY_AXIS_TRIGGER_RIGHT, 0.7)
+		for i in 120:
+			await get_tree().process_frame
+		res.append(["R2 drives the car (%.1f m/s)" % sim.v, sim.v > 1.0])
+		ax.call(JOY_AXIS_LEFT_X, -0.8)
+		for i in 10:
+			await get_tree().process_frame
+		res.append(["left stick turns the wheel (%.2f)" % ctl.wheel_v, ctl.wheel_v < -0.5])
+		ax.call(JOY_AXIS_LEFT_X, 0.05)   # inside the dead zone: drift is ignored
+		for i in 60:
+			await get_tree().process_frame
+		res.append(["stick let go: wheel returns (%.2f)" % ctl.wheel_v, absf(ctl.wheel_v) < 0.3])
+		ax.call(JOY_AXIS_RIGHT_X, 1.0)
+		for i in 30:
+			await get_tree().process_frame
+		res.append(["right stick looks round (%.2f)" % main.look_yaw, main.look_yaw > 1.5])
+		await _shot("pad-look")
+		ax.call(JOY_AXIS_RIGHT_X, 0.0)
+		for i in 60:
+			await get_tree().process_frame
+		res.append(["right stick let go: eyes front (%.2f)" % main.look_yaw, absf(main.look_yaw) < 0.3])
+		bt.call(JOY_BUTTON_DPAD_LEFT, true); await get_tree().process_frame; bt.call(JOY_BUTTON_DPAD_LEFT, false)
+		await get_tree().process_frame
+		res.append(["D-pad left = left signal", main.ind == -1])
+		bt.call(JOY_BUTTON_X, true)
+		for i in 3:
+			await get_tree().process_frame
+		res.append(["Square = horn while held", ctl.hold("horn")])
+		bt.call(JOY_BUTTON_X, false)
+		for i in 3:
+			await get_tree().process_frame
+		res.append(["Square let go = horn off", not ctl.hold("horn")])
+		await _shot("pad-drive")
+		bt.call(JOY_BUTTON_START, true); await get_tree().process_frame; bt.call(JOY_BUTTON_START, false)
+		await get_tree().process_frame
+		res.append(["Options = pause", main.state == "pause"])
+		bt.call(JOY_BUTTON_START, true); await get_tree().process_frame; bt.call(JOY_BUTTON_START, false)
+		await get_tree().process_frame
+		res.append(["Options again = back to driving", main.state == "play"])
+		ax.call(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+		for r in res:
+			print(("PASS  " if r[1] else "FAIL  ") + str(r[0]))
+		get_tree().quit(); return
 	if args.has("antihang"):   # chat #08 (owner: "total hang"): every way the game was seen to lock up
 		var res := []
 		# 1. the first-start disclaimer: tick, Continue, gone, and the menu takes taps again
