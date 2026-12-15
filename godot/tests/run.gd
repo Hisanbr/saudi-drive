@@ -28,7 +28,7 @@ func t_data() -> void:
 	ok(G.data["cars"]["cars"].size() == 5, "5 cars")
 	ok(G.data["rules"]["fines"].size() == 17, "17 fines")
 	ok(G.data["rules"]["mistakes"].size() == 20, "20 mistakes (keepright = highway, keepright2 = city; M6: blockbox, latesignal; M8: cutin)")
-	ok(G.data["signs"]["svg"].size() == 104, "104 signs (%d)" % G.data["signs"]["svg"].size())
+	ok(G.data["signs"]["svg"].size() == 118, "118 signs (104 + 14 real-test signs, chat #06) (%d)" % G.data["signs"]["svg"].size())
 	ok(G.data["map-jeddah"]["missions"].size() == 7, "7 missions")
 	ok(G.data["places-jeddah"]["places"].size() == 14, "14 places")
 
@@ -3180,7 +3180,7 @@ func t_m9() -> void:
 	ok(str(T.bank.filter(func(q): return q.id == "f_red")[0].a[0]) == "SAR %s to %s" % [Story._sar(int(FN.redlight.min)), Story._sar(int(FN.redlight.max))], "the red-light fine in the test matches the fines list (SAR %d–%d)" % [int(FN.redlight.min), int(FN.redlight.max)])
 	var pool := st.sign_pool()
 	var names: Dictionary = G.data.signs.names
-	ok(pool.size() >= 60 and pool.all(func(k): return names.has(k)) and not pool.has("r_speed80"), "%d signs may be asked (no number signs)" % pool.size())
+	ok(pool.size() >= 60 and pool.all(func(k): return names.has(k)) and not pool.has("r_speed80"), "%d signs may be asked (no speed-number sign)" % pool.size())
 	# --- a test: 8 signs + 12 rules, every category, answers shuffled, the right one tracked
 	var qs := st.theory_new([], 9)
 	var sg: Array = qs.filter(func(q): return str(q.sign) != "")

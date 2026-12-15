@@ -115,6 +115,7 @@
   "t_"
  ],
  "signSkip": [
+  "r_speed80",
   "g_direction",
   "g_exit",
   "g_route",
