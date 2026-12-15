@@ -1891,6 +1891,16 @@ func show_disclaimer(required: bool, lang := "") -> void:
 	else:
 		head.add_child(t); head.add_child(sw)
 	var rule := ColorRect.new(); rule.color = Color(GOLD, 0.5); rule.custom_minimum_size = Vector2(0, 1); vb.add_child(rule)
+	# chat #08 (owner: "the game goes dead here"): on a phone held sideways the 8 lines were taller than the screen, so
+	# the tick box and Continue sat BELOW the screen and nobody could go on. The lines now scroll in their own box and
+	# the tick + Continue row is always on screen (the box is as tall as the text, at most what the screen leaves).
+	var sc := ScrollContainer.new(); sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var lines_box := VBoxContainer.new(); lines_box.add_theme_constant_override("separation", int(3 * kk))
+	lines_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(lines_box); vb.add_child(sc)
+	var cap_h := maxf(80.0 * kk, vw.y - 150.0 * kk)   # screen minus title, tick row and the panel's own edges
+	sc.custom_minimum_size = Vector2(0, cap_h)
 	for ln in T.lines:
 		var l := Label.new(); l.text = "•  " + ln
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.custom_minimum_size = Vector2(W - 40 * kk, 0)
@@ -1902,7 +1912,7 @@ func show_disclaimer(required: bool, lang := "") -> void:
 				l.add_theme_font_override("font", arf)
 		if ln == T.lines[T.lines.size() - 1]:
 			l.add_theme_color_override("font_color", Color(1, 0.78, 0.55))
-		vb.add_child(l)
+		lines_box.add_child(l)
 	var foot := HBoxContainer.new(); foot.add_theme_constant_override("separation", int(10 * kk)); vb.add_child(foot)
 	var go := Button.new(); go.custom_minimum_size = Vector2(150 * kk, 40 * kk)
 	kit_btn(go, "primary", kk, 14.5)
@@ -1949,6 +1959,11 @@ func show_disclaimer(required: bool, lang := "") -> void:
 	box.modulate.a = 0.0
 	root.add_child(box)
 	var tw2 := box.create_tween(); tw2.tween_property(box, "modulate:a", 1.0, 0.25)
+	# once the text is laid out: the scroll box shrinks to the text when it fits (no empty space on a big screen)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if is_instance_valid(sc) and is_instance_valid(lines_box):
+		sc.custom_minimum_size.y = minf(cap_h, lines_box.get_combined_minimum_size().y + 2.0)
 
 # ---------------------------------------------------------------- M1 access (password per phone, scripts/cloud.gd)
 ## Full-screen box over the menu until this phone has its password. Shows the Phone ID to send to the owner, a box for the

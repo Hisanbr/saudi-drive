@@ -4,7 +4,7 @@ extends Node3D
 ## The loop runs like the web game's v0.35: each frame n = ceil(frameDt / STEP) equal physics steps (each <= 1/90 s),
 ## so every frame shows the true state (no judder).
 
-const BUILD := "g20-a"
+const BUILD := "g20-b"
 const STEP := 1.0 / 90.0
 const QUALITY := [   # 3D picture height in pixels (the screen's own size at most), fog / view distance, sun shadows (PC only)
 	{"name": "high", "h": 1080, "fog": 700.0, "shadow": true, "sd": 90.0},
@@ -116,6 +116,7 @@ func _ready() -> void:
 	if not G.testing and OS.get_cmdline_user_args().is_empty():
 		intro = Intro.new(); intro.name = "Intro"; ui.root.add_child(intro)
 	load_ms = Time.get_ticks_msec()
+	_load_guard()
 	_load()
 
 ## the city, the car and the sign pictures, built behind the menu (one stage per frame so the screen stays alive)
@@ -160,6 +161,7 @@ func _load() -> void:
 	_story_setup()
 	city_ms = Time.get_ticks_msec()
 	_ready_done = true
+	_load_done()
 	_updater()
 	ui.set_loading(1.0)
 	if intro and is_instance_valid(intro):
@@ -170,6 +172,81 @@ func _load() -> void:
 		ui.show_disclaimer(true)
 	if G.SET.get("_autostart", false):
 		G.SET.erase("_autostart"); _start()
+
+# ---------------------------------------------------------------- chat #08: no endless loading
+## A start that never finishes loading (a broken saved city after an update, the app killed while saving it, a script
+## error in a loading step) used to leave the logo / loading bar up for ever. Now:
+## 1. a flag file is written when loading starts and removed when it is done; if the flag is still there at the next
+##    start, the last start got stuck, so the saved city and sign pictures (user://cache) are thrown away and built new;
+## 2. a watchdog: if loading takes longer than LOAD_WARN seconds, a box comes up over everything with
+##    "Start again fresh" (clears the saved city and restarts the game) and "Keep waiting".
+const MAX_DT := 0.1          # longest frame the world is moved by (see _process)
+const LOAD_FLAG := "user://loading.flag"
+const LOAD_WARN := 75.0
+var _load_t := 0.0
+var _load_box: Control = null
+var fresh_start := false     # true when this start threw the saved city away (shown in the speed line)
+
+func _load_guard() -> void:
+	if G.testing:
+		return
+	if FileAccess.file_exists(LOAD_FLAG):
+		fresh_start = true
+		clear_cache()
+	var f := FileAccess.open(LOAD_FLAG, FileAccess.WRITE)
+	if f:
+		f.store_string(str(Time.get_unix_time_from_system())); f.close()
+
+func _load_done() -> void:
+	if FileAccess.file_exists(LOAD_FLAG):
+		DirAccess.remove_absolute(LOAD_FLAG)
+	if _load_box and is_instance_valid(_load_box):
+		_load_box.queue_free()
+	_load_box = null
+
+## every saved city / sign picture file (they are built again at the next start)
+static func clear_cache() -> void:
+	if not DirAccess.dir_exists_absolute("user://cache"):
+		return
+	for fn in DirAccess.get_files_at("user://cache"):
+		DirAccess.remove_absolute("user://cache/" + fn)
+
+func _load_watch(delta: float) -> void:
+	if G.testing or ui == null:
+		return
+	_load_t += minf(delta, 1.0)
+	if _load_t < LOAD_WARN or (_load_box and is_instance_valid(_load_box)):
+		return
+	var vw := get_viewport().get_visible_rect().size
+	var kk := clampf(minf(vw.y / 390.0, vw.x / 844.0), 0.7, 2.2)
+	var box := Control.new(); box.name = "LoadWatch"; box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	box.mouse_filter = Control.MOUSE_FILTER_STOP
+	var dim := ColorRect.new(); dim.color = Color(0, 0, 0, 0.8); dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); box.add_child(dim)
+	var cc := CenterContainer.new(); cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); box.add_child(cc)
+	var pc := PanelContainer.new(); pc.add_theme_stylebox_override("panel", UI.kit_panel(UI.GOLD, kk, 18))
+	pc.custom_minimum_size = Vector2(minf(vw.x * 0.7, 560 * kk), 0); cc.add_child(pc)
+	var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", int(10 * kk)); pc.add_child(vb)
+	var t := Label.new(); t.text = "Loading is taking too long"; t.add_theme_font_size_override("font_size", int(18 * kk))
+	t.add_theme_color_override("font_color", UI.GOLD); vb.add_child(t)
+	var l := Label.new(); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.text = "The city is still being built (%d s). On a slow phone the first start after an update can take a while. If nothing moves, start again fresh: the saved city is cleared and built new." % int(_load_t)
+	l.add_theme_font_size_override("font_size", int(13 * kk)); vb.add_child(l)
+	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", int(10 * kk)); vb.add_child(row)
+	var wait := Button.new(); wait.text = "Keep waiting"; UI.kit_btn(wait, "quiet", kk, 13.5)
+	var gap := Control.new(); gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var go := Button.new(); go.text = "Start again fresh"; UI.kit_btn(go, "primary", kk, 14.5); go.custom_minimum_size = Vector2(190 * kk, 40 * kk)
+	row.add_child(wait); row.add_child(gap); row.add_child(go)
+	wait.pressed.connect(func():
+		_load_t = 0.0   # ask again after another LOAD_WARN seconds
+		box.queue_free(); _load_box = null)
+	go.pressed.connect(func():
+		clear_cache()
+		if FileAccess.file_exists(LOAD_FLAG):
+			DirAccess.remove_absolute(LOAD_FLAG)
+		get_tree().change_scene_to_file("res://boot.tscn"))
+	_load_box = box
+	ui.root.add_child(box)
+	ui.root.move_child(box, -1)
 
 ## v0.90: what the cached city / sign atlas depend on: this build (and content update), the map, textures, phone lighting
 func cache_key(tex: String) -> String:
@@ -302,7 +379,13 @@ var lon_s := 0.0   # smoothed speed-up / braking feel for the cockpit eye
 func _process(delta: float) -> void:
 	_fps(delta)
 	if not _ready_done:
+		_load_watch(delta)
 		return
+	# chat #08 (owner: "total hang"): a long frame (city piece loading, the phone waking up, a call) must never make the
+	# next frames do the missed seconds all at once — that work makes the next frame long too, and the game locks up
+	# ("spiral"). The world just runs a little slower for that one frame. The speed test keeps the real frame time.
+	if state != "bench":
+		delta = minf(delta, MAX_DT)
 	var t0 := Time.get_ticks_usec()
 	if aview and in_story:
 		aview.update(delta)

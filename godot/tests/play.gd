@@ -68,6 +68,79 @@ func _ready() -> void:
 			await get_tree().process_frame
 		await _shot("menu-back")
 		get_tree().quit(); return
+	if args.has("antihang"):   # chat #08 (owner: "total hang"): every way the game was seen to lock up
+		var res := []
+		# 1. the first-start disclaimer: tick, Continue, gone, and the menu takes taps again
+		main.ui.show_disclaimer(true)
+		for i in 20:
+			await get_tree().process_frame
+		await _shot("ah-disclaimer")
+		var box: Control = main.ui.disc_box
+		var cb: CheckBox = _find(box, "CheckBox")
+		var go: Button = null
+		for b in _all(box, "Button"):
+			if (b as Button).text == "Continue":
+				go = b
+		var vr := get_viewport().get_visible_rect()
+		res.append(["tick + Continue are on screen (%s / %s in %s)" % [cb.get_global_rect(), go.get_global_rect(), vr.size], vr.encloses(go.get_global_rect()) and vr.encloses(cb.get_global_rect())])
+		main.ui.show_disclaimer(true, "ar")
+		for i in 20:
+			await get_tree().process_frame
+		await _shot("ah-disclaimer-ar")
+		var ab: Array = _all(main.ui.disc_box, "Button")
+		var all_in := not ab.is_empty()
+		for b in ab:
+			all_in = all_in and vr.encloses((b as Control).get_global_rect())
+		res.append(["Arabic: every button is on screen", all_in])
+		main.ui.show_disclaimer(true, "en")
+		for i in 20:
+			await get_tree().process_frame
+		box = main.ui.disc_box
+		cb = _find(box, "CheckBox")
+		for b in _all(box, "Button"):
+			if (b as Button).text == "Continue":
+				go = b
+		res.append(["Continue is locked until the tick", go != null and go.disabled])
+		cb.button_pressed = true
+		res.append(["the tick opens Continue", not go.disabled])
+		go.pressed.emit()
+		for i in 30:
+			await get_tree().process_frame
+		res.append(["the disclaimer is gone after Continue", not is_instance_valid(box) and main.ui.disc_box == null])
+		res.append(["the setting is saved (no disclaimer at the next start)", not main.ui.disclaimer_needed()])
+		await _shot("ah-menu-after")
+		# 2. the slow-loading box (shown when loading takes too long), then "Keep waiting"
+		main._ready_done = false; main._load_t = main.LOAD_WARN + 1.0
+		main._process(0.016)
+		for i in 10:
+			await get_tree().process_frame
+		await _shot("ah-loadwatch")
+		var lb: Control = main._load_box
+		res.append(["slow loading shows the Start again box", lb != null and is_instance_valid(lb)])
+		for b in _all(lb, "Button"):
+			if (b as Button).text == "Keep waiting":
+				b.pressed.emit()
+		main._ready_done = true
+		for i in 5:
+			await get_tree().process_frame
+		res.append(["Keep waiting closes it", main._load_box == null])
+		# 3. long frames while driving: a 4 s frame (phone woke up) costs one normal step, not 4 s of catch-up work
+		main._start()
+		for i in 60:
+			await get_tree().process_frame
+		var tf: Traffic = main.traffic
+		var t_before: float = tf.t if tf else 0.0
+		var us := Time.get_ticks_usec()
+		for k in 5:
+			main._process(4.0)
+		var ms := (Time.get_ticks_usec() - us) / 1000.0
+		res.append(["5 frames of 4 s each: %.0f ms of work, traffic moved %.2f s" % [ms, (tf.t - t_before) if tf else 0.0], (tf == null or tf.t - t_before <= 0.51) and ms < 3000.0])
+		for i in 30:
+			await get_tree().process_frame
+		await _shot("ah-drive-after")
+		for r in res:
+			print(("PASS  " if r[1] else "FAIL  ") + str(r[0]))
+		get_tree().quit(); return
 	main._start()
 	print("map ", G.SET.map, " roads ", main.net.edges.size(), " city build ms ", main.city_ms, " parts ", main.load_parts)
 	var d: Drive = main.drive
@@ -931,6 +1004,20 @@ func _ready() -> void:
 	print("ctl size ", main.ctl.size, " touch ", main.ctl.show_touch, " visible ", main.ctl.visible, " rects ", main.ctl.rects.size())
 	print("speed km/h ", roundi(d.sim.v * 3.6), " road ", d.NP.name, " limit ", d.NP.lim, " rpm ", roundi(d.sim.rpm), " gear ", d.sim.gi)
 	get_tree().quit()
+
+func _all(n: Node, cls: String) -> Array:
+	var out := []
+	if n == null or not is_instance_valid(n):
+		return out
+	for c in n.get_children():
+		if c.is_class(cls):
+			out.append(c)
+		out.append_array(_all(c, cls))
+	return out
+
+func _find(n: Node, cls: String) -> Node:
+	var a := _all(n, cls)
+	return a[0] if not a.is_empty() else null
 
 func _shot(nm: String) -> void:
 	await get_tree().process_frame

@@ -2,7 +2,25 @@
 
 > ## ROAD TO v1.0 (owner approved 4 Dec 2026, **standing approval** for all steps: push to main, Android builds, doc updates, OSM file + Drive sounds when needed)
 > New chat: say **"Continue Rukhsa"** → read this box and AI_HANDOVER.md, then **do NOT start working**: give the owner a short status + the plan for the next step and **wait** — the owner discusses first and then says when to start (owner rule, 4 Dec 2026).
-> **CHAT SERIAL: last used #07. The next chat is #08 — put "Rukhsah #08" at the top of its first reply.**
+> **CHAT SERIAL: last used #08. The next chat is #09 — put "Rukhsah #09" at the top of its first reply.**
+> **(chat #08) g20-b "No hanging anywhere" (owner sent a photo of "Before you drive" stuck; the photo's footer said
+> "Test build g6-b" = an OLD APK from the saudi-drive repo releases, which builds the city behind the disclaimer and
+> freezes; current builds load first). Fixed in the current game too:**
+> 1. DISCLAIMER: on a sideways phone (844x390 and smaller) the 8 lines were taller than the screen, so the tick +
+>    Continue were OFF SCREEN = stuck for ever. The lines now scroll in their own box; the tick row is always visible.
+> 2. FRAME CLAMP: main `_process` moves the world by at most `MAX_DT` 0.1 s per frame (not the speed test). A long
+>    frame (phone wakes up, a city piece loads) used to make the next frame do all the missed seconds (traffic in 0.05 s
+>    pieces, car steps) = a lock-up spiral.
+> 3. NO ENDLESS LOADING: `user://loading.flag` written at load start, removed when done; if it is still there at the next
+>    start the saved city / sign atlas (user://cache) is thrown away (`clear_cache`, `fresh_start`). Watchdog: loading
+>    > `LOAD_WARN` 75 s shows "Loading is taking too long" with Start again fresh (clears cache, back to boot.tscn) /
+>    Keep waiting.
+> 4. CARDS: StoryUI `_place_card` shrinks the text box when a card is taller than the screen, so the last button
+>    (Close) never hangs off the bottom on short screens.
+> Screens + checks: `godot-play.sh day touch 844x390 antihang` (also 720x320): 9 PASS lines (buttons on screen EN/AR,
+> tick unlocks Continue, disclaimer gone, load box, 5 frames of 4 s = one step each).
+> Old releases in Hisanbr/saudi-drive (`godot-test` Dec 4, `app` Dec 3) still offer stale APKs — the owner was asked to
+> let Claude mark them OLD (auto mode blocked editing them).
 > **OWNER, 15 Dec 2026 (start of #07): "we keep polishing and polishing, finding new bugs and inconsistencies; then we
 > pull the curtain on Rukhsah and move to Rihlah. Lots of noobish design on the menus — lacks contrast and clarity."**
 > So every chat from now = a POLISH ROUND (no new features): fix what he reports, then the roughest remaining spots.

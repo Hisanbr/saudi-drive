@@ -282,7 +282,26 @@ func _place_card() -> void:
 		var c0 := card
 		get_tree().process_frame.connect(func(): if is_instance_valid(c0) and c0 == card: _place_card(), CONNECT_ONE_SHOT)
 	var h := card.get_combined_minimum_size().y
-	card.position = Vector2(12 * k, clampf((vw.y - h) * 0.5, 8 * k, vw.y - h - 8 * k))
+	# chat #08 (owner: "no hanging anywhere"): on a short screen a card with several buttons was taller than the screen and
+	# its last button (often Close) hung off the bottom edge. The text box gives up height first, so every button stays on
+	# screen; the text still scrolls.
+	var over := h - (vw.y - 16 * k)
+	if over > 0.5:
+		var tsc := _first_scroll(card)
+		if tsc:
+			tsc.custom_minimum_size.y = maxf(34 * k, tsc.custom_minimum_size.y - over)
+			card.reset_size()
+			h = card.get_combined_minimum_size().y
+	card.position = Vector2(12 * k, clampf((vw.y - h) * 0.5, 8 * k, maxf(8 * k, vw.y - h - 8 * k)) if h <= vw.y - 16 * k else vw.y - h - 8 * k)
+
+static func _first_scroll(n: Node) -> ScrollContainer:
+	for c in n.get_children():
+		if c is ScrollContainer:
+			return c
+		var r := _first_scroll(c)
+		if r:
+			return r
+	return null
 
 func close_card() -> void:
 	if card and is_instance_valid(card):
