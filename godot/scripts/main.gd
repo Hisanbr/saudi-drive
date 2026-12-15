@@ -4,7 +4,7 @@ extends Node3D
 ## The loop runs like the web game's v0.35: each frame n = ceil(frameDt / STEP) equal physics steps (each <= 1/90 s),
 ## so every frame shows the true state (no judder).
 
-const BUILD := "g21-a"
+const BUILD := "g21-b"
 const STEP := 1.0 / 90.0
 const QUALITY := [   # 3D picture height in pixels (the screen's own size at most), fog / view distance, sun shadows (PC only)
 	{"name": "high", "h": 1080, "fog": 700.0, "shadow": true, "sd": 90.0},
@@ -1423,6 +1423,9 @@ var drv := {}   # the drive going on now: start time, seconds, metres, crashes
 
 ## the password screen is for the phone app (and a desktop run with "-- cloud"); tests and dev runs skip it
 func gate_on() -> bool:
+	# chat #09 (owner): the browser game is OPEN FOR ALL — no invitation, no Phone ID
+	if OS.has_feature("web"):
+		return false
 	return not G.testing and (not G.version().is_empty() or OS.get_cmdline_user_args().has("cloud"))
 
 func _cloud_setup() -> void:

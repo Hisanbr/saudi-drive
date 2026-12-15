@@ -2,6 +2,7 @@
 
 > ## ROAD TO v1.0 (owner approved 4 Dec 2026, **standing approval** for all steps: push to main, Android builds, doc updates, OSM file + Drive sounds when needed)
 > New chat: say **"Continue Rukhsa"** → read this box and AI_HANDOVER.md, then **do NOT start working**: give the owner a short status + the plan for the next step and **wait** — the owner discusses first and then says when to start (owner rule, 4 Dec 2026).
+> **(chat #09, g21-b) OWNER: the browser game is OPEN FOR ALL: `gate_on()` returns false on web (no invitation / Phone ID). Cloud requests set `accept_gzip = false` on web (double unzip broke every request).**
 > **CHAT SERIAL: last used #09. The next chat is #10 — put "Rukhsah #10" at the top of its first reply.**
 > **(chat #09) g21-a "Browser + game controller" (owner tests on a laptop with a PS4-style pad, P4GAMES CUH-ZCT2E):**
 > 1. BROWSER GAME: export preset "Web" (no threads = plain GitHub Pages, desktop texture formats, PWA). CI exports it,

@@ -2057,6 +2057,11 @@ func _access_redraw(st: String, note := "") -> void:
 			row.add_child(le); row.add_child(ub)
 	vb.add_child(row)
 	vb.add_child(msg)
+	if OS.has_feature("web"):   # chat #09: the browser game: "this phone" -> "this browser" (its ID is kept by the browser)
+		for l in [txt, msg]:
+			l.text = l.text.replace("this phone", "this browser").replace("This phone", "This browser").replace("the game on this phone", "the game in this browser")
+		if st == "wait":
+			txt.text += "\n(The ID belongs to this browser on this laptop. Do not clear the browser's site data, or a new ID is needed.)"
 	root.add_child(box)
 	if disc_box and is_instance_valid(disc_box):   # the disclaimer stays on top until it is acknowledged
 		root.move_child(box, disc_box.get_index())

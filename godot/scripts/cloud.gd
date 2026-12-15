@@ -101,6 +101,9 @@ func _url_fs(path: String) -> String:
 ## one request; returns {code, data}. code 0 = no connection
 func _req(method: int, url: String, body = null, auth := true, timeout := 15.0) -> Dictionary:
 	var h := HTTPRequest.new(); h.timeout = timeout; add_child(h)
+	# chat #09: in the browser the answer is already unzipped by the browser; Godot unzipping it again failed
+	# (stream_peer_gzip error), so every request looked like "no connection" and the laptop never got its ID
+	h.accept_gzip = not OS.has_feature("web")
 	var hdr := PackedStringArray(["Content-Type: application/json"])
 	if auth and id_token != "":
 		hdr.append("Authorization: Bearer " + id_token)
