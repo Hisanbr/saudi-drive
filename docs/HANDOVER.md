@@ -2,8 +2,22 @@
 
 > ## ROAD TO v1.0 (owner approved 4 Dec 2026, **standing approval** for all steps: push to main, Android builds, doc updates, OSM file + Drive sounds when needed)
 > New chat: say **"Continue Rukhsa"** → read this box and AI_HANDOVER.md, then **do NOT start working**: give the owner a short status + the plan for the next step and **wait** — the owner discusses first and then says when to start (owner rule, 4 Dec 2026).
-> **CHAT SERIAL (owner, 7 Dec 2026): number every "Continue Rukhsah" chat. Last used: #06 (M10 + M11). The next chat is
-> #07 — put "Rukhsah #07" at the top of its first reply (Claude can't rename chats; the owner renames them).**
+> **CHAT SERIAL: last used #06. The next chat is #07 — put "Rukhsah #07" at the top of its first reply.**
+> **OWNER, 15 Dec 2026 (end of #06): "no more usage saving — I barely get time to write the go."** So in #07 and after:
+> on "Continue Rukhsah" START WORKING AT ONCE (no plan-and-wait, no approval questions; the standing approval covers
+> pushes, Android builds, docs, downloads). Do big, complete steps; report at the end. Still: never break what works,
+> CI must pass, scope freeze for brand-new game features (they go to Minhajur Rihlah), v1.0 label ONLY when the owner
+> says he is satisfied.
+> **#07 WORK LIST (in this order, all of it):**
+> 1. Theory test SITUATION PICTURES (the real test shows sign pictures + some scenes): 15–20 top-down scene drawings
+>    drawn in code (junction / roundabout who-goes-first, T-junction, overtaking lines, lane arrows, box junction,
+>    school bus, emergency vehicle, parking spots, expressway merge/exit, railway crossing, U-turn under the bridge),
+>    each with 1–3 questions, shown like the sign pictures (`q.sign` -> a new `q.pic` key, StoryUI quiz image).
+> 2. Theory polish: a 35-question "Exam like the real one" mode option (one prep site: 35 questions, 22 to pass —
+>    unverified, so call it practice), skip button, a timer shown but not enforced.
+> 3. Then go through anything the owner reports from playing g19-e; otherwise pick the roughest parts of the campaign
+>    from earlier notes (roundabouts finish, traffic turns lag, sand look, HUD polish, walking/onboarding speed) and fix.
+> Other languages for the theory test: ON HOLD (owner).
 > **SCOPE FREEZE (owner, 14 Dec 2026): nothing new — every new idea goes on the Minhajur Rihlah list (planning doc, last
 > section) — say so in one line and do not build it.**
 > **(chat #06, later) M11 DONE = build g19-a (content patch over base 11). Owner: "no testing, just push; no voice clip
