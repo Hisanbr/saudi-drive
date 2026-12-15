@@ -3,6 +3,12 @@
  "signs": 8,
  "rules": 12,
  "pass": 0.85,
+ "exam": {
+  "n": 35,
+  "signs": 14,
+  "need": 22,
+  "pics": 6
+ },
  "common": [
   "c_tunnel",
   "c_wind",
@@ -104,7 +110,18 @@
   "k_box",
   "h_ball",
   "h_road_works",
-  "h_emergency_left"
+  "h_emergency_left",
+  "sp_rbt_enter",
+  "sp_cross",
+  "sp_tjunc",
+  "sp_left_oncoming",
+  "sp_solid",
+  "sp_box",
+  "sp_school_bus",
+  "sp_park",
+  "sp_merge",
+  "sp_rail",
+  "sp_stopline"
  ],
  "signFamilies": [
   "w_",
@@ -3376,6 +3393,305 @@
     "Nowhere"
    ],
    "why": "Old tyres harden and crack even with good tread."
+  },
+  {
+   "id": "sp_rbt_enter",
+   "cat": "right",
+   "pic": "rbt_enter",
+   "q": "You (blue) wait to enter. The white car is already in the roundabout. Who goes first?",
+   "a": [
+    "The white car: it is already in the roundabout",
+    "You: the white car comes from your left",
+    "You: you got there first",
+    "Whoever is faster"
+   ],
+   "why": "Traffic already in a roundabout goes first. Give way to your left, then join."
+  },
+  {
+   "id": "sp_rbt_dir",
+   "cat": "right",
+   "pic": "rbt_enter",
+   "q": "Which way will you drive round this roundabout?",
+   "a": [
+    "Anticlockwise, with the island on your left",
+    "Clockwise, with the island on your right",
+    "Whichever way is shorter",
+    "Straight across the island"
+   ],
+   "why": "Traffic keeps right, so roundabouts go anticlockwise."
+  },
+  {
+   "id": "sp_rbt_exit",
+   "cat": "right",
+   "pic": "rbt_exit",
+   "q": "You take the 3rd exit (the arrow). When do you signal right?",
+   "a": [
+    "Just after you pass the 2nd exit, the one before yours",
+    "As you enter the roundabout",
+    "Only once you are in your exit",
+    "No signal is needed in a roundabout"
+   ],
+   "why": "Signal right after the exit before yours, so others know you are leaving."
+  },
+  {
+   "id": "sp_cross",
+   "cat": "right",
+   "pic": "cross_unmarked",
+   "q": "No signs, no lights, no lines. You (blue) and the white car arrive together. Who goes first?",
+   "a": [
+    "The white car: it comes from your right",
+    "You: you are going straight",
+    "You: you are on the left",
+    "Both together, carefully"
+   ],
+   "why": "At a junction with no signs or lights, give way to the car coming from your right."
+  },
+  {
+   "id": "sp_tjunc",
+   "cat": "right",
+   "pic": "t_give",
+   "q": "You (blue) want to turn right onto the main road. What do you do?",
+   "a": [
+    "Give way at the dashed line: let the white car pass, then turn",
+    "Turn at once: you are turning right",
+    "Sound the horn and turn",
+    "Stop on the main road and wait"
+   ],
+   "why": "Dashed give-way lines and the triangle: main-road traffic goes first."
+  },
+  {
+   "id": "sp_left_oncoming",
+   "cat": "right",
+   "pic": "left_oncoming",
+   "q": "Your light is green. You turn left; the white car comes straight towards you. Who goes first?",
+   "a": [
+    "The white car: let it pass, then turn",
+    "You: your light is green too",
+    "You: turning cars have priority",
+    "Whoever flashes first"
+   ],
+   "why": "Turning left, you give way to oncoming traffic going straight."
+  },
+  {
+   "id": "sp_solid",
+   "cat": "lanes",
+   "pic": "overtake_solid",
+   "q": "A slow lorry is ahead of you (blue). May you overtake here?",
+   "a": [
+    "No: the centre line is solid",
+    "Yes, if you are quick",
+    "Yes, if you sound the horn first",
+    "Yes, on the right shoulder"
+   ],
+   "why": "Never cross a solid centre line to overtake."
+  },
+  {
+   "id": "sp_dashed",
+   "cat": "lanes",
+   "pic": "overtake_dashed",
+   "q": "The line is broken and the other lane is clear far ahead. How do you overtake?",
+   "a": [
+    "Mirrors, signal left, pass with room, signal right and return when safely past",
+    "Pass on the right shoulder",
+    "Pass without a signal, it is quicker",
+    "Stay half in both lanes until past"
+   ],
+   "why": "Overtake only where the line is broken and the road is clear, and come back to your lane in good time."
+  },
+  {
+   "id": "sp_lanes",
+   "cat": "lanes",
+   "pic": "lane_arrows",
+   "q": "You (blue) want to turn RIGHT at the junction ahead. Which lane do you take?",
+   "a": [
+    "The right lane, with the right-turn arrow",
+    "The middle lane",
+    "The left lane",
+    "Any lane, then cut across"
+   ],
+   "why": "Follow the lane arrows: choose your lane early and do not change lanes over the solid lines at the junction."
+  },
+  {
+   "id": "sp_box",
+   "cat": "marks",
+   "pic": "box_junction",
+   "q": "Traffic is queuing past the junction. Do you drive into the yellow box?",
+   "a": [
+    "No: wait before the box until your exit is clear",
+    "Yes: the light is green",
+    "Yes, and wait inside the box",
+    "Only if the car ahead is moving"
+   ],
+   "why": "Never enter a box junction unless your exit is clear."
+  },
+  {
+   "id": "sp_school_bus",
+   "cat": "right",
+   "pic": "school_bus",
+   "q": "The school bus ahead has stopped with its stop sign out. What do you do?",
+   "a": [
+    "Stop and wait until the sign folds in and the children are safe",
+    "Pass slowly on the left",
+    "Sound the horn and pass",
+    "Pass if no child is on the road yet"
+   ],
+   "why": "Passing a stopped school bus is a serious offence: children can run out from behind it."
+  },
+  {
+   "id": "sp_ambulance",
+   "cat": "right",
+   "pic": "ambulance",
+   "q": "An ambulance with lights and siren comes up behind you (blue). What do you do?",
+   "a": [
+    "Signal and move to the right when it is safe, then let it pass",
+    "Speed up to stay ahead",
+    "Brake hard in your lane",
+    "Follow close behind it after it passes"
+   ],
+   "why": "Clear the way to the right, and never follow an emergency vehicle."
+  },
+  {
+   "id": "sp_park",
+   "cat": "park",
+   "pic": "park_spots",
+   "q": "Where may you park?",
+   "a": [
+    "D: the marked parking bay",
+    "A: next to the fire hydrant",
+    "B: on the zebra crossing",
+    "C: by the yellow and black kerb"
+   ],
+   "why": "Never park by a hydrant, on a crossing or by a yellow-black (no parking) kerb."
+  },
+  {
+   "id": "sp_merge",
+   "cat": "xway",
+   "pic": "xway_merge",
+   "q": "You (blue) are on the ramp joining the expressway. What do you do?",
+   "a": [
+    "Speed up on the ramp to the traffic's speed, signal left and merge into a gap",
+    "Stop at the end of the ramp",
+    "Join slowly: they must make room",
+    "Cross at once into the fast lane"
+   ],
+   "why": "Traffic on the expressway has priority. Use the ramp to match its speed, then merge."
+  },
+  {
+   "id": "sp_merge_who",
+   "cat": "xway",
+   "pic": "xway_merge",
+   "q": "At this merge, who has priority?",
+   "a": [
+    "The cars already on the expressway",
+    "You, on the ramp",
+    "The faster car",
+    "The car on the left"
+   ],
+   "why": "Joining traffic gives way to traffic already on the road."
+  },
+  {
+   "id": "sp_exit",
+   "cat": "xway",
+   "pic": "xway_exit",
+   "q": "Your exit is in 500 m and you (blue) are in the left lane. What do you do?",
+   "a": [
+    "Move right now, one lane at a time with your signal",
+    "Stay left and cut across at the exit",
+    "Brake hard in the left lane and wait for a gap",
+    "Use the shoulder to reach the exit"
+   ],
+   "why": "Get into the right lane early. Never cut across lanes at the last moment."
+  },
+  {
+   "id": "sp_exit_missed",
+   "cat": "xway",
+   "pic": "xway_exit",
+   "q": "You missed the exit. What now?",
+   "a": [
+    "Drive on to the next exit and turn back from there",
+    "Stop on the shoulder and reverse",
+    "Make a U-turn across the median",
+    "Stop and wait in the lane"
+   ],
+   "why": "Never reverse or turn on an expressway: take the next exit."
+  },
+  {
+   "id": "sp_rail",
+   "cat": "hazard",
+   "pic": "rail",
+   "q": "The red lights flash and the barrier is coming down. What do you do?",
+   "a": [
+    "Stop behind the stop line and wait until the barrier is up and the lights are off",
+    "Speed up and cross before it closes",
+    "Drive round the barrier",
+    "Stop on the tracks to wait"
+   ],
+   "why": "Flashing red at a rail crossing means stop. Never race a train."
+  },
+  {
+   "id": "sp_uturn",
+   "cat": "xway",
+   "pic": "uturn_bridge",
+   "q": "On the expressway you passed your turn. How do you go back the other way?",
+   "a": [
+    "Take the exit, go round the roundabout under the bridge and take the ramp back up",
+    "U-turn through a gap in the median",
+    "Reverse on the shoulder to the last exit",
+    "Stop and turn across all lanes"
+   ],
+   "why": "On expressways you turn back at an interchange, never across the median."
+  },
+  {
+   "id": "sp_zebra",
+   "cat": "right",
+   "pic": "zebra_stopped",
+   "q": "The car in the right lane has stopped at the zebra crossing. You (blue) are in the left lane. What do you do?",
+   "a": [
+    "Stop too: someone is probably crossing in front of it",
+    "Pass it carefully",
+    "Sound the horn and pass",
+    "Change to its lane and wait"
+   ],
+   "why": "Never overtake a car that has stopped at a crossing: a pedestrian may step out in front of you."
+  },
+  {
+   "id": "sp_stopline",
+   "cat": "marks",
+   "pic": "stop_line",
+   "q": "At this STOP sign, where do you stop?",
+   "a": [
+    "1: behind the white stop line",
+    "2: on the zebra crossing",
+    "3: inside the junction, where you can see",
+    "Anywhere, if the road is clear"
+   ],
+   "why": "Stop fully behind the stop line. Then, if you cannot see, creep forward slowly."
+  },
+  {
+   "id": "sp_gap",
+   "cat": "speed",
+   "pic": "follow_gap",
+   "q": "How far behind the car ahead should you (blue) drive on a dry road?",
+   "a": [
+    "At least 2–3 seconds behind it",
+    "One car length at any speed",
+    "As close as you can at high speed",
+    "10 metres, always"
+   ],
+   "why": "Count seconds as the car ahead passes a mark: at least 2–3 seconds, more in rain, dust or at night."
+  },
+  {
+   "id": "sp_ped_turn",
+   "cat": "right",
+   "pic": "turn_ped",
+   "q": "You (blue) turn right. A person is crossing the road you turn into. What do you do?",
+   "a": [
+    "Stop and let them cross first",
+    "Turn quickly before they reach you",
+    "Sound the horn so they wait",
+    "Drive round behind them"
+   ],
+   "why": "People crossing the road you turn into go first."
   }
  ]
 }

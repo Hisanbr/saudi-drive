@@ -30,7 +30,7 @@ var side_r := TextureRect.new()
 var prox := ColorRect.new()
 var edit_bar := HBoxContainer.new()
 var tab_box := VBoxContainer.new()
-var tabs_row := HBoxContainer.new()
+var tabs_row: BoxContainer = VBoxContainer.new()   # chat #07: the tab rail (was a row)
 var cur_tab := "drive"
 var build_label := ""
 var fines_box: PanelContainer
@@ -79,10 +79,13 @@ func _sbox(bg: Color, border: Color, rad := 10, bw := 1) -> StyleBoxFlat:
 
 func _theme() -> void:
 	theme_.default_font_size = 17
-	theme_.set_stylebox("normal", "Button", _sbox(Color(0.05, 0.11, 0.08, 0.82), Color(1, 1, 1, 0.14)))
-	theme_.set_stylebox("hover", "Button", _sbox(Color(0.08, 0.16, 0.11, 0.9), Color(GOLD, 0.55)))
-	theme_.set_stylebox("pressed", "Button", _sbox(Color(GOLD, 0.3), Color(GOLD, 0.9)))
-	theme_.set_stylebox("disabled", "Button", _sbox(Color(0.05, 0.08, 0.06, 0.5), Color(1, 1, 1, 0.06)))
+	theme_.set_constant("line_spacing", "Label", -2)   # chat #07: the fallback font spaces lines very far apart
+	theme_.set_constant("line_spacing", "Button", -2)
+	# chat #07: solid kit buttons everywhere (they were see-through green with a faint edge)
+	theme_.set_stylebox("normal", "Button", kbox(K_SURF, K_LINE, 10, 1.5, 10))
+	theme_.set_stylebox("hover", "Button", kbox(K_SURF_H, GOLD, 10, 1.5, 10))
+	theme_.set_stylebox("pressed", "Button", kbox(Color(0.3, 0.25, 0.12), Color(1.0, 0.85, 0.5), 10, 2, 10))
+	theme_.set_stylebox("disabled", "Button", kbox(Color(K_SURF, 0.5), Color(K_LINE, 0.3), 10, 1.5, 10))
 	theme_.set_stylebox("focus", "Button", StyleBoxEmpty.new())
 	theme_.set_color("font_color", "Button", INK)
 	theme_.set_color("font_pressed_color", "Button", Color(1, 0.95, 0.8))
@@ -95,6 +98,105 @@ func _theme() -> void:
 	theme_.set_stylebox("hover", "CheckBox", StyleBoxEmpty.new())
 	theme_.set_stylebox("hover_pressed", "CheckBox", StyleBoxEmpty.new())
 	theme_.set_stylebox("focus", "CheckBox", StyleBoxEmpty.new())
+
+# ---------------------------------------------------------------- chat #07 UI kit (owner: "noobish menus, lack contrast and clarity")
+## One kit for every menu, card and dialog: solid jet surfaces (nothing see-through behind text), white text, one clear
+## gold PRIMARY action per screen, solid SECONDARY buttons with a visible edge, QUIET text buttons for Close / Back / Stop,
+## and real pressed / hover states. StoryUI uses the same statics.
+const K_JET := Color(0.0, 0.0, 0.0)
+const K_SURF := Color(0.085, 0.095, 0.105)      # button / row surface on jet
+const K_SURF_H := Color(0.13, 0.145, 0.16)
+const K_LINE := Color(0.38, 0.43, 0.48)          # visible edge
+const K_TEXT := Color(0.98, 0.98, 0.96)
+const K_MUTED := Color(0.76, 0.8, 0.83)          # secondary text (still readable on jet)
+const K_INK := Color(0.06, 0.07, 0.05)           # text on gold
+const K_GOOD := Color(0.36, 0.9, 0.5)
+const K_BAD := Color(1.0, 0.45, 0.4)
+const QUIET_WORDS := ["Close", "Back", "Stop", "Later", "Cancel", "Discard", "Not now", "No", "Skip for now"]
+static var _bold: FontVariation = null
+static func bold_font() -> Font:
+	if _bold == null:
+		_bold = FontVariation.new(); _bold.base_font = ThemeDB.fallback_font; _bold.variation_embolden = 0.55
+	return _bold
+
+static func kbox(bg: Color, edge: Color, rad: float, bw := 1.5, pad := 10.0) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new(); sb.bg_color = bg; sb.set_corner_radius_all(int(rad)); sb.anti_aliasing = true
+	sb.border_color = edge; sb.set_border_width_all(int(maxf(1.0, bw)))
+	sb.content_margin_left = pad * 1.2; sb.content_margin_right = pad * 1.2; sb.content_margin_top = pad * 0.55; sb.content_margin_bottom = pad * 0.55
+	return sb
+
+## role: "primary" (gold), "secondary" (solid jet with an edge), "quiet" (text only), "choice" (answers: left-aligned),
+## "good" / "bad" (an answer shown right / wrong), "danger" (red edge)
+static func kit_btn(b: Button, role := "secondary", k := 1.0, fs := 14.0) -> Button:
+	var r := 10.0 * k
+	var n: StyleBoxFlat; var h: StyleBoxFlat; var p: StyleBoxFlat; var d: StyleBoxFlat
+	var fc := K_TEXT; var fh := K_TEXT; var fp := K_TEXT
+	match role:
+		"primary":
+			n = kbox(Color(0.9, 0.76, 0.43), Color(1.0, 0.9, 0.66), r, 1.5 * k, 10 * k)
+			h = kbox(Color(0.96, 0.83, 0.52), Color(1, 0.95, 0.8), r, 1.5 * k, 10 * k)
+			p = kbox(Color(0.74, 0.6, 0.3), Color(1, 0.88, 0.6), r, 1.5 * k, 10 * k)
+			fc = K_INK; fh = K_INK; fp = K_INK
+		"quiet":
+			n = kbox(Color(0, 0, 0, 0), Color(0, 0, 0, 0), r, 1, 8 * k)
+			h = kbox(Color(1, 1, 1, 0.06), Color(1, 1, 1, 0.0), r, 1, 8 * k)
+			p = kbox(Color(1, 1, 1, 0.12), Color(1, 1, 1, 0.0), r, 1, 8 * k)
+			fc = K_MUTED; fh = K_TEXT; fp = Color(1, 0.92, 0.72)
+		"good", "bad", "danger":
+			var c := K_GOOD if role == "good" else K_BAD
+			n = kbox(Color(c.r * 0.16, c.g * 0.16, c.b * 0.16), c, r, 2.0 * k, 10 * k)
+			h = n; p = n
+		_:   # secondary / choice
+			n = kbox(K_SURF, K_LINE, r, 1.5 * k, 10 * k)
+			h = kbox(K_SURF_H, Color(0.88, 0.75, 0.42), r, 1.5 * k, 10 * k)
+			p = kbox(Color(0.3, 0.25, 0.12), Color(1.0, 0.85, 0.5), r, 2.0 * k, 10 * k)
+			fp = Color(1, 0.95, 0.82)
+	d = n.duplicate(); d.bg_color = Color(n.bg_color, n.bg_color.a * 0.5); d.border_color = Color(n.border_color, n.border_color.a * 0.35)
+	for pr in [["normal", n], ["hover", h], ["pressed", p], ["hover_pressed", p], ["disabled", d], ["focus", StyleBoxEmpty.new()]]:
+		b.add_theme_stylebox_override(pr[0], pr[1])
+	b.add_theme_color_override("font_color", fc); b.add_theme_color_override("font_hover_color", fh)
+	b.add_theme_color_override("font_pressed_color", fp); b.add_theme_color_override("font_hover_pressed_color", fp)
+	b.add_theme_color_override("font_focus_color", fc)
+	b.add_theme_color_override("font_disabled_color", Color(fc, 0.38))
+	b.add_theme_font_size_override("font_size", int(fs * k))
+	if role in ["primary", "secondary", "good", "bad", "danger"]:
+		b.add_theme_font_override("font", bold_font())
+	if role == "choice":
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.custom_minimum_size.y = maxf(b.custom_minimum_size.y, (32.0 if role == "quiet" else 38.0) * k)
+	if not b.has_meta("kit"):
+		b.set_meta("kit", true)
+		b.button_down.connect(func():
+			b.pivot_offset = b.size / 2.0
+			b.create_tween().tween_property(b, "scale", Vector2(0.97, 0.97), 0.05))
+		b.button_up.connect(func():
+			var tw := b.create_tween(); tw.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT); tw.tween_property(b, "scale", Vector2.ONE, 0.14))
+	return b
+
+static func is_quiet(label: String) -> bool:
+	return label in QUIET_WORDS
+
+## a solid jet panel with an accent edge (dialogs, pickers, the settings screen)
+static func kit_panel(accent: Color, k := 1.0, pad := 16.0) -> StyleBoxFlat:
+	var sb := kbox(Color(0.02, 0.022, 0.025, 1.0), Color(accent, 0.75), 14.0 * k, 1.5 * k, pad * k)
+	sb.set_content_margin_all(pad * k)
+	sb.shadow_color = Color(0, 0, 0, 0.6); sb.shadow_size = int(10 * k)
+	return sb
+
+## a title + a short accent rule under it
+static func kit_title(text: String, accent: Color, k := 1.0, fs := 17.0) -> VBoxContainer:
+	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", int(5 * k))
+	var t := Label.new(); t.name = "title"; t.text = text; t.add_theme_font_size_override("font_size", int(fs * k)); t.add_theme_color_override("font_color", accent)
+	t.add_theme_font_override("font", bold_font()); t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(t)
+	var rl := ColorRect.new(); rl.color = Color(accent, 0.9); rl.custom_minimum_size = Vector2(34 * k, maxf(2.0, 2.0 * k))
+	rl.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; rl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(rl)
+	return v
+
+func _kk() -> float:
+	var vw := get_viewport().get_visible_rect().size if get_viewport() else Vector2(844, 390)
+	return clampf(minf(vw.y / 390.0, vw.x / 844.0), 0.7, 2.2)
 
 func _panel_style(alpha := 0.72) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.0, 0.0, 0.0, alpha); sb.set_corner_radius_all(12); sb.set_content_margin_all(8)   # jet
@@ -1199,7 +1301,7 @@ func show_menu(car: String, color_i: int, time: String) -> void:
 	var rr := MarginContainer.new(); rr.add_theme_constant_override("margin_top", int(7 * kk)); rr.add_theme_constant_override("margin_bottom", int(6 * kk))
 	rr.add_child(rule); col.add_child(rr)
 	var slog := Label.new(); slog.text = "The licence is the beginning, the road is a story."
-	slog.add_theme_font_size_override("font_size", int(11.5 * kk)); slog.modulate = Color(1, 1, 1, 0.62); col.add_child(slog)
+	slog.add_theme_font_size_override("font_size", int(12 * kk)); slog.add_theme_color_override("font_color", Color(1, 1, 1, 0.82)); col.add_child(slog)
 	var sp := Control.new(); sp.custom_minimum_size = Vector2(0, 16 * kk); sp.size_flags_vertical = Control.SIZE_EXPAND_FILL; col.add_child(sp)
 	# --- the Drive button (gold)
 	drive_btn = Button.new(); drive_btn.custom_minimum_size = Vector2(CW, 46 * kk)
@@ -1221,71 +1323,63 @@ func show_menu(car: String, color_i: int, time: String) -> void:
 	# g8 (owner: "g7-b is slow to load"): while the city is being built, say why it takes a while
 	load_note = Label.new(); load_note.text = "The first start after an update builds the whole city — this takes a while. Later starts are quicker."
 	load_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; load_note.custom_minimum_size = Vector2(CW, 0)
-	load_note.add_theme_font_size_override("font_size", int(10.5 * kk)); load_note.modulate = Color(1, 1, 1, 0.6)
+	load_note.add_theme_font_size_override("font_size", int(11 * kk)); load_note.add_theme_color_override("font_color", Color(1, 1, 1, 0.78))
 	load_note.visible = load_frac < 1.0
 	col.add_child(load_note)
 	if menu_locked != "":
 		drive_btn.disabled = true
+	# chat #07 (owner: "noobish, lacks contrast and clarity"): the rows are solid jet tiles now — the name in white, what
+	# it opens in gold, a chevron; no hairlines and no tiny gold captions on the picture
 	var sp2 := Control.new(); sp2.custom_minimum_size = Vector2(0, 8 * kk); col.add_child(sp2)
-	var fd_holder := HBoxContainer.new(); col.add_child(fd_holder)   # filled below (needs the row helpers)
-	# --- text rows: Free drive, Time of day
-	var flat := func(b: Button, fs: int) -> void:
-		var e := StyleBoxEmpty.new()
-		for k in ["normal", "hover", "pressed", "disabled", "focus"]:
-			b.add_theme_stylebox_override(k, e)
-		b.add_theme_font_size_override("font_size", fs)
-		b.add_theme_color_override("font_hover_color", GOLD); b.add_theme_color_override("font_pressed_color", GOLD)
-	var divider := func() -> void:
-		var d := ColorRect.new(); d.color = Color(1, 1, 1, 0.12); d.custom_minimum_size = Vector2(CW, 1); col.add_child(d)
-	var row_h := 34.0 * kk
-	var cap := func(txt: String) -> Label:
-		var l := Label.new(); l.text = txt; l.add_theme_font_size_override("font_size", int(10.5 * kk)); l.modulate = Color(GOLD, 0.85)
-		var f2 := FontVariation.new(); f2.base_font = ThemeDB.fallback_font; f2.spacing_glyph = int(2 * kk); l.add_theme_font_override("font", f2)
-		l.custom_minimum_size = Vector2(92 * kk, 0); l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		return l
-	divider.call()
+	var tiles := VBoxContainer.new(); tiles.add_theme_constant_override("separation", int(6 * kk)); col.add_child(tiles)
+	var tile := func(name_t: String, val_t: String, act: Callable) -> Button:
+		var b := Button.new(); b.custom_minimum_size = Vector2(CW, 38 * kk)
+		var n := kbox(Color(0, 0, 0, 0.82), Color(1, 1, 1, 0.16), 10 * kk, 1, 10 * kk)
+		var h := kbox(Color(0.06, 0.06, 0.06, 0.92), Color(GOLD, 0.85), 10 * kk, 1.5 * kk, 10 * kk)
+		var pz := kbox(Color(GOLD, 0.22), GOLD, 10 * kk, 2 * kk, 10 * kk)
+		for pr in [["normal", n], ["hover", h], ["pressed", pz], ["hover_pressed", pz], ["focus", StyleBoxEmpty.new()]]:
+			b.add_theme_stylebox_override(pr[0], pr[1])
+		var mg := MarginContainer.new(); mg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); mg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		mg.add_theme_constant_override("margin_left", int(14 * kk)); mg.add_theme_constant_override("margin_right", int(12 * kk)); b.add_child(mg)
+		var hb := HBoxContainer.new(); hb.mouse_filter = Control.MOUSE_FILTER_IGNORE; mg.add_child(hb)
+		var l := Label.new(); l.text = name_t; l.add_theme_font_size_override("font_size", int(14 * kk)); l.add_theme_font_override("font", bold_font())
+		l.add_theme_color_override("font_color", K_TEXT); l.size_flags_horizontal = Control.SIZE_EXPAND_FILL; l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE; hb.add_child(l)
+		var v := Label.new(); v.name = "val"; v.text = val_t + "   ›"; v.add_theme_font_size_override("font_size", int(13 * kk)); v.add_theme_color_override("font_color", Color(0.95, 0.84, 0.56))
+		v.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; v.mouse_filter = Control.MOUSE_FILTER_IGNORE; hb.add_child(v)
+		b.pressed.connect(act)
+		_give(b)
+		tiles.add_child(b)
+		return b
 	# M3: free driving (the old DRIVE) stays one tap away under the story button
-	var f_row := HBoxContainer.new(); f_row.custom_minimum_size = Vector2(CW, row_h)
-	f_row.add_child(cap.call("FREE DRIVE"))
-	var fb := Button.new(); fb.text = "Jeddah  ›"; flat.call(fb, int(14 * kk)); fb.alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	fb.size_flags_horizontal = Control.SIZE_EXPAND_FILL; fb.pressed.connect(func(): if load_frac >= 1.0: action.emit("drive", null))
-	f_row.add_child(fb); fd_holder.add_child(f_row)
-	fd_holder.add_child(Control.new())
+	tile.call("Free drive", "Jeddah", func(): if load_frac >= 1.0: action.emit("drive", null))
 	# chat #06: theory test prep straight from the menu (for someone whose real test is in a few days)
-	divider.call()
-	var th_row := HBoxContainer.new(); th_row.custom_minimum_size = Vector2(CW, row_h)
-	th_row.add_child(cap.call("THEORY TEST"))
-	var thb := Button.new(); thb.text = "Practise · real test  ›"; flat.call(thb, int(14 * kk)); thb.alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	thb.size_flags_horizontal = Control.SIZE_EXPAND_FILL; thb.pressed.connect(func(): if load_frac >= 1.0: action.emit("theory", null))
-	th_row.add_child(thb); col.add_child(th_row)
+	tile.call("Theory test", "Practise · exam", func(): if load_frac >= 1.0: action.emit("theory", null))
 	# M7: the Garage row left the menu — your car (and its colour) is chosen at the key board of the learner garage
-	divider.call()
-	var t_row := HBoxContainer.new(); t_row.custom_minimum_size = Vector2(CW, row_h)
-	t_row.add_child(cap.call("TIME OF DAY"))
-	var tb := Button.new(); tb.text = time.capitalize() + "  ›"; flat.call(tb, int(14 * kk)); tb.alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL; tb.pressed.connect(func(): action.emit("time-cycle", null)); t_row.add_child(tb)
-	col.add_child(t_row)
-	divider.call()
-	var sp4 := Control.new(); sp4.custom_minimum_size = Vector2(0, 8 * kk); sp4.size_flags_vertical = Control.SIZE_EXPAND_FILL; col.add_child(sp4)
+	tile.call("Time of day", time.capitalize(), func(): action.emit("time-cycle", null))
+	var sp4 := Control.new(); sp4.custom_minimum_size = Vector2(0, 6 * kk); sp4.size_flags_vertical = Control.SIZE_EXPAND_FILL; col.add_child(sp4)
 	var foot := Label.new(); foot.text = "Test build " + build_label + "   ·   By Hisan Enterprises   ·   Map data © OpenStreetMap contributors"
-	foot.add_theme_font_size_override("font_size", int(9.5 * kk)); foot.modulate = Color(1, 1, 1, 0.4)
+	foot.add_theme_font_size_override("font_size", int(10 * kk)); foot.add_theme_color_override("font_color", Color(1, 1, 1, 0.62))
 	col.add_child(foot)
 	# --- corner: Settings · About
 	var corner := HBoxContainer.new(); corner.add_theme_constant_override("separation", int(4 * kk))
 	corner.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	for pr in [["SETTINGS", "menu-settings"], ["ABOUT", "about"]]:
 		var b4 := Button.new(); b4.text = pr[0]; var key: String = pr[1]
-		var cst := _sbox(Color(0.02, 0.06, 0.04, 0.55), Color(1, 1, 1, 0.16), int(14 * kk)); cst.content_margin_left = 12 * kk; cst.content_margin_right = 12 * kk
-		cst.content_margin_top = 5 * kk; cst.content_margin_bottom = 5 * kk
+		var cst := _sbox(Color(0, 0, 0, 0.85), Color(1, 1, 1, 0.3), int(16 * kk), maxi(1, int(1.5 * kk))); cst.content_margin_left = 14 * kk; cst.content_margin_right = 14 * kk
+		cst.content_margin_top = 7 * kk; cst.content_margin_bottom = 7 * kk
 		b4.add_theme_stylebox_override("normal", cst)
-		var csh := cst.duplicate(); csh.border_color = Color(GOLD, 0.8); b4.add_theme_stylebox_override("hover", csh); b4.add_theme_stylebox_override("pressed", csh)
-		b4.add_theme_font_size_override("font_size", int(10.5 * kk))
-		var f3 := FontVariation.new(); f3.base_font = ThemeDB.fallback_font; f3.spacing_glyph = int(1.5 * kk); b4.add_theme_font_override("font", f3)
+		var csh := cst.duplicate(); csh.border_color = GOLD; b4.add_theme_stylebox_override("hover", csh); b4.add_theme_stylebox_override("pressed", csh)
+		b4.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		b4.add_theme_color_override("font_color", K_TEXT)
+		b4.add_theme_font_size_override("font_size", int(11.5 * kk))
+		var f3 := FontVariation.new(); f3.base_font = bold_font(); f3.spacing_glyph = int(1.5 * kk); b4.add_theme_font_override("font", f3)
 		b4.pressed.connect(func(): action.emit(key, null))
 		_give(b4)
 		corner.add_child(b4)
 	menu.add_child(corner)
-	corner.position = Vector2(vw.x - 196 * kk - 14 * kk, 14 * kk)
+	corner.reset_size()
+	corner.position = Vector2(vw.x - corner.get_combined_minimum_size().x - 16 * kk, 14 * kk)
 	set_loading(load_frac)
 	if fresh:
 		col.modulate.a = 0.0
@@ -1327,46 +1421,76 @@ func show_play() -> void:
 		menu.visible = false
 
 # ---------------------------------------------------------------- pause menu with tabs
+## chat #07 rebuild (owner: "noobish, lacks contrast and clarity"; the old screen was see-through, so the menu and the
+## disclaimer showed through the options): a SOLID jet screen; a tab rail on the left (selected = gold bar + white),
+## Back / Resume at the top of the rail; on the right the tab's title, the version, the gold Save; every option is one
+## full-width row (name left, value right, the whole row is the button); changed rows get a gold edge + dot.
+var tab_title := Label.new()
 func _build_pause() -> void:
-	var bg := ColorRect.new(); bg.color = Color(0.02, 0.07, 0.04, 0.88); bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); pause.add_child(bg)
+	var kk := _kk()
+	var bg := ColorRect.new(); bg.color = Color(0.012, 0.016, 0.018, 1.0); bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_STOP; pause.add_child(bg)
 	var mc := MarginContainer.new(); mc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	for s in ["left", "right", "top", "bottom"]:
-		mc.add_theme_constant_override("margin_" + s, 18)
+	for s0 in ["left", "right", "top", "bottom"]:
+		mc.add_theme_constant_override("margin_" + s0, int(14 * kk))
 	pause.add_child(mc)
-	var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", 10); mc.add_child(vb)
-	var top := HBoxContainer.new(); top.add_theme_constant_override("separation", 10); vb.add_child(top)
-	var res := Button.new(); res.name = "res"; res.text = "▶  Resume"; res.custom_minimum_size = Vector2(180, 44); res.pressed.connect(func(): leave_options(func(): action.emit("resume", null)))
-	top.add_child(res)
-	save_btn = Button.new(); save_btn.name = "save"; save_btn.custom_minimum_size = Vector2(150, 44)
-	save_btn.add_theme_stylebox_override("normal", _sbox(Color(GOLD, 0.95), Color(1, 0.92, 0.7), 10))
-	save_btn.add_theme_stylebox_override("hover", _sbox(Color(0.93, 0.81, 0.5), Color(1, 0.95, 0.8), 10))
-	save_btn.add_theme_stylebox_override("pressed", _sbox(Color(0.78, 0.64, 0.32), Color(1, 0.9, 0.6), 10))
-	save_btn.add_theme_stylebox_override("disabled", _sbox(Color(0.1, 0.16, 0.12, 0.85), Color(GOLD, 0.25), 10))
-	for k in ["font_color", "font_hover_color", "font_pressed_color"]:
-		save_btn.add_theme_color_override(k, Color(0.07, 0.12, 0.08))
-	save_btn.add_theme_color_override("font_disabled_color", Color(GOLD, 0.5))
-	save_btn.pressed.connect(func(): save_pending())
-	top.add_child(save_btn)
-	_save_state()
-	var ver := Label.new(); ver.name = "ver"; ver.modulate = Color(1, 1, 1, 0.5); ver.add_theme_font_size_override("font_size", 12)
-	ver.size_flags_horizontal = Control.SIZE_EXPAND_FILL; ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	top.add_child(ver)
-	tabs_row.add_theme_constant_override("separation", 6); vb.add_child(tabs_row)
+	var hb := HBoxContainer.new(); hb.add_theme_constant_override("separation", int(16 * kk)); mc.add_child(hb)
+	# --- the rail
+	var rail := PanelContainer.new()
+	var rs := kbox(Color(0.045, 0.05, 0.055), Color(1, 1, 1, 0.08), 14 * kk, 1, 10 * kk); rs.set_content_margin_all(8 * kk)
+	rail.add_theme_stylebox_override("panel", rs); rail.custom_minimum_size = Vector2(168 * kk, 0)
+	hb.add_child(rail)
+	var rv := VBoxContainer.new(); rv.add_theme_constant_override("separation", int(4 * kk)); rail.add_child(rv)
+	var res := Button.new(); res.name = "res"; res.text = "‹  Resume"
+	kit_btn(res, "secondary", kk, 14); res.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	res.pressed.connect(func(): leave_options(func(): action.emit("resume", null)))
+	rv.add_child(res)
+	var gap := Control.new(); gap.custom_minimum_size = Vector2(0, 6 * kk); rv.add_child(gap)
+	var cap := Label.new(); cap.text = "SETTINGS"; cap.add_theme_font_size_override("font_size", int(10.5 * kk)); cap.add_theme_color_override("font_color", Color(GOLD, 0.9))
+	var fv := FontVariation.new(); fv.base_font = bold_font(); fv.spacing_glyph = int(2 * kk); cap.add_theme_font_override("font", fv)
+	var capm := MarginContainer.new(); capm.add_theme_constant_override("margin_left", int(10 * kk)); capm.add_child(cap); rv.add_child(capm)
+	tabs_row.add_theme_constant_override("separation", int(3 * kk)); rv.add_child(tabs_row)
 	for pr in [["drive", "Drive"], ["controls", "Controls"], ["view", "View"], ["sound", "Sound & feel"], ["graphics", "Graphics"]]:
 		var b := Button.new(); b.text = pr[1]; b.toggle_mode = true; var key: String = pr[0]
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var nst := kbox(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 8 * kk, 1, 10 * kk)
+		var hst := kbox(Color(1, 1, 1, 0.05), Color(0, 0, 0, 0), 8 * kk, 1, 10 * kk)
+		var sel := kbox(Color(GOLD, 0.14), Color(0, 0, 0, 0), 8 * kk, 1, 10 * kk)
+		sel.border_color = GOLD; sel.border_width_left = int(maxf(3, 3 * kk)); sel.border_width_top = 0; sel.border_width_right = 0; sel.border_width_bottom = 0
+		for pr2 in [["normal", nst], ["hover", hst], ["pressed", sel], ["hover_pressed", sel], ["focus", StyleBoxEmpty.new()]]:
+			b.add_theme_stylebox_override(pr2[0], pr2[1])
+		b.add_theme_color_override("font_color", K_MUTED); b.add_theme_color_override("font_hover_color", K_TEXT)
+		b.add_theme_color_override("font_pressed_color", K_TEXT); b.add_theme_color_override("font_hover_pressed_color", K_TEXT)
+		b.add_theme_font_size_override("font_size", int(14 * kk)); b.custom_minimum_size = Vector2(0, 36 * kk)
 		b.pressed.connect(func(): show_tab(key))
 		b.name = key
 		tabs_row.add_child(b)
-	var sc := ScrollContainer.new(); sc.size_flags_vertical = Control.SIZE_EXPAND_FILL; vb.add_child(sc)
-	tab_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL; sc.add_child(tab_box)
+	# --- the page
+	var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", int(10 * kk)); vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hb.add_child(vb)
+	var top := HBoxContainer.new(); top.add_theme_constant_override("separation", int(10 * kk)); vb.add_child(top)
+	var tv := VBoxContainer.new(); tv.add_theme_constant_override("separation", 0); tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL; top.add_child(tv)
+	tab_title.add_theme_font_size_override("font_size", int(20 * kk)); tab_title.add_theme_font_override("font", bold_font())
+	tab_title.add_theme_color_override("font_color", K_TEXT); tv.add_child(tab_title)
+	var ver := Label.new(); ver.name = "ver"; ver.add_theme_color_override("font_color", K_MUTED); ver.add_theme_font_size_override("font_size", int(11 * kk))
+	tv.add_child(ver)
+	save_btn = Button.new(); save_btn.name = "save"; save_btn.custom_minimum_size = Vector2(132 * kk, 40 * kk)
+	kit_btn(save_btn, "primary", kk, 15)
+	save_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	save_btn.pressed.connect(func(): save_pending())
+	top.add_child(save_btn)
+	_save_state()
+	var sc := ScrollContainer.new(); sc.size_flags_vertical = Control.SIZE_EXPAND_FILL; sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	vb.add_child(sc)
+	tab_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL; tab_box.add_theme_constant_override("separation", int(6 * kk)); sc.add_child(tab_box)
 
 var from_menu := false   # g6-b: the options opened from the main menu (Back returns there; no drive buttons)
 func show_pause(ver: String, menu_mode := false) -> void:
 	from_menu = menu_mode
 	pause.visible = true
 	pause.move_to_front()   # g8 (owner: "Settings on the main menu does not work"): the menu was drawn over the options
-	(pause.find_child("res", true, false) as Button).text = "◀  Back" if menu_mode else "▶  Resume"
-	(pause.find_child("ver", true, false) as Label).text = "Minhajur Rukhsah · " + ver + " · " + car_name
+	(pause.find_child("res", true, false) as Button).text = "‹  Back" if menu_mode else "‹  Resume"
+	(pause.find_child("ver", true, false) as Label).text = "Minhajur Rukhsah · " + ver + ("  ·  " + car_name if car_name != "" else "")
 	show_tab(G.SET.get("ptab", "drive"))
 
 const OPTS := {
@@ -1410,38 +1534,59 @@ func _opt_label(key: String, v) -> String:
 	return str(v)
 
 func _opt_row(label: String, key: String) -> void:
-	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 10)
-	var l := Label.new(); l.text = label; l.custom_minimum_size = Vector2(230, 0); h.add_child(l)
-	var b := Button.new(); b.custom_minimum_size = Vector2(260, 40)
-	b.text = _opt_label(key, _opt_val(key)) + "   ▾"
-	if pending.has(key):
-		b.add_theme_color_override("font_color", GOLD); b.add_theme_color_override("font_hover_color", GOLD)
-		l.add_theme_color_override("font_color", GOLD); l.text = label + "  · changed"
+	var kk := _kk()
+	var b := Button.new(); b.custom_minimum_size = Vector2(0, 44 * kk); b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var changed := pending.has(key)
+	kit_btn(b, "secondary", kk, 14)
+	if changed:
+		var cst := kbox(Color(GOLD, 0.1), GOLD, 10 * kk, 2 * kk, 10 * kk)
+		b.add_theme_stylebox_override("normal", cst); b.add_theme_stylebox_override("hover", cst)
+	var h := HBoxContainer.new(); h.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_theme_constant_override("separation", int(8 * kk))
+	var mg := MarginContainer.new(); mg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); mg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mg.add_theme_constant_override("margin_left", int(14 * kk)); mg.add_theme_constant_override("margin_right", int(12 * kk))
+	mg.add_child(h); b.add_child(mg)
+	var l := Label.new(); l.text = label; l.add_theme_font_size_override("font_size", int(14 * kk)); l.add_theme_color_override("font_color", K_TEXT)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL; l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(l)
+	if changed:
+		var dot := Label.new(); dot.text = "● changed"; dot.add_theme_font_size_override("font_size", int(11 * kk)); dot.add_theme_color_override("font_color", GOLD)
+		dot.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; dot.mouse_filter = Control.MOUSE_FILTER_IGNORE; h.add_child(dot)
+	var v := Label.new(); v.text = _opt_label(key, _opt_val(key)) + "  ›"; v.add_theme_font_size_override("font_size", int(14 * kk))
+	v.add_theme_font_override("font", bold_font()); v.add_theme_color_override("font_color", GOLD if changed else Color(0.93, 0.85, 0.62))
+	v.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(v)
 	b.pressed.connect(func(): _opt_choices(label, key))
-	h.add_child(b)
-	tab_box.add_child(h)
+	tab_box.add_child(b)
 
-## the list of choices for one option (the current one ticked)
+## the list of choices for one option (the current one gold and ticked); tap outside = cancel
 func _opt_choices(label: String, key: String) -> void:
+	var kk := _kk()
 	var box := Control.new(); box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); box.mouse_filter = Control.MOUSE_FILTER_STOP
-	var dim := ColorRect.new(); dim.color = Color(0, 0, 0, 0.45); dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); box.add_child(dim)
+	var dim := ColorRect.new(); dim.color = Color(0, 0, 0, 0.7); dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); box.add_child(dim)
 	dim.gui_input.connect(func(ev):
 		if ev is InputEventMouseButton and ev.pressed or ev is InputEventScreenTouch and ev.pressed:
 			box.queue_free())
 	var cc := CenterContainer.new(); cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); cc.mouse_filter = Control.MOUSE_FILTER_IGNORE; box.add_child(cc)
-	var pc := PanelContainer.new()
-	var st := _panel_style(0.97); st.set_content_margin_all(14); pc.add_theme_stylebox_override("panel", st)
+	var pc := PanelContainer.new(); pc.add_theme_stylebox_override("panel", kit_panel(GOLD, kk, 14))
 	cc.add_child(pc)
+	var outer := VBoxContainer.new(); outer.add_theme_constant_override("separation", int(8 * kk)); pc.add_child(outer)
+	outer.add_child(kit_title(label, GOLD, kk, 16))
 	var sc := ScrollContainer.new(); sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	sc.custom_minimum_size = Vector2(360, minf(root.size.y * 0.8, 60.0 + 46.0 * OPTS[key].size()))
-	pc.add_child(sc)
-	var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", 6); vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL; sc.add_child(vb)
-	var t := Label.new(); t.text = label; t.add_theme_color_override("font_color", GOLD); vb.add_child(t)
+	sc.custom_minimum_size = Vector2(340 * kk, minf(root.size.y * 0.8 - 70 * kk, 46.0 * kk * OPTS[key].size()))
+	outer.add_child(sc)
+	var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", int(6 * kk)); vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL; sc.add_child(vb)
 	var cur = _opt_val(key)
 	for it in OPTS[key]:
-		var ob := Button.new(); ob.custom_minimum_size = Vector2(330, 40); ob.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var ob := Button.new(); ob.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var mine := str(it[0]) == str(cur)
-		ob.text = ("✓  " if mine else "     ") + str(it[1])
+		ob.text = ("✓   " if mine else "      ") + str(it[1])
+		kit_btn(ob, "choice", kk, 14)
+		if mine:
+			var ms := kbox(Color(GOLD, 0.16), GOLD, 10 * kk, 2 * kk, 10 * kk)
+			ob.add_theme_stylebox_override("normal", ms); ob.add_theme_stylebox_override("hover", ms)
+			ob.add_theme_color_override("font_color", GOLD); ob.add_theme_color_override("font_hover_color", GOLD)
+			ob.add_theme_font_override("font", bold_font())
 		var v = it[0]
 		ob.pressed.connect(func():
 			if str(v) == str(G.SET.get(key)):
@@ -1456,7 +1601,7 @@ func _opt_choices(label: String, key: String) -> void:
 func _save_state() -> void:
 	if save_btn:
 		save_btn.disabled = pending.is_empty()
-		save_btn.text = "Save" if pending.is_empty() else "Save  (%d)" % pending.size()
+		save_btn.text = "Saved ✓" if pending.is_empty() else "Save  (%d)" % pending.size()
 
 ## SAVE: apply every marked choice; ask first when one of them reloads the game
 func save_pending(after := Callable()) -> void:
@@ -1492,14 +1637,27 @@ func leave_options(go_on: Callable) -> void:
 		func(): save_pending(go_on), func(): pending.clear(); _save_state(); go_on.call())
 
 func _btn_row(items: Array) -> void:
-	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 10)
+	var kk := _kk()
+	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", int(8 * kk))
 	for it in items:
 		if from_menu and it[1] == "edit":   # g6-b: moving the controls needs the drive screen
 			continue
-		var b := Button.new(); b.text = it[0]; b.custom_minimum_size = Vector2(220, 42); var k: String = it[1]
+		var b := Button.new(); b.text = it[0]; var k: String = it[1]
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		kit_btn(b, "danger" if k in ["fines-clear"] else "secondary", kk, 13.5)
+		b.custom_minimum_size.y = 42 * kk
 		b.pressed.connect(func(): action.emit(k, null))
 		h.add_child(b)
-	tab_box.add_child(h)
+	if h.get_child_count() > 0:
+		tab_box.add_child(h)
+
+## a small heading between groups of rows
+func _sect(t: String) -> void:
+	var kk := _kk()
+	var l := Label.new(); l.text = t.to_upper(); l.add_theme_font_size_override("font_size", int(10.5 * kk)); l.add_theme_color_override("font_color", Color(GOLD, 0.9))
+	var fv := FontVariation.new(); fv.base_font = bold_font(); fv.spacing_glyph = int(1.5 * kk); l.add_theme_font_override("font", fv)
+	var m := MarginContainer.new(); m.add_theme_constant_override("margin_top", int(6 * kk)); m.add_theme_constant_override("margin_left", int(4 * kk)); m.add_child(l)
+	tab_box.add_child(m)
 
 func show_tab(t: String) -> void:
 	cur_tab = t
@@ -1508,54 +1666,69 @@ func show_tab(t: String) -> void:
 		(b as Button).button_pressed = b.name == t
 	for c in tab_box.get_children():
 		c.queue_free()
+	tab_title.text = {"drive": "Drive", "controls": "Controls", "view": "View", "sound": "Sound & feel", "graphics": "Graphics"}.get(t, t.capitalize())
 	match t:
 		"drive":
 			if not from_menu:
+				_sect("This drive")
 				_btn_row([["Back on the road", "reset"], ["Restart", "restart"]])
 				_btn_row([["End drive · see my fines", "end-drive"], ["Speed test (80 s)", "speedtest"]])
 				_btn_row([["Main menu", "menu"], ["Clear my saved fines", "fines-clear"]])
-			else:
-				_btn_row([["About this game", "about"]])
+			_sect("Game")
 			_opt_row("Traffic", "traffic")
 			_opt_row("Updates", "updates")
-			_btn_row([["Check for updates", "update-check"]])
+			_btn_row([["Check for updates", "update-check"], ["About this game", "about"]])
 		"controls":
+			_sect("Steering")
 			_opt_row("Steering control", "ctl"); _opt_row("Steering lock", "wlock"); _opt_row("Sensitivity", "steer")
 			_opt_row("Wheel return", "ret"); _opt_row("Wheel side", "side"); _opt_row("Tilt direction", "tiltInv")
 			_btn_row([["Edit controls (move, size)", "edit"]])
 		"view":
-			_opt_row("Camera", "cam"); _opt_row("Chase distance", "chase"); _opt_row("Mini-map", "mini"); _opt_row("Rear-view mirror", "mirror"); _opt_row("Side mirrors", "sidemir"); _opt_row("Driving aids", "aids")
+			_sect("Camera")
+			_opt_row("Camera", "cam"); _opt_row("Chase distance", "chase")
+			_sect("On screen")
+			_opt_row("Mini-map", "mini"); _opt_row("Rear-view mirror", "mirror"); _opt_row("Side mirrors", "sidemir"); _opt_row("Driving aids", "aids")
 			_opt_row("Card language", "cardLang"); _opt_row("Speed display", "dash")
 			_btn_row([["Move / size the dash", "edit"]])
 		"sound":
 			_opt_row("Sound", "snd"); _opt_row("Vibration", "vib")
 		"graphics":
-			_opt_row("Quality", "quality"); _opt_row("Textures (restarts)", "tex"); _opt_row("Your car detail (restarts)", "carDetail")
-			_opt_row("Time of day", "time"); _opt_row("Show FPS", "fps"); _opt_row("Frame pacing", "pace")
+			_sect("Look")
+			_opt_row("Quality", "quality"); _opt_row("Time of day", "time")
+			_sect("Restarts the game")
+			_opt_row("Textures", "tex"); _opt_row("Your car detail", "carDetail")
+			_sect("Advanced")
+			_opt_row("Show FPS", "fps"); _opt_row("Frame pacing", "pace")
 
 ## v0.90: a question with two buttons (updates); on_yes runs on the first button
 func ask(title: String, text: String, yes: String, no: String, on_yes: Callable, on_no := Callable()) -> void:
+	var kk := _kk()
+	var box := Control.new(); box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); box.mouse_filter = Control.MOUSE_FILTER_STOP
 	var cc := CenterContainer.new()
-	var p := PanelContainer.new()
-	var st := _panel_style(0.94); st.set_content_margin_all(16); p.add_theme_stylebox_override("panel", st)
-	p.custom_minimum_size = Vector2(minf(root.size.x * 0.7, 640), 0)
-	var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", 12); p.add_child(vb)
-	var t := Label.new(); t.text = title; t.add_theme_font_size_override("font_size", 20); vb.add_child(t)
-	var tx := Label.new(); tx.text = text; tx.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; vb.add_child(tx)
-	var row := HBoxContainer.new(); row.alignment = BoxContainer.ALIGNMENT_END; row.add_theme_constant_override("separation", 10); vb.add_child(row)
-	var nb := Button.new(); nb.text = no; nb.pressed.connect(func():
-		cc.queue_free()
+	var p := PanelContainer.new(); p.add_theme_stylebox_override("panel", kit_panel(GOLD, kk, 18))
+	p.custom_minimum_size = Vector2(minf(root.size.x * 0.62, 560 * kk), 0)
+	var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", int(12 * kk)); p.add_child(vb)
+	vb.add_child(kit_title(title, GOLD, kk, 18))
+	var tx := Label.new(); tx.text = text; tx.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; tx.add_theme_font_size_override("font_size", int(14 * kk))
+	tx.add_theme_color_override("font_color", K_TEXT); vb.add_child(tx)
+	var row := HBoxContainer.new(); row.alignment = BoxContainer.ALIGNMENT_END; row.add_theme_constant_override("separation", int(10 * kk)); vb.add_child(row)
+	var nb := Button.new(); nb.text = no; kit_btn(nb, "secondary", kk, 14); nb.custom_minimum_size.x = 120 * kk
+	nb.pressed.connect(func():
+		box.queue_free()
 		if on_no.is_valid(): on_no.call()); row.add_child(nb)
-	var yb := Button.new(); yb.text = yes; yb.pressed.connect(func(): cc.queue_free(); on_yes.call()); row.add_child(yb)
+	var yb := Button.new(); yb.text = yes; kit_btn(yb, "primary", kk, 14); yb.custom_minimum_size.x = 150 * kk
+	yb.pressed.connect(func(): box.queue_free(); on_yes.call()); row.add_child(yb)
 	# g9: centred by a container at its real height (it used to keep empty space under the buttons); blocks taps behind
-	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); cc.mouse_filter = Control.MOUSE_FILTER_STOP
+	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var dim := ColorRect.new(); dim.color = Color(0, 0, 0, 0.62); dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(dim); box.add_child(cc)
 	cc.add_child(p)
-	root.add_child(cc)
+	root.add_child(box)
 
 ## a result box with selectable text (so the line can be copied) and an OK button
 func show_result(title: String, text: String) -> void:
 	var p := PanelContainer.new()
-	var st := _panel_style(0.94); st.set_content_margin_all(16); p.add_theme_stylebox_override("panel", st)
+	var st := kit_panel(GOLD, _kk(), 16); p.add_theme_stylebox_override("panel", st)
 	p.set_anchors_preset(Control.PRESET_CENTER); p.custom_minimum_size = Vector2(minf(root.size.x * 0.8, 820), 0)
 	var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", 10); p.add_child(vb)
 	var t := Label.new(); t.text = title; vb.add_child(t)
@@ -1571,7 +1744,7 @@ func show_result(title: String, text: String) -> void:
 ## End drive: every fine and mistake with place and SAR, good moves, totals, licence points
 func show_summary(run: Dictionary, tmin: int, tmax: int) -> void:
 	var p := PanelContainer.new()
-	var st := _panel_style(0.96); st.set_content_margin_all(16); p.add_theme_stylebox_override("panel", st)
+	var st := kit_panel(GOLD, _kk(), 16); st.shadow_size = 0; p.add_theme_stylebox_override("panel", st)   # chat #07: solid
 	p.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", 8); p.add_child(vb)
 	var t := Label.new(); t.text = "Your drive"; t.add_theme_font_size_override("font_size", 26); vb.add_child(t)
@@ -1606,6 +1779,7 @@ func show_summary(run: Dictionary, tmin: int, tmax: int) -> void:
 	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 10); vb.add_child(row)
 	for pr in [["Drive again", "restart"], ["Main menu", "menu"]]:   # g5-b: End drive really ends the drive
 		var b := Button.new(); b.text = pr[0]; b.custom_minimum_size = Vector2(200, 44); var k: String = pr[1]
+		kit_btn(b, "primary" if k == "restart" else "secondary", _kk(), 15)
 		b.pressed.connect(func(): p.queue_free(); action.emit(k, null))
 		row.add_child(b)
 	root.add_child(p)
@@ -1691,10 +1865,9 @@ func show_disclaimer(required: bool, lang := "") -> void:
 	var kk := clampf(minf(vw.y / 390.0, vw.x / 844.0), 0.7, 2.2)
 	var box := Control.new(); box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); box.mouse_filter = Control.MOUSE_FILTER_STOP
 	disc_box = box
-	var dim := ColorRect.new(); dim.color = Color(0.01, 0.04, 0.02, 0.82); dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); box.add_child(dim)
+	var dim := ColorRect.new(); dim.color = Color(0, 0, 0, 0.84); dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); box.add_child(dim)
 	var pc := PanelContainer.new()
-	var st := _sbox(Color(0.035, 0.1, 0.065, 0.98), Color(GOLD, 0.45), int(14 * kk)); st.set_content_margin_all(18 * kk)
-	st.content_margin_top = 14 * kk; st.content_margin_bottom = 14 * kk
+	var st := kit_panel(GOLD, kk, 18); st.content_margin_top = 14 * kk; st.content_margin_bottom = 14 * kk   # chat #07: the kit look
 	pc.add_theme_stylebox_override("panel", st)
 	var W := minf(vw.x * 0.78, 700 * kk)
 	pc.custom_minimum_size = Vector2(W, 0)
@@ -1709,7 +1882,7 @@ func show_disclaimer(required: bool, lang := "") -> void:
 		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; t.text_direction = Control.TEXT_DIRECTION_RTL
 		if arb:
 			t.add_theme_font_override("font", arb)
-	var sw := Button.new(); sw.text = T.switch; sw.add_theme_font_size_override("font_size", int(12 * kk))
+	var sw := Button.new(); sw.text = T.switch; kit_btn(sw, "secondary", kk, 12.5)
 	if lang == "en" and arf:
 		sw.add_theme_font_override("font", arf)
 	sw.pressed.connect(func(): show_disclaimer(required, "en" if rtl else "ar"))
@@ -1721,7 +1894,7 @@ func show_disclaimer(required: bool, lang := "") -> void:
 	for ln in T.lines:
 		var l := Label.new(); l.text = "•  " + ln
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.custom_minimum_size = Vector2(W - 40 * kk, 0)
-		l.add_theme_font_size_override("font_size", int(12 * kk))
+		l.add_theme_font_size_override("font_size", int(12.5 * kk)); l.add_theme_color_override("font_color", K_TEXT)
 		l.add_theme_constant_override("line_spacing", int(-5 * kk))   # the Arabic fallback font makes lines tall
 		if rtl:
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; l.text_direction = Control.TEXT_DIRECTION_RTL
@@ -1731,14 +1904,10 @@ func show_disclaimer(required: bool, lang := "") -> void:
 			l.add_theme_color_override("font_color", Color(1, 0.78, 0.55))
 		vb.add_child(l)
 	var foot := HBoxContainer.new(); foot.add_theme_constant_override("separation", int(10 * kk)); vb.add_child(foot)
-	var go := Button.new(); go.custom_minimum_size = Vector2(150 * kk, 38 * kk)
-	go.add_theme_stylebox_override("normal", _sbox(Color(GOLD, 0.95), Color(1, 0.92, 0.7), int(10 * kk)))
-	go.add_theme_stylebox_override("hover", _sbox(Color(0.93, 0.81, 0.5), Color(1, 0.95, 0.8), int(10 * kk)))
-	go.add_theme_stylebox_override("pressed", _sbox(Color(0.78, 0.64, 0.32), Color(1, 0.9, 0.6), int(10 * kk)))
-	go.add_theme_stylebox_override("disabled", _sbox(Color(0.1, 0.16, 0.12, 0.85), Color(GOLD, 0.25), int(10 * kk)))
-	for k in ["font_color", "font_hover_color", "font_pressed_color"]:
-		go.add_theme_color_override(k, Color(0.07, 0.12, 0.08))
-	go.add_theme_color_override("font_disabled_color", Color(GOLD, 0.5))
+	var go := Button.new(); go.custom_minimum_size = Vector2(150 * kk, 40 * kk)
+	kit_btn(go, "primary", kk, 14.5)
+	go.add_theme_stylebox_override("disabled", kbox(Color(0.12, 0.11, 0.08), Color(GOLD, 0.35), 10 * kk, 1.5 * kk, 10 * kk))
+	go.add_theme_color_override("font_disabled_color", Color(GOLD, 0.55))
 	go.text = T.go if required else T.close
 	if rtl and arb:
 		go.add_theme_font_override("font", arb)
@@ -1816,9 +1985,9 @@ func _access_redraw(st: String, note := "") -> void:
 	var kk := clampf(minf(vw.y / 390.0, vw.x / 844.0), 0.7, 2.2)
 	var box := Control.new(); box.name = "access"; box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); box.mouse_filter = Control.MOUSE_FILTER_STOP
 	access_box = box
-	var dim := ColorRect.new(); dim.color = Color(0.01, 0.04, 0.02, 0.9); dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); box.add_child(dim)
+	var dim := ColorRect.new(); dim.color = Color(0, 0, 0, 0.9); dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); box.add_child(dim)
 	var pc := PanelContainer.new()
-	var sb := _sbox(Color(0.035, 0.1, 0.065, 0.98), Color(GOLD, 0.45), int(14 * kk)); sb.set_content_margin_all(18 * kk)
+	var sb := kit_panel(GOLD, kk, 18)
 	pc.add_theme_stylebox_override("panel", sb)
 	var W := minf(vw.x * 0.7, 620 * kk)
 	pc.custom_minimum_size = Vector2(W, 0)
@@ -1834,14 +2003,8 @@ func _access_redraw(st: String, note := "") -> void:
 	msg.add_theme_font_size_override("font_size", int(12 * kk)); msg.add_theme_color_override("font_color", Color(1.0, 0.62, 0.55)); msg.text = note
 	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", int(10 * kk))
 	var gold_btn := func(label: String) -> Button:
-		var b := Button.new(); b.text = label; b.custom_minimum_size = Vector2(130 * kk, 38 * kk)
-		b.add_theme_stylebox_override("normal", _sbox(Color(GOLD, 0.95), Color(1, 0.92, 0.7), int(10 * kk)))
-		b.add_theme_stylebox_override("hover", _sbox(Color(0.93, 0.81, 0.5), Color(1, 0.95, 0.8), int(10 * kk)))
-		b.add_theme_stylebox_override("pressed", _sbox(Color(0.78, 0.64, 0.32), Color(1, 0.9, 0.6), int(10 * kk)))
-		b.add_theme_stylebox_override("disabled", _sbox(Color(0.1, 0.16, 0.12, 0.85), Color(GOLD, 0.25), int(10 * kk)))
-		for k in ["font_color", "font_hover_color", "font_pressed_color"]:
-			b.add_theme_color_override(k, Color(0.07, 0.12, 0.08))
-		_give(b)
+		var b := Button.new(); b.text = label; b.custom_minimum_size = Vector2(130 * kk, 40 * kk)
+		kit_btn(b, "primary", kk, 14.5)
 		return b
 	if st == "new":
 		txt.text = "Minhajur Rukhsah is played by invitation. This phone first gets its own Phone ID…" if note == "" else "Minhajur Rukhsah is played by invitation. This phone needs its own Phone ID."

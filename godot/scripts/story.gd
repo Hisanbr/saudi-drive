@@ -1412,7 +1412,67 @@ func _sign_q(k: String, all_s: Array, rng: RandomNumberGenerator) -> Dictionary:
 		"why": "This sign means: %s." % _sign_en(names, k)}, rng)
 
 func _rule_q(q: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
-	return _q_shuffled({"id": str(q.id), "cat": str(q.cat), "q": str(q.q), "a": (q.a as Array).duplicate(), "sign": "", "why": str(q.get("why", ""))}, rng)
+	return _q_shuffled({"id": str(q.id), "cat": str(q.cat), "q": str(q.q), "a": (q.a as Array).duplicate(), "sign": "", "pic": str(q.get("pic", "")), "why": str(q.get("why", ""))}, rng)
+
+## chat #07: "Exam like the real one" (practice, never counts): exam.n questions = exam.signs signs + rules, at least
+## exam.pics situation pictures, one of every rule category, shuffled
+func exam_set(pool: Array = [], seed := -1) -> Array:
+	var rng := RandomNumberGenerator.new()
+	if seed >= 0:
+		rng.seed = seed
+	else:
+		rng.randomize()
+	var T := TD()
+	var E: Dictionary = T.get("exam", {"n": 35, "signs": 14, "need": 22, "pics": 6})
+	var all_s := sign_pool()
+	var ask_s: Array = (pool if not pool.is_empty() else all_s).filter(func(k): return all_s.has(k))
+	_shuffle(ask_s, rng)
+	var out: Array = []
+	for k0 in ask_s.slice(0, int(E.signs)):
+		out.append(_sign_q(str(k0), all_s, rng))
+	var bank: Array = (T.get("bank", []) as Array).duplicate()
+	_shuffle(bank, rng)
+	var picked: Array = []
+	var pics_seen := {}
+	for q in bank:   # situation pictures first (one question per picture)
+		if str(q.get("pic", "")) != "" and not pics_seen.has(str(q.pic)) and pics_seen.size() < int(E.pics):
+			pics_seen[str(q.pic)] = true; picked.append(q)
+	var cats_seen := {}
+	for q in picked:
+		cats_seen[q.cat] = true
+	var want := int(E.n) - out.size()
+	for q in bank:
+		if picked.size() < want and not cats_seen.has(q.cat) and not picked.has(q):
+			cats_seen[q.cat] = true; picked.append(q)
+	for q in bank:
+		if picked.size() >= want:
+			break
+		if not picked.has(q) and not (str(q.get("pic", "")) != "" and pics_seen.has(str(q.pic))):
+			picked.append(q)
+	for q in picked:
+		out.append(_rule_q(q, rng))
+	_shuffle(out, rng)
+	return out
+
+## practice-exam result: marks every answer (topic scores, mistakes list) but never touches the licence
+func exam_grade(qs: Array, answers: Array) -> Dictionary:
+	var E: Dictionary = TD().get("exam", {"need": 22})
+	var right := 0
+	var wrong: Array = []
+	for i in qs.size():
+		var q: Dictionary = qs[i]
+		var a := int(answers[i]) if i < answers.size() else -1
+		theory_mark(q, a == int(q.ok))
+		if a == int(q.ok):
+			right += 1
+		else:
+			wrong.append({"q": q.q, "sign": q.sign, "pic": str(q.get("pic", "")), "yours": str(q.a[a]) if a >= 0 and a < q.a.size() else "—", "right": str(q.a[int(q.ok)]), "why": q.why})
+	var need := int(E.get("need", 22))
+	var ex: Array = S.theory.get("exam", [])
+	ex.append({"at": _now(), "score": right, "n": qs.size()})
+	S.theory.exam = ex.slice(-20)
+	save()
+	return {"score": right, "n": qs.size(), "need": need, "pass": right >= need, "wrong": wrong}
 
 ## one answer (practice or the real test): topic score + the mistakes list (a right answer takes it off)
 func theory_mark(q: Dictionary, right: bool) -> void:
@@ -1442,9 +1502,10 @@ func theory_centre_text() -> String:
 	var n := int(TD().get("n", 20))
 	var t := "Learn every rule and sign of the Saudi road. Practise by topic with the answer explained after every question, go over your own mistakes, or take the real test (%d questions, pass with %d)." % [n, int(ceil(float(TD().get("pass", 0.85)) * n - 0.001))]
 	t += "\n\nShort on time? \"★ Most asked\" (under Practise) drills what the real computer test asks most: sign shapes and colours, seat belts, roundabouts, lines, crossings, first aid, the safety kit, points."
-	t += "\n\nAlready driving in Saudi? Take the real test right now: a pass counts for your licence (the driving test comes after the campaign).\n\n"
+	t += "\n\nAlready driving in Saudi? Take the real test right now: a pass counts for your licence (the driving test comes after the campaign)."
+	t += "\n\nReal exam soon? \"Exam like the real one\" = 35 questions with sign pictures and road-situation pictures, a clock and Skip (practice, does not count).\n\n"
 	t += ("Real test: PASSED ✓ (best %d / %d)" % [int(th.get("best", 0)), n]) if theory_passed() else (("Real test: best %d / %d, not passed yet" % [int(th.best), n]) if int(th.get("best", -1)) >= 0 else "Real test: not taken yet")
-	t += "\nQuestions in the bank: %d rules + %d signs\n" % [(TD().get("bank", []) as Array).size(), sign_pool().size()]
+	t += "\nQuestions in the bank: %d rules (%d with road pictures) + %d signs\n" % [(TD().get("bank", []) as Array).size(), (TD().get("bank", []) as Array).filter(func(q): return str(q.get("pic", "")) != "").size(), sign_pool().size()]
 	var cat: Dictionary = th.get("cat", {})
 	if not cat.is_empty():
 		t += "\nYour topics:\n"

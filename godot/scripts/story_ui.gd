@@ -32,6 +32,11 @@ func _relayout() -> void:
 	var vw := size if size.x > 10 else Vector2(844, 390)
 	k = clampf(minf(vw.y / 390.0, vw.x / 844.0), 0.7, 2.2)
 	pad.k = k
+	# chat #07: the fallback font's lines sit far apart (body text looked double-spaced): tighter for every card
+	if theme == null:
+		theme = Theme.new()
+	theme.set_constant("line_spacing", "Label", int(-3 * k))
+	theme.set_constant("line_spacing", "Button", int(-3 * k))
 	obj_lbl.add_theme_font_size_override("font_size", int(12.5 * k))
 	var ow := minf(vw.x * (0.34 if pad.visible else 0.28), 330 * k)
 	obj.custom_minimum_size = Vector2(ow, 0)
@@ -97,38 +102,76 @@ func walking(on: bool) -> void:
 	_relayout()
 
 ## a card at the left side: title, text or lines, buttons [[label, Callable], …]. One card at a time.
+## chat #07 (owner: "menus lack contrast and clarity"): the kit look — bold title with an accent rule, white body text
+## at a readable size, the box only as tall as its text, ONE gold primary button, Close / Back / Stop as quiet text
+## buttons (left), the rest solid. Two buttons in a row: quiet left, the action right. A list: the first action is gold.
 func show_card(title: String, body: String, buttons: Array, accent := GOLD, extra: Control = null) -> void:
 	close_card()
 	book_pages = []
 	card = PanelContainer.new(); card.add_theme_stylebox_override("panel", _box(accent, 0.97))
 	card.mouse_filter = Control.MOUSE_FILTER_STOP
-	var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", int(8 * k)); card.add_child(vb)
-	var t := Label.new(); t.text = title; t.add_theme_font_size_override("font_size", int(16 * k)); t.add_theme_color_override("font_color", accent)
-	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; vb.add_child(t)
-	var sc := ScrollContainer.new(); sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var vw := size if size.x > 10 else Vector2(844, 390)
-	sc.custom_minimum_size = Vector2(0, minf(vw.y * (0.11 if buttons.size() > 8 else (0.30 if buttons.size() > 2 or extra != null else 0.52)), 230 * k))   # chat #06: 9–10 buttons (theory topics) need the room   # M7: 3–4 buttons too; M9: an extra (licence card) too
+	var cw := minf(vw.x * (0.58 if buttons.size() > 10 or (extra != null and extra.has_meta("wide")) else (0.5 if buttons.size() > 4 else 0.42)), 640 * k)
+	var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", int(9 * k)); card.add_child(vb)
+	vb.add_child(UI.kit_title(title, accent, k, 16.5))
+	var sc := ScrollContainer.new(); sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var bl := Label.new(); bl.text = body; bl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	bl.add_theme_font_size_override("font_size", int(12.5 * k)); bl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bl.add_theme_font_size_override("font_size", int(13.5 * k)); bl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bl.add_theme_color_override("font_color", UI.K_TEXT); bl.add_theme_constant_override("line_spacing", int(-4 * k))
 	sc.add_child(bl); vb.add_child(sc)
+	# the text box is as tall as its text (no empty black space), up to what the screen has room for
+	var cap := minf(vw.y * (0.16 if buttons.size() > 8 else (0.36 if buttons.size() > 2 or extra != null else 0.56)), 240 * k)   # chat #06: 9–10 buttons (theory topics) need the room   # M7: 3–4 buttons too; M9: an extra (licence card) too
+	var fnt := bl.get_theme_font("font")
+	var fsz := int(13.5 * k)
+	var lh := fnt.get_height(fsz) - 4 * k
+	var est := fnt.get_multiline_string_size(body, HORIZONTAL_ALIGNMENT_LEFT, cw - 40 * k, fsz)
+	var need := (est.y / maxf(1.0, fnt.get_height(fsz))) * lh + lh * 0.6 if body != "" else 0.0
+	sc.custom_minimum_size = Vector2(0, clampf(need, 0.0, cap))
+	sc.visible = body != ""
 	if extra:
 		vb.add_child(extra)   # M7: e.g. the colour swatches at the key board
+		if extra.has_meta("first"):   # chat #07: the answer boxes come before the explanation
+			vb.move_child(extra, 1)
 	var row: Container
-	if buttons.size() > 4:   # M5: long lists (practice menus) in two columns so the card fits a phone screen
+	var grid := buttons.size() > 4
+	var listed := buttons.size() > 2 and not grid
+	if grid:   # M5: long lists (practice menus) in two columns so the card fits a phone screen
 		var gr := GridContainer.new(); gr.columns = 3 if buttons.size() > 10 else 2   # chat #06: 12 theory topics
 		gr.add_theme_constant_override("h_separation", int(6 * k)); gr.add_theme_constant_override("v_separation", int(6 * k))
 		row = gr
 	else:
-		var bx: BoxContainer = VBoxContainer.new() if buttons.size() > 2 else HBoxContainer.new()   # many choices: one per line
-		bx.alignment = BoxContainer.ALIGNMENT_END; bx.add_theme_constant_override("separation", int(6 * k))
+		var bx: BoxContainer = VBoxContainer.new() if listed else HBoxContainer.new()   # many choices: one per line
+		bx.alignment = BoxContainer.ALIGNMENT_END; bx.add_theme_constant_override("separation", int(7 * k))
 		row = bx
 	vb.add_child(row)
-	for b in buttons:
-		var bt := Button.new(); bt.text = str(b[0]); bt.add_theme_font_size_override("font_size", int(13 * k))
-		bt.custom_minimum_size = Vector2(0, 34 * k)
+	# which button is the gold one: two in a row = the last action; a list = the first action; a grid = none
+	var prim := -1
+	if not grid:
+		var acts: Array = []
+		for i in buttons.size():
+			if not UI.is_quiet(str(buttons[i][0])):
+				acts.append(i)
+		if not acts.is_empty():
+			prim = acts[0] if listed else acts[-1]
+	var order: Array = range(buttons.size())
+	if not grid:   # a list: Close / Back at the end; a row: quiet left, actions right
+		var qi: Array = []; var ai: Array = []
+		for i in buttons.size():
+			(qi if UI.is_quiet(str(buttons[i][0])) else ai).append(i)
+		order = ai + qi if listed else qi + ai
+	for i in order:
+		var b: Array = buttons[i]
+		var bt := Button.new(); bt.text = str(b[0])
+		var role := "primary" if i == prim else ("quiet" if UI.is_quiet(str(b[0])) else "secondary")
+		UI.kit_btn(bt, role, k, 13.5 if not grid else 13.0)
 		if row is GridContainer:
 			bt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			bt.clip_text = true
+			bt.custom_minimum_size.y = 36 * k
+		elif listed:
+			bt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		else:
+			bt.custom_minimum_size.x = maxf(bt.custom_minimum_size.x, (110.0 if role == "primary" else 80.0) * k)
 		var cb: Callable = b[1]
 		bt.pressed.connect(func():
 			close_card()
@@ -136,12 +179,36 @@ func show_card(title: String, body: String, buttons: Array, accent := GOLD, extr
 		row.add_child(bt)
 	add_child(card)
 	move_child(card, get_child_count() - 2)   # under the fade
-	card.custom_minimum_size = Vector2(minf(vw.x * (0.58 if buttons.size() > 10 else 0.40), 620 * k), 0)
+	card.custom_minimum_size = Vector2(cw, 0)
 	_place_card()
 	if pad.visible:
 		obj.visible = false   # walking: the card sits where the objective line is
 	card.modulate.a = 0.0
 	create_tween().tween_property(card, "modulate:a", 1.0, 0.18)
+
+## chat #07: a practice answer — your answer (red edge) and the right one (green edge) as boxes, then why it is so
+func show_answer(ok: bool, yours: String, right: String, why: String, pic: Control, buttons: Array) -> void:
+	var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", int(6 * k))
+	var hb := HBoxContainer.new(); hb.add_theme_constant_override("separation", int(10 * k)); vb.add_child(hb)
+	if pic:
+		pic.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		hb.add_child(pic)
+	var boxes := VBoxContainer.new(); boxes.add_theme_constant_override("separation", int(6 * k)); boxes.size_flags_horizontal = Control.SIZE_EXPAND_FILL; hb.add_child(boxes)
+	var ab := func(cap: String, txt: String, good: bool) -> void:
+		var pc := PanelContainer.new()
+		var c := UI.K_GOOD if good else UI.K_BAD
+		var st := UI.kbox(Color(c.r * 0.14, c.g * 0.14, c.b * 0.14), c, 9 * k, 2 * k, 9 * k); pc.add_theme_stylebox_override("panel", st)
+		var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 0); pc.add_child(v)
+		var l1 := Label.new(); l1.text = cap; l1.add_theme_font_size_override("font_size", int(10.5 * k)); l1.add_theme_color_override("font_color", c)
+		l1.add_theme_font_override("font", UI.bold_font()); v.add_child(l1)
+		var l2 := Label.new(); l2.text = txt; l2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l2.add_theme_font_size_override("font_size", int(13.5 * k))
+		l2.add_theme_color_override("font_color", UI.K_TEXT); l2.add_theme_font_override("font", UI.bold_font()); v.add_child(l2)
+		boxes.add_child(pc)
+	if not ok:
+		ab.call("YOUR ANSWER  ✗", yours, false)
+	ab.call("RIGHT ANSWER  ✓", right, true)
+	vb.set_meta("first", true); vb.set_meta("wide", true)
+	show_card("Right ✓" if ok else "Not quite", why, buttons, UI.K_GOOD if ok else Color(1.0, 0.72, 0.3), vb)
 
 ## M7: colour swatches (round buttons) for a card; the chosen one has a gold ring
 func swatches(cols: Array, sel: int, pick: Callable) -> Control:
@@ -173,7 +240,7 @@ func show_book(title: String, pages: Array, sel := 0) -> void:
 	var top := HBoxContainer.new(); top.add_theme_constant_override("separation", int(6 * k)); vb.add_child(top)
 	var t := Label.new(); t.text = title; t.add_theme_font_size_override("font_size", int(15 * k)); t.add_theme_color_override("font_color", GOLD)
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL; top.add_child(t)
-	var x := Button.new(); x.text = "Close"; x.add_theme_font_size_override("font_size", int(12 * k)); x.custom_minimum_size = Vector2(0, 28 * k)
+	var x := Button.new(); x.text = "Close"; UI.kit_btn(x, "quiet", k, 12.5); x.custom_minimum_size.y = 30 * k
 	x.pressed.connect(close_card); top.add_child(x)
 	var tabs := HBoxContainer.new(); tabs.add_theme_constant_override("separation", int(4 * k)); vb.add_child(tabs)
 	for i in pages.size():
@@ -206,8 +273,14 @@ func book_text() -> String:
 	return str(book_pages[book_sel][1]) if card_open() and not book_pages.is_empty() else ""
 
 func _place_card() -> void:
+	if not card_open():
+		return
 	var vw := size if size.x > 10 else Vector2(844, 390)
 	card.reset_size()
+	if not card.has_meta("settle"):   # chat #07: once more after layout (wrapped text is too tall before it knows its width)
+		card.set_meta("settle", true)
+		var c0 := card
+		get_tree().process_frame.connect(func(): if is_instance_valid(c0) and c0 == card: _place_card(), CONNECT_ONE_SHOT)
 	var h := card.get_combined_minimum_size().y
 	card.position = Vector2(12 * k, clampf((vw.y - h) * 0.5, 8 * k, vw.y - h - 8 * k))
 
@@ -350,7 +423,7 @@ func show_missions(title: String, intro: String, items: Array, acts: Dictionary,
 	var top := HBoxContainer.new(); vb.add_child(top)
 	var t := Label.new(); t.text = title; t.add_theme_font_size_override("font_size", int(15 * k)); t.add_theme_color_override("font_color", GOLD)
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL; top.add_child(t)
-	var x := Button.new(); x.text = "Close"; x.add_theme_font_size_override("font_size", int(12 * k)); x.custom_minimum_size = Vector2(0, 28 * k)
+	var x := Button.new(); x.text = "Close"; UI.kit_btn(x, "quiet", k, 12.5); x.custom_minimum_size.y = 30 * k
 	x.pressed.connect(close_card); top.add_child(x)
 	# the receptionist speaks: a small robot face + his words
 	var say := HBoxContainer.new(); say.add_theme_constant_override("separation", int(8 * k)); vb.add_child(say)
@@ -390,7 +463,8 @@ func show_missions(title: String, intro: String, items: Array, acts: Dictionary,
 		var stn := UI.card_box(edge, 8.0 * k)
 		for kk in ["normal", "hover", "pressed", "disabled", "focus"]:
 			b.add_theme_stylebox_override(kk, stn)
-		b.add_theme_color_override("font_disabled_color", Color(1, 1, 1, 0.38))
+		b.add_theme_color_override("font_disabled_color", Color(1, 1, 1, 0.5))
+		b.add_theme_color_override("font_color", UI.K_TEXT)
 		var id: String = it.id
 		b.pressed.connect(func():
 			close_card()
@@ -444,54 +518,99 @@ func key_popup(title: String, sub: String) -> void:
 
 ## M9: one theory-test question — a progress line, the question (with a sign picture), 4 answers that wrap
 ## (the card stays at the left side while walking: nothing to cover)
-func show_quiz(title: String, question: String, tex: Texture2D, answers: Array, pick: Callable, quit: Callable) -> void:
+## chat #07: kit look (progress bar, bold question, solid answer buttons with a gold letter); `pic` may be a texture
+## (a sign) or a Control (a drawn road situation, SitPic: shown big, answers beside it); opts: "skip" (Callable, a
+## Skip button), "clock" (msec start: a running clock, not enforced)
+var _clock_lbl: Label = null
+var _clock_from := 0
+func show_quiz(title: String, question: String, pic, answers: Array, pick: Callable, quit: Callable, opts := {}) -> void:
 	close_card()
 	book_pages = []
 	card = PanelContainer.new(); card.add_theme_stylebox_override("panel", _box(GOLD, 0.98))
 	card.mouse_filter = Control.MOUSE_FILTER_STOP
 	var vw := size if size.x > 10 else Vector2(844, 390)
-	var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", int(6 * k)); card.add_child(vb)
-	var top := HBoxContainer.new(); vb.add_child(top)
+	var scene := pic is Control
+	var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", int(7 * k)); card.add_child(vb)
+	var top := HBoxContainer.new(); top.add_theme_constant_override("separation", int(8 * k)); vb.add_child(top)
 	var t := Label.new(); t.text = title; t.add_theme_font_size_override("font_size", int(14 * k)); t.add_theme_color_override("font_color", GOLD)
-	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL; top.add_child(t)
-	var x := Button.new(); x.text = "Stop"; x.add_theme_font_size_override("font_size", int(12 * k)); x.custom_minimum_size = Vector2(0, 26 * k)
+	t.add_theme_font_override("font", UI.bold_font())
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL; t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; top.add_child(t)
+	_clock_lbl = null
+	if opts.has("clock"):
+		_clock_from = int(opts.clock)
+		_clock_lbl = Label.new(); _clock_lbl.add_theme_font_size_override("font_size", int(13 * k)); _clock_lbl.add_theme_color_override("font_color", UI.K_MUTED)
+		_clock_lbl.add_theme_font_override("font", UI.bold_font()); _clock_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		top.add_child(_clock_lbl); _tick_clock()
+	if opts.has("skip"):
+		var sk := Button.new(); sk.text = "Skip ›"; UI.kit_btn(sk, "secondary", k, 12); sk.custom_minimum_size.y = 30 * k
+		var skc: Callable = opts.skip
+		sk.pressed.connect(func():
+			close_card()
+			skc.call())
+		top.add_child(sk)
+	var x := Button.new(); x.text = "Stop"; UI.kit_btn(x, "quiet", k, 12.5); x.custom_minimum_size.y = 30 * k
 	x.pressed.connect(func():
 		close_card()
 		if quit.is_valid(): quit.call())
 	top.add_child(x)
-	var qrow := HBoxContainer.new(); qrow.add_theme_constant_override("separation", int(10 * k)); vb.add_child(qrow)
-	if tex:
-		var tr := TextureRect.new(); tr.texture = tex; tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; tr.custom_minimum_size = Vector2(64 * k, 64 * k)
+	# progress: "… 3 / 20" in the title
+	var rx := RegEx.create_from_string("(\\d+) / (\\d+)")
+	var m := rx.search(title)
+	if m:
+		var frac := clampf(float(m.get_string(1)) / maxf(1.0, float(m.get_string(2))), 0.0, 1.0)
+		var bar := Control.new(); bar.custom_minimum_size = Vector2(0, maxf(3.0, 3 * k)); bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bar.draw.connect(func():
+			bar.draw_rect(Rect2(Vector2.ZERO, bar.size), Color(1, 1, 1, 0.12))
+			bar.draw_rect(Rect2(Vector2.ZERO, Vector2(bar.size.x * frac, bar.size.y)), GOLD))
+		vb.add_child(bar)
+	var body := HBoxContainer.new(); body.add_theme_constant_override("separation", int(12 * k)); vb.add_child(body)
+	var right := VBoxContainer.new(); right.add_theme_constant_override("separation", int(6 * k)); right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var qrow := HBoxContainer.new(); qrow.add_theme_constant_override("separation", int(10 * k))
+	if scene:
+		var pc: Control = pic
+		pc.custom_minimum_size = Vector2(minf(vw.x * 0.3, 270 * k), minf(vw.x * 0.3, 270 * k) * 0.72)
+		pc.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		body.add_child(pc)
+	elif pic is Texture2D:
+		var tr := TextureRect.new(); tr.texture = pic; tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; tr.custom_minimum_size = Vector2(70 * k, 70 * k)
 		qrow.add_child(tr)
+	body.add_child(right)
+	right.add_child(qrow)
 	var ql := Label.new(); ql.text = question; ql.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	ql.add_theme_font_size_override("font_size", int(13.5 * k)); ql.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ql.add_theme_font_size_override("font_size", int(14.5 * k)); ql.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ql.add_theme_color_override("font_color", UI.K_TEXT); ql.add_theme_font_override("font", UI.bold_font())
 	ql.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	qrow.add_child(ql)
 	for i in answers.size():
 		var b := Button.new()
-		b.text = "%s   %s" % [["A", "B", "C", "D", "E"][mini(i, 4)], str(answers[i])]
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.text = "%s    %s" % [["A", "B", "C", "D", "E"][mini(i, 4)], str(answers[i])]
+		UI.kit_btn(b, "choice", k, 13)
 		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		b.add_theme_font_size_override("font_size", int(12 * k))
-		b.custom_minimum_size = Vector2(0, 32 * k)
+		b.custom_minimum_size.y = 36 * k
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var stn := UI.card_box(CYAN, 8.0 * k)
-		for kk in ["normal", "hover", "pressed", "focus"]:
-			b.add_theme_stylebox_override(kk, stn)
 		var ii := i
 		b.pressed.connect(func():
 			close_card()
 			pick.call(ii))
-		vb.add_child(b)
+		right.add_child(b)
 	add_child(card)
 	move_child(card, get_child_count() - 2)
-	card.custom_minimum_size = Vector2(minf(vw.x * 0.52, 500 * k), 0)
+	card.custom_minimum_size = Vector2(minf(vw.x * (0.7 if scene else 0.54), (680 if scene else 520) * k), 0)
 	_place_card()
 	if pad.visible:
 		obj.visible = false
 	card.modulate.a = 0.0
 	create_tween().tween_property(card, "modulate:a", 1.0, 0.14)
+
+func _tick_clock() -> void:
+	if _clock_lbl and is_instance_valid(_clock_lbl):
+		var sec := maxi(0, int((Time.get_ticks_msec() - _clock_from) / 1000))
+		_clock_lbl.text = "⏱ %d:%02d" % [sec / 60, sec % 60]
+
+func _process(_d: float) -> void:
+	if _clock_lbl and is_instance_valid(_clock_lbl) and Engine.get_process_frames() % 15 == 0:
+		_tick_clock()
 
 ## M9: the virtual licence card (jet black, gold edge) — for the graduation / licence cards
 func licence_view(name: String, no: String, issued: String, note: String) -> Control:

@@ -2,13 +2,47 @@
 
 > ## ROAD TO v1.0 (owner approved 4 Dec 2026, **standing approval** for all steps: push to main, Android builds, doc updates, OSM file + Drive sounds when needed)
 > New chat: say **"Continue Rukhsa"** → read this box and AI_HANDOVER.md, then **do NOT start working**: give the owner a short status + the plan for the next step and **wait** — the owner discusses first and then says when to start (owner rule, 4 Dec 2026).
-> **CHAT SERIAL: last used #06. The next chat is #07 — put "Rukhsah #07" at the top of its first reply.**
+> **CHAT SERIAL: last used #07. The next chat is #08 — put "Rukhsah #08" at the top of its first reply.**
+> **OWNER, 15 Dec 2026 (start of #07): "we keep polishing and polishing, finding new bugs and inconsistencies; then we
+> pull the curtain on Rukhsah and move to Rihlah. Lots of noobish design on the menus — lacks contrast and clarity."**
+> So every chat from now = a POLISH ROUND (no new features): fix what he reports, then the roughest remaining spots.
+> **(chat #07) g20-a "Menus + theory pictures" (content patch over base 11):**
+> 1. UI KIT (ui.gd, statics used by StoryUI too): `kit_btn(b, role, k, fs)` roles primary (gold, ONE per screen) /
+>    secondary (solid jet, visible edge) / quiet (text: Close, Back, Stop, Later, Cancel… = `UI.QUIET_WORDS`) / choice
+>    (answers) / good / bad / danger; `kbox`, `kit_panel` (solid jet + accent edge + shadow), `kit_title` (bold + rule),
+>    `bold_font()`, colours K_JET/K_SURF/K_LINE/K_TEXT/K_MUTED/K_GOOD/K_BAD. Theme buttons = solid kit too; Label /
+>    Button line_spacing tightened (the fallback font looked double-spaced).
+> 2. SETTINGS rebuilt: solid screen (it was see-through: menu + disclaimer showed through), tab RAIL on the left
+>    (`tabs_row` is a VBox now; selected = gold bar), page title (`tab_title`), gold Save top right ("Saved ✓" when
+>    nothing is pending), every option = a full-width row button (name left, value gold right, "● changed" + gold edge),
+>    section headings (`_sect`), action buttons in 2-wide rows ("Clear my saved fines" = danger). Choices popup + ask()
+>    = kit panels, ask() has a dim layer and a gold yes.
+> 3. MAIN MENU: the 3 rows are solid jet tiles (white name, gold value, ›) instead of hairlines + tiny gold captions;
+>    SETTINGS / ABOUT solid pills; footer and slogan brighter. Disclaimer, access screen, drive summary = kit look.
+> 4. CARDS (StoryUI.show_card): kit title, white 13.5 body, the text box only as tall as its text (estimate; settles
+>    once more a frame later in `_place_card`), button roles automatic: two in a row = quiet left + gold action right;
+>    a list = first action gold, Close last; grids = all secondary. `show_answer()` = practice feedback with YOUR ANSWER
+>    (red box) / RIGHT ANSWER (green box) + why. `show_quiz(title, q, pic, answers, pick, quit, opts)`: progress bar from
+>    "n / N" in the title, bold question, solid answer buttons; `pic` = Texture2D (sign) or a Control (SitPic, shown big
+>    with the answers beside it); opts `skip` (Callable) and `clock` (msec start, a running ⏱, not enforced).
+> 5. SITUATION PICTURES: `scripts/sit_pic.gd` (class SitPic, 20 scenes drawn in code, 300x216 design space, clipped):
+>    rbt_enter, rbt_exit, cross_unmarked, t_give, left_oncoming, overtake_solid/dashed, lane_arrows, box_junction,
+>    school_bus, ambulance, park_spots, xway_merge, xway_exit, rail, uturn_bridge, zebra_stopped, stop_line, follow_gap,
+>    turn_ped. js/theory.js: 23 `sp_*` questions with `pic` (11 in "Most asked"); `Story._rule_q` keeps `pic`;
+>    main `_quiz_pic(q, small)`. Bank = 293 rule questions.
+> 6. EXAM LIKE THE REAL ONE (Theory centre button): `THEORY.exam` {n 35, signs 14, need 22, pics 6} (one prep site's
+>    numbers, unverified -> PRACTICE, never counts for the licence); `Story.exam_set / exam_grade` (marks topics +
+>    mistakes, log in S.theory.exam); main `_exam_start/_exam_q/_exam_done`: Skip = to the end of the queue, clock shown.
+> Test `c07` (18, in CI). Screens: `godot-play.sh day touch 844x390 phone c07` (settings, choices, ask, every picture).
+> **NEXT (#08): the owner plays g20-a; polish what he reports. Still open from older notes if he reports nothing:
+> roundabouts finish, traffic-turn lag, sand look, HUD polish, mission list / record book in the kit look
+> (show_missions + show_book still use the older styles inside), walking/onboarding speed.**
 > **OWNER, 15 Dec 2026 (end of #06): "no more usage saving — I barely get time to write the go."** So in #07 and after:
 > on "Continue Rukhsah" START WORKING AT ONCE (no plan-and-wait, no approval questions; the standing approval covers
 > pushes, Android builds, docs, downloads). Do big, complete steps; report at the end. Still: never break what works,
 > CI must pass, scope freeze for brand-new game features (they go to Minhajur Rihlah), v1.0 label ONLY when the owner
 > says he is satisfied.
-> **#07 WORK LIST (in this order, all of it):**
+> **#07 WORK LIST (DONE in #07 except point 3's older items — see the g20-a block above):**
 > 1. Theory test SITUATION PICTURES (the real test shows sign pictures + some scenes): 15–20 top-down scene drawings
 >    drawn in code (junction / roundabout who-goes-first, T-junction, overtaking lines, lane arrows, box junction,
 >    school bus, emergency vehicle, parking spots, expressway merge/exit, railway crossing, U-turn under the bridge),

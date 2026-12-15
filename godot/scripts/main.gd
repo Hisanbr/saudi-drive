@@ -4,7 +4,7 @@ extends Node3D
 ## The loop runs like the web game's v0.35: each frame n = ceil(frameDt / STEP) equal physics steps (each <= 1/90 s),
 ## so every frame shows the true state (no judder).
 
-const BUILD := "g19-e"
+const BUILD := "g20-a"
 const STEP := 1.0 / 90.0
 const QUALITY := [   # 3D picture height in pixels (the screen's own size at most), fog / view distance, sun shadows (PC only)
 	{"name": "high", "h": 1080, "fog": 700.0, "shadow": true, "sd": 90.0},
@@ -1823,6 +1823,21 @@ func _quiz_tex(key: String) -> Texture2D:
 		return null
 	return ImageTexture.create_from_image(img)
 
+## chat #07: the picture of a question — a drawn road situation (q.pic) or the sign
+func _quiz_pic(q: Dictionary, small := false):
+	var pk := str(q.get("pic", ""))
+	if pk != "" and SitPic.has_pic(pk):
+		var sp := SitPic.make(pk)
+		if small:
+			sp.custom_minimum_size = Vector2(150, 108) * sui.k
+		return sp
+	var tex := _quiz_tex(str(q.get("sign", "")))
+	if small and tex:
+		var tr := TextureRect.new(); tr.texture = tex; tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; tr.custom_minimum_size = Vector2(62, 62) * sui.k
+		return tr
+	return tex
+
 ## signs the test may show: in the atlas, or drawings with no text on them (Godot's SVG reader skips text)
 func _quiz_pool() -> Array:
 	return story.sign_pool().filter(func(k): return world.signs.cells.has(k) or (world.signs.svg_of(k).get("texts", []) as Array).is_empty())
@@ -1846,7 +1861,7 @@ var _prcat := ""
 
 func _theory_centre() -> void:
 	var mn := (story.S.theory.get("miss", []) as Array).size()
-	var b: Array = [["Real test", _theory_start], ["Practise a topic", _theory_topics]]
+	var b: Array = [["Real test", _theory_start], ["Exam like the real one (35)", _exam_start], ["Practise a topic", _theory_topics]]
 	if mn > 0:
 		b.append(["My mistakes (%d)" % mn, func(): _practice("mistakes")])
 	b.append(["Close", Callable()])
@@ -1881,30 +1896,23 @@ func _practice_q() -> void:
 			[["Theory centre", _theory_centre], ["Again", func(): _practice(_prcat)]], Color(0.4, 0.95, 0.55) if pct >= 85 else Color(1.0, 0.72, 0.3))
 		return
 	var q: Dictionary = _prq[_pri]
-	sui.show_quiz("Practice · %d / %d" % [_pri + 1, _prq.size()], str(q.q), _quiz_tex(str(q.sign)), q.a,
+	sui.show_quiz("Practice · %d / %d" % [_pri + 1, _prq.size()], str(q.q), _quiz_pic(q), q.a,
 		func(i: int):
 			var ok := i == int(q.ok)
 			story.theory_mark(q, ok)
 			if ok:
 				_prok += 1
 			snd.play("good" if ok else "stalk", -8.0)
-			var ex: Control = null
-			var tex := _quiz_tex(str(q.sign))
-			if tex:
-				var tr := TextureRect.new(); tr.texture = tex; tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-				tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; tr.custom_minimum_size = Vector2(56, 56) * sui.k
-				ex = tr
-			var body := ("✓ %s\n\n%s" % [str(q.a[int(q.ok)]), str(q.why)]) if ok else ("You: %s\nRight: %s\n\n%s" % [str(q.a[i]), str(q.a[int(q.ok)]), str(q.why)])
 			_pri += 1
-			sui.show_card("Right ✓" if ok else "Not quite", body, [["Stop", func(): story.save()], ["Next", _practice_q]],
-				Color(0.4, 0.95, 0.55) if ok else Color(1.0, 0.72, 0.3), ex),
+			# chat #07: your answer (red) and the right one (green) as boxes, then why
+			sui.show_answer(ok, str(q.a[i]), str(q.a[int(q.ok)]), str(q.why), _quiz_pic(q, true), [["Stop", func(): story.save()], ["Next", _practice_q]]),
 		func(): story.save())
 
 func _theory_q() -> void:
 	if _tha.size() >= _thq.size():
 		_theory_done(); return
 	var q: Dictionary = _thq[_tha.size()]
-	sui.show_quiz("Theory test · %d / %d" % [_tha.size() + 1, _thq.size()], str(q.q), _quiz_tex(str(q.sign)), q.a,
+	sui.show_quiz("Theory test · %d / %d" % [_tha.size() + 1, _thq.size()], str(q.q), _quiz_pic(q), q.a,
 		func(i: int):
 			_tha.append(i)
 			snd.play("tick", -10.0)
@@ -1925,13 +1933,65 @@ func _theory_done() -> void:
 	else:
 		t += "\nNot passed yet. Read the answers below, then take the test again at the desk — no penalty.\n"
 	for w in r.wrong:
-		t += "\n✗ %s%s\n   You: %s\n   Right: %s\n   %s\n" % [str(w.q), (" (sign)" if str(w.sign) != "" else ""), str(w.yours), str(w.right), str(w.why)]
+		t += "\n✗ %s%s\n   You: %s\n   Right: %s\n   %s\n" % [str(w.q), (" (sign)" if str(w.sign) != "" else (" (picture)" if str(w.get("pic", "")) != "" else "")), str(w.yours), str(w.right), str(w.why)]
 	snd.play("good" if r.pass else "stalk", -4.0)
 	sui.show_card("Theory test — %s" % ("Passed" if r.pass else "Not passed yet"), t,
 		[["OK", func(): if state != "menu": sui.set_objective(story.objective())], ["Theory centre", _theory_centre]] if r.pass else [["Later", Callable()], ["Practise", _theory_centre], ["Try again", _theory_start]],
 		Color(0.4, 0.95, 0.55) if r.pass else Color(1.0, 0.72, 0.3))
 	if state != "menu":
 		sui.set_objective(story.objective())
+
+# ---- chat #07: "Exam like the real one" — 35 questions (14 signs, situation pictures, rules), 22 right to pass (one
+## prep site's numbers, unverified: so it is PRACTICE and never counts for the licence). A clock runs (not enforced);
+## Skip puts a question at the end of the queue.
+var _exq: Array = []      # questions in the order asked (skipped ones move to the end)
+var _exa := {}            # question index (in _exorder) -> answer
+var _exorder: Array = []  # queue of question indexes still to answer
+var _ex_t0 := 0
+
+func _exam_start() -> void:
+	var E: Dictionary = G.data.get("theory", {}).get("exam", {"n": 35, "need": 22})
+	sui.show_card("Exam like the real one", "%d questions — about 40 %% signs, the rest rules and road situations (pictures), like the real computer test. %d right answers pass.\n\nA clock shows how long you take; there is no time limit. Skip a question to come back to it at the end.\n\nThis is practice: it does not count for your licence (take the Real test for that). Real-test numbers are from a prep site and may differ." % [int(E.n), int(E.need)],
+		[["Later", _theory_centre], ["Begin", func():
+			_exq = story.exam_set(_quiz_pool()); _exa = {}
+			_exorder = range(_exq.size())
+			_ex_t0 = Time.get_ticks_msec()
+			_exam_q()]])
+
+func _exam_q() -> void:
+	if _exorder.is_empty():
+		_exam_done(); return
+	var qi: int = _exorder[0]
+	var q: Dictionary = _exq[qi]
+	var opts := {"clock": _ex_t0}
+	if _exorder.size() > 1:
+		opts.skip = func():
+			_exorder.push_back(_exorder.pop_front())
+			_exam_q()
+	sui.show_quiz("Exam · %d / %d" % [_exa.size() + 1, _exq.size()], str(q.q), _quiz_pic(q), q.a,
+		func(i: int):
+			_exa[qi] = i
+			_exorder.pop_front()
+			snd.play("tick", -10.0)
+			_exam_q(),
+		func():
+			_exq = []; _exa = {}; _exorder = []
+			ui.card("hint", "Exam stopped", "Not counted. Start it again from the Theory centre.", null, 4.0), opts)
+
+func _exam_done() -> void:
+	var ans: Array = []
+	for i in _exq.size():
+		ans.append(int(_exa.get(i, -1)))
+	var r := story.exam_grade(_exq, ans)
+	var secs := int((Time.get_ticks_msec() - _ex_t0) / 1000)
+	_exq = []; _exa = {}; _exorder = []
+	var t := "%d of %d right — %s (pass: %d).   Time: %d:%02d\n" % [int(r.score), int(r.n), "PASS" if r.pass else "not yet", int(r.need), secs / 60, secs % 60]
+	t += "\nPractice only — it does not count for your licence.\n" if r.pass else "\nGo over the answers below, then try again. Your mistakes are saved under \"My mistakes\".\n"
+	for w in r.wrong:
+		t += "\n✗ %s%s\n   You: %s\n   Right: %s\n   %s\n" % [str(w.q), (" (sign)" if str(w.sign) != "" else (" (picture)" if str(w.pic) != "" else "")), str(w.yours), str(w.right), str(w.why)]
+	snd.play("good" if r.pass else "stalk", -4.0)
+	sui.show_card("Exam — %d / %d" % [int(r.score), int(r.n)], t, [["Close", Callable()], ["Theory centre", _theory_centre], ["Again", _exam_start]],
+		Color(0.4, 0.95, 0.55) if r.pass else Color(1.0, 0.72, 0.3))
 
 ## mission 16: the application, Mamu's answer, the graduation
 func _licence_card() -> void:

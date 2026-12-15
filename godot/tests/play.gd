@@ -310,6 +310,58 @@ func _ready() -> void:
 			await get_tree().process_frame
 		await _shot("q-4-desk")
 		get_tree().quit(); return
+	if args.has("c07"):
+		# chat #07: settings, the exam, situation pictures, a practice answer
+		main._on_action("menu-settings", null)
+		main.ui.show_tab("controls")
+		for i in 10:
+			await get_tree().process_frame
+		await _shot("c7-0-settings")
+		main.ui.pending["tex"] = "low"; main.ui._save_state(); main.ui.show_tab("graphics")
+		for i in 6:
+			await get_tree().process_frame
+		await _shot("c7-1-settings-changed")
+		main.ui._opt_choices("Quality", "quality")
+		for i in 6:
+			await get_tree().process_frame
+		await _shot("c7-2-choices")
+		main.ui.root.get_child(main.ui.root.get_child_count() - 1).queue_free()
+		main.ui.save_pending()
+		for i in 6:
+			await get_tree().process_frame
+		await _shot("c7-3-ask")
+		main.ui.root.get_child(main.ui.root.get_child_count() - 1).queue_free()
+		main.ui.pending.clear(); main.ui._save_state()
+		main._on_action("resume", null)
+		for i in 10:
+			await get_tree().process_frame
+		main._on_action("theory", null)
+		for i in 6:
+			await get_tree().process_frame
+		await _shot("c7-4-centre")
+		var pq: Array = (G.data.theory.bank as Array).filter(func(q): return str(q.get("pic", "")) != "")
+		var seen := {}
+		var n := 0
+		for q0 in pq:
+			if seen.has(str(q0.pic)):
+				continue
+			seen[str(q0.pic)] = true
+			var q: Dictionary = main.story._rule_q(q0, RandomNumberGenerator.new())
+			main.sui.show_quiz("Exam · %d / 35" % (n + 1), str(q.q), main._quiz_pic(q), q.a, func(_i): pass, Callable(), {"clock": Time.get_ticks_msec(), "skip": func(): pass})
+			for i in 6:
+				await get_tree().process_frame
+			await _shot("c7-pic-%02d-%s" % [n, str(q0.pic)])
+			n += 1
+		var q2: Dictionary = main.story._rule_q(pq[0], RandomNumberGenerator.new())
+		main.sui.show_answer(false, str(q2.a[(int(q2.ok) + 1) % 4]), str(q2.a[int(q2.ok)]), str(q2.why), main._quiz_pic(q2, true), [["Stop", Callable()], ["Next", Callable()]])
+		for i in 6:
+			await get_tree().process_frame
+		await _shot("c7-5-answer")
+		main._exam_start()
+		for i in 6:
+			await get_tree().process_frame
+		await _shot("c7-6-exam-intro")
+		get_tree().quit(); return
 	if args.has("theory"):
 		# chat #06: the Theory centre, a practice question with its explanation
 		main._on_action("theory", null)

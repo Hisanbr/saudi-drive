@@ -3436,3 +3436,92 @@ func t_m10() -> void:
 	G.save_career()
 	var s4 := Story.new(d, _RW.palace, _RW.press)
 	ok(s4.graduated() and int(s4.fund_now().fund) == pre, "the fund is kept in the save")
+
+# ---------------------------------------------------------------- chat #07: situation pictures, exam mode, the UI kit
+func t_c07() -> void:
+	G._career = {}
+	var d := _real()
+	var st := _m8_story(d)
+	var T: Dictionary = G.data.theory
+	# --- situation pictures
+	var pq: Array = (T.bank as Array).filter(func(q): return str(q.get("pic", "")) != "")
+	var keys := {}
+	var all_drawn := true
+	for q in pq:
+		keys[str(q.pic)] = true
+		var sp := SitPic.make(str(q.pic))
+		if not SitPic.has_pic(str(q.pic)) or not sp.has_method("_p_" + str(q.pic)):
+			all_drawn = false
+		sp.free()
+	ok(pq.size() >= 20 and keys.size() >= 18 and all_drawn, "theory: %d questions with %d drawn road situations (every key has a drawing)" % [pq.size(), keys.size()])
+	var sp2 := SitPic.make("rbt_enter"); sp2.size = Vector2(300, 216); root.add_child(sp2)
+	await process_frame; await process_frame
+	ok(is_instance_valid(sp2), "a situation picture draws without errors")
+	sp2.queue_free()
+	var rq: Dictionary = st._rule_q(pq[0], RandomNumberGenerator.new())
+	ok(str(rq.pic) == str(pq[0].pic) and (rq.a as Array).size() == 4, "a rule question keeps its picture key")
+	ok((T.common as Array).has("sp_rbt_enter") and (T.common as Array).has("sp_merge"), "picture questions are in \"Most asked\"")
+	# --- "Exam like the real one" (practice)
+	var E: Dictionary = T.exam
+	var ex := st.exam_set([], 7)
+	var ids := {}
+	for q in ex:
+		ids[str(q.id)] = true
+	var n_sign := ex.filter(func(q): return str(q.sign) != "").size()
+	var n_pic := ex.filter(func(q): return str(q.get("pic", "")) != "").size()
+	ok(ex.size() == int(E.n) and ids.size() == ex.size() and n_sign == int(E.signs) and n_pic >= int(E.pics), "exam: %d questions, all different: %d signs, %d pictures" % [ex.size(), n_sign, n_pic])
+	st.S.theory.pass = false
+	var ans: Array = ex.map(func(q): return int(q.ok))
+	ans[0] = (int(ex[0].ok) + 1) % 4
+	var g := st.exam_grade(ex, ans)
+	ok(g.pass and int(g.score) == ex.size() - 1 and g.wrong.size() == 1 and not st.theory_passed() and (st.S.theory.exam as Array).size() == 1, "exam %d / %d: pass, logged — never counts for the licence" % [int(g.score), int(g.n)])
+	ok((st.S.theory.miss as Array).has(str(ex[0].id)), "an exam mistake goes to \"My mistakes\"")
+	var g2 := st.exam_grade(ex, ex.map(func(_q): return -1))
+	ok(not g2.pass and int(g2.need) == int(E.need), "no answers: not passed (needs %d)" % int(g2.need))
+	var ms := FileAccess.get_file_as_string("res://scripts/main.gd")
+	ok(ms.contains('["Exam like the real one (35)", _exam_start]') and ms.contains("opts.skip = func()") and ms.contains('"clock": _ex_t0'), "the Theory centre has the exam: skip button, a clock (not enforced)")
+	# --- the kit: cards, answers, quiz
+	var sui := StoryUI.new(); root.add_child(sui)
+	await process_frame
+	sui.show_card("Title", "Body", [["Next", Callable()], ["Stop", Callable()]])
+	var bs: Array = sui.card.find_children("*", "Button", true, false)
+	var gold := func(b: Button) -> bool: return (b.get_theme_stylebox("normal") as StyleBoxFlat).bg_color.r > 0.8 and (b.get_theme_stylebox("normal") as StyleBoxFlat).bg_color.a > 0.9
+	ok(bs.size() == 2 and bs[0].text == "Stop" and bs[1].text == "Next" and gold.call(bs[1]) and not gold.call(bs[0]), "card: Stop is a quiet button on the left, Next the gold one on the right")
+	sui.show_card("T", "B", [["Real test", Callable()], ["Practise", Callable()], ["Close", Callable()]])
+	bs = sui.card.find_children("*", "Button", true, false)
+	ok(bs[0].text == "Real test" and gold.call(bs[0]) and bs[2].text == "Close" and not gold.call(bs[1]), "a list: the first action is gold, Close last")
+	sui.show_answer(false, "Wrong one", "Right one", "Because.", SitPic.make("rail"), [["Stop", Callable()], ["Next", Callable()]])
+	var txt := ""
+	for l in sui.card.find_children("*", "Label", true, false):
+		txt += (l as Label).text + "|"
+	ok(txt.contains("YOUR ANSWER") and txt.contains("Wrong one") and txt.contains("RIGHT ANSWER") and txt.contains("Right one") and txt.contains("Because."), "practice answer: your answer and the right one in boxes, then why")
+	var skipped := [false]
+	sui.show_quiz("Exam · 3 / 35", "Q?", SitPic.make("rail"), ["a", "b", "c", "d"], func(_i): pass, Callable(), {"clock": Time.get_ticks_msec() - 65000, "skip": func(): skipped[0] = true})
+	bs = sui.card.find_children("*", "Button", true, false)
+	var sk: Button = bs.filter(func(b): return b.text.begins_with("Skip"))[0]
+	ok(sui.card.find_children("*", "SitPic", true, false).size() == 1 and sui._clock_lbl.text == "⏱ 1:05", "quiz: the road picture + a running clock (%s)" % sui._clock_lbl.text)
+	sk.pressed.emit()
+	ok(skipped[0] and not sui.card_open(), "Skip moves on")
+	sui.queue_free()
+	# --- the settings screen: solid, rows are buttons, a title per tab
+	var ui := UI.new(); root.add_child(ui)
+	await process_frame
+	ui.show_pause("c07", true)
+	ui.show_tab("graphics")
+	await process_frame
+	var bg: ColorRect = ui.pause.get_child(0)
+	var rows: Array = ui.tab_box.get_children().filter(func(c): return c is Button)
+	ok(bg.color.a >= 0.99 and ui.tab_title.text == "Graphics" and rows.size() == 6, "settings: a solid screen (nothing shows through), title 'Graphics', 6 option rows")
+	ui.pending["time"] = "night"; ui._save_state(); ui.show_tab("graphics")
+	await process_frame
+	var tl := ""
+	for l in ui.tab_box.find_children("*", "Label", true, false):
+		tl += (l as Label).text + "|"
+	ok(tl.contains("● changed") and ui.save_btn.text == "Save  (1)" and not ui.save_btn.disabled, "a changed row is marked, Save shows the count")
+	ui.pending.clear(); ui._save_state()
+	ok(ui.save_btn.disabled and ui.save_btn.text == "Saved ✓", "nothing to save: 'Saved ✓', greyed")
+	ui.show_menu("Family sedan", 0, "day")
+	var tiles: Array = ui.menu.find_children("*", "Button", true, false).filter(func(b): return b.find_child("val", true, false) != null)
+	ok(tiles.size() == 3 and (tiles[0].get_theme_stylebox("normal") as StyleBoxFlat).bg_color.a > 0.75, "menu: Free drive / Theory test / Time of day are solid tiles")
+	ui.queue_free()
+	G._career = {}
