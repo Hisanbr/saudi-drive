@@ -33,6 +33,13 @@
 > dashboard lights, points, insurance, licence class…) = 264 rule questions; THEORY.common = 97 most-asked ids;
 > topic "★ Most asked" (8 signs + 12 common, 20 questions with explanations). Not used: their fine/points tables
 > (old, they disagree with js/rules.js) and speed-limit numbers (unclear).
+> **g19-e (owner: "pictures like the real test? dive deeper for common questions"; other languages ON HOLD):** prep
+> sites (drivingtestksa.com 100-sign test list, scribd computer-questions notes) show the real test is ~40% sign
+> pictures. js/signs.js end: +14 drawn signs the real test asks (railway crossing with/without gates, 150/100/50 m
+> rail posts, drawbridge, road ends at water, low shoulder, no trailers / hand carts / tractors, axle weight, no
+> parking odd / even days). signSkip no longer drops the size-limit/speed signs (they show when the atlas has them;
+> signs with SVG text still need the atlas — _quiz_pool). +6 questions (tunnel, crosswind, insurance, speed,
+> parts, tyre date) = 270. No situation diagrams yet (junction pictures) — offered as the next step.
 > **v1.0 only when the owner says he is satisfied. NEXT = he plays g19-c on the phone; when he says it's good, relabel BUILD "v1.0" (+ version/name),
 > push, done. Small fixes from his notes ride along with that relabel.**
 > **(chat #06) M10 DONE = build g18-a (content patch over base 11). The owner said "go" in his first message (no discussion).**

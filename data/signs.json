@@ -519,6 +519,76 @@
    "en": "Barrier",
    "ar": "حاجز",
    "tr": "haajiz"
+  },
+  "w_rail": {
+   "en": "Railway crossing without gates",
+   "ar": "تقاطع سكة حديد بدون حواجز",
+   "tr": "taqaatu' sikkat hadeed bidoon hawaajiz"
+  },
+  "w_rail_gate": {
+   "en": "Railway crossing with gates",
+   "ar": "تقاطع سكة حديد بحواجز",
+   "tr": "taqaatu' sikkat hadeed bi-hawaajiz"
+  },
+  "w_rail150": {
+   "en": "Railway crossing in 150 m (3 bars)",
+   "ar": "سكة حديد بعد 150 م",
+   "tr": "sikkat hadeed ba'd 150 m"
+  },
+  "w_rail100": {
+   "en": "Railway crossing in 100 m (2 bars)",
+   "ar": "سكة حديد بعد 100 م",
+   "tr": "sikkat hadeed ba'd 100 m"
+  },
+  "w_rail50": {
+   "en": "Railway crossing in 50 m (1 bar)",
+   "ar": "سكة حديد بعد 50 م",
+   "tr": "sikkat hadeed ba'd 50 m"
+  },
+  "w_drawbridge": {
+   "en": "Opening (draw) bridge",
+   "ar": "جسر متحرك",
+   "tr": "jisr mutaharrik"
+  },
+  "w_quay": {
+   "en": "Road ends at water (quay or river bank)",
+   "ar": "نهاية الطريق عند رصيف أو ضفة",
+   "tr": "nihaayat at-tareeq 'inda raseef"
+  },
+  "w_lowshoulder": {
+   "en": "Low (soft) shoulder",
+   "ar": "كتف طريق منخفض",
+   "tr": "katif tareeq munkhafid"
+  },
+  "r_notrailer": {
+   "en": "No vehicles towing a trailer",
+   "ar": "ممنوع دخول المركبات المقطورة",
+   "tr": "mamnoo' dukhool al-markabaat al-maqtoora"
+  },
+  "r_nocart": {
+   "en": "No hand carts",
+   "ar": "ممنوع دخول عربات اليد",
+   "tr": "mamnoo' dukhool 'arabaat al-yad"
+  },
+  "r_notractor": {
+   "en": "No tractors",
+   "ar": "ممنوع دخول الجرارات",
+   "tr": "mamnoo' dukhool al-jarraraat"
+  },
+  "r_axle": {
+   "en": "Maximum weight on one axle",
+   "ar": "الحد الأقصى للوزن على المحور",
+   "tr": "al-hadd al-aqsa lil-wazn 'ala al-mihwar"
+  },
+  "r_nopark_odd": {
+   "en": "No parking on odd days of the month (I)",
+   "ar": "ممنوع الوقوف في الأيام الفردية",
+   "tr": "mamnoo' al-wuqoof fil-ayyaam al-fardiyya"
+  },
+  "r_nopark_even": {
+   "en": "No parking on even days of the month (II)",
+   "ar": "ممنوع الوقوف في الأيام الزوجية",
+   "tr": "mamnoo' al-wuqoof fil-ayyaam az-zawjiyya"
   }
  },
  "svg": {
@@ -625,6 +695,20 @@
   "t_lane": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-50 -50 100 100\"><rect x=\"-40\" y=\"-46\" width=\"80\" height=\"92\" rx=\"6\" fill=\"#f39200\"/><polyline points=\"-18.0,34.0 -18.0,-21.0\" fill=\"none\" stroke=\"#111\" stroke-width=\"7\" stroke-linejoin=\"round\" stroke-linecap=\"butt\"/><polygon points=\"-18.0,-30.0 -10.5,-17.0 -25.5,-17.0\" fill=\"#111\"/><polyline points=\"16.0,34.0 16.0,0.0 -6.0,-16.0 -6.0,-21.0\" fill=\"none\" stroke=\"#111\" stroke-width=\"7\" stroke-linejoin=\"round\" stroke-linecap=\"butt\"/><polygon points=\"-6.0,-30.0 1.5,-17.0 -13.5,-17.0\" fill=\"#111\"/><rect x=\"10\" y=\"-36\" width=\"14\" height=\"14\" fill=\"#d0202e\"/><line x1=\"12\" y1=\"-34\" x2=\"22\" y2=\"-24\" stroke=\"#fff\" stroke-width=\"2.5\"/></svg>",
   "t_detour": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-50 -30 100 60\"><rect x=\"-48\" y=\"-28\" width=\"96\" height=\"56\" rx=\"5\" fill=\"#f39200\"/><text x=\"8\" y=\"-9\" font-family=\"'Noto Kufi Arabic', sans-serif\" font-size=\"17\" font-weight=\"700\" fill=\"#111\" text-anchor=\"middle\" dominant-baseline=\"central\">تحويلة</text><text x=\"8\" y=\"13\" font-family=\"Archivo, Arial, Helvetica, sans-serif\" font-size=\"15\" font-weight=\"700\" fill=\"#111\" text-anchor=\"middle\" dominant-baseline=\"central\">DETOUR</text><polyline points=\"-40.0,0.0 -32.6,0.0\" fill=\"none\" stroke=\"#111\" stroke-width=\"5\" stroke-linejoin=\"round\" stroke-linecap=\"butt\"/><polygon points=\"-26.0,0.0 -35.5,5.5 -35.5,-5.5\" fill=\"#111\"/></svg>",
   "t_chevron": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-50 -34 100 68\"><rect x=\"-46\" y=\"-30\" width=\"92\" height=\"60\" fill=\"#d0202e\"/><polyline points=\"-34,-20 -18,0 -34,20\" fill=\"none\" stroke=\"#fff\" stroke-width=\"8\"/><polyline points=\"-8,-20 8,0 -8,20\" fill=\"none\" stroke=\"#fff\" stroke-width=\"8\"/><polyline points=\"18,-20 34,0 18,20\" fill=\"none\" stroke=\"#fff\" stroke-width=\"8\"/></svg>",
-  "t_barrier": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-50 -20 100 40\"><rect x=\"-46\" y=\"-14\" width=\"92\" height=\"28\" fill=\"#fff\" stroke=\"#111\" stroke-width=\"1\"/><clipPath id=\"bc\"><rect x=\"-46\" y=\"-14\" width=\"92\" height=\"28\"/></clipPath><g clip-path=\"url(#bc)\"><polygon points=\"-70,14 -60,14 -32,-14 -42,-14\" fill=\"#d0202e\"/><polygon points=\"-50,14 -40,14 -12,-14 -22,-14\" fill=\"#d0202e\"/><polygon points=\"-30,14 -20,14 8,-14 -2,-14\" fill=\"#d0202e\"/><polygon points=\"-10,14 0,14 28,-14 18,-14\" fill=\"#d0202e\"/><polygon points=\"10,14 20,14 48,-14 38,-14\" fill=\"#d0202e\"/><polygon points=\"30,14 40,14 68,-14 58,-14\" fill=\"#d0202e\"/><polygon points=\"50,14 60,14 88,-14 78,-14\" fill=\"#d0202e\"/></g></svg>"
+  "t_barrier": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-50 -20 100 40\"><rect x=\"-46\" y=\"-14\" width=\"92\" height=\"28\" fill=\"#fff\" stroke=\"#111\" stroke-width=\"1\"/><clipPath id=\"bc\"><rect x=\"-46\" y=\"-14\" width=\"92\" height=\"28\"/></clipPath><g clip-path=\"url(#bc)\"><polygon points=\"-70,14 -60,14 -32,-14 -42,-14\" fill=\"#d0202e\"/><polygon points=\"-50,14 -40,14 -12,-14 -22,-14\" fill=\"#d0202e\"/><polygon points=\"-30,14 -20,14 8,-14 -2,-14\" fill=\"#d0202e\"/><polygon points=\"-10,14 0,14 28,-14 18,-14\" fill=\"#d0202e\"/><polygon points=\"10,14 20,14 48,-14 38,-14\" fill=\"#d0202e\"/><polygon points=\"30,14 40,14 68,-14 58,-14\" fill=\"#d0202e\"/><polygon points=\"50,14 60,14 88,-14 78,-14\" fill=\"#d0202e\"/></g></svg>",
+  "w_rail": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-50 -50 100 100\"><polygon points=\"0,-41 44,35 -44,35\" fill=\"#fff\" stroke=\"#d0202e\" stroke-width=\"9\" stroke-linejoin=\"round\"/><g transform=\"translate(0,9) scale(0.78)\"><rect x=\"-24\" y=\"-6\" width=\"30\" height=\"16\" fill=\"#111\"/><rect x=\"2\" y=\"-18\" width=\"14\" height=\"28\" fill=\"#111\"/><rect x=\"-18\" y=\"-16\" width=\"6\" height=\"10\" fill=\"#111\"/><rect x=\"-26\" y=\"10\" width=\"46\" height=\"4\" fill=\"#111\"/><circle cx=\"-16\" cy=\"18\" r=\"5\" fill=\"#111\"/><circle cx=\"-2\" cy=\"18\" r=\"5\" fill=\"#111\"/><circle cx=\"12\" cy=\"18\" r=\"5\" fill=\"#111\"/><path d=\"M-15,-18 q-6,-6 0,-10 q6,-4 0,-9\" fill=\"none\" stroke=\"#111\" stroke-width=\"3\"/></g></svg>",
+  "w_rail_gate": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-50 -50 100 100\"><polygon points=\"0,-41 44,35 -44,35\" fill=\"#fff\" stroke=\"#d0202e\" stroke-width=\"9\" stroke-linejoin=\"round\"/><g transform=\"translate(0,9) scale(0.78)\"><rect x=\"-26\" y=\"-14\" width=\"52\" height=\"7\" fill=\"#111\"/><rect x=\"-26\" y=\"2\" width=\"52\" height=\"7\" fill=\"#111\"/><rect x=\"-22\" y=\"-22\" width=\"6\" height=\"44\" fill=\"#111\"/><rect x=\"-3\" y=\"-22\" width=\"6\" height=\"44\" fill=\"#111\"/><rect x=\"16\" y=\"-22\" width=\"6\" height=\"44\" fill=\"#111\"/></g></svg>",
+  "w_rail150": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-50 -50 100 100\"><rect x=\"-17\" y=\"-46\" width=\"34\" height=\"92\" rx=\"3\" fill=\"#fff\" stroke=\"#111\" stroke-width=\"2.5\"/><g><polygon points=\"-14,28 14,14 14,22 -14,36\" fill=\"#d0202e\"/><polygon points=\"-14,6 14,-8 14,0 -14,14\" fill=\"#d0202e\"/><polygon points=\"-14,-16 14,-30 14,-22 -14,-8\" fill=\"#d0202e\"/></g></svg>",
+  "w_rail100": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-50 -50 100 100\"><rect x=\"-17\" y=\"-46\" width=\"34\" height=\"92\" rx=\"3\" fill=\"#fff\" stroke=\"#111\" stroke-width=\"2.5\"/><g><polygon points=\"-14,17 14,3 14,11 -14,25\" fill=\"#d0202e\"/><polygon points=\"-14,-5 14,-19 14,-11 -14,3\" fill=\"#d0202e\"/></g></svg>",
+  "w_rail50": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-50 -50 100 100\"><rect x=\"-17\" y=\"-46\" width=\"34\" height=\"92\" rx=\"3\" fill=\"#fff\" stroke=\"#111\" stroke-width=\"2.5\"/><g><polygon points=\"-14,6 14,-8 14,0 -14,14\" fill=\"#d0202e\"/></g></svg>",
+  "w_drawbridge": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-50 -50 100 100\"><polygon points=\"0,-41 44,35 -44,35\" fill=\"#fff\" stroke=\"#d0202e\" stroke-width=\"9\" stroke-linejoin=\"round\"/><g transform=\"translate(0,9) scale(0.78)\"><rect x=\"-28\" y=\"12\" width=\"20\" height=\"6\" fill=\"#111\"/><polygon points=\"-6,12 18,-14 22,-10 -2,16\" fill=\"#111\"/><rect x=\"18\" y=\"12\" width=\"10\" height=\"6\" fill=\"#111\"/><path d=\"M-28,24 q6,-5 12,0 t12,0 t12,0 t12,0 t8,0\" fill=\"none\" stroke=\"#111\" stroke-width=\"3\"/></g></svg>",
+  "w_quay": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-50 -50 100 100\"><polygon points=\"0,-41 44,35 -44,35\" fill=\"#fff\" stroke=\"#d0202e\" stroke-width=\"9\" stroke-linejoin=\"round\"/><g transform=\"translate(0,9) scale(0.78)\"><rect x=\"-28\" y=\"-6\" width=\"26\" height=\"6\" fill=\"#111\"/><g transform=\"translate(10,-4) rotate(35) scale(0.55)\"><path d=\"M-24,4 L-24,-4 Q-23,-7 -18,-8 L-11,-8 L-6,-16 L10,-16 L16,-8 L22,-7 Q25,-6 25,-2 L25,4 Z\" fill=\"#111\"/><circle cx=\"-13\" cy=\"5\" r=\"5.5\" fill=\"#111\"/><circle cx=\"14\" cy=\"5\" r=\"5.5\" fill=\"#111\"/></g><path d=\"M-28,18 q6,-5 12,0 t12,0 t12,0 t12,0 t8,0\" fill=\"none\" stroke=\"#111\" stroke-width=\"3.5\"/><path d=\"M-28,26 q6,-5 12,0 t12,0 t12,0 t12,0 t8,0\" fill=\"none\" stroke=\"#111\" stroke-width=\"3.5\"/></g></svg>",
+  "w_lowshoulder": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-50 -50 100 100\"><polygon points=\"0,-41 44,35 -44,35\" fill=\"#fff\" stroke=\"#d0202e\" stroke-width=\"9\" stroke-linejoin=\"round\"/><g transform=\"translate(0,9) scale(0.78)\"><polygon points=\"-28,6 8,6 8,14 28,14 28,24 -28,24\" fill=\"#111\"/><rect x=\"-28\" y=\"-4\" width=\"36\" height=\"4\" fill=\"#111\"/></g></svg>",
+  "r_notrailer": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-50 -50 100 100\"><circle r=\"42\" fill=\"#fff\" stroke=\"#d0202e\" stroke-width=\"9\"/><g transform=\"translate(-6,2) scale(0.62)\"><path d=\"M-24,4 L-24,-4 Q-23,-7 -18,-8 L-11,-8 L-6,-16 L10,-16 L16,-8 L22,-7 Q25,-6 25,-2 L25,4 Z\" fill=\"#111\"/><circle cx=\"-13\" cy=\"5\" r=\"5.5\" fill=\"#111\" stroke=\"#fff\" stroke-width=\"2\"/><circle cx=\"14\" cy=\"5\" r=\"5.5\" fill=\"#111\" stroke=\"#fff\" stroke-width=\"2\"/></g><rect x=\"16\" y=\"-6\" width=\"16\" height=\"10\" fill=\"#111\"/><line x1=\"10\" y1=\"2\" x2=\"16\" y2=\"2\" stroke=\"#111\" stroke-width=\"2.5\"/><circle cx=\"24\" cy=\"7\" r=\"3.5\" fill=\"#111\"/><line x1=\"-29\" y1=\"-29\" x2=\"29\" y2=\"29\" stroke=\"#d0202e\" stroke-width=\"8\"/></svg>",
+  "r_nocart": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-50 -50 100 100\"><circle r=\"42\" fill=\"#fff\" stroke=\"#d0202e\" stroke-width=\"9\"/><polygon points=\"-18,-6 12,-6 8,8 -14,8\" fill=\"#111\"/><line x1=\"12\" y1=\"-6\" x2=\"26\" y2=\"-18\" stroke=\"#111\" stroke-width=\"4\"/><circle cx=\"-4\" cy=\"14\" r=\"6\" fill=\"#111\"/><line x1=\"-29\" y1=\"-29\" x2=\"29\" y2=\"29\" stroke=\"#d0202e\" stroke-width=\"8\"/></svg>",
+  "r_notractor": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-50 -50 100 100\"><circle r=\"42\" fill=\"#fff\" stroke=\"#d0202e\" stroke-width=\"9\"/><rect x=\"-20\" y=\"-6\" width=\"22\" height=\"12\" fill=\"#111\"/><rect x=\"-6\" y=\"-20\" width=\"12\" height=\"16\" fill=\"none\" stroke=\"#111\" stroke-width=\"3\"/><circle cx=\"-14\" cy=\"10\" r=\"10\" fill=\"#111\" stroke=\"#fff\" stroke-width=\"2\"/><circle cx=\"14\" cy=\"12\" r=\"7\" fill=\"#111\" stroke=\"#fff\" stroke-width=\"2\"/><rect x=\"2\" y=\"-2\" width=\"16\" height=\"8\" fill=\"#111\"/><line x1=\"-29\" y1=\"-29\" x2=\"29\" y2=\"29\" stroke=\"#d0202e\" stroke-width=\"8\"/></svg>",
+  "r_axle": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-50 -50 100 100\"><circle r=\"42\" fill=\"#fff\" stroke=\"#d0202e\" stroke-width=\"9\"/><rect x=\"-22\" y=\"4\" width=\"44\" height=\"4\" fill=\"#111\"/><circle cx=\"-22\" cy=\"6\" r=\"7\" fill=\"#111\"/><circle cx=\"22\" cy=\"6\" r=\"7\" fill=\"#111\"/><text x=\"0\" y=\"-12\" font-family=\"Archivo, Arial, Helvetica, sans-serif\" font-size=\"18\" font-weight=\"700\" fill=\"#111\" text-anchor=\"middle\" dominant-baseline=\"central\">8t</text></svg>",
+  "r_nopark_odd": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-50 -50 100 100\"><circle r=\"42\" fill=\"#0b5cad\" stroke=\"#d0202e\" stroke-width=\"9\"/><rect x=\"-4\" y=\"-20\" width=\"8\" height=\"40\" fill=\"#fff\"/><line x1=\"-29\" y1=\"-29\" x2=\"29\" y2=\"29\" stroke=\"#d0202e\" stroke-width=\"8\"/></svg>",
+  "r_nopark_even": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-50 -50 100 100\"><circle r=\"42\" fill=\"#0b5cad\" stroke=\"#d0202e\" stroke-width=\"9\"/><rect x=\"-12\" y=\"-20\" width=\"8\" height=\"40\" fill=\"#fff\"/><rect x=\"4\" y=\"-20\" width=\"8\" height=\"40\" fill=\"#fff\"/><line x1=\"-29\" y1=\"-29\" x2=\"29\" y2=\"29\" stroke=\"#d0202e\" stroke-width=\"8\"/></svg>"
  }
 }

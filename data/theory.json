@@ -4,6 +4,10 @@
  "rules": 12,
  "pass": 0.85,
  "common": [
+  "c_tunnel",
+  "c_wind",
+  "c_insurance_why",
+  "c_speed_control",
   "sg_triangle",
   "sg_redcircle",
   "sg_bluecircle",
@@ -111,13 +115,6 @@
   "t_"
  ],
  "signSkip": [
-  "r_speed80",
-  "r_height",
-  "r_width",
-  "r_weight",
-  "r_length",
-  "m_minspeed",
-  "w_height",
   "g_direction",
   "g_exit",
   "g_route",
@@ -3306,6 +3303,78 @@
     "Only on the expressway"
    ],
    "why": "Reverse only short distances, slowly, looking all round."
+  },
+  {
+   "id": "c_tunnel",
+   "cat": "lights",
+   "q": "You drive into a tunnel.",
+   "a": [
+    "Switch on dipped headlights and slow down",
+    "Switch on hazards and speed up",
+    "Keep lights off; the tunnel is lit",
+    "Use high beam"
+   ],
+   "why": "Lights on in tunnels so you see and are seen."
+  },
+  {
+   "id": "c_wind",
+   "cat": "hazard",
+   "q": "A strong crosswind blows across the road.",
+   "a": [
+    "Hold the wheel firmly and slow down, especially near trucks and bridges",
+    "Speed up to get through",
+    "Drive close to trucks for shelter",
+    "Let go of the wheel a little"
+   ],
+   "why": "Gusts can push the car sideways."
+  },
+  {
+   "id": "c_insurance_why",
+   "cat": "law",
+   "q": "What does car insurance do after a crash?",
+   "a": [
+    "Protects the money rights of those involved and helps settle the dispute",
+    "Nothing",
+    "It pays your fines",
+    "It renews your licence"
+   ],
+   "why": "Insurance covers the damage you cause to others (and more, if comprehensive)."
+  },
+  {
+   "id": "c_speed_control",
+   "cat": "speed",
+   "q": "What happens to your control of the car as speed rises?",
+   "a": [
+    "It gets less, and crashes get deadlier",
+    "It gets better",
+    "Nothing changes",
+    "Only the brakes get better"
+   ],
+   "why": "Speed is behind the deadliest crashes."
+  },
+  {
+   "id": "c_parts",
+   "cat": "safety",
+   "q": "Are original and cheap copy spare parts the same?",
+   "a": [
+    "No: copies may be weaker; brakes and tyres must be good quality",
+    "Yes, always",
+    "Copies are always better",
+    "Parts don't matter"
+   ],
+   "why": "Safety parts must be of proper quality."
+  },
+  {
+   "id": "c_tyre_date",
+   "cat": "safety",
+   "q": "Where do you find when a tyre was made?",
+   "a": [
+    "In the date code on the tyre's side (week and year)",
+    "On the rim",
+    "In the car's registration",
+    "Nowhere"
+   ],
+   "why": "Old tyres harden and crack even with good tread."
   }
  ]
 }

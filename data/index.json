@@ -4,7 +4,7 @@
  "files": {
   "cars.json": 8731,
   "rules.json": 7391,
-  "signs.json": 73656,
+  "signs.json": 82941,
   "map-jeddah.json": 19958,
   "map-real.json": 81853,
   "places-jeddah.json": 2664,
@@ -13,6 +13,6 @@
   "tuning.json": 1426,
   "missions.json": 25602,
   "arena.json": 6706,
-  "theory.json": 88384
+  "theory.json": 90316
  }
 }

@@ -10,10 +10,10 @@ window.THEORY = {
   /* chat #06: "Most asked" practice = 8 signs + 12 of these (topics the real Saudi computer test asks most, from
      prep sites' topic lists: sign shapes/colours, belts, roundabouts, lines, crossings, first aid, the kit, points…).
      Our own wording — the real bank is not public. */
-  common: ["sg_triangle", "sg_redcircle", "sg_bluecircle", "sg_octagon", "sg_invtriangle", "sg_green", "sg_orange", "c_belt_pregnant", "c_belt_where", "c_kit", "c_triangle_dist", "c_rail30", "c_rail_stop", "c_school_bus_stop", "c_centrifugal", "c_steer_fail", "c_brake_fail", "c_defensive", "c_crowd", "c_first_scene", "c_bleeding", "c_move_injured", "c_white_cane", "c_night_peds", "c_slow_signal", "c_dash_red", "c_medicine", "c_drunk", "c_points24", "c_phone_law", "c_ins_min", "c_private_weight", "c_exit_speed", "c_entry_speed", "c_speedfollow", "ring", "stopsign", "yield", "ped", "ambu", "keepright", "rightpass", "solid", "overtake_where", "limit", "gap", "school", "amber", "red", "signal30", "head", "high", "belt", "child", "phone", "tired", "wadi", "crash", "x_entry", "x_stop", "l_double", "l_dashed", "l_nopass", "l_overtaken", "s_wet", "s_conditions", "g_flash", "y_tyre", "y_breakdown", "y_mirror", "y_camel", "p_hydrant", "r_unmarked", "r_school_bus", "r2_police", "r2_order", "r2_ringenter", "s2_stopdist", "s2_fog", "g2_dip", "g2_headlights_when", "y2_abs", "y2_skid", "y2_drowsy", "y2_drift", "y2_aquaplane", "w_docs", "w_insurance", "w_injury", "w_hit_run", "k_stopline", "k_giveline", "k_zebra", "k_box", "h_ball", "h_road_works", "h_emergency_left"],
+  common: ["c_tunnel","c_wind","c_insurance_why","c_speed_control","sg_triangle", "sg_redcircle", "sg_bluecircle", "sg_octagon", "sg_invtriangle", "sg_green", "sg_orange", "c_belt_pregnant", "c_belt_where", "c_kit", "c_triangle_dist", "c_rail30", "c_rail_stop", "c_school_bus_stop", "c_centrifugal", "c_steer_fail", "c_brake_fail", "c_defensive", "c_crowd", "c_first_scene", "c_bleeding", "c_move_injured", "c_white_cane", "c_night_peds", "c_slow_signal", "c_dash_red", "c_medicine", "c_drunk", "c_points24", "c_phone_law", "c_ins_min", "c_private_weight", "c_exit_speed", "c_entry_speed", "c_speedfollow", "ring", "stopsign", "yield", "ped", "ambu", "keepright", "rightpass", "solid", "overtake_where", "limit", "gap", "school", "amber", "red", "signal30", "head", "high", "belt", "child", "phone", "tired", "wadi", "crash", "x_entry", "x_stop", "l_double", "l_dashed", "l_nopass", "l_overtaken", "s_wet", "s_conditions", "g_flash", "y_tyre", "y_breakdown", "y_mirror", "y_camel", "p_hydrant", "r_unmarked", "r_school_bus", "r2_police", "r2_order", "r2_ringenter", "s2_stopdist", "s2_fog", "g2_dip", "g2_headlights_when", "y2_abs", "y2_skid", "y2_drowsy", "y2_drift", "y2_aquaplane", "w_docs", "w_insurance", "w_injury", "w_hit_run", "k_stopline", "k_giveline", "k_zebra", "k_box", "h_ball", "h_road_works", "h_emergency_left"],
   // sign families that may be asked (key prefix) and keys never asked (need a number, or look like another)
   signFamilies: ["w_", "p_", "r_", "m_", "i_", "t_"],
-  signSkip: ["r_speed80", "r_height", "r_width", "r_weight", "r_length", "m_minspeed", "w_height", "g_direction", "g_exit", "g_route", "g_mecca", "t_chevron", "t_barrier"],
+  signSkip: ["g_direction", "g_exit", "g_route", "g_mecca", "t_chevron", "t_barrier"],
   cats: { right: "Right of way", lanes: "Lanes and overtaking", speed: "Speed and distance", lights: "Lights and signals",
           safety: "Safety", park: "Stopping and parking", xway: "Expressways", fines: "Fines",
           marks: "Road markings", hazard: "Hazards and situations", law: "Documents, crashes and the law" },
@@ -820,6 +820,24 @@ window.THEORY = {
       why: "U-turns only at allowed places, when the way is clear." },
     { id: "c_reverse", cat: "right", q: "How far may you reverse on a street?",
       a: ["Only a short way, slowly, when needed and safe", "As far as you like", "Never", "Only on the expressway"],
-      why: "Reverse only short distances, slowly, looking all round." }
+      why: "Reverse only short distances, slowly, looking all round." },
+    { id: "c_tunnel", cat: "lights", q: "You drive into a tunnel.",
+      a: ["Switch on dipped headlights and slow down", "Switch on hazards and speed up", "Keep lights off; the tunnel is lit", "Use high beam"],
+      why: "Lights on in tunnels so you see and are seen." },
+    { id: "c_wind", cat: "hazard", q: "A strong crosswind blows across the road.",
+      a: ["Hold the wheel firmly and slow down, especially near trucks and bridges", "Speed up to get through", "Drive close to trucks for shelter", "Let go of the wheel a little"],
+      why: "Gusts can push the car sideways." },
+    { id: "c_insurance_why", cat: "law", q: "What does car insurance do after a crash?",
+      a: ["Protects the money rights of those involved and helps settle the dispute", "Nothing", "It pays your fines", "It renews your licence"],
+      why: "Insurance covers the damage you cause to others (and more, if comprehensive)." },
+    { id: "c_speed_control", cat: "speed", q: "What happens to your control of the car as speed rises?",
+      a: ["It gets less, and crashes get deadlier", "It gets better", "Nothing changes", "Only the brakes get better"],
+      why: "Speed is behind the deadliest crashes." },
+    { id: "c_parts", cat: "safety", q: "Are original and cheap copy spare parts the same?",
+      a: ["No: copies may be weaker; brakes and tyres must be good quality", "Yes, always", "Copies are always better", "Parts don't matter"],
+      why: "Safety parts must be of proper quality." },
+    { id: "c_tyre_date", cat: "safety", q: "Where do you find when a tyre was made?",
+      a: ["In the date code on the tyre's side (week and year)", "On the rim", "In the car's registration", "Nowhere"],
+      why: "Old tyres harden and crack even with good tread." }
   ]
 };

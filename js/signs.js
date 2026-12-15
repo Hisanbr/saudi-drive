@@ -533,3 +533,38 @@ window.speedSvg=function(n,kind){kind=kind||'max';if(n>=999&&kind==='max')return
  let ring=kind==='min'?'<circle r="46" fill="#0b5cad"/>':kind==='end'?'<circle r="44" fill="#fff" stroke="#8a8a8a" stroke-width="2.5"/>':'<circle r="42" fill="#fff" stroke="#d0202e" stroke-width="9"/>';
  let lines=kind==='end'?[-6,-2,2,6].map(d=>`<line x1="${-30+d}" y1="${30+d}" x2="${30+d}" y2="${-30+d}" stroke="#111" stroke-width="2.2"/>`).join(''):'';
  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-50 -50 100 100">${ring}${nums}${lines}</svg>`;};
+// chat #06: signs the real Saudi computer test asks about that the guide did not have (drawn here, same style)
+(function(){
+ const W = (g) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-50 -50 100 100"><polygon points="0,-41 44,35 -44,35" fill="#fff" stroke="#d0202e" stroke-width="9" stroke-linejoin="round"/><g transform="translate(0,9) scale(0.78)">${g}</g></svg>`;
+ const R = (g, bar = true) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-50 -50 100 100"><circle r="42" fill="#fff" stroke="#d0202e" stroke-width="9"/>${g}${bar ? '<line x1="-29" y1="-29" x2="29" y2="29" stroke="#d0202e" stroke-width="8"/>' : ''}</svg>`;
+ const POST = (n) => { let b = ''; for (let i = 0; i < n; i++) b += `<polygon points="-14,${6 - i * 22 + (n - 1) * 11} 14,${-8 - i * 22 + (n - 1) * 11} 14,${0 - i * 22 + (n - 1) * 11} -14,${14 - i * 22 + (n - 1) * 11}" fill="#d0202e"/>`;
+   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-50 -50 100 100"><rect x="-17" y="-46" width="34" height="92" rx="3" fill="#fff" stroke="#111" stroke-width="2.5"/><g>${b}</g></svg>`; };
+ const add = {
+  w_rail: [W('<rect x="-24" y="-6" width="30" height="16" fill="#111"/><rect x="2" y="-18" width="14" height="28" fill="#111"/><rect x="-18" y="-16" width="6" height="10" fill="#111"/><rect x="-26" y="10" width="46" height="4" fill="#111"/><circle cx="-16" cy="18" r="5" fill="#111"/><circle cx="-2" cy="18" r="5" fill="#111"/><circle cx="12" cy="18" r="5" fill="#111"/><path d="M-15,-18 q-6,-6 0,-10 q6,-4 0,-9" fill="none" stroke="#111" stroke-width="3"/>'),
+    {en: "Railway crossing without gates", ar: "تقاطع سكة حديد بدون حواجز", tr: "taqaatu' sikkat hadeed bidoon hawaajiz"}],
+  w_rail_gate: [W('<rect x="-26" y="-14" width="52" height="7" fill="#111"/><rect x="-26" y="2" width="52" height="7" fill="#111"/><rect x="-22" y="-22" width="6" height="44" fill="#111"/><rect x="-3" y="-22" width="6" height="44" fill="#111"/><rect x="16" y="-22" width="6" height="44" fill="#111"/>'),
+    {en: "Railway crossing with gates", ar: "تقاطع سكة حديد بحواجز", tr: "taqaatu' sikkat hadeed bi-hawaajiz"}],
+  w_rail150: [POST(3), {en: "Railway crossing in 150 m (3 bars)", ar: "سكة حديد بعد 150 م", tr: "sikkat hadeed ba'd 150 m"}],
+  w_rail100: [POST(2), {en: "Railway crossing in 100 m (2 bars)", ar: "سكة حديد بعد 100 م", tr: "sikkat hadeed ba'd 100 m"}],
+  w_rail50: [POST(1), {en: "Railway crossing in 50 m (1 bar)", ar: "سكة حديد بعد 50 م", tr: "sikkat hadeed ba'd 50 m"}],
+  w_drawbridge: [W('<rect x="-28" y="12" width="20" height="6" fill="#111"/><polygon points="-6,12 18,-14 22,-10 -2,16" fill="#111"/><rect x="18" y="12" width="10" height="6" fill="#111"/><path d="M-28,24 q6,-5 12,0 t12,0 t12,0 t12,0 t8,0" fill="none" stroke="#111" stroke-width="3"/>'),
+    {en: "Opening (draw) bridge", ar: "جسر متحرك", tr: "jisr mutaharrik"}],
+  w_quay: [W('<rect x="-28" y="-6" width="26" height="6" fill="#111"/><g transform="translate(10,-4) rotate(35) scale(0.55)"><path d="M-24,4 L-24,-4 Q-23,-7 -18,-8 L-11,-8 L-6,-16 L10,-16 L16,-8 L22,-7 Q25,-6 25,-2 L25,4 Z" fill="#111"/><circle cx="-13" cy="5" r="5.5" fill="#111"/><circle cx="14" cy="5" r="5.5" fill="#111"/></g><path d="M-28,18 q6,-5 12,0 t12,0 t12,0 t12,0 t8,0" fill="none" stroke="#111" stroke-width="3.5"/><path d="M-28,26 q6,-5 12,0 t12,0 t12,0 t12,0 t8,0" fill="none" stroke="#111" stroke-width="3.5"/>'),
+    {en: "Road ends at water (quay or river bank)", ar: "نهاية الطريق عند رصيف أو ضفة", tr: "nihaayat at-tareeq 'inda raseef"}],
+  w_lowshoulder: [W('<polygon points="-28,6 8,6 8,14 28,14 28,24 -28,24" fill="#111"/><rect x="-28" y="-4" width="36" height="4" fill="#111"/>'),
+    {en: "Low (soft) shoulder", ar: "كتف طريق منخفض", tr: "katif tareeq munkhafid"}],
+  r_notrailer: [R('<g transform="translate(-6,2) scale(0.62)"><path d="M-24,4 L-24,-4 Q-23,-7 -18,-8 L-11,-8 L-6,-16 L10,-16 L16,-8 L22,-7 Q25,-6 25,-2 L25,4 Z" fill="#111"/><circle cx="-13" cy="5" r="5.5" fill="#111" stroke="#fff" stroke-width="2"/><circle cx="14" cy="5" r="5.5" fill="#111" stroke="#fff" stroke-width="2"/></g><rect x="16" y="-6" width="16" height="10" fill="#111"/><line x1="10" y1="2" x2="16" y2="2" stroke="#111" stroke-width="2.5"/><circle cx="24" cy="7" r="3.5" fill="#111"/>'),
+    {en: "No vehicles towing a trailer", ar: "ممنوع دخول المركبات المقطورة", tr: "mamnoo' dukhool al-markabaat al-maqtoora"}],
+  r_nocart: [R('<polygon points="-18,-6 12,-6 8,8 -14,8" fill="#111"/><line x1="12" y1="-6" x2="26" y2="-18" stroke="#111" stroke-width="4"/><circle cx="-4" cy="14" r="6" fill="#111"/>'),
+    {en: "No hand carts", ar: "ممنوع دخول عربات اليد", tr: "mamnoo' dukhool 'arabaat al-yad"}],
+  r_notractor: [R('<rect x="-20" y="-6" width="22" height="12" fill="#111"/><rect x="-6" y="-20" width="12" height="16" fill="none" stroke="#111" stroke-width="3"/><circle cx="-14" cy="10" r="10" fill="#111" stroke="#fff" stroke-width="2"/><circle cx="14" cy="12" r="7" fill="#111" stroke="#fff" stroke-width="2"/><rect x="2" y="-2" width="16" height="8" fill="#111"/>'),
+    {en: "No tractors", ar: "ممنوع دخول الجرارات", tr: "mamnoo' dukhool al-jarraraat"}],
+  r_axle: [R('<rect x="-22" y="4" width="44" height="4" fill="#111"/><circle cx="-22" cy="6" r="7" fill="#111"/><circle cx="22" cy="6" r="7" fill="#111"/><text x="0" y="-12" font-family="Archivo, Arial, Helvetica, sans-serif" font-size="18" font-weight="700" fill="#111" text-anchor="middle" dominant-baseline="central">8t</text>', false),
+    {en: "Maximum weight on one axle", ar: "الحد الأقصى للوزن على المحور", tr: "al-hadd al-aqsa lil-wazn 'ala al-mihwar"}],
+  r_nopark_odd: [`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-50 -50 100 100"><circle r="42" fill="#0b5cad" stroke="#d0202e" stroke-width="9"/><rect x="-4" y="-20" width="8" height="40" fill="#fff"/><line x1="-29" y1="-29" x2="29" y2="29" stroke="#d0202e" stroke-width="8"/></svg>`,
+    {en: "No parking on odd days of the month (I)", ar: "ممنوع الوقوف في الأيام الفردية", tr: "mamnoo' al-wuqoof fil-ayyaam al-fardiyya"}],
+  r_nopark_even: [`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-50 -50 100 100"><circle r="42" fill="#0b5cad" stroke="#d0202e" stroke-width="9"/><rect x="-12" y="-20" width="8" height="40" fill="#fff"/><rect x="4" y="-20" width="8" height="40" fill="#fff"/><line x1="-29" y1="-29" x2="29" y2="29" stroke="#d0202e" stroke-width="8"/></svg>`,
+    {en: "No parking on even days of the month (II)", ar: "ممنوع الوقوف في الأيام الزوجية", tr: "mamnoo' al-wuqoof fil-ayyaam az-zawjiyya"}],
+ };
+ for (const k in add) { window.SIGNS[k] = add[k][0]; window.SIGN_NAMES[k] = add[k][1]; }
+})();
