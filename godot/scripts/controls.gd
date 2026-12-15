@@ -71,7 +71,7 @@ func _pad_touch_check() -> void:
 	var d := pad_dev()
 	if d != _pad_seen:
 		_pad_seen = d; _touched_with_pad = false
-	var want := _touch_base and (d < 0 or _touched_with_pad)
+	var want := _touch_base and (d < 0 or _touched_with_pad or OS.has_feature("mobile"))   # a phone keeps its buttons
 	if want != show_touch:
 		show_touch = want
 		release_all()
@@ -356,11 +356,16 @@ const PAD_TAPS := {JOY_BUTTON_A: ["shift", "K"], JOY_BUTTON_Y: ["padGear", null]
 const PAD_HOLDS := {JOY_BUTTON_X: "horn", JOY_BUTTON_B: "flash"}
 
 static var test_dev := -1   # tests: a pad "connected" by hand (headless Godot has no joypads)
+## g21-c (owner: "even restricted my phone"): many phones list a built-in device (sensor, fingerprint key) as a
+## "joypad", so the touch buttons hid and the phone could not be driven. A pad now counts only after a real button
+## press or a stick / trigger pushed past half way (main._input sets active_dev).
+static var active_dev := -1
 static func pad_dev() -> int:
 	if test_dev >= 0:
 		return test_dev
-	var ids := Input.get_connected_joypads()
-	return int(ids[0]) if not ids.is_empty() else -1
+	if active_dev >= 0 and Input.get_connected_joypads().has(active_dev):
+		return active_dev
+	return -1
 
 static func dz(v: float, d: float) -> float:
 	if absf(v) <= d:
