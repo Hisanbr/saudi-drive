@@ -12,6 +12,11 @@
 > switch still covers the Story. Test in t_rules. Graphics: the planned pass stays AFTER the polish rounds (scope freeze, v1.0
 > only on the owner's word) — no date set.**
 > **CHAT SERIAL: last used #11. The next chat is #12 — put "Rukhsah #12" at the top of its first reply.**
+> **OWNER NOTES after g22-a (16 Dec, for #12):** (1) traffic movement looks laggy; (2) driver's-eye view is messed up —
+> very shaky, and the windscreen looks foggy (the darker g22-a glass tint seen from inside: the cabin glass needs its own
+> clear material); (3) the driver's eye must be VERY customizable: seat height, seat position (fore/aft, left/right),
+> everything. Owner asked if the laptop version auto-updates: NO (new version = download the new zip) — worth adding an
+> in-game "new version available" notice for Windows.
 > **(chat #11) g22-a "PRESTIGE" — done, one push (content patch over base 11 for phones; new Windows download).**
 > OWNER picked **round gauge, bottom right** for PC (setting `hudpc` "gauge", default; "centre" = speed bar bottom centre).
 > 1. **HUD (ui.gd "prestige HUD kit")**: `hud_panel()` = soft charcoal panel + shadow, no coloured frames; HUD font
