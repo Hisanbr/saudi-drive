@@ -474,6 +474,39 @@ func _ready() -> void:
 			await get_tree().process_frame
 		await _shot("q-4-desk")
 		get_tree().quit(); return
+	if args.has("scroll"):   # g21-d: lists scroll by finger; a press that ends a scroll does nothing
+		var res := []
+		main._on_action("menu-settings", null)
+		main.ui.show_tab("controls")
+		for i in 10:
+			await get_tree().process_frame
+		var sc: ScrollContainer = null
+		for n in _all(main.ui.pause, "ScrollContainer"):
+			if (n as ScrollContainer).is_visible_in_tree():
+				sc = n; break
+		var rows: Array = []
+		for b in _all(sc, "Button"):
+			if (b as Control).is_visible_in_tree():
+				rows.append(b)
+		var row: Button = rows[0]
+		res.append(["list has a finger dead zone (%d px)" % sc.scroll_deadzone, sc.scroll_deadzone >= 10])
+		res.append(["row buttons let a swipe through (mouse_filter PASS)", row.mouse_filter == Control.MOUSE_FILTER_PASS])
+		var n0: int = main.ui.root.get_child_count()
+		sc.scroll_started.emit()
+		row.pressed.emit()
+		for i in 3:
+			await get_tree().process_frame
+		res.append(["release after a scroll does not press the row", main.ui.root.get_child_count() == n0])
+		sc.scroll_ended.emit()
+		await get_tree().create_timer(0.3).timeout
+		row.pressed.emit()
+		for i in 3:
+			await get_tree().process_frame
+		res.append(["a plain tap still opens the row's choices", main.ui.root.get_child_count() > n0])
+		await _shot("scroll-choices")
+		for r in res:
+			print(("PASS  " if r[1] else "FAIL  ") + str(r[0]))
+		get_tree().quit(); return
 	if args.has("c07"):
 		# chat #07: settings, the exam, situation pictures, a practice answer
 		main._on_action("menu-settings", null)

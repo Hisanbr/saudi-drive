@@ -1871,7 +1871,7 @@ func t_g10() -> void:
 	ok((ui.status.get_theme_stylebox("panel") is StyleBoxTexture) and (ui.gps.get_theme_stylebox("panel") is StyleBoxTexture), "status + GPS panels: solid skin (not see-through glass)")
 	ui.dash_span = Vector2(240, 600)
 	ui.set_cockpit(false, {"kmh": 40.0, "rpm": 2000.0, "red": 6500.0, "sel": "D", "ind": 0, "blink": false, "beam": 0, "belt": true, "haz": false, "park": false, "lim": 50})
-	ok(ui.strip_bar.visible and ui.notch.visible and ui.notch.position.y < ui.strip_bar.position.y, "bottom strip with a raised notch for the speedometer")
+	ok(not ui.strip_bar.visible and not ui.notch.visible and ui.dash.visible, "g21-d: no bottom bar / notch, the speed cluster floats on its own")
 	# (5) mirrors: a hidden mirror leaves only an arrow at its spot, tap target stays
 	ui.place_mirrors(true, true, {"rear": true})
 	ok(not ui.mirror_rect.visible and ui.side_l.visible and ui.mirror_arrows.rear.visible and ui.mirror_spots.has("rear"), "tap-hidden rear mirror: picture gone, arrow at its spot")

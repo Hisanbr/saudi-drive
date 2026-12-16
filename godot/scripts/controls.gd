@@ -655,9 +655,10 @@ func _btn_base(r: Rect2, fill: Color, a: float) -> void:
 	else:
 		_panel(r, fill, Color(1, 1, 1, 0.32 * a), minf(r.size.x, r.size.y) * 0.3)
 
-## g10: the signal / hazard keys: solid metal keys matching the pedals; lit = coloured edge + arrow / triangle
+## g10: the signal / hazard keys; g21-d: the same dark key as every other button (the grey metal keys sat on the old
+## bottom bar, which is gone); lit = coloured edge + arrow / triangle
 func _metal_key(r: Rect2, lit_col: Color, lit: bool, a: float) -> void:
-	var sb: StyleBox = UI.skin_box("key", minf(14.0, minf(r.size.x, r.size.y) * 0.3))
+	var sb: StyleBox = UI.skin_box("btn", minf(16.0, minf(r.size.x, r.size.y) * 0.34))
 	if sb is StyleBoxTexture:
 		(sb as StyleBoxTexture).modulate_color = Color(1, 1, 1, maxf(a, 0.9 if lit else 0.0))
 		cv.draw_style_box(sb, r)
@@ -678,7 +679,7 @@ func _draw_button(r: Rect2, id: String, on: bool, a: float) -> void:
 			var mine: bool = (lamps.ind == -1 and id == "bL") or (lamps.ind == 1 and id == "bR") or lamps.haz
 			var lit: bool = mine and lamps.blink
 			_metal_key(r, Color(0.3, 1.0, 0.45), lit, a)
-			var ac := Color(0.25, 0.95, 0.4, 1.0) if lit else Color(0.13, 0.14, 0.16, a)
+			var ac := Color(0.25, 0.95, 0.4, 1.0) if lit else Color(1, 1, 1, a)
 			_arrow(r.get_center(), -1.0 if id == "bL" else 1.0, r.size.y * 0.26, ac)
 		"left", "right":
 			_btn_base(r, fill, a)
@@ -687,7 +688,7 @@ func _draw_button(r: Rect2, id: String, on: bool, a: float) -> void:
 			var hl: bool = lamps.haz and lamps.blink
 			_metal_key(r, Color(1.0, 0.3, 0.25), hl, a)
 			var c2 := r.get_center(); var s2 := r.size.y * 0.28
-			var rc := Color(1.0, 0.22, 0.16, 1.0) if hl else Color(0.72, 0.12, 0.1, a)
+			var rc := Color(1.0, 0.22, 0.16, 1.0) if hl else Color(1.0, 0.4, 0.35, a)
 			cv.draw_polyline(PackedVector2Array([c2 + Vector2(0, -s2), c2 + Vector2(s2 * 1.1, s2 * 0.8), c2 + Vector2(-s2 * 1.1, s2 * 0.8), c2 + Vector2(0, -s2)]), rc, maxf(2.0, s2 * 0.18), true)
 			var s3 := s2 * 0.45
 			cv.draw_polyline(PackedVector2Array([c2 + Vector2(0, -s3 * 0.6), c2 + Vector2(s3 * 1.1, s3 * 1.3), c2 + Vector2(-s3 * 1.1, s3 * 1.3), c2 + Vector2(0, -s3 * 0.6)]), rc, maxf(1.5, s2 * 0.12), true)

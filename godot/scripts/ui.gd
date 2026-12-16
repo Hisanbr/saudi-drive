@@ -56,6 +56,7 @@ var car_name := ""
 
 func _ready() -> void:
 	layer = 5
+	get_tree().node_added.connect(_touch_scroll_node)   # g21-d: lists scroll by finger, buttons in them do not steal it
 	_theme()
 	root.theme = theme_
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -202,6 +203,67 @@ func _panel_style(alpha := 0.72) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.0, 0.0, 0.0, alpha); sb.set_corner_radius_all(12); sb.set_content_margin_all(8)   # jet
 	return sb
 
+# ---------------------------------------------------------------- g21-d touch scrolling (owner: "the menu does not
+## scroll fine, the items catch my touch"). Every list in a ScrollContainer, everywhere in the game:
+##  • its buttons let the drag through to the list (mouse_filter PASS), so a swipe that starts ON a button scrolls;
+##  • the list only starts scrolling after the finger moves SCROLL_DZ (a tap with a little wobble is still a tap);
+##  • once the list has scrolled, letting go does NOT press the button under the finger (the press is swallowed until
+##    SCROLL_GRACE ms after the scroll ends). Sliders and text boxes keep their own touch.
+const SCROLL_DZ := 14.0
+const SCROLL_GRACE := 180
+static func _scroll_of(n: Node) -> ScrollContainer:
+	var p := n.get_parent()
+	while p:
+		if p is ScrollContainer:
+			return p
+		if p is Window or p is CanvasLayer:
+			return null
+		p = p.get_parent()
+	return null
+
+static func scroll_busy(sc: ScrollContainer) -> bool:
+	if sc == null or not is_instance_valid(sc):
+		return false
+	return bool(sc.get_meta("scrolling", false)) or Time.get_ticks_msec() - int(sc.get_meta("scroll_end", -100000)) < SCROLL_GRACE
+
+func _touch_scroll_node(n: Node) -> void:
+	if n is ScrollContainer:
+		var sc: ScrollContainer = n
+		if sc.has_meta("touch_ok"):
+			return
+		sc.set_meta("touch_ok", true)
+		var dpi_k := clampf(get_viewport().get_visible_rect().size.y / 390.0, 0.8, 3.0) if get_viewport() else 1.0
+		sc.scroll_deadzone = int(SCROLL_DZ * dpi_k)
+		sc.scroll_started.connect(func():
+			sc.set_meta("scrolling", true)
+			_guard_buttons(sc))
+		sc.scroll_ended.connect(func():
+			sc.set_meta("scrolling", false); sc.set_meta("scroll_end", Time.get_ticks_msec()))
+	elif n is BaseButton:
+		var b: BaseButton = n
+		b.ready.connect(func():   # after it is in the tree (its list is known); presses are guarded at the first scroll
+			if _scroll_of(b) != null and b.mouse_filter == Control.MOUSE_FILTER_STOP:
+				b.mouse_filter = Control.MOUSE_FILTER_PASS, CONNECT_ONE_SHOT)
+
+## put a guard in front of every "pressed" handler of the list's buttons (once per button): a press that ends a scroll
+## does nothing
+static func _guard_buttons(sc: ScrollContainer) -> void:
+	var stack: Array = [sc]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		for c in n.get_children():
+			stack.append(c)
+			if c is BaseButton and not c.has_meta("scroll_guard"):
+				c.set_meta("scroll_guard", true)
+				for con in c.get_signal_connection_list("pressed"):
+					var cb: Callable = con.callable
+					if not cb.is_valid():
+						continue
+					c.disconnect("pressed", cb)
+					c.pressed.connect(func():
+						if not UI.scroll_busy(sc):
+							cb.call())
+
 # ---------------------------------------------------------------- HUD (v0.70 redesign)
 ## One style everywhere: dark glass panels, 12 px corners, 8 px grid, one font. Layout (cockpit and chase share it):
 ##   top-left  = one small block: [speed (chase only)] [limit sign] [fines total + mistakes]
@@ -291,6 +353,12 @@ func place_strip() -> void:
 	var hs := roundf(50.0 * strip_k)
 	strip_bar.position = Vector2(0, H - hs); strip_bar.size = Vector2(W, hs)
 	notch.visible = false
+	# g21-d (owner: "the bottom panel looks ugly"): no full-width bar and no notch any more — the road stays in view to
+	# the bottom edge; the speed cluster and the keys float on their own (common practice in mobile driving games:
+	# a minimal HUD that never covers the play area)
+	strip_bar.visible = false
+	if true:
+		return
 	if dash.visible and dash.position.y + dash.size.y >= H - 12.0:
 		var r := Rect2(dash.position, dash.size)
 		var c := r.get_center()
@@ -951,38 +1019,85 @@ func _dash_round(w: float, h: float) -> void:
 ## g5-b (owner note 3): Gran Turismo style — one big speed number on a small dark disc, a thin rev ring round it, the
 ## gear letter under the number. Turns red over the limit. Warning lamps on the wings only while on. Drawn in every view.
 func _dash_gt(w: float, h: float) -> void:
+	# g21-d: a floating instrument cluster — one dark capsule with a thin edge: gear chip | big speed + km/h | limit,
+	# a thin rev bar along its bottom, signal arrows outside both ends (blink green), warning lamps in a row above it.
 	var d := dash_data
 	var f := ThemeDB.fallback_font
-	var R := h * 0.46
-	var c := Vector2(w / 2.0, h * 0.5)
-	var gt := hud_tex("gauge")   # g10: a solid disc with a steel bezel (was a see-through black disc)
-	if gt:
-		dash.draw_texture_rect(gt, Rect2(c - Vector2(R, R) * 1.06, Vector2(R, R) * 2.12), false)
-	else:
-		dash.draw_circle(c, R, Color(0.05, 0.06, 0.08))
-	var a0 := deg_to_rad(135.0)
-	var span := deg_to_rad(270.0)
-	var red := clampf(float(d.red) / 8000.0, 0.0, 1.0)
-	var rr := R - 4.0
-	dash.draw_arc(c, rr, a0, a0 + span, 40, Color(1, 1, 1, 0.12), 3.0, true)
-	dash.draw_arc(c, rr, a0 + span * red, a0 + span, 10, Color(0.9, 0.15, 0.1, 0.5), 3.0, true)
-	var fr := clampf(float(d.rpm) / 8000.0, 0.0, 1.0)
-	if fr > 0.002:
-		dash.draw_arc(c, rr, a0, a0 + span * fr, maxi(4, int(40 * fr)), Color(1.0, 0.3, 0.15) if fr >= red else CYAN, 3.5, true)
+	var ph := h * 0.66                      # capsule height
+	var pw := minf(w * 0.8, ph * 3.4)       # capsule width
+	var cap := Rect2(Vector2((w - pw) / 2.0, h - ph - 2.0), Vector2(pw, ph))
+	var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.03, 0.04, 0.05, 0.92)
+	sb.set_corner_radius_all(int(ph / 2.0)); sb.border_color = Color(CYAN, 0.55); sb.set_border_width_all(maxi(1, int(ph * 0.03)))
+	sb.anti_aliasing = true
+	dash.draw_style_box(sb, cap)
 	var kmh := roundi(float(d.kmh))
 	var lim := int(d.get("lim", 0))
 	var over := lim > 0 and lim < 999 and kmh > lim
+	# speed: big digits, centre
 	var label := str(kmh)
-	var fs := int(R * (0.78 if label.length() < 3 else 0.62))
+	var fs := int(ph * 0.62)
 	var tw := f.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	dash.draw_string(f, Vector2(c.x - tw / 2.0, c.y + fs * 0.22), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1.0, 0.32, 0.28) if over else Color.WHITE)
-	var ufs := int(R * 0.17); var uw := f.get_string_size("km/h", HORIZONTAL_ALIGNMENT_LEFT, -1, ufs).x
-	dash.draw_string(f, Vector2(c.x - uw / 2.0, c.y + R * 0.45), "km/h", HORIZONTAL_ALIGNMENT_LEFT, -1, ufs, Color(1, 1, 1, 0.5))
+	var cy := cap.position.y + ph * 0.5
+	var sx := cap.get_center().x - tw / 2.0
+	dash.draw_string(f, Vector2(sx, cy + fs * 0.3), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1.0, 0.32, 0.28) if over else Color.WHITE)
+	var ufs := int(ph * 0.17)
+	dash.draw_string(f, Vector2(sx + tw + ph * 0.06, cy + fs * 0.3), "km/h", HORIZONTAL_ALIGNMENT_LEFT, -1, ufs, Color(1, 1, 1, 0.55))
+	# gear chip, left inside the capsule
 	var g := str(d.sel)
-	var gfs := int(R * (0.2 if g == "OFF" else 0.26))
+	var gs := ph * 0.5
+	var gr := Rect2(Vector2(cap.position.x + ph * 0.28, cy - gs / 2.0), Vector2(gs * (1.5 if g == "OFF" else 1.0), gs))
+	var gc := _gear_col(g)
+	var gsb := StyleBoxFlat.new(); gsb.bg_color = Color(gc, 0.16); gsb.border_color = Color(gc, 0.9); gsb.set_border_width_all(maxi(1, int(ph * 0.03)))
+	gsb.set_corner_radius_all(int(gs * 0.3)); gsb.anti_aliasing = true
+	dash.draw_style_box(gsb, gr)
+	var gfs := int(gs * (0.42 if g == "OFF" else 0.7))
 	var gw := f.get_string_size(g, HORIZONTAL_ALIGNMENT_LEFT, -1, gfs).x
-	dash.draw_string(f, Vector2(c.x - gw / 2.0, c.y - R * 0.5), g, HORIZONTAL_ALIGNMENT_LEFT, -1, gfs, _gear_col(g))
-	_dash_lamps(c, R, h)
+	dash.draw_string(f, Vector2(gr.get_center().x - gw / 2.0, gr.get_center().y + gfs * 0.36), g, HORIZONTAL_ALIGNMENT_LEFT, -1, gfs, gc)
+	# speed limit, right inside the capsule: a small red ring with the number
+	if lim > 0 and lim < 999:
+		var lr := ph * 0.27
+		var lc := Vector2(cap.end.x - ph * 0.28 - lr, cy)
+		dash.draw_circle(lc, lr, Color.WHITE)
+		dash.draw_arc(lc, lr - ph * 0.035, 0, TAU, 32, Color(0.85, 0.1, 0.1), ph * 0.07, true)
+		var ls := str(lim); var lfs := int(lr * (0.95 if ls.length() < 3 else 0.75))
+		var lw := f.get_string_size(ls, HORIZONTAL_ALIGNMENT_LEFT, -1, lfs).x
+		dash.draw_string(f, Vector2(lc.x - lw / 2.0, lc.y + lfs * 0.36), ls, HORIZONTAL_ALIGNMENT_LEFT, -1, lfs, Color(0.05, 0.05, 0.05))
+	# rev bar: a thin line along the inside bottom of the capsule
+	var red := clampf(float(d.red) / 8000.0, 0.0, 1.0)
+	var fr := clampf(float(d.rpm) / 8000.0, 0.0, 1.0)
+	var bx0 := cap.position.x + ph * 0.45; var bx1 := cap.end.x - ph * 0.45
+	var by := cap.end.y - ph * 0.1
+	dash.draw_line(Vector2(bx0, by), Vector2(bx1, by), Color(1, 1, 1, 0.1), maxf(2.0, ph * 0.05), true)
+	if fr > 0.002:
+		dash.draw_line(Vector2(bx0, by), Vector2(lerpf(bx0, bx1, fr), by), Color(1.0, 0.3, 0.15) if fr >= red else CYAN, maxf(2.0, ph * 0.05), true)
+	# signal arrows outside both ends
+	var bl: bool = d.blink
+	var s := ph * 0.2
+	for side in [-1, 1]:
+		var on: bool = (int(d.ind) == side or d.haz) and bl
+		var p := Vector2(cap.get_center().x + side * (pw / 2.0 + s * 1.6), cy)
+		var col := Color(0.2, 1.0, 0.35) if on else Color(1, 1, 1, 0.12)
+		var tip := p + Vector2(side * s * 1.2, 0)
+		dash.draw_colored_polygon(PackedVector2Array([tip, p + Vector2(0, -s), p + Vector2(0, -s * 0.4), p + Vector2(-side * s, -s * 0.4), p + Vector2(-side * s, s * 0.4), p + Vector2(0, s * 0.4), p + Vector2(0, s)]), col)
+	# warning lamps (only while on) in one row above the capsule
+	var lamps: Array = []
+	if not d.belt:
+		lamps.append("belt")
+	if int(d.beam) == 2:
+		lamps.append("high")
+	elif int(d.beam) == 1:
+		lamps.append("low")
+	if d.haz and bl:
+		lamps.append("haz")
+	if d.park:
+		lamps.append("P")
+	var ls2 := ph * 0.16
+	var step := ls2 * 3.0
+	var x0 := cap.get_center().x - (lamps.size() - 1) * step / 2.0
+	for i in lamps.size():
+		var lp := Vector2(x0 + i * step, cap.position.y - ls2 * 1.5)
+		dash.draw_circle(lp, ls2 * 1.35, Color(0.03, 0.04, 0.05, 0.8))
+		_lamp(lamps[i], lp, ls2)
 
 ## Twin gauges: speedo left, rev counter right (x1000 rpm, red zone), gear letter between them
 func _dash_twin(w: float, h: float) -> void:

@@ -2,6 +2,7 @@
 
 > ## ROAD TO v1.0 (owner approved 4 Dec 2026, **standing approval** for all steps: push to main, Android builds, doc updates, OSM file + Drive sounds when needed)
 > New chat: say **"Continue Rukhsa"** → read this box and AI_HANDOVER.md, then **do NOT start working**: give the owner a short status + the plan for the next step and **wait** — the owner discusses first and then says when to start (owner rule, 4 Dec 2026).
+> **(chat #09, g21-d) HUD: the full-width bottom bar + notch are gone (`place_strip` hides them); the default "gt" speed readout is a floating capsule (gear chip, big speed + km/h, limit sign, rev line, signal arrows outside, warning lamps above); signal / hazard keys use the dark key skin. LISTS: `UI._touch_scroll_node` (tree node_added) gives every ScrollContainer a finger dead zone and PASS on its buttons; at scroll start each button's pressed handlers are wrapped so a release that ends a scroll does nothing (`UI.scroll_busy`). Check: godot-play.sh ... scroll (4 PASS).**
 > **(chat #09, g21-c) A pad counts only after real use (`Controls.active_dev`, set in main._input): phones list built-in devices as joypads and g21-a/b hid their touch buttons. Phones never hide touch buttons.**
 > **(chat #09, g21-b) OWNER: the browser game is OPEN FOR ALL: `gate_on()` returns false on web (no invitation / Phone ID). Cloud requests set `accept_gzip = false` on web (double unzip broke every request).**
 > **CHAT SERIAL: last used #09. The next chat is #10 — put "Rukhsah #10" at the top of its first reply.**
