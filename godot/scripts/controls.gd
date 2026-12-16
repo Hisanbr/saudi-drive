@@ -60,7 +60,11 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	font = ThemeDB.fallback_font
-	show_touch = DisplayServer.is_touchscreen_available() or OS.has_feature("mobile") or OS.get_cmdline_user_args().has("touch")
+	# g22-b (owner: "Windows download, no touch screen, starts with a phone layout"): on Windows Godot reports a touch
+	# screen whenever mouse clicks are turned into touches (pointing/emulate_touch_from_mouse), so a desktop starts with
+	# NO on-screen buttons; a real finger on a real touch screen (not the mouse, device -1) brings them back.
+	var real_touch := DisplayServer.is_touchscreen_available() and (OS.has_feature("mobile") or OS.has_feature("web"))
+	show_touch = real_touch or OS.has_feature("mobile") or OS.get_cmdline_user_args().has("touch")
 	_touch_base = show_touch
 
 ## chat #09: with a controller connected the on-screen buttons hide (they come back the moment the screen is touched)
@@ -178,7 +182,10 @@ func refresh_held() -> void:
 # ---------------------------------------------------------------- touch
 func _gui_input(ev: InputEvent) -> void:
 	if ev is InputEventScreenTouch:
-		if ev.pressed and not _touched_with_pad and _pad_seen >= 0:
+		var finger: bool = ev.device != -1   # -1 = a mouse click turned into a touch
+		if ev.pressed and finger and not _touch_base and not OS.has_feature("mobile"):
+			_touch_base = true; _pad_touch_check()   # g22-b: a real touch screen on a laptop
+		if ev.pressed and finger and not _touched_with_pad and _pad_seen >= 0:
 			_touched_with_pad = true; _pad_touch_check()
 		if ev.pressed:
 			_down(ev.index, ev.position)
