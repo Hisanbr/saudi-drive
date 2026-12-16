@@ -44,7 +44,12 @@
 >    shadows 2 cascades + lower bias, sky fill ×1.12, buildings lit per pixel (`world.set_pc_light`). Compatibility
 >    renderer: no SSAO / contact shadows possible.
 > Tests: `t_g24` (physics + map), play `g24` (24 PASS laptop, phone reverse), pad play test updated (△ steps).
-> **NEXT = chat #14: the owner's notes after g24-a (wait for his GO).** Owner notes after g23-b:
+> **NEXT = chat #14: the owner's notes after g24-a (wait for his GO).**
+> **OWNER (#13, end): the REAL Jeddah–Makkah road (exits, ramps, elevated expressway, U-turn under the bridge, real
+> driver behaviour) goes to MINHAJUR RIHLAH (first intercity highway there), NOT Rukhsah.** In Rukhsah: next polish
+> round renames the in-game road to a generic "Expressway (practice)" so it no longer claims to be the real one.
+> Owner also: the game is still laggy and loads slowly on phone AND laptop -> a big optimization step (g25 "Speed")
+> is wanted; asked whether more graphics updates come. Plan given in #13, waits for his GO. Owner notes after g23-b:
 > steering on PC / controller is hard -> flexible but simple; how is P done on a pad? -> clear; use all buttons, keep the
 > current map (only add, never scramble); ONE button shows / hides all controller tips; seat belt set up; controller must
 > work in every menu ("pick up the controller and never touch the keyboard till the session ends"); indicators + hazard
