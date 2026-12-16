@@ -7,6 +7,8 @@ extends Node
 signal ready_to_apply(build: String)
 signal info(text: String)
 signal new_app(url: String, build: String)
+signal new_win(url: String, build: String)   # chat #12
+const WIN_ZIP := "https://github.com/Hisanbr/minhajur-rukhsah-releases/releases/download/app/MinhajurRukhsah-Windows.zip"
 
 const URL := "https://github.com/Hisanbr/minhajur-rukhsah-releases/releases/download/content/manifest.json"
 const DIR := "user://update/"
@@ -19,12 +21,9 @@ func check(manual := false) -> void:
 		if manual:
 			info.emit("The browser version updates itself: reload the page when a new version is out.")
 		return
-	if OS.has_feature("windows"):   # chat #11: the Windows game is one file — a new version is a new download
-		if manual:
-			info.emit("On Windows, download the new MinhajurRukhsah.exe when a new version is out.")
-		return
-	var v := G.version()
-	if v.is_empty():
+	var win := OS.has_feature("windows")   # chat #11: the Windows game is one file — a new version is a new download
+	var v := {} if win else G.version()
+	if v.is_empty() and not win:
 		if manual:
 			info.emit("Updates come to the installed phone app only.")
 		return
@@ -46,6 +45,14 @@ func check(manual := false) -> void:
 
 func _got(m: Dictionary, manual: bool, v: Dictionary) -> void:
 	var have := G.build(app_build)
+	# chat #12 (owner: "does the laptop version update itself?"): Windows only tells — every release ships a new zip
+	if OS.has_feature("windows"):
+		var nb := str(m.get("build", ""))
+		if nb != "" and nb != have and nb != app_build:
+			new_win.emit(WIN_ZIP, nb)
+		elif manual:
+			info.emit("You have the latest version (%s)." % have)
+		return
 	if int(m.get("base", -1)) != int(v.get("base", -2)):
 		new_app.emit(str(m.get("apk", "")), str(m.get("build", "")))
 		return

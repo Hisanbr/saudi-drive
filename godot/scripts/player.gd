@@ -278,6 +278,7 @@ func _style(mat, re_p: RegEx, re_g: RegEx, re_l: RegEx, color: Color) -> Materia
 		var g: BaseMaterial3D = mat.duplicate()
 		g.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		g.albedo_color = Color(0.08, 0.1, 0.11, 0.5); g.metallic = 0.25; g.roughness = 0.04   # chat #11: Saudi-style tint
+		glass_mats.append(g)
 		return g
 	if re_l.search(nm) != null and mat is BaseMaterial3D:
 		var l: BaseMaterial3D = mat.duplicate()
@@ -603,6 +604,21 @@ func update_visual(sim: CarSim, dt: float, beam: int, ind_on_l: bool, ind_on_r: 
 	var roll := clampf(sim.feel_lat * float(G.tune("view.leanRoll", 0.0045)) * float(C.get("roll", 1.0)), -lm, lm)
 	var pitch := clampf(sim.feel_lon * float(G.tune("view.leanPitch", 0.003)) * float(C.get("roll", 1.0)), -lm * 0.7, lm * 0.7)
 	body.rotation = Vector3(-pitch, 0, -roll) if lean else Vector3.ZERO
+
+## chat #12: from the driver's seat the glass is clear (a faint tint, no sky reflection); outside it stays dark
+var glass_mats: Array = []
+var _inside := false
+func set_inside(on: bool) -> void:
+	if cabin:
+		cabin.set_inside(on)
+	if on == _inside:
+		return
+	_inside = on
+	for g in glass_mats:
+		(g as BaseMaterial3D).albedo_color = Color(0.5, 0.55, 0.55, 0.06) if on else Color(0.08, 0.1, 0.11, 0.5)
+		(g as BaseMaterial3D).metallic = 0.0 if on else 0.25
+		(g as BaseMaterial3D).roughness = 0.6 if on else 0.04
+		(g as BaseMaterial3D).specular_mode = BaseMaterial3D.SPECULAR_DISABLED if on else BaseMaterial3D.SPECULAR_SCHLICK_GGX
 
 func set_color(c: Color) -> void:
 	if cabin:

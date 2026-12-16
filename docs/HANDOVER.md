@@ -11,7 +11,32 @@
 > the owner's 6 Dec Free Roam rule ("no fines / mistake cards, crashes still stop") that M4 never wired. The admin "Fines off"
 > switch still covers the Story. Test in t_rules. Graphics: the planned pass stays AFTER the polish rounds (scope freeze, v1.0
 > only on the owner's word) — no date set.**
-> **CHAT SERIAL: last used #11. The next chat is #12 — put "Rukhsah #12" at the top of its first reply.**
+> **CHAT SERIAL: last used #12. The next chat is #13 — put "Rukhsah #13" at the top of its first reply.**
+> **(chat #12) g23-a "Driver's seat" (content patch over base 11; new Windows zip). Owner notes after g22-a + his #12 asks:**
+> 1. TRAFFIC LAG: `traffic_view.gd` steers each car's body like a real car — the rear axle is dragged behind the centre
+>    (tractrix, wheelbase 0.62 x len), heading = rear -> centre (clamped ±0.7 rad from the logic heading; a jump snaps).
+>    The old eased heading lagged the path (cars slid sideways). Probe `tests/tlag.tscn`: yaw kinks 4.86 % -> 0.47 %.
+> 2. DRIVER'S EYE SHAKE: body lean only in the chase view (`car.lean = mode == "chase"`: the cabin swung round the eye),
+>    road buzz inside 0.0006, camera roll inside x0.25, crash shake inside x0.15. Probe `tests/eyelag.tscn`: wobble
+>    0.044 -> 0.018 °/frame, up-down 3.3 -> 0.5 mm/frame, cabin lean 0.029 -> 0.001.
+> 3. FOGGY WINDSCREEN: `PlayerCar.set_inside(on)` — from the driver's seat the model's glass mats (`glass_mats`) are
+>    nearly clear (alpha 0.06, no specular); outside they stay the chat #11 dark tint. Donor cabins follow.
+> 4. DRIVER'S SEAT (owner: "VERY customizable"): Settings > View > "Adjust driver's seat (live)" (not from the menu, not
+>    while walking) -> state "seat": driver's-eye view + `ui.seat_open` panel at the right (grid: height, back/forward,
+>    left/right, look down/up, field of view; Reset / Done; pad: D-pad + ✕, ○ / Options = Done). Saved per car in
+>    `G.SET.seats[car_id]` {h, f, x (m), tilt (°), fov (°)}; `main.seat_off()` (SEAT_DEF/STEP/MIN/MAX). The cockpit
+>    view uses the same offsets (fov relative to 92).
+> 5. MERGED `fix/windows-start-layout` (4a2133b, reviewed: mouse-emulated touch, device -1, no longer counts as a touch
+>    screen on Windows; a real finger brings the touch buttons back).
+> 6. LAPTOP PAUSE BUTTON: `ui.pause_btn` (❚❚, 40 px, top-right, PC layout only; the cockpit turn card moves left of it)
+>    -> action "pause-btn".
+> 7. SETTINGS > CONTROLLER tab ("pad"): Steering sensitivity `padSens` (0.6–1.4; < 1 = power curve, finer near the
+>    middle; > 1 = multiplier) and Stick dead zone `padDz` (5–28 %, default 14) -> `Controls.pad_sens() / pad_dz()`;
+>    connection line; button map built from `Controls.PAD_TAPS / PAD_HOLDS` (+ `UI.PAD_NAMES / PAD_DOES`).
+>    `UI.OPT_DEF` = defaults for options with no saved value.
+> 8. WINDOWS "NEW VERSION": the updater reads the same manifest on Windows; a newer `build` -> `new_win` -> asked in the
+>    menu / pause only: "Download" opens the zip link (`Updater.WIN_ZIP`). No self-update.
+> Tests: CI list 732/732; play check `godot-play.sh day x 1280x720 g23 nobench` (9 PASS) + phone `touch 844x390 hud`.
 > **OWNER NOTES after g22-a (16 Dec, for #12):** (1) traffic movement looks laggy; (2) driver's-eye view is messed up —
 > very shaky, and the windscreen looks foggy (the darker g22-a glass tint seen from inside: the cabin glass needs its own
 > clear material); (3) the driver's eye must be VERY customizable: seat height, seat position (fore/aft, left/right),

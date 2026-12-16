@@ -1117,6 +1117,51 @@ func _ready() -> void:
 	for i in 10:
 		await get_tree().process_frame
 	await _shot("drive-chase2")
+	if args.has("g23"):   # chat #12: laptop pause button, Controller settings, Driver's seat panel, clear glass
+		var res := []
+		Controls.test_dev = 0
+		main._start()
+		var sim: CarSim = main.drive.sim
+		sim.ready_to_drive()
+		for i in 40:
+			sim.v = 12.0; await get_tree().process_frame
+		res.append(["PC: pause button shown top-right", main.ui.pause_btn.visible and main.ui.pause_btn.position.x > main.ui.root.size.x - 80])
+		await _shot("g23-0-pause-btn")
+		main.ui.pause_btn.pressed.emit()
+		await get_tree().process_frame
+		res.append(["pause button pauses", main.state == "pause"])
+		main.ui.show_tab("pad")
+		for i in 8:
+			await get_tree().process_frame
+		res.append(["Controller tab lists the buttons", main.ui.tab_box.get_child_count() >= 5])
+		await _shot("g23-1-controller")
+		main.ui.show_tab("view")
+		for i in 4:
+			await get_tree().process_frame
+		main._on_action("seat", null)
+		for i in 10:
+			await get_tree().process_frame
+		res.append(["seat panel open over the driver's eye", main.state == "seat" and main.ui.seat_bar.visible and G.SET.cam == "driver"])
+		res.append(["glass clear from inside", main.car._inside])
+		var y0: float = main.cam.global_position.y
+		for i in 5:
+			main._on_action("seat-nudge", ["h", 1])
+		main._on_action("seat-nudge", ["fov", 1]); main._on_action("seat-nudge", ["tilt", -1])
+		for i in 6:
+			await get_tree().process_frame
+		res.append(["seat higher by 10 cm (%.3f)" % (main.cam.global_position.y - y0), absf(main.cam.global_position.y - y0 - 0.10) < 0.02])
+		await _shot("g23-2-seat")
+		main._on_action("seat-reset", null)
+		await get_tree().process_frame
+		res.append(["reset", float(main.seat_off().h) == 0.0])
+		main._on_action("seat-done", null)
+		await get_tree().process_frame
+		res.append(["done -> back to pause", main.state == "pause" and not main.ui.seat_bar.visible])
+		G.SET.padSens = 0.6
+		res.append(["pad sens fine curve", Controls.pad_sens() == 0.6])
+		for r in res:
+			print(("PASS  " if r[1] else "FAIL  ") + str(r[0]))
+		get_tree().quit(); return
 	if args.has("hud"):   # chat #11: the new HUD in its layouts (PC gauge / PC centre / phone), with a route + signal
 		var res := []
 		if not args.has("touch"):

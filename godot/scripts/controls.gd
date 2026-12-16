@@ -386,10 +386,17 @@ func read_pad() -> void:
 	if d < 0:
 		pad.lx = 0.0; pad.ly = 0.0; pad.rx = 0.0; pad.ry = 0.0
 		return
-	pad.lx = dz(Input.get_joy_axis(d, JOY_AXIS_LEFT_X), PAD_DZ)
-	pad.ly = dz(Input.get_joy_axis(d, JOY_AXIS_LEFT_Y), PAD_DZ)
-	pad.rx = dz(Input.get_joy_axis(d, JOY_AXIS_RIGHT_X), PAD_DZ)
-	pad.ry = dz(Input.get_joy_axis(d, JOY_AXIS_RIGHT_Y), PAD_DZ)
+	var z := pad_dz()
+	pad.lx = dz(Input.get_joy_axis(d, JOY_AXIS_LEFT_X), z)
+	pad.ly = dz(Input.get_joy_axis(d, JOY_AXIS_LEFT_Y), z)
+	pad.rx = dz(Input.get_joy_axis(d, JOY_AXIS_RIGHT_X), z)
+	pad.ry = dz(Input.get_joy_axis(d, JOY_AXIS_RIGHT_Y), z)
+
+## chat #12 (owner: Controller settings): stick dead zone and steering sensitivity from Settings > Controller
+static func pad_dz() -> float:
+	return clampf(float(G.SET.get("padDz", PAD_DZ)), 0.02, 0.4)
+static func pad_sens() -> float:
+	return clampf(float(G.SET.get("padSens", 1.0)), 0.4, 2.0)
 
 func step_pad(dt: float) -> void:
 	read_pad()
@@ -405,7 +412,9 @@ func step_pad(dt: float) -> void:
 	pad.l1 = minf(1.0, maxf(0.05, pad.l1 + dt / PAD_RAMP)) if Input.is_joy_button_pressed(d, JOY_BUTTON_LEFT_SHOULDER) else 0.0
 	pad.g = maxf(r2, pad.r1)
 	pad.b = maxf(l2, pad.l1)
-	pad.steer = pad.lx
+	# sensitivity: < 1 = more stick for the same wheel (finer near the middle), > 1 = quicker; full lock always reachable
+	var sv := pad_sens()
+	pad.steer = clampf(signf(pad.lx) * pow(absf(pad.lx), 1.0 / sv) if sv < 1.0 else pad.lx * sv, -1.0, 1.0)
 	# right stick: look left / right while pushed (round to the back at full push), straight ahead when let go
 	if pad.rx != 0.0:
 		look_target = clampf(pad.rx * LOOK_MAX * 0.85, -LOOK_MAX, LOOK_MAX)

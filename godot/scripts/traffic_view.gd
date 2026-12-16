@@ -99,12 +99,25 @@ func update(delta: float) -> void:
 		# M3 (owner: "traffic cars turn laggy / steppy"): the logic's heading is the heading of the path piece the car is
 		# on (1.5 m pieces through a junction, map polyline pieces on curved roads) = small jumps every piece. The picture
 		# eases towards it (~70 ms); a big jump (new spawn) snaps.
-		var ya := -float(c.a)
-		var prev = vw.get("ya")
-		if prev == null or absf(wrapf(ya - float(prev), -PI, PI)) > 0.9:
-			vw.ya = ya
+		# chat #12 (owner: "traffic movement looks laggy"): the eased heading lagged behind the path (cars slid sideways
+		# through turns and lane changes, 5 % of frames had a kink). Now the body is steered like a real car: its rear
+		# axle is dragged along behind the centre (tractrix), so the heading is always smooth, turns in with the path and
+		# yaws into lane changes. A jump (spawn, crash push) snaps.
+		var cp := Vector2(c.x, c.y)
+		var wb := float(c.len) * 0.62
+		var rear = vw.get("rear")
+		if rear == null or (rear as Vector2).distance_to(cp) > wb * 1.6 or (rear as Vector2).distance_to(cp) < 0.001:
+			rear = cp - G.F(float(c.a)) * wb
 		else:
-			vw.ya = lerp_angle(float(prev), ya, 1.0 - exp(-14.0 * delta))
+			var dv: Vector2 = cp - (rear as Vector2)
+			rear = cp - dv.normalized() * wb
+			# never steer more than ~a full lock against the logic's heading (a car stopped across its own path)
+			var dh := G.wrapA(atan2(dv.x, dv.y) - float(c.a))
+			if absf(dh) > 0.7:
+				rear = cp - G.F(float(c.a) + clampf(dh, -0.7, 0.7)) * wb
+		vw.rear = rear
+		var dvv: Vector2 = cp - (rear as Vector2)
+		vw.ya = -atan2(dvv.x, dvv.y)
 		root.rotation.y = vw.ya
 		var body: MeshInstance3D = vw.body
 		if body:

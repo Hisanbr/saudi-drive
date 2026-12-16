@@ -29,6 +29,8 @@ var side_l := TextureRect.new()
 var side_r := TextureRect.new()
 var prox := ColorRect.new()
 var edit_bar := HBoxContainer.new()
+var pause_btn := Button.new()   # chat #12: PC only (laptop layout)
+const PAUSE_W := 40.0
 var tab_box := VBoxContainer.new()
 var tabs_row: BoxContainer = VBoxContainer.new()   # chat #07: the tab rail (was a row)
 var cur_tab := "drive"
@@ -517,6 +519,18 @@ func _build_hud() -> void:
 	rear_lines.mouse_filter = Control.MOUSE_FILTER_IGNORE; rear_lines.draw.connect(_draw_rear_lines)
 	rear_cam.add_child(rear_lines)
 	hud.visibility_changed.connect(func(): dl.visible = hud.is_visible_in_tree())
+	# chat #12 (owner): laptop layout = no on-screen buttons, so a small clickable pause button top-right
+	pause_btn.text = "❚❚"; pause_btn.custom_minimum_size = Vector2(PAUSE_W, PAUSE_W); pause_btn.size = Vector2(PAUSE_W, PAUSE_W)
+	pause_btn.focus_mode = Control.FOCUS_NONE; pause_btn.tooltip_text = "Pause · settings (Esc / Options)"
+	var pst := kbox(Color(0.02, 0.02, 0.02, 0.92), Color(1, 1, 1, 0.22), 10, 1.5, 4)
+	pause_btn.add_theme_stylebox_override("normal", pst)
+	pause_btn.add_theme_stylebox_override("hover", kbox(Color(0.06, 0.06, 0.06, 0.96), GOLD, 10, 1.5, 4))
+	pause_btn.add_theme_stylebox_override("pressed", kbox(Color(0.1, 0.1, 0.1, 0.96), GOLD, 10, 2, 4))
+	pause_btn.add_theme_font_size_override("font_size", 15); pause_btn.add_theme_color_override("font_color", Color(1, 1, 1, 0.9))
+	pause_btn.add_theme_color_override("font_hover_color", GOLD)
+	pause_btn.pressed.connect(func(): action.emit("pause-btn", null))
+	pause_btn.visible = false
+	hud.add_child(pause_btn)
 	edit_bar.visible = false
 	edit_bar.set_anchors_preset(Control.PRESET_CENTER_TOP); edit_bar.position = Vector2(-330, 56)
 	for pr in [["Smaller", "btn-"], ["Bigger", "btn+"], ["Fainter", "alpha-"], ["Stronger", "alpha+"], ["Dash −", "dash-"], ["Dash +", "dash+"], ["Reset", "layout-reset"], ["Done", "edit-done"]]:
@@ -808,12 +822,14 @@ func layout_hud(col_x := -1.0, left_top := -1.0, gears := Rect2()) -> void:
 		# PC: turn card top-centre (top-right in the cockpit, where the mirror owns the centre); map bottom-left
 		var gx := W / 2.0 - gps.size.x / 2.0
 		if mirror_rect.visible or side_l.visible:
-			gx = W - M - gps.size.x
+			gx = W - M - PAUSE_W - GAP - gps.size.x   # chat #12: room for the pause button in the corner
 		gps.position = Vector2(gx, M)
 		mini.position = Vector2(M + 4.0, H - ms - M - 4.0)
 	else:
 		gps.position = Vector2(right - GAP - gps.size.x, M - 4)
 		mini.position = Vector2(gps.position.x + gps.size.x - ms, gps.position.y + gps.size.y + GAP)
+	pause_btn.visible = pc and hud.visible
+	pause_btn.position = Vector2(W - M - PAUSE_W, M)
 	map_btn.position = mini.position; map_btn.size = mini.size
 	map_btn.visible = hud.visible
 	mini_hide.visible = hud.visible and shown and mini.visible
@@ -1806,7 +1822,7 @@ func _build_pause() -> void:
 	var fv := FontVariation.new(); fv.base_font = bold_font(); fv.spacing_glyph = int(2 * kk); cap.add_theme_font_override("font", fv)
 	var capm := MarginContainer.new(); capm.add_theme_constant_override("margin_left", int(10 * kk)); capm.add_child(cap); rv.add_child(capm)
 	tabs_row.add_theme_constant_override("separation", int(3 * kk)); rv.add_child(tabs_row)
-	for pr in [["drive", "Drive"], ["controls", "Controls"], ["view", "View"], ["sound", "Sound & feel"], ["graphics", "Graphics"]]:
+	for pr in [["drive", "Drive"], ["controls", "Controls"], ["pad", "Controller"], ["view", "View"], ["sound", "Sound & feel"], ["graphics", "Graphics"]]:
 		var b := Button.new(); b.text = pr[1]; b.toggle_mode = true; var key: String = pr[0]
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		var nst := kbox(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 8 * kk, 1, 10 * kk)
@@ -1870,6 +1886,8 @@ const OPTS := {
 	"hudpc": [["gauge", "Round gauge, bottom right"], ["centre", "Speed bar, bottom centre"]],
 	"dash": [["gt", "GT (speed number)"], ["round", "Round (cockpit)"], ["twin", "Twin gauges (cockpit)"], ["bar", "Digital bar (cockpit)"], ["hidden", "Hidden"]],
 	"chase": [[0.7, "Very close"], [0.85, "Close"], [1.0, "Medium"], [1.15, "Far"]],
+	"padSens": [[0.6, "Very fine (more stick)"], [0.8, "Fine"], [1.0, "Normal"], [1.2, "Quick"], [1.4, "Very quick"]],
+	"padDz": [[0.05, "5 % (tight)"], [0.1, "10 %"], [0.14, "14 % (default)"], [0.2, "20 %"], [0.28, "28 % (worn stick)"]],
 	"mini": [[true, "Shown"], [false, "Compass only"]],
 	"updates": [["auto", "Automatic"], ["off", "Off"]],
 	"pace": [["vsync", "Vsync (smooth)"], ["free60", "Vsync off · 60 cap"], ["adaptive", "Adaptive vsync"]],
@@ -1881,8 +1899,9 @@ const RELOAD_KEYS := ["tex", "carDetail", "map"]
 var pending := {}            # key -> chosen value, not saved yet
 var save_btn: Button
 
+const OPT_DEF := {"padSens": 1.0, "padDz": 0.14}   # chat #12: options that have no saved value yet
 func _opt_val(key: String):
-	return pending[key] if pending.has(key) else G.SET.get(key)
+	return pending[key] if pending.has(key) else G.SET.get(key, OPT_DEF.get(key))
 
 func _opt_label(key: String, v) -> String:
 	for it in OPTS[key]:
@@ -1946,7 +1965,7 @@ func _opt_choices(label: String, key: String) -> void:
 			ob.add_theme_font_override("font", bold_font())
 		var v = it[0]
 		ob.pressed.connect(func():
-			if str(v) == str(G.SET.get(key)):
+			if str(v) == str(G.SET.get(key, OPT_DEF.get(key))):
 				pending.erase(key)
 			else:
 				pending[key] = v
@@ -2023,7 +2042,7 @@ func show_tab(t: String) -> void:
 		(b as Button).button_pressed = b.name == t
 	for c in tab_box.get_children():
 		c.queue_free()
-	tab_title.text = {"drive": "Drive", "controls": "Controls", "view": "View", "sound": "Sound & feel", "graphics": "Graphics"}.get(t, t.capitalize())
+	tab_title.text = {"drive": "Drive", "controls": "Controls", "pad": "Controller", "view": "View", "sound": "Sound & feel", "graphics": "Graphics"}.get(t, t.capitalize())
 	match t:
 		"drive":
 			if not from_menu:
@@ -2040,9 +2059,17 @@ func show_tab(t: String) -> void:
 			_opt_row("Steering control", "ctl"); _opt_row("Steering lock", "wlock"); _opt_row("Sensitivity", "steer")
 			_opt_row("Wheel return", "ret"); _opt_row("Wheel side", "side"); _opt_row("Tilt direction", "tiltInv")
 			_btn_row([["Edit controls (move, size)", "edit"]])
+		"pad":
+			_sect("Feel")
+			_opt_row("Steering sensitivity", "padSens"); _opt_row("Stick dead zone", "padDz")
+			_pad_status()
+			_sect("Buttons (PlayStation layout · Xbox in brackets)")
+			_pad_map()
 		"view":
 			_sect("Camera")
 			_opt_row("Camera", "cam"); _opt_row("Chase distance", "chase")
+			if not from_menu:
+				_btn_row([["Adjust driver's seat (live)", "seat"]])
 			_sect("On screen")
 			_opt_row("Mini-map", "mini"); _opt_row("Rear-view mirror", "mirror"); _opt_row("Side mirrors", "sidemir"); _opt_row("Driving aids", "aids")
 			_opt_row("Card language", "cardLang"); _opt_row("Speed display", "dash"); _opt_row("PC speed display", "hudpc")
@@ -2056,6 +2083,106 @@ func show_tab(t: String) -> void:
 			_opt_row("Textures", "tex"); _opt_row("Your car detail", "carDetail")
 			_sect("Advanced")
 			_opt_row("Show FPS", "fps"); _opt_row("Frame pacing", "pace")
+
+## chat #12: Settings > Controller — the button map (read from Controls' own tables, so it never goes out of date)
+const PAD_NAMES := {JOY_BUTTON_A: "✕  (A)", JOY_BUTTON_B: "○  (B)", JOY_BUTTON_X: "□  (X)", JOY_BUTTON_Y: "△  (Y)",
+	JOY_BUTTON_DPAD_LEFT: "D-pad ◀", JOY_BUTTON_DPAD_RIGHT: "D-pad ▶", JOY_BUTTON_DPAD_UP: "D-pad ▲", JOY_BUTTON_DPAD_DOWN: "D-pad ▼",
+	JOY_BUTTON_LEFT_STICK: "L3 (press left stick)", JOY_BUTTON_RIGHT_STICK: "R3 (press right stick)", JOY_BUTTON_BACK: "Share (View)",
+	JOY_BUTTON_TOUCHPAD: "Touchpad", JOY_BUTTON_START: "Options (Menu)"}
+const PAD_DOES := {"shift:K": "Engine on / off", "padGear": "D from P / N / R · R from D", "shift:P": "Park (P)", "indL": "Left signal",
+	"indR": "Right signal", "lights": "Headlights", "haz": "Hazard lights", "belt": "Seat belt", "cam": "Change camera", "pause": "Pause / settings",
+	"horn": "Horn (hold)", "flash": "Flash high beam (hold)"}
+func _pad_map() -> void:
+	var rows: Array = [["R2  (RT)", "Gas — how far you press = how much"], ["L2  (LT)", "Brake — how far you press = how hard"],
+		["R1 / L1  (RB / LB)", "Gas / brake that build up while held"], ["Left stick", "Steering"], ["Right stick", "Look around (back to the front on release)"]]
+	for b in Controls.PAD_TAPS:
+		var a: Array = Controls.PAD_TAPS[b]
+		var key := str(a[0]) + (":" + str(a[1]) if a[1] != null else "")
+		rows.append([PAD_NAMES.get(b, "Button %d" % b), PAD_DOES.get(key, key)])
+	for b in Controls.PAD_HOLDS:
+		rows.append([PAD_NAMES.get(b, "Button %d" % b), PAD_DOES.get(Controls.PAD_HOLDS[b], Controls.PAD_HOLDS[b])])
+	rows.append(["On foot", "Left stick walks · right stick looks · ✕ = the action"])
+	var kk := _kk()
+	var gr := GridContainer.new(); gr.columns = 2
+	gr.add_theme_constant_override("h_separation", int(18 * kk)); gr.add_theme_constant_override("v_separation", int(5 * kk))
+	for r in rows:
+		var a := Label.new(); a.text = str(r[0]); a.add_theme_font_size_override("font_size", int(13.5 * kk))
+		a.add_theme_color_override("font_color", GOLD); a.add_theme_font_override("font", bold_font())
+		var b2 := Label.new(); b2.text = str(r[1]); b2.add_theme_font_size_override("font_size", int(13.5 * kk))
+		b2.add_theme_color_override("font_color", K_TEXT); b2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		b2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		gr.add_child(a); gr.add_child(b2)
+	var pc := PanelContainer.new(); pc.add_theme_stylebox_override("panel", kbox(K_SURF, K_LINE, 10 * kk, 1, 12 * kk)); pc.add_child(gr)
+	tab_box.add_child(pc)
+
+func _pad_status() -> void:
+	var d := Controls.pad_dev()
+	var l := Label.new(); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.text = ("Connected: %s" % (Input.get_joy_name(d) if Input.get_joy_name(d) != "" else "controller")) if d >= 0 else "No controller found. Plug it in (or pair it) and press any button."
+	l.add_theme_font_size_override("font_size", int(12.5 * _kk())); l.add_theme_color_override("font_color", K_GOOD if d >= 0 else K_MUTED)
+	tab_box.add_child(l)
+
+# ---------------------------------------------------------------- driver's seat panel (chat #12)
+var seat_bar: PanelContainer = null
+var _seat_vals := {}
+const SEAT_ROWS := [["h", "Seat height", "Lower", "Higher"], ["f", "Back · forward", "Back", "Forward"], ["x", "Left · right", "Left", "Right"],
+	["tilt", "Look down · up", "Down", "Up"], ["fov", "Field of view", "Narrow", "Wide"]]
+func seat_open(vals: Dictionary) -> void:
+	if seat_bar == null:
+		var kk := _kk()
+		seat_bar = PanelContainer.new(); seat_bar.add_theme_stylebox_override("panel", kit_panel(GOLD, kk, 14))
+		# right edge, centred vertically; it grows left and both ways from its own content size
+		seat_bar.anchor_left = 1.0; seat_bar.anchor_right = 1.0; seat_bar.anchor_top = 0.5; seat_bar.anchor_bottom = 0.5
+		seat_bar.grow_horizontal = Control.GROW_DIRECTION_BEGIN; seat_bar.grow_vertical = Control.GROW_DIRECTION_BOTH
+		seat_bar.offset_right = -16 * kk; seat_bar.offset_left = -16 * kk; seat_bar.offset_top = 0; seat_bar.offset_bottom = 0
+		var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", int(8 * kk)); seat_bar.add_child(vb)
+		vb.add_child(kit_title("Driver's seat", GOLD, kk, 17))
+		var gr := GridContainer.new(); gr.columns = 4; vb.add_child(gr)
+		gr.add_theme_constant_override("h_separation", int(6 * kk)); gr.add_theme_constant_override("v_separation", int(6 * kk))
+		for r in SEAT_ROWS:
+			var k: String = r[0]
+			var lab := Label.new(); lab.add_theme_font_size_override("font_size", int(13 * kk)); lab.add_theme_color_override("font_color", K_TEXT)
+			lab.text = str(r[1]); lab.custom_minimum_size.x = 150 * kk; gr.add_child(lab)
+			var mb := Button.new(); mb.text = "‹"; mb.tooltip_text = str(r[2]); kit_btn(mb, "secondary", kk, 16); mb.custom_minimum_size = Vector2(44 * kk, 36 * kk)
+			mb.pressed.connect(func(): action.emit("seat-nudge", [k, -1])); gr.add_child(mb)
+			var v := Label.new(); v.name = "v_" + k; v.custom_minimum_size.x = 66 * kk; v.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			v.add_theme_font_size_override("font_size", int(14 * kk)); v.add_theme_color_override("font_color", GOLD); v.add_theme_font_override("font", bold_font())
+			gr.add_child(v)
+			var pb := Button.new(); pb.text = "›"; pb.tooltip_text = str(r[3]); kit_btn(pb, "secondary", kk, 16); pb.custom_minimum_size = Vector2(44 * kk, 36 * kk)
+			pb.pressed.connect(func(): action.emit("seat-nudge", [k, 1])); gr.add_child(pb)
+			if k == "h":
+				mb.name = "first"
+		var hint := Label.new(); hint.text = "Shows live · saved for this car"; hint.add_theme_font_size_override("font_size", int(11.5 * kk))
+		hint.add_theme_color_override("font_color", K_MUTED); vb.add_child(hint)
+		var row := HBoxContainer.new(); row.add_theme_constant_override("separation", int(8 * kk)); vb.add_child(row)
+		var rb := Button.new(); rb.text = "Reset"; kit_btn(rb, "quiet", kk, 13.5); rb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		rb.pressed.connect(func(): action.emit("seat-reset", null)); row.add_child(rb)
+		var db := Button.new(); db.text = "Done"; kit_btn(db, "primary", kk, 14); db.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		db.custom_minimum_size.y = 40 * kk
+		db.pressed.connect(func(): action.emit("seat-done", null)); row.add_child(db)
+		root.add_child(seat_bar)
+	seat_bar.visible = true
+	seat_show(vals)
+	var fb := seat_bar.find_child("first", true, false) as Button
+	if fb:
+		fb.grab_focus()   # a controller can work the panel with the D-pad + ✕
+
+func seat_show(vals: Dictionary) -> void:
+	if seat_bar == null:
+		return
+	for r in SEAT_ROWS:
+		var k: String = r[0]
+		var v := float(vals.get(k, 0.0))
+		var t := ""
+		match k:
+			"tilt": t = "%+d°" % roundi(v)
+			"fov": t = "%d°" % roundi(v)
+			_: t = "%+d cm" % roundi(v * 100.0)
+		(seat_bar.find_child("v_" + k, true, false) as Label).text = t
+
+func seat_close() -> void:
+	if seat_bar:
+		seat_bar.visible = false
 
 ## v0.90: a question with two buttons (updates); on_yes runs on the first button
 func ask(title: String, text: String, yes: String, no: String, on_yes: Callable, on_no := Callable()) -> void:

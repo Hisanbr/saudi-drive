@@ -4,7 +4,7 @@ extends Node3D
 ## The loop runs like the web game's v0.35: each frame n = ceil(frameDt / STEP) equal physics steps (each <= 1/90 s),
 ## so every frame shows the true state (no judder).
 
-const BUILD := "g22-a"
+const BUILD := "g23-a"
 const STEP := 1.0 / 90.0
 const QUALITY := [   # 3D picture height in pixels (the screen's own size at most), fog / view distance, sun shadows (PC only)
 	{"name": "high", "h": 1080, "fog": 700.0, "shadow": true, "sd": 90.0},
@@ -564,7 +564,8 @@ func _camera(dt: float) -> void:
 	elif look_q:
 		look_q = false
 	look_yaw += (target - look_yaw) * (1.0 - exp(-(14.0 if q != 0 or ctl._look_id >= 0 else 5.0) * dt))
-	var hfov := 92.0 if mode == "driver" else (86.0 if mode == "cockpit" else 78.0)
+	var so := seat_off()
+	var hfov := float(so.fov) if mode == "driver" else (86.0 + float(so.fov) - 92.0 if mode == "cockpit" else 78.0)
 	var fov_w := _vfov(hfov) + clampf(absf(sim.v) * 0.26, 0.0, 11.0)
 	cam.fov += (fov_w - cam.fov) * (1.0 - exp(-3.0 * dt))
 	# g8 (owner: "driver's eye view is messed up, Family sedan"): a model without a cabin inside (cabin: false) shows only
@@ -584,7 +585,10 @@ func _camera(dt: float) -> void:
 		cam_a = null
 	if mode != "cockpit":
 		cam_b = null
-	car.lean = mode != "cockpit"
+	# chat #12 (owner: "driver's eye very shaky"): from inside, the cabin no longer leans against your eye (the dash and
+	# pillars swung round the picture); body lean is shown in the chase view only
+	car.lean = mode == "chase"
+	car.set_inside(mode == "driver")   # chat #12 (owner: "windscreen looks foggy"): clear glass seen from the seat
 	if mode == "cockpit":
 		cam.near = 0.2   # g5-b: was 0.05 — 4× the depth precision far away (traffic cars flickered on the phone)
 		var r := G.RT(sim.a)
@@ -595,16 +599,21 @@ func _camera(dt: float) -> void:
 		# under it; the speed-up / braking dip is smoothed so the bonnet never jitters
 		lon_s += (sim.feel_lon - lon_s) * (1.0 - exp(-3.0 * dt))
 		var eye: Vector3 = car.bonnet_eye if car.bonnet_eye != null else Vector3(-0.12, float(C.seat) + 0.06, -0.25)
+		eye += Vector3(float(so.x), float(so.h), -float(so.f))   # chat #12: the seat setting moves this eye too
 		var h := eye.y + clampf(lon_s * 0.002, -0.02, 0.02) + drive.hz
 		var cx := sim.x + f.x * (-eye.z) + r.x * eye.x
 		var cy := sim.y + f.y * (-eye.z) + r.y * eye.x
 		cam.position = G.v3(cx, cy, h)
-		cam.look_at(G.v3(cx + fl.x * 20.0, cy + fl.y * 20.0, h - 1.15 + tan(drive.pitch) * 20.0))   # g10: ~1.5° lower: the bonnet stays in view above the HUD strip
+		cam.look_at(G.v3(cx + fl.x * 20.0, cy + fl.y * 20.0, h - 1.15 + tan(drive.pitch) * 20.0 + tan(deg_to_rad(float(so.tilt))) * 20.0))   # g10: ~1.5° lower: the bonnet stays in view above the HUD strip
 	elif mode == "driver":
 		cam.near = 0.05
-		var eye := car.global_transform * car.seat
+		# chat #12 (owner: "the driver's eye must be VERY customizable"): seat height / fore-aft / left-right, look up-down
+		# and field of view from the Driver's seat panel (saved per car)
+		var sl: Vector3 = car.seat + Vector3(float(so.x), float(so.h), -float(so.f))
+		var eye := car.global_transform * sl
 		cam.position = eye
-		var tgt := car.global_transform * Vector3(car.seat.x + sin(look_yaw) * 20.0, 0.85, car.seat.z - cos(look_yaw) * 20.0)
+		var ty := sl.y - 0.30 + tan(deg_to_rad(float(so.tilt))) * 20.0
+		var tgt := car.global_transform * Vector3(sl.x + sin(look_yaw) * 20.0, ty, sl.z - cos(look_yaw) * 20.0)
 		cam.look_at(tgt)
 	else:
 		cam.near = 0.8   # g5-b: was 0.3 — the camera is metres behind the car; far depth precision ×2.7 (flicker)
@@ -623,17 +632,48 @@ func _camera(dt: float) -> void:
 		cam.look_at(G.v3(sim.x + fb.x * 7.0 * back, sim.y + fb.y * 7.0 * back, 0.2 + drive.hz + tan(drive.pitch) * 7.0))
 	if drive.shake > 0.0:
 		drive.shake -= dt
-		var sh := drive.shake * 0.4
+		var sh := drive.shake * (0.4 if mode == "chase" else 0.15)   # chat #12: a crash shakes the eye far less from inside
 		cam.position += Vector3(randf_range(-0.5, 0.5) * sh, randf_range(-0.5, 0.5) * sh, 0)
-	var rv := minf(1.0, absf(sim.v) / 35.0) * (0.006 if mode == "chase" else (0.0012 if mode == "cockpit" else 0.004))
+	var rv := minf(1.0, absf(sim.v) / 35.0) * (0.006 if mode == "chase" else 0.0006)   # chat #12: inside = a faint road feel only
 	var tt := Time.get_ticks_msec() / 1000.0
 	cam.position.y += sin(tt * 37.0) * rv + sin(tt * 23.7) * rv * 0.6
-	cam.rotate_object_local(Vector3.FORWARD, -clampf(sim.feel_lat * float(G.tune("view.camRoll", 0.0025)) * (1.0 if mode == "chase" else 0.6), -0.03, 0.03))
+	cam.rotate_object_local(Vector3.FORWARD, -clampf(sim.feel_lat * float(G.tune("view.camRoll", 0.0025)) * (1.0 if mode == "chase" else 0.25), -0.03, 0.03))
 	atmos.follow_cam(cam.global_position)
 	cam.far = float(QUALITY[q_level].fog) * (1.3 if q_level == 0 and pc_fx_ok() else 1.0) + 60.0
 
 var _steer_was := false
 var _ped_was := false
+
+# ---------------------------------------------------------------- driver's seat (chat #12)
+## per car: h = seat height (m, + up), f = forward (m), x = right (m), tilt = look up (deg), fov = field of view (deg)
+const SEAT_DEF := {"h": 0.0, "f": 0.0, "x": 0.0, "tilt": 0.0, "fov": 92.0}
+const SEAT_STEP := {"h": 0.02, "f": 0.03, "x": 0.02, "tilt": 1.0, "fov": 2.0}
+const SEAT_MIN := {"h": -0.25, "f": -0.35, "x": -0.20, "tilt": -12.0, "fov": 66.0}
+const SEAT_MAX := {"h": 0.25, "f": 0.35, "x": 0.20, "tilt": 12.0, "fov": 112.0}
+func seat_off() -> Dictionary:
+	var all: Dictionary = G.SET.get("seats", {})
+	var mine: Dictionary = all.get(str(G.SET.get("car", "cls")), {})
+	var o := SEAT_DEF.duplicate()
+	for k in mine:
+		if o.has(k):
+			o[k] = float(mine[k])
+	return o
+
+func seat_nudge(k: String, d: int) -> void:
+	if not SEAT_DEF.has(k):
+		return
+	var all: Dictionary = G.SET.get("seats", {})
+	var id := str(G.SET.get("car", "cls"))
+	var mine: Dictionary = all.get(id, {})
+	var o := seat_off()
+	mine[k] = snappedf(clampf(float(o[k]) + float(SEAT_STEP[k]) * d, float(SEAT_MIN[k]), float(SEAT_MAX[k])), 0.001)
+	all[id] = mine; G.SET.seats = all
+	ui.seat_show(seat_off())
+
+func seat_reset() -> void:
+	var all: Dictionary = G.SET.get("seats", {})
+	all.erase(str(G.SET.get("car", "cls"))); G.SET.seats = all
+	ui.seat_show(seat_off())
 
 ## cockpit view: hide the body, show only the bonnet in front of you
 func _cockpit_body(on: bool) -> void:
@@ -973,6 +1013,8 @@ func _pad_button(ev: InputEventJoypadButton) -> void:
 			_toggle_pause()
 		elif ev.pressed and ev.button_index == JOY_BUTTON_A and sui.pad.action_label != "":
 			sui.pad.act.emit()
+	elif state == "seat" and ev.pressed and ev.button_index in [JOY_BUTTON_START, JOY_BUTTON_B]:
+		_on_action("seat-done", null)
 	elif state == "pause" and ev.pressed and ev.button_index == JOY_BUTTON_START:
 		_toggle_pause()
 
@@ -1073,6 +1115,20 @@ func _on_action(name: String, arg) -> void:
 				upd.check(true)
 		"edit":
 			state = "edit"; ui.pause.visible = false; ui.edit_bar.visible = true; ctl.visible = true; ctl.editing = true
+		"pause-btn":   # chat #12: the laptop layout's pause button
+			if state == "play" or state == "walk":
+				_toggle_pause()
+		"seat":   # chat #12: the Driver's seat panel, live over the driver's eye view
+			if pause_from == "walk":
+				ui.toast("Sit in your car first", 2.5); return
+			G.SET.cam = "driver"
+			state = "seat"; ui.pause.visible = false; ui.seat_open(seat_off())
+		"seat-nudge":
+			seat_nudge(str(arg[0]), int(arg[1]))
+		"seat-reset":
+			seat_reset()
+		"seat-done":
+			ui.seat_close(); G.save_settings(); state = "pause"; ui.show_pause(G.build(BUILD))
 		"edit-done":
 			ctl.editing = false; ui.edit_bar.visible = false; G.save_settings(); state = "pause"; ui.show_pause(G.build(BUILD))
 		"btn+", "btn-":
@@ -1118,11 +1174,21 @@ func _updater() -> void:
 		told_app = b
 		ui.ask("New app version", "Version %s needs a new app install (the engine changed). Download it from the release page; your settings and progress stay." % b,
 			"Open the page", "Later", func(): OS.shell_open(url)))
+	upd.new_win.connect(func(url, b):   # chat #12: Windows = a notice + the download link (no self-update)
+		pending_win = [url, b]
+		if state in ["menu", "pause"]:
+			_offer_update())
 	if G.SET.get("updates", "auto") == "auto":
 		upd.check(false)
 
+var pending_win := []
 ## shown only in the menu or the pause menu — never while driving
 func _offer_update() -> void:
+	if not pending_win.is_empty():
+		var w: Array = pending_win; pending_win = []
+		ui.ask("New version %s" % w[1], "A newer Minhajur Rukhsah is out (you have %s). Download the new zip, unzip it over the old one and start it again — your settings and progress stay." % G.build(BUILD),
+			"Download", "Later", func(): OS.shell_open(str(w[0])))
+		return
 	if pending_update == "":
 		return
 	var b := pending_update
