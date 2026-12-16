@@ -4,7 +4,7 @@ extends Node3D
 ## The loop runs like the web game's v0.35: each frame n = ceil(frameDt / STEP) equal physics steps (each <= 1/90 s),
 ## so every frame shows the true state (no judder).
 
-const BUILD := "g24-a"
+const BUILD := "g25-a"
 const STEP := 1.0 / 90.0
 const QUALITY := [   # 3D picture height in pixels (the screen's own size at most), fog / view distance, sun shadows (PC only)
 	{"name": "high", "h": 1080, "fog": 700.0, "shadow": true, "sd": 90.0},
@@ -134,8 +134,17 @@ func _load() -> void:
 	lap.call("net")
 	world = World.new(); world.name = "World"; add_child(world)
 	var ck := cache_key(tex)
-	if ck != "":
-		world.cache_try(ck)
+	var bv := baked_variant(tex)
+	if OS.get_cmdline_user_args().has("bake"):   # g25: tests/bake.tscn — draw the city and write it into res://baked
+		DirAccess.make_dir_recursive_absolute("res://baked")
+		world.cache_path = "res://baked/city-%s.scn" % bv
+		world.bake_dk = baked_dk()
+		Signs.bake_out = true
+	else:
+		if ck != "":
+			world.cache_try(ck)
+		if world._restore == null:
+			world.baked_try(bv, baked_dk())
 	for st in 4:
 		world.build_stage(net, tex, st)
 		ui.set_loading(0.15 + 0.17 * (st + 1))
@@ -253,6 +262,13 @@ func _load_watch(delta: float) -> void:
 	ui.root.move_child(box, -1)
 
 ## v0.90: what the cached city / sign atlas depend on: this build (and content update), the map, textures, phone lighting
+## g25: which shipped city fits this start (map, texture level, phone look) and what map data it must have been made from
+func baked_variant(tex: String) -> String:
+	return "%s-%s-%d" % [G.SET.get("map", "real"), tex, int(G.lite())]
+
+func baked_dk() -> int:
+	return absi(str([World.CACHE_V, JSON.stringify(G.map_data()).hash(), FileAccess.get_md5("res://data/rules.json"), FileAccess.get_md5("res://data/tuning.json"), FileAccess.get_md5("res://data/assets.json"), FileAccess.get_md5("res://data/signs.json")]).hash()) + 1
+
 func cache_key(tex: String) -> String:
 	# chat #09: the browser game keeps no saved city: an 18 MB file made the browser's storage sync fail, and then the
 	# settings were lost too (the disclaimer came back every visit). The sign pictures (small) are still kept.
@@ -936,6 +952,10 @@ func apply_pace(p: String) -> void:
 			DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED); Engine.max_fps = 60
 		"adaptive":
 			DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ADAPTIVE); Engine.max_fps = 0
+		"cap30":   # g25: a steady 30 (every frame the same length: smoother than a jumpy 40–55; saves battery)
+			DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED); Engine.max_fps = 30
+		"cap60":   # g25: vsync, never above 60 (90 / 120 / 144 Hz screens: steady 60 instead of a jumpy 70–110)
+			DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED); Engine.max_fps = 60
 		_:
 			DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED); Engine.max_fps = 0
 

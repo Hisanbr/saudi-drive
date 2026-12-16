@@ -45,6 +45,7 @@ func setup(car: Dictionary, color: Color, detail := "auto", for_traffic := false
 		if ResourceLoader.exists(mp):
 			_kenney(load(mp).instantiate(), color)
 	_lamps()
+	_shadow_proxy()
 	if traffic:
 		_merge_traffic(); return
 	if bonnet == null:
@@ -59,12 +60,47 @@ func setup(car: Dictionary, color: Color, detail := "auto", for_traffic := false
 		cabin.setup(G.car(donor), color, detail)
 		add_child(cabin)
 		cabin.position = seat - cabin.seat   # the donor's seat sits exactly on ours
+		var css := cabin.body.get_node_or_null("ShadowShape")   # g25: our own shape throws the shadow
+		if css:
+			css.free()
 		for w in cabin.wheels:
 			w.pivot.visible = false
 		for ch in cabin.get_children():   # no second beam / contact shadow
 			if ch is MeshInstance3D:
 				ch.visible = false
 		cabin.visible = false
+
+## g25 "Speed": the sun's shadow of a car comes from a plain two-box shape (~20 triangles) instead of the model itself:
+## the hero model (~150k triangles on PC) was drawn three times a frame (screen + two shadow cascades) — most of the
+## frame's triangles. The shape is sized from the model, so the shadow on the road looks the same.
+func _shadow_proxy() -> void:
+	for gi in find_children("*", "GeometryInstance3D", true, false):
+		(gi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var sp := MeshInstance3D.new(); sp.name = "ShadowShape"
+	sp.mesh = box_shape(size, _box_cache)
+	sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	body.add_child(sp)
+
+static var _box_cache := {}
+static func box_shape(sz: Vector3, memo: Dictionary, win := Color(0.12, 0.13, 0.15)) -> ArrayMesh:
+	var key := "%.2f/%.2f/%.2f" % [sz.x, sz.y, sz.z]
+	if memo.has(key):
+		return memo[key]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var w := sz.x * 0.5; var L := sz.z * 0.5; var h := sz.y
+	var put := func(c: Vector3, e: Vector3, col: Color) -> void:
+		var x := Vector3(e.x, 0, 0); var y := Vector3(0, e.y, 0); var z := Vector3(0, 0, e.z)
+		for f in [[x, y, z], [-x, y, -z], [z, y, -x], [-z, y, x], [y, -z, x]]:
+			var a: Vector3 = c + f[0] - f[1] - f[2]; var b: Vector3 = c + f[0] - f[1] + f[2]
+			var d: Vector3 = c + f[0] + f[1] - f[2]; var ee: Vector3 = c + f[0] + f[1] + f[2]
+			for v in [a, b, ee, a, ee, d]:
+				st.set_color(col); st.set_normal((f[0] as Vector3).normalized()); st.add_vertex(v)
+	put.call(Vector3(0, h * 0.36, 0), Vector3(w * 0.97, h * 0.26, L * 0.98), Color.WHITE)
+	put.call(Vector3(0, h * 0.8, L * 0.05), Vector3(w * 0.84, h * 0.19, L * 0.48), win)
+	var m := st.commit()
+	memo[key] = m
+	return m
 
 ## transform of node n in the space of `to` (an ancestor), from the local transforms — works before the car is in the
 ## scene tree too (v0.75: global_transform needs the tree; the headless tests built the models with wrong sizes)

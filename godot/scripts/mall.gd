@@ -230,5 +230,5 @@ func build_meshes() -> void:
 		car.position = G.v3(float(q.x), float(q.y))
 		car.rotation.y = -float(q.a)
 		for c in car.find_children("*", "GeometryInstance3D", true, false):
-			(c as GeometryInstance3D).visibility_range_end = 260.0
+			(c as GeometryInstance3D).visibility_range_end = 150.0   # g25: was 260 (each parked car ~4k triangles)
 		k += 1

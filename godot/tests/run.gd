@@ -3588,3 +3588,60 @@ func t_c07() -> void:
 	ok(tiles.size() == 3 and (tiles[0].get_theme_stylebox("normal") as StyleBoxFlat).bg_color.a > 0.75, "menu: Free drive / Theory test / Time of day are solid tiles")
 	ui.queue_free()
 	G._career = {}
+
+## g25 "Speed": near / far palms + lamps, car shadows from a plain shape, far traffic cars, steady frame caps, shipped city
+func t_g25() -> void:
+	var net := Net.new().build(G.data["map-jeddah"])
+	var w := World.new()
+	w.build(net, "low")
+	var pr := w.get_node_or_null("Palms")
+	var near := 0; var far := 0; var far_tris := 0; var near_tris := 0
+	for c in pr.get_children() if pr else []:
+		var mmi := c as MultiMeshInstance3D
+		if mmi.visibility_range_begin > 0.0:
+			far += 1; far_tris = mmi.multimesh.mesh.get_faces().size() / 3
+			ok_once(mmi.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "far palms cast no shadow")
+		else:
+			near += 1; near_tris = mmi.multimesh.mesh.get_faces().size() / 3
+	ok(near > 0 and near == far, "palms: a near and a far look per cell (%d / %d cells)" % [near, far])
+	ok(far_tris > 0 and far_tris * 6 < near_tris, "far palm %d triangles vs near %d" % [far_tris, near_tris])
+	var lr := w.get_node_or_null("Lamps")
+	var lf := 0
+	for c in lr.get_children() if lr else []:
+		if (c as GeometryInstance3D).visibility_range_begin > 0.0:
+			lf += 1
+	ok(lf > 0 and (c_count(lr) == lf * 2), "lamps: near + far per cell (%d far)" % lf)
+	w.free()
+	# the player's car: no model mesh throws a shadow, one plain shape does
+	var pc := PlayerCar.new()
+	pc.setup(G.car("sedan"), Color.WHITE, "auto")
+	var cast := 0; var proxy := 0
+	for gi in pc.find_children("*", "GeometryInstance3D", true, false):
+		var g := gi as GeometryInstance3D
+		if g.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY:
+			proxy += 1
+		elif g.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+			cast += 1
+	ok(cast == 0 and proxy == 1, "car shadow from one plain shape (%d model meshes still casting, %d shapes)" % [cast, proxy])
+	pc.free()
+	# frame caps
+	var MS: Script = load("res://scripts/main.gd")
+	var m: Node = MS.new()
+	m.apply_pace("cap30"); var f30 := Engine.max_fps
+	m.apply_pace("cap60"); var f60 := Engine.max_fps
+	m.apply_pace("vsync")
+	ok(f30 == 30 and f60 == 60 and Engine.max_fps == 0, "Frame pacing: Steady 30 / Steady 60 caps")
+	ok(m.baked_variant("high") == "%s-high-0" % G.SET.get("map", "real"), "shipped-city variant name (%s)" % m.baked_variant("high"))
+	m.free()
+
+var _once := {}
+func ok_once(cond: bool, what: String) -> void:
+	if _once.has(what):
+		if not cond and _once[what]:
+			_once[what] = false; failed += 1; print("FAIL  ", what)
+		return
+	_once[what] = cond
+	ok(cond, what)
+
+func c_count(n: Node) -> int:
+	return n.get_child_count() if n else 0

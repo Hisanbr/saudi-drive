@@ -181,10 +181,22 @@ func svg_of(key: String) -> Dictionary:
 	return {"svg": svg, "texts": texts}
 
 ## bake all used signs into the atlas texture; call with a node in the tree (waits two frames)
+static var bake_out := false   # g25: tests/bake.tscn (CI, before the export) writes the atlas into res://baked
+
 func bake(host: Node, latin: Font, arabic: Font, cache_key := "") -> void:
 	var n := COLS
 	var cpath := ""
-	if cache_key != "":   # v0.90: the atlas is drawn once and kept in user://cache (saves ~3 s per start)
+	# g25 "Speed": the atlas drawn at build time and shipped with the game (laptop + browser: no drawing at the first start)
+	var ks0: Array = cells.keys(); ks0.sort()
+	var bpath := "res://baked/signs-%d.res" % (str(ks0) + str(cells.values())).hash()
+	if bake_out:
+		cpath = bpath
+	elif ResourceLoader.exists(bpath):
+		var bim = ResourceLoader.load(bpath, "", ResourceLoader.CACHE_MODE_IGNORE)
+		if bim is Image:
+			_set_atlas(bim)
+			return
+	if cache_key != "" and not bake_out:   # v0.90: the atlas is drawn once and kept in user://cache (saves ~3 s per start)
 		var ks: Array = cells.keys(); ks.sort()
 		cpath = "user://cache/signs-%s-%d.res" % [cache_key, (str(ks) + str(cells.values())).hash()]
 		if FileAccess.file_exists(cpath):
@@ -226,7 +238,10 @@ func bake(host: Node, latin: Font, arabic: Font, cache_key := "") -> void:
 	atlas.generate_mipmaps()
 	_set_atlas(atlas)
 	vp.queue_free()
-	if cpath != "":
+	if cpath != "" and bake_out:
+		DirAccess.make_dir_recursive_absolute("res://baked")
+		print("BAKED ", cpath, " ", ResourceSaver.save(atlas, cpath, ResourceSaver.FLAG_COMPRESS))
+	elif cpath != "":
 		DirAccess.make_dir_recursive_absolute("user://cache")
 		for f in DirAccess.get_files_at("user://cache"):
 			if f.begins_with("signs-"):

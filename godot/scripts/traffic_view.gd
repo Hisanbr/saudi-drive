@@ -55,19 +55,36 @@ func _make(c) -> Dictionary:
 				bm_mat = CarFX.car_body(); body.set_surface_override_material(si, bm_mat)
 			elif sm == CarFX.lamp():
 				lm_mat = CarFX.car_lamp(); body.set_surface_override_material(si, lm_mat)
-	if body:
-		body.visibility_range_end = 720.0   # v0.90: kept cars ahead stay drawn into the haze (no pop at 430 m)
+	# g25 "Speed": the full model (~4k triangles, 4–6 draws) only up close; past FAR_AT one plain two-box shape in the car's
+	# paint (one draw) carries it on into the haze (v0.90: kept cars ahead stay drawn to 720 m, no pop at 430 m)
+	for gi in root.find_children("*", "GeometryInstance3D", true, false):
+		(gi as GeometryInstance3D).visibility_range_end = FAR_AT
+		(gi as GeometryInstance3D).visibility_range_end_margin = 5.0
 	for w in wheels:
 		var wm: MeshInstance3D = (w.spin as Node3D).get_node_or_null("M")
 		if wm:
-			wm.visibility_range_end = 140.0
+			wm.visibility_range_end = 110.0
+	var far := MeshInstance3D.new(); far.name = "Far"
+	far.mesh = _far_mesh(key, src.size)
+	var fmat := StandardMaterial3D.new(); fmat.roughness = 0.45; fmat.vertex_color_use_as_albedo = true; fmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	far.material_override = fmat
+	far.visibility_range_begin = FAR_AT; far.visibility_range_begin_margin = 5.0
+	far.visibility_range_end = 720.0
+	far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(far)
 	if c.look == "taxi":
 		var sg := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3(0.55, 0.16, 0.24); sg.mesh = bm
 		sg.material_override = sign_mat
 		sg.position = Vector3(0, src.size.y + 0.06, 0.15)
 		root.get_node("Body").add_child(sg)
 	return {"root": root, "body": body, "wheels": wheels, "look": c.look, "spin": 0.0, "color": Color(0, 0, 0, 0),
-		"bmat": bm_mat, "lmat": lm_mat, "lamps": Vector4(-1, -1, -1, -1)}
+		"bmat": bm_mat, "lmat": lm_mat, "lamps": Vector4(-1, -1, -1, -1), "fmat": fmat}
+
+const FAR_AT := 130.0
+var _far := {}
+## g25: a far traffic car: lower body + glasshouse, 2 boxes (dark windows via vertex colour)
+func _far_mesh(_key: String, sz: Vector3) -> ArrayMesh:
+	return PlayerCar.box_shape(sz, _far)
 
 func _drop(vw: Dictionary) -> void:
 	if vw.bmat:
@@ -125,6 +142,8 @@ func update(delta: float) -> void:
 			if vw.color != c.color and vw.bmat:
 				vw.color = c.color
 				(vw.bmat as ShaderMaterial).set_shader_parameter("paint", c.color)
+				if vw.get("fmat"):
+					(vw.fmat as StandardMaterial3D).albedo_color = c.color
 			var sig: int = tf.signal_of(c)
 			var il := 0.0; var ir := 0.0
 			if blink_on:

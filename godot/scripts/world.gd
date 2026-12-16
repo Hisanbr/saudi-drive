@@ -310,7 +310,7 @@ func kerb(mb: MB, p0: Vector2, p1: Vector2, a: float, l: float, r: float, h: flo
 # ---------------------------------------------------------------- v0.90 city cache
 ## The meshes of roads, signs, buildings, palms and lamps are saved once (user://cache) and loaded the next time:
 ## the road logic (corners, kerbs, signs list, lights) is still worked out every start, only the drawing is skipped.
-const CACHE_V := 2
+const CACHE_V := 3   # g25: near / far palms + lamps
 var _restore: Node = null     # the cached city meshes (set by cache_try before stage 0)
 var _static_from := 0
 var cache_path := ""
@@ -326,6 +326,24 @@ func cache_try(key: String) -> bool:
 		if _restore and _restore.get_child_count() < 3:   # broken / empty cache: build as usual
 			_restore.free(); _restore = null
 	return _restore != null
+
+## g25 "Speed": the city drawn at build time (tests/bake.tscn in CI) and shipped inside the laptop and browser game, so
+## their first start (the browser: every start, it keeps no saved city) skips drawing the roads and the scenery.
+## Phones keep their own saved city (a shipped one would make every content update ~18 MB bigger).
+func baked_try(variant: String, dk: int) -> bool:
+	var bp := "res://baked/city-%s.scn" % variant
+	if not ResourceLoader.exists(bp):
+		return false
+	var ps = ResourceLoader.load(bp, "", ResourceLoader.CACHE_MODE_IGNORE)
+	if ps is PackedScene:
+		_restore = (ps as PackedScene).instantiate()
+		if _restore and (_restore.get_child_count() < 3 or int(_restore.get_meta("dk", 0)) != dk):   # made from other map data
+			_restore.free(); _restore = null
+	baked = _restore != null
+	return baked
+
+var baked := false   # this start uses the shipped city
+var bake_dk := 0     # set when baking: the map data the city was made from
 
 func _cache_restore() -> void:
 	var by := {}
@@ -374,13 +392,17 @@ func _cache_save() -> void:
 		c.owner = holder
 		_own(c, holder)
 	holder.set_meta("rng", rng.state); holder.set_meta("stats", stats)
+	if bake_dk != 0:
+		holder.set_meta("dk", bake_dk)
 	var ps := PackedScene.new()
 	var ok := ps.pack(holder) == OK and ResourceSaver.save(ps, cache_path, ResourceSaver.FLAG_COMPRESS) == OK
+	if bake_dk != 0:
+		print("BAKED ", cache_path, " ", ok)
 	for c in kids:
 		_own(c, null); c.owner = null
 		holder.remove_child(c); add_child(c)
 	holder.free()
-	for f in DirAccess.get_files_at("user://cache"):   # old versions of the city
+	for f in DirAccess.get_files_at("user://cache") if bake_dk == 0 else []:   # old versions of the city
 		if f.begins_with("world-") and "user://cache/" + f != cache_path:
 			DirAccess.remove_absolute("user://cache/" + f)
 	if not ok:
@@ -1594,8 +1616,8 @@ func _scenery() -> void:
 	bmb.build(bnode, mats.bld, 650.0, stats)
 	for mi in bnode.get_children():
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	_multi("Palms", _palm_mesh(), palms.map(func(p): return {"p": p, "a": rng.randf() * TAU, "s": rng.randf_range(0.85, 1.15)}), 380.0, true)
-	_multi("Lamps", _lamp_mesh(), lamps, 320.0, false)
+	_multi("Palms", _palm_mesh(), palms.map(func(p): return {"p": p, "a": rng.randf() * TAU, "s": rng.randf_range(0.85, 1.15)}), 380.0, true, false, _palm_far_mesh(), PALM_NEAR)
+	_multi("Lamps", _lamp_mesh(), lamps, 320.0, false, false, _lamp_far_mesh(), LAMP_NEAR)
 	_multi("LampPools", _pool_mesh(), lamps, 260.0, false, true)
 
 func _box_at(mb: MB, rect: Rect2, h0: float, h1: float, col: Color) -> void:
@@ -1611,12 +1633,20 @@ func _box(mb: MB, rect: Rect2, h: float, col: Color) -> void:
 	for pr in [[a, b], [b, c], [c, d], [d, a]]:
 		mb.vquad(pr[0], pr[1], 0.0, h, col)
 
-func _multi(nm: String, mesh: Mesh, items: Array, vis_end: float, shadows: bool, is_pool := false) -> void:
-	# one MultiMesh per 250 m cell
+## g25 "Speed": palms and lamps have a near (full) and a far (few triangles, no shadow) look. Seen from a city street the
+## frame had ~490k triangles, ~80 % of them palm fronds and lamp poles further than 100 m away.
+const PALM_NEAR := 100.0
+const LAMP_NEAR := 80.0
+const LOD_CELL := 60.0
+
+func _multi(nm: String, mesh: Mesh, items: Array, vis_end: float, shadows: bool, is_pool := false, far: Mesh = null, near_end := 0.0) -> void:
+	# one MultiMesh per 250 m cell (g25: near / far pairs per LOD_CELL cell: a range is measured to the whole cell, so the
+	# cells must be small for the near look to follow the camera)
 	var cells := {}
+	var csz := CHUNK if far == null else LOD_CELL
 	for it in items:
 		var p: Vector2 = it.p
-		var k := Vector2i(floori(p.x / CHUNK), floori(p.y / CHUNK))
+		var k := Vector2i(floori(p.x / csz), floori(p.y / csz))
 		if not cells.has(k):
 			cells[k] = []
 		cells[k].append(it)
@@ -1635,16 +1665,34 @@ func _multi(nm: String, mesh: Mesh, items: Array, vis_end: float, shadows: bool,
 			mm.set_instance_transform(i, tr)
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
-		mmi.visibility_range_end = vis_end
+		mmi.visibility_range_end = vis_end if far == null else near_end
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(mmi)
 		stats.meshes += 1
 		if is_pool:
 			light_pools.append(mmi)
+		if far:
+			mmi.visibility_range_end_margin = 6.0
+			var fm := MultiMesh.new()
+			fm.transform_format = MultiMesh.TRANSFORM_3D
+			fm.mesh = far
+			fm.instance_count = mm.instance_count
+			for i in mm.instance_count:
+				fm.set_instance_transform(i, mm.get_instance_transform(i))
+			var fi := MultiMeshInstance3D.new(); fi.name = "Far"
+			fi.multimesh = fm
+			fi.visibility_range_begin = near_end; fi.visibility_range_begin_margin = 6.0
+			fi.visibility_range_end = vis_end
+			fi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			root.add_child(fi)
+			stats.meshes += 1
 
 ## chat #11: a date palm — a gently curving, ringed trunk; feathery fronds (saw-tooth leaflets) arching up and drooping,
 ## the lowest ones dry; date clusters under the crown. Phones get the same shape with fewer pieces.
+var _mesh_memo := {}
 func _palm_mesh() -> ArrayMesh:
+	if _mesh_memo.has("palm"):
+		return _mesh_memo.palm
 	var full := not G.lite()
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -1712,9 +1760,72 @@ func _palm_mesh() -> ArrayMesh:
 					st.set_color(dc); st.set_normal(nn); st.add_vertex(c + pts[idx])
 	var m := st.commit()
 	m.surface_set_material(0, mats.veg)
+	_mesh_memo.palm = m
+	return m
+
+## g25: the palm seen from far away: a 4-sided trunk and 8 single-piece fronds (~30 triangles instead of ~400)
+func _palm_far_mesh() -> ArrayMesh:
+	if _mesh_memo.has("palm_far"):
+		return _mesh_memo.palm_far
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var trunk := Color8(128, 102, 72)
+	var H := 7.5
+	var top := Vector3(0.45, H, 0.12)
+	for i in 4:
+		var a0 := TAU * i / 4.0 + 0.4; var a1 := TAU * (i + 1) / 4.0 + 0.4
+		var n0 := Vector3(cos(a0), 0, sin(a0)); var n1 := Vector3(cos(a1), 0, sin(a1))
+		var P := [n0 * 0.3, n1 * 0.3, top + n1 * 0.22, top + n0 * 0.22]
+		var nn := (n0 + n1).normalized()
+		for j in [0, 2, 1, 0, 3, 2]:
+			st.set_color(trunk); st.set_normal(nn); st.add_vertex(P[j])
+	for i in 8:
+		var ang := TAU * i / 8.0 + 0.2
+		var dir := Vector3(cos(ang), 0, sin(ang))
+		var side := dir.cross(Vector3.UP).normalized()
+		var leaf := Color8(66, 114, 46) if i % 3 != 2 else Color8(120, 120, 62)
+		var mid := top + dir * 1.9 + Vector3(0, 0.55 if i % 2 == 0 else 0.1, 0)
+		var tip := top + dir * 3.5 + Vector3(0, -1.0 if i % 2 == 0 else -1.6, 0)
+		var q := [top, mid + side * 0.75, tip, mid - side * 0.75]
+		for j in [0, 1, 2, 0, 2, 3]:
+			st.set_color(leaf); st.set_normal(Vector3.UP); st.add_vertex(q[j])
+	var m := st.commit()
+	m.surface_set_material(0, mats.veg)
+	_mesh_memo.palm_far = m
+	return m
+
+## g25: the far street lamp: pole + arm + head as plain prisms, one draw (~20 triangles instead of ~100)
+func _lamp_far_mesh() -> ArrayMesh:
+	if _mesh_memo.has("lamp_far"):
+		return _mesh_memo.lamp_far
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var pc := Color(1, 1, 1)
+	var bx := func(c: Vector3, h: Vector3, top := true) -> void:
+		var x := Vector3(h.x, 0, 0); var y := Vector3(0, h.y, 0); var z := Vector3(0, 0, h.z)
+		var faces := [[x, y, z], [-x, y, -z], [z, y, -x], [-z, y, x]]
+		if top:
+			faces.append([y, -z, x])
+		for f in faces:
+			var nrm: Vector3 = (f[0] as Vector3).normalized()
+			var a: Vector3 = c + f[0] - f[1] - f[2]; var b: Vector3 = c + f[0] - f[1] + f[2]
+			var d: Vector3 = c + f[0] + f[1] - f[2]; var e: Vector3 = c + f[0] + f[1] + f[2]
+			for v in [a, b, e, a, e, d]:
+				st.set_color(pc); st.set_normal(nrm); st.add_vertex(v)
+	bx.call(Vector3(0, 4.0, 0), Vector3(0.08, 4.0, 0.08), false)
+	bx.call(Vector3(0, 7.85, -1.25), Vector3(0.05, 0.05, 1.15))
+	var m := st.commit()
+	m.surface_set_material(0, mats.lamp)
+	st.clear(); st.begin(Mesh.PRIMITIVE_TRIANGLES)   # the head keeps its own (night-glow) material
+	bx.call(Vector3(0, 7.8, -2.1), Vector3(0.17, 0.07, 0.35))
+	st.commit(m)
+	m.surface_set_material(1, mats.head)
+	_mesh_memo.lamp_far = m
 	return m
 
 func _lamp_mesh() -> ArrayMesh:
+	if _mesh_memo.has("lamp"):
+		return _mesh_memo.lamp
 	var pole := CylinderMesh.new(); pole.top_radius = 0.07; pole.bottom_radius = 0.1; pole.height = 8.0; pole.radial_segments = 6
 	var arm := BoxMesh.new(); arm.size = Vector3(0.08, 0.08, 2.2)
 	var head := BoxMesh.new(); head.size = Vector3(0.35, 0.14, 0.7)
@@ -1728,6 +1839,7 @@ func _lamp_mesh() -> ArrayMesh:
 	st2.append_from(head, 0, Transform3D(Basis(), Vector3(0, 7.8, -2.1)))
 	st2.commit(am)
 	am.surface_set_material(1, mats.head)
+	_mesh_memo.lamp = am
 	return am
 
 func _pool_mesh() -> ArrayMesh:

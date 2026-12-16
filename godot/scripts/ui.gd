@@ -1968,7 +1968,7 @@ const OPTS := {
 	"padDz": [[0.05, "5 % (tight)"], [0.1, "10 %"], [0.14, "14 % (default)"], [0.2, "20 %"], [0.28, "28 % (worn stick)"]],
 	"mini": [[true, "Shown"], [false, "Compass only"]],
 	"updates": [["auto", "Automatic"], ["off", "Off"]],
-	"pace": [["vsync", "Vsync (smooth)"], ["free60", "Vsync off · 60 cap"], ["adaptive", "Adaptive vsync"]],
+	"pace": [["vsync", "Vsync (smooth)"], ["cap60", "Steady 60"], ["cap30", "Steady 30 (battery)"], ["free60", "Vsync off · 60 cap"], ["adaptive", "Adaptive vsync"]],
 }
 
 ## g9 (owner: "a Save button; show me the choices, I choose, then save — and ask before reloading"): tapping an option

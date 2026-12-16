@@ -11,7 +11,31 @@
 > the owner's 6 Dec Free Roam rule ("no fines / mistake cards, crashes still stop") that M4 never wired. The admin "Fines off"
 > switch still covers the Story. Test in t_rules. Graphics: the planned pass stays AFTER the polish rounds (scope freeze, v1.0
 > only on the owner's word) — no date set.**
-> **CHAT SERIAL: last used #13. The next chat is #14 — put "Rukhsah #14" at the top of its first reply.**
+> **CHAT SERIAL: last used #14. The next chat is #15 — put "Rukhsah #15" at the top of its first reply.**
+> **(chat #14) g25-a "Speed" DONE (owner said GO; content patch over base 11 — a big one this time (~35 MB: every texture
+> re-imported); new Windows zip + browser game).** Measured here (xvfb/llvmpipe, laptop settings, city street, chase):
+> LOAD 14.1 s -> 4.8 s (first start on the laptop, EVERY start in the browser); TRIANGLES per frame 487k -> 182k; draws
+> 290 -> 245; Windows pck 78 -> 68 MB (browser pck ~68 MB: +18 MB shipped city, worth it: no city build per visit).
+> 1. SHIPPED CITY: `tests/bake.tscn` (CI step before the exports, xvfb) writes `godot/baked/city-<map>-<tex>-<lite>.scn`
+>    + `baked/signs-<hash>.res` (gitignored). `main._load`: user cache first, else `World.baked_try(variant, dk)` (meta
+>    "dk" = `main.baked_dk()`: CACHE_V + map/rules/tuning/assets/signs data); `Signs.bake` loads `res://baked/signs-*`
+>    by content hash. Android preset EXCLUDES baked/* (phones keep their own saved city; a shipped one = +18 MB per patch).
+> 2. CAR SHADOWS: `PlayerCar._shadow_proxy()` — no model mesh casts a shadow; one two-box `ShadowShape`
+>    (SHADOWS_ONLY, `PlayerCar.box_shape`) does (hero model was drawn 3x: screen + 2 cascades = ~60 % of the frame).
+>    Traffic + mall parked cars too (they are PlayerCars).
+> 3. LOD: palms / lamps near + far MultiMesh pairs per 60 m cell (`World.LOD_CELL`, PALM_NEAR 100, LAMP_NEAR 80; far palm
+>    ~30 tris, far lamp ~30, no shadow). Palace keeps its own (no LOD: its draw budget test). CACHE_V 3.
+>    Traffic: full model to 130 m (`TrafficView.FAR_AT`), then one two-box shape in the car's paint to 720 m.
+>    Mall parked cars to 150 m (was 260).
+> 4. TEXTURES: project `[importer_defaults]` texture = VRAM compressed + mipmaps (3D world textures and the car model
+>    textures; before: lossless, NO mipmaps = slow + shimmering far away); `tools/godot-sync.sh` writes `.import` params:
+>    HUD / UI pictures lossless (sharp), normal maps normal-map mode. Windows no longer ships the 2k ground textures
+>    (1k + mipmaps; 3.5 m tiles = ~290 px per metre).
+> 5. FRAME PACING: Settings > Frame pacing + "Steady 60" (`cap60`) and "Steady 30 (battery)" (`cap30`).
+> Tests: CI list + g24 + new t_g25 (LOD pairs, car shadow shape, caps, variant): 731/732 before the palace fix, then all
+> touched groups pass; play g24 (24 PASS). Probe `tests/tris.tscn` (triangles per world group). NOT done (next): far
+> traffic logic updated less often, building merge per area, faster junction logic (w0 ~2 s), indexed road meshes
+> (would halve the shipped city). Headless = no real GPU: real fps only from the owner's phone / laptop speed test.
 > **(chat #13) g24-a "Controller + keyboard + light" DONE (content patch over base 11; new Windows zip). OWNER (#13):
 > "perfect keyboard, perfect controller"; no spare P on R3 ("use it for something better"); the gear key switches through
 > ALL gears; reverse must not hide the gear name; steering must behave differently at high speed like a real car
@@ -44,7 +68,8 @@
 >    shadows 2 cascades + lower bias, sky fill ×1.12, buildings lit per pixel (`world.set_pc_light`). Compatibility
 >    renderer: no SSAO / contact shadows possible.
 > Tests: `t_g24` (physics + map), play `g24` (24 PASS laptop, phone reverse), pad play test updated (△ steps).
-> **NEXT = chat #14: the owner's notes after g24-a (wait for his GO).**
+> **NEXT = chat #15: owner's speed-test lines after g25-a (phone + laptop); then the graphics step (roundabouts, sand,
+> buildings) or more speed — wait for his GO.**
 > **OWNER (#13, end): the REAL Jeddah–Makkah road (exits, ramps, elevated expressway, U-turn under the bridge, real
 > driver behaviour) goes to MINHAJUR RIHLAH (first intercity highway there), NOT Rukhsah.** In Rukhsah: next polish
 > round renames the in-game road to a generic "Expressway (practice)" so it no longer claims to be the real one.
