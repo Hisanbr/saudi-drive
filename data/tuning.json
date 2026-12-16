@@ -48,7 +48,23 @@
  "steer": {
   "lockPhone": 450,
   "lockPc": 540,
-  "centreSoft": 0.4
+  "centreSoft": 0.4,
+  "grip": 8.5,
+  "plough": 0.14,
+  "ploughSpan": 0.8,
+  "scrub": 0.35,
+  "brakeTurn": 0.06,
+  "gasTurn": 0.05,
+  "yawLag0": 0.03,
+  "yawLagV": 0.0042,
+  "padRate": 2.6,
+  "padRateV": 0.035,
+  "padBack": 2,
+  "padBackV": 0.012,
+  "lockV0": 30,
+  "lockV1": 120,
+  "lockMin": 0.4,
+  "fineK": 0.4
  },
  "carLook": {
   "rough": 0.42,

@@ -45,6 +45,20 @@ window.TUNING = {
     // lockPhone degrees each way to full lock (was 270; real cars ~450–540), and a soft centre: what the wheels get =
     // v·(1 − centreSoft) + v³·centreSoft (small turns of the wheel give finer steering, full lock stays full lock)
     lockPhone: 450, lockPc: 540, centreSoft: 0.4,
+    // g24 (owner: "steering should behave different at high speed, like a real car"). What real cars do and what the
+    // game copies (CryEngine handling v0SteerMax/kvSteerMax, BeamNG / GDSim steering assists, Marco Monster tyre limit):
+    //  1. tyres have a limit: side force grows with the wheel, up to `grip` (m/s², ~0.85 g on dry asphalt). Asking for
+    //     more makes the FRONT slide (understeer / "ploughing"): the car turns LESS (down to 1 − plough) the more you
+    //     crank past the limit, the tyres squeal and the slide scrubs speed off (`scrub` × the extra force)
+    //  2. braking loads the front tyres (a little more turn), gas unloads them (a little less): brakeTurn / gasTurn
+    //  3. at speed the car takes a moment to start turning (tyres build side force, the body rolls first):
+    //     yaw lag = yawLag0 + yawLagV · speed (s) -> ~0.07 s in town, ~0.17 s at 120 km/h
+    grip: 8.5, plough: 0.14, ploughSpan: 0.8, scrub: 0.35, brakeTurn: 0.06, gasTurn: 0.05, yawLag0: 0.03, yawLagV: 0.0042,
+    // controller / keyboard wheel (not the touch wheel, which is your own hand): turn-in rate (lock per s) slows with
+    // speed, the wheel comes back / counter-steers faster than it turns in (GDSim "speed assist"), self-centring grows
+    // with speed. Speed steering (setting): the stick / key gives less lock at speed — full lock at lockV0 km/h,
+    // lockMin of it from lockV1 km/h (smooth in between). Shift (keyboard) = fine steering x fineK.
+    padRate: 2.6, padRateV: 0.035, padBack: 2.0, padBackV: 0.012, lockV0: 30, lockV1: 120, lockMin: 0.4, fineK: 0.4,
   },
   carLook: {
     // v0.85 car look standard (owner, Dec 2026): "clean and solid", satin paint — NOT Forza/NFS gloss. One shared paint

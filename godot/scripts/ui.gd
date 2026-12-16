@@ -89,7 +89,7 @@ func _theme() -> void:
 	theme_.set_stylebox("hover", "Button", kbox(K_SURF_H, GOLD, 10, 1.5, 10))
 	theme_.set_stylebox("pressed", "Button", kbox(Color(0.3, 0.25, 0.12), Color(1.0, 0.85, 0.5), 10, 2, 10))
 	theme_.set_stylebox("disabled", "Button", kbox(Color(K_SURF, 0.5), Color(K_LINE, 0.3), 10, 1.5, 10))
-	theme_.set_stylebox("focus", "Button", StyleBoxEmpty.new())
+	theme_.set_stylebox("focus", "Button", focus_ring(10))   # g24: keyboard / controller focus = a gold ring
 	theme_.set_color("font_color", "Button", INK)
 	theme_.set_color("font_pressed_color", "Button", Color(1, 0.95, 0.8))
 	theme_.set_color("font_hover_color", "Button", Color(1, 1, 0.97))
@@ -155,7 +155,7 @@ static func kit_btn(b: Button, role := "secondary", k := 1.0, fs := 14.0) -> But
 			p = kbox(Color(0.3, 0.25, 0.12), Color(1.0, 0.85, 0.5), r, 2.0 * k, 10 * k)
 			fp = Color(1, 0.95, 0.82)
 	d = n.duplicate(); d.bg_color = Color(n.bg_color, n.bg_color.a * 0.5); d.border_color = Color(n.border_color, n.border_color.a * 0.35)
-	for pr in [["normal", n], ["hover", h], ["pressed", p], ["hover_pressed", p], ["disabled", d], ["focus", StyleBoxEmpty.new()]]:
+	for pr in [["normal", n], ["hover", h], ["pressed", p], ["hover_pressed", p], ["disabled", d], ["focus", focus_ring(r, Color(1, 1, 1) if role == "primary" else Color(1.0, 0.8, 0.3))]]:
 		b.add_theme_stylebox_override(pr[0], pr[1])
 	b.add_theme_color_override("font_color", fc); b.add_theme_color_override("font_hover_color", fh)
 	b.add_theme_color_override("font_pressed_color", fp); b.add_theme_color_override("font_hover_pressed_color", fp)
@@ -175,6 +175,14 @@ static func kit_btn(b: Button, role := "secondary", k := 1.0, fs := 14.0) -> But
 		b.button_up.connect(func():
 			var tw := b.create_tween(); tw.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT); tw.tween_property(b, "scale", Vector2.ONE, 0.14))
 	return b
+
+## g24 (owner: "pick up the controller and never touch the keyboard"): the focus ring the keyboard / controller moves.
+## Godot draws it only for keyboard / pad focus (a mouse or finger press shows no ring).
+static func focus_ring(rad: float, col := Color(1.0, 0.8, 0.3)) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new(); sb.draw_center = false; sb.anti_aliasing = true
+	sb.border_color = col; sb.set_border_width_all(3); sb.set_corner_radius_all(int(rad) + 3)
+	sb.set_expand_margin_all(3)
+	return sb
 
 static func is_quiet(label: String) -> bool:
 	return label in QUIET_WORDS
@@ -234,6 +242,7 @@ func _touch_scroll_node(n: Node) -> void:
 		if sc.has_meta("touch_ok"):
 			return
 		sc.set_meta("touch_ok", true)
+		sc.follow_focus = true   # g24: a list scrolls to the row the keyboard / controller moves to
 		var dpi_k := clampf(get_viewport().get_visible_rect().size.y / 390.0, 0.8, 3.0) if get_viewport() else 1.0
 		sc.scroll_deadzone = int(SCROLL_DZ * dpi_k)
 		sc.scroll_started.connect(func():
@@ -1290,12 +1299,21 @@ var hints := Control.new()
 var _hint_items: Array = []
 func _hints_update(d: Dictionary) -> void:
 	var items: Array = []
-	if pc and hud.visible:
+	var tips_on: bool = G.SET.get("tips", true)
+	if pc and hud.visible and tips_on:
 		var g := str(d.get("sel", ""))
+		var still := float(d.get("kmh", 0.0)) < 1.0
 		if g == "OFF":
 			items = [["X" if pad_on else "Enter", "Start engine"], ["L2" if pad_on else "S", "hold brake"]]
-		elif g == "P" and float(d.get("kmh", 0.0)) < 1.0:
-			items = [["T" if pad_on else "4", "Drive (D)"]]
+		else:
+			if not bool(d.get("belt", true)) and still:
+				items.append(["L3" if pad_on else "B", "Seat belt"])
+			if g == "P" and still:
+				if pad_on:
+					items.append(["T", "Next gear · R N D"])
+				else:
+					items.append(["4", "Drive (D)"]); items.append(["R", "Next gear"])
+	_tips_update(pc and hud.visible and tips_on)
 	if items != _hint_items:
 		_hint_items = items
 		hints.visible = not items.is_empty()
@@ -1334,6 +1352,44 @@ func _draw_hints() -> void:
 			hints.draw_string(fh, Vector2(kc.x - ktw / 2.0, 27), kt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.05, 0.05, 0.06))
 		hints.draw_string(fs_, Vector2(x + kw + 8.0, 28), str(it[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, Color(1, 1, 1, 0.92))
 		x += kw + 8.0 + float(widths[i][1]) + 22.0
+
+## g24: the tips card (left side, mid-height — never over the road ahead): the keys / buttons for what you can do.
+## Tab / Share hide it (with every other tip); it follows the device you used last.
+var tips_box: PanelContainer = null
+var _tips_dev := ""
+const TIPS_PAD := [["R2 · L2", "Gas · brake"], ["L-stick", "Steer"], ["△", "Gear · hold = P"], ["✕", "Engine"],
+	["◀ ▶", "Signals"], ["▼ · ▲", "Hazard · lights"], ["□ · ○", "Horn · flash"], ["L3 · R3", "Belt · look back"],
+	["Touchpad", "Camera"], ["Share", "Hide tips"]]
+const TIPS_KEYS := [["W · S", "Gas · brake"], ["A · D", "Steer (Shift = fine)"], ["R", "Next gear"], ["I", "Engine"],
+	["Q · E", "Signals"], ["G · L", "Hazard · lights"], ["H · F", "Horn · flash"], ["B · /", "Belt · look back"],
+	["C · V", "Camera · seat"], ["M", "Map"], ["Tab", "Hide tips"]]
+func _tips_update(on: bool) -> void:
+	var dev := "pad" if pad_on else "keys"
+	if not on:
+		if tips_box:
+			tips_box.visible = false
+		return
+	if tips_box == null or dev != _tips_dev:
+		if tips_box:
+			tips_box.queue_free()
+		_tips_dev = dev
+		tips_box = PanelContainer.new(); tips_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tips_box.add_theme_stylebox_override("panel", hud_panel(12, 10.0, 0.82))
+		var gr := GridContainer.new(); gr.columns = 4; gr.mouse_filter = Control.MOUSE_FILTER_IGNORE   # two pairs a row: short card
+		gr.add_theme_constant_override("h_separation", 10); gr.add_theme_constant_override("v_separation", 2)
+		tips_box.add_child(gr)
+		for r in (TIPS_PAD if pad_on else TIPS_KEYS):
+			var a := Label.new(); a.text = str(r[0]); _hl(a, true, 13); a.add_theme_color_override("font_color", Color(1.0, 0.84, 0.45))
+			var b := Label.new(); b.text = str(r[1]); _hl(b, false, 13, 0.92)
+			gr.add_child(a); gr.add_child(b)
+		hints.get_parent().add_child(tips_box)
+	tips_box.visible = true
+	tips_box.reset_size()
+	# right side, just above the speed gauge (the left side holds the warning cards and the mini-map)
+	var bottom := root.size.y * 0.68
+	if dash.visible and dash.position.x > root.size.x * 0.5:
+		bottom = minf(bottom, dash.position.y - 12.0)
+	tips_box.position = Vector2(root.size.x - M - tips_box.size.x, maxf(M + 90.0, bottom - tips_box.size.y))
 
 ## PlayStation-style face / shoulder glyphs: X cross, O circle, T triangle, S square, L2 / R2 text
 func _pad_glyph(k: String, c: Vector2, r: float) -> void:
@@ -1468,7 +1524,7 @@ func set_cockpit(on: bool, data: Dictionary) -> void:
 	dash_style = str(G.SET.get("dash", "gt"))
 	if not on and dash_style != "hidden":
 		dash_style = "gt"
-	dash.visible = dash_style != "hidden" and not rear_cam.visible
+	dash.visible = dash_style != "hidden"   # g24 (owner: "reverse should not hide the gear"): the dash stays in R; the camera moves clear of it
 	if dash.visible:
 		var r := dash_rect(dash_span, root.size.x, root.size.y, float(G.SET.get("dashSize", 1.0)), dash_style, G.SET.get("layout", {}).get("dash"))
 		if pc and dash_style == "gt":
@@ -1496,7 +1552,14 @@ func set_rearcam(on: bool, tex: Texture2D, kmh: float) -> void:
 	var h := H * float(G.tune("view.rearCamH", 0.34))
 	var w := h * 16.0 / 9.0
 	var cx := (dash_span.x + dash_span.y) / 2.0 if dash_span.y > dash_span.x + 200.0 else root.size.x / 2.0
-	rear_cam.position = Vector2(cx - w / 2.0, H - h - 6.0); rear_cam.size = Vector2(w, h)
+	var y := H - h - 6.0
+	# g24: never over the speed / gear readout — sit just above it (a little smaller if the screen is short)
+	if dash.visible and dash.size.x > 0.0 and Rect2(cx - w / 2.0, y, w, h).intersects(Rect2(dash.position, dash.size)):
+		var room := dash.position.y - 8.0 - 44.0
+		if room < h:
+			h = maxf(room, H * 0.2); w = h * 16.0 / 9.0
+		y = dash.position.y - h - 8.0
+	rear_cam.position = Vector2(cx - w / 2.0, y); rear_cam.size = Vector2(w, h)
 	rear_lines.size = rear_cam.size; rear_lines.position = Vector2.ZERO
 	(rear_cam.material as ShaderMaterial).set_shader_parameter("px_size", rear_cam.size)
 	(rear_cam.material as ShaderMaterial).set_shader_parameter("radius", 12.0)
@@ -1681,8 +1744,9 @@ func show_menu(car: String, color_i: int, time: String) -> void:
 	var gold_h := _sbox(Color(0.93, 0.81, 0.5), Color(1, 0.95, 0.8), int(11 * kk))
 	var gold_p := _sbox(Color(0.78, 0.64, 0.32), Color(1, 0.9, 0.6), int(11 * kk))
 	var gold_d := _sbox(Color(0.1, 0.16, 0.12, 0.85), Color(GOLD, 0.35), int(11 * kk))
-	for pr in [["normal", gold_n], ["hover", gold_h], ["pressed", gold_p], ["disabled", gold_d]]:
+	for pr in [["normal", gold_n], ["hover", gold_h], ["pressed", gold_p], ["disabled", gold_d], ["focus", focus_ring(11 * kk, Color(1, 1, 1))]]:
 		drive_btn.add_theme_stylebox_override(pr[0], pr[1])
+	drive_btn.set_meta("nav_first", true)
 	for k in ["font_color", "font_hover_color", "font_pressed_color"]:
 		drive_btn.add_theme_color_override(k, Color(0.07, 0.12, 0.08))
 	drive_btn.add_theme_color_override("font_disabled_color", Color(GOLD, 0.9))
@@ -1709,7 +1773,7 @@ func show_menu(car: String, color_i: int, time: String) -> void:
 		var n := kbox(Color(0, 0, 0, 0.82), Color(1, 1, 1, 0.16), 10 * kk, 1, 10 * kk)
 		var h := kbox(Color(0.06, 0.06, 0.06, 0.92), Color(GOLD, 0.85), 10 * kk, 1.5 * kk, 10 * kk)
 		var pz := kbox(Color(GOLD, 0.22), GOLD, 10 * kk, 2 * kk, 10 * kk)
-		for pr in [["normal", n], ["hover", h], ["pressed", pz], ["hover_pressed", pz], ["focus", StyleBoxEmpty.new()]]:
+		for pr in [["normal", n], ["hover", h], ["pressed", pz], ["hover_pressed", pz], ["focus", UI.focus_ring(10)]]:
 			b.add_theme_stylebox_override(pr[0], pr[1])
 		var mg := MarginContainer.new(); mg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); mg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		mg.add_theme_constant_override("margin_left", int(14 * kk)); mg.add_theme_constant_override("margin_right", int(12 * kk)); b.add_child(mg)
@@ -1742,7 +1806,7 @@ func show_menu(car: String, color_i: int, time: String) -> void:
 		cst.content_margin_top = 7 * kk; cst.content_margin_bottom = 7 * kk
 		b4.add_theme_stylebox_override("normal", cst)
 		var csh := cst.duplicate(); csh.border_color = GOLD; b4.add_theme_stylebox_override("hover", csh); b4.add_theme_stylebox_override("pressed", csh)
-		b4.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		b4.add_theme_stylebox_override("focus", UI.focus_ring(10))
 		b4.add_theme_color_override("font_color", K_TEXT)
 		b4.add_theme_font_size_override("font_size", int(11.5 * kk))
 		var f3 := FontVariation.new(); f3.base_font = bold_font(); f3.spacing_glyph = int(1.5 * kk); b4.add_theme_font_override("font", f3)
@@ -1813,7 +1877,7 @@ func _build_pause() -> void:
 	rail.add_theme_stylebox_override("panel", rs); rail.custom_minimum_size = Vector2(168 * kk, 0)
 	hb.add_child(rail)
 	var rv := VBoxContainer.new(); rv.add_theme_constant_override("separation", int(4 * kk)); rail.add_child(rv)
-	var res := Button.new(); res.name = "res"; res.text = "‹  Resume"
+	var res := Button.new(); res.name = "res"; res.text = "‹  Resume"; res.set_meta("nav_back", true)
 	kit_btn(res, "secondary", kk, 14); res.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	res.pressed.connect(func(): leave_options(func(): action.emit("resume", null)))
 	rv.add_child(res)
@@ -1829,7 +1893,7 @@ func _build_pause() -> void:
 		var hst := kbox(Color(1, 1, 1, 0.05), Color(0, 0, 0, 0), 8 * kk, 1, 10 * kk)
 		var sel := kbox(Color(GOLD, 0.14), Color(0, 0, 0, 0), 8 * kk, 1, 10 * kk)
 		sel.border_color = GOLD; sel.border_width_left = int(maxf(3, 3 * kk)); sel.border_width_top = 0; sel.border_width_right = 0; sel.border_width_bottom = 0
-		for pr2 in [["normal", nst], ["hover", hst], ["pressed", sel], ["hover_pressed", sel], ["focus", StyleBoxEmpty.new()]]:
+		for pr2 in [["normal", nst], ["hover", hst], ["pressed", sel], ["hover_pressed", sel], ["focus", UI.focus_ring(10)]]:
 			b.add_theme_stylebox_override(pr2[0], pr2[1])
 		b.add_theme_color_override("font_color", K_MUTED); b.add_theme_color_override("font_hover_color", K_TEXT)
 		b.add_theme_color_override("font_pressed_color", K_TEXT); b.add_theme_color_override("font_hover_pressed_color", K_TEXT)
@@ -1896,6 +1960,11 @@ const OPTS := {
 	"dash": [["gt", "GT (speed number)"], ["round", "Round (cockpit)"], ["twin", "Twin gauges (cockpit)"], ["bar", "Digital bar (cockpit)"], ["hidden", "Hidden"]],
 	"chase": [[0.7, "Very close"], [0.85, "Close"], [1.0, "Medium"], [1.15, "Far"]],
 	"padSens": [[0.6, "Very fine (more stick)"], [0.8, "Fine"], [1.0, "Normal"], [1.2, "Quick"], [1.4, "Very quick"]],
+	"sPreset": [["gentle", "Gentle (easy at speed)"], ["normal", "Normal"], ["sharp", "Sharp (quick, no speed help)"], ["custom", "Custom"]],
+	"wspd": [[0.6, "Slow"], [1.0, "Normal"], [1.6, "Quick"], [3.0, "Very quick"], [99, "Instant (stick = wheel)"]],
+	"kret": [[0.6, "Gentle"], [1.0, "Normal"], [1.6, "Quick"]],
+	"sspd": [[true, "On (less lock at highway speed)"], [false, "Off (full lock at any speed)"]],
+	"tips": [[true, "Shown"], [false, "Hidden"]],
 	"padDz": [[0.05, "5 % (tight)"], [0.1, "10 %"], [0.14, "14 % (default)"], [0.2, "20 %"], [0.28, "28 % (worn stick)"]],
 	"mini": [[true, "Shown"], [false, "Compass only"]],
 	"updates": [["auto", "Automatic"], ["off", "Off"]],
@@ -1908,7 +1977,7 @@ const RELOAD_KEYS := ["tex", "carDetail", "map"]
 var pending := {}            # key -> chosen value, not saved yet
 var save_btn: Button
 
-const OPT_DEF := {"padSens": 1.0, "padDz": 0.14}   # chat #12: options that have no saved value yet
+const OPT_DEF := {"padSens": 1.0, "padDz": 0.14, "sPreset": "normal", "wspd": 1.0, "kret": 1.0, "sspd": true, "tips": true}   # chat #12: options that have no saved value yet
 func _opt_val(key: String):
 	return pending[key] if pending.has(key) else G.SET.get(key, OPT_DEF.get(key))
 
@@ -1948,6 +2017,7 @@ func _opt_row(label: String, key: String) -> void:
 func _opt_choices(label: String, key: String) -> void:
 	var kk := _kk()
 	var box := Control.new(); box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); box.mouse_filter = Control.MOUSE_FILTER_STOP
+	box.add_to_group("nav_modal"); box.set_meta("nav_back_free", true)   # g24: ○ / Esc = cancel (like a tap outside)
 	var dim := ColorRect.new(); dim.color = Color(0, 0, 0, 0.7); dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); box.add_child(dim)
 	dim.gui_input.connect(func(ev):
 		if ev is InputEventMouseButton and ev.pressed or ev is InputEventScreenTouch and ev.pressed:
@@ -1968,6 +2038,7 @@ func _opt_choices(label: String, key: String) -> void:
 		ob.text = ("✓   " if mine else "      ") + str(it[1])
 		kit_btn(ob, "choice", kk, 14)
 		if mine:
+			ob.set_meta("nav_first", true)
 			var ms := kbox(Color(GOLD, 0.16), GOLD, 10 * kk, 2 * kk, 10 * kk)
 			ob.add_theme_stylebox_override("normal", ms); ob.add_theme_stylebox_override("hover", ms)
 			ob.add_theme_color_override("font_color", GOLD); ob.add_theme_color_override("font_hover_color", GOLD)
@@ -1978,10 +2049,41 @@ func _opt_choices(label: String, key: String) -> void:
 				pending.erase(key)
 			else:
 				pending[key] = v
+			_preset_follow(key, v)
 			box.queue_free()
 			_save_state(); show_tab(cur_tab))
 		vb.add_child(ob)
 	root.add_child(box)
+
+const STEER_PRESETS := {"gentle": {"padSens": 0.8, "wspd": 0.6, "kret": 0.6, "sspd": true},
+	"normal": {"padSens": 1.0, "wspd": 1.0, "kret": 1.0, "sspd": true},
+	"sharp": {"padSens": 1.2, "wspd": 1.6, "kret": 1.6, "sspd": false}}
+## g24: a steering preset fills its rows; changing one of those rows by hand makes the preset "Custom"
+func _preset_follow(key: String, v) -> void:
+	var ps: Dictionary = STEER_PRESETS
+	if key == "sPreset" and ps.has(str(v)):
+		for k in ps[str(v)]:
+			var nv = ps[str(v)][k]
+			if str(nv) == str(G.SET.get(k, OPT_DEF.get(k))):
+				pending.erase(k)
+			else:
+				pending[k] = nv
+	elif key in ["padSens", "wspd", "kret", "sspd"]:
+		var cur := {}
+		for k in ["padSens", "wspd", "kret", "sspd"]:
+			cur[k] = str(_opt_val(k))
+		var hit := "custom"
+		for pn in ps:
+			var same := true
+			for k in ps[pn]:
+				if str(ps[pn][k]) != cur[k]:
+					same = false
+			if same:
+				hit = pn
+		if hit == str(G.SET.get("sPreset", "normal")):
+			pending.erase("sPreset")
+		else:
+			pending["sPreset"] = hit
 
 func _save_state() -> void:
 	if save_btn:
@@ -2051,7 +2153,7 @@ func show_tab(t: String) -> void:
 		(b as Button).button_pressed = b.name == t
 	for c in tab_box.get_children():
 		c.queue_free()
-	tab_title.text = {"drive": "Drive", "controls": "Controls", "pad": "Controller", "view": "View", "sound": "Sound & feel", "graphics": "Graphics"}.get(t, t.capitalize())
+	tab_title.text = {"drive": "Drive", "controls": "Controls", "pad": "Controller & keys", "view": "View", "sound": "Sound & feel", "graphics": "Graphics"}.get(t, t.capitalize())
 	match t:
 		"drive":
 			if not from_menu:
@@ -2069,11 +2171,17 @@ func show_tab(t: String) -> void:
 			_opt_row("Wheel return", "ret"); _opt_row("Wheel side", "side"); _opt_row("Tilt direction", "tiltInv")
 			_btn_row([["Edit controls (move, size)", "edit"]])
 		"pad":
-			_sect("Feel")
-			_opt_row("Steering sensitivity", "padSens"); _opt_row("Stick dead zone", "padDz")
+			_sect("Steering · controller and keyboard")
+			_opt_row("Steering preset", "sPreset"); _opt_row("Sensitivity (stick)", "padSens"); _opt_row("Wheel speed", "wspd")
+			_opt_row("Return to centre", "kret"); _opt_row("Speed steering", "sspd")
+			_sect("Stick")
+			_opt_row("Stick dead zone", "padDz")
+			_opt_row("Key / button tips while driving", "tips")
 			_pad_status()
 			_sect("Buttons (PlayStation layout · Xbox in brackets)")
 			_pad_map()
+			_sect("Keyboard")
+			_key_map()
 		"view":
 			_sect("Camera")
 			_opt_row("Camera", "cam"); _opt_row("Chase distance", "chase")
@@ -2098,19 +2206,29 @@ const PAD_NAMES := {JOY_BUTTON_A: "✕  (A)", JOY_BUTTON_B: "○  (B)", JOY_BUTT
 	JOY_BUTTON_DPAD_LEFT: "D-pad ◀", JOY_BUTTON_DPAD_RIGHT: "D-pad ▶", JOY_BUTTON_DPAD_UP: "D-pad ▲", JOY_BUTTON_DPAD_DOWN: "D-pad ▼",
 	JOY_BUTTON_LEFT_STICK: "L3 (press left stick)", JOY_BUTTON_RIGHT_STICK: "R3 (press right stick)", JOY_BUTTON_BACK: "Share (View)",
 	JOY_BUTTON_TOUCHPAD: "Touchpad", JOY_BUTTON_START: "Options (Menu)"}
-const PAD_DOES := {"shift:K": "Engine on / off", "padGear": "D from P / N / R · R from D", "shift:P": "Park (P)", "indL": "Left signal",
+const PAD_DOES := {"shift:K": "Engine on / off", "padGear": "D from P / N / R · R from D", "shift:P": "Park (P)", "tips": "Show / hide the button tips", "lookB": "Look back (hold)", "indL": "Left signal",
 	"indR": "Right signal", "lights": "Headlights", "haz": "Hazard lights", "belt": "Seat belt", "cam": "Change camera", "pause": "Pause / settings",
 	"horn": "Horn (hold)", "flash": "Flash high beam (hold)"}
 func _pad_map() -> void:
 	var rows: Array = [["R2  (RT)", "Gas — how far you press = how much"], ["L2  (LT)", "Brake — how far you press = how hard"],
 		["R1 / L1  (RB / LB)", "Gas / brake that build up while held"], ["Left stick", "Steering"], ["Right stick", "Look around (back to the front on release)"]]
+	rows.append([PAD_NAMES[JOY_BUTTON_Y], "Next gear P → R → N → D → P · hold = P (Park)"])
 	for b in Controls.PAD_TAPS:
 		var a: Array = Controls.PAD_TAPS[b]
 		var key := str(a[0]) + (":" + str(a[1]) if a[1] != null else "")
 		rows.append([PAD_NAMES.get(b, "Button %d" % b), PAD_DOES.get(key, key)])
 	for b in Controls.PAD_HOLDS:
 		rows.append([PAD_NAMES.get(b, "Button %d" % b), PAD_DOES.get(Controls.PAD_HOLDS[b], Controls.PAD_HOLDS[b])])
+	rows.append(["Menus", "D-pad / left stick move · ✕ select · ○ back · L1 / R1 change tab"])
+	rows.append(["Map", "Right stick moves it · R1 / L1 zoom · ○ close"])
 	rows.append(["On foot", "Left stick walks · right stick looks · ✕ = the action"])
+	_map_grid(rows)
+
+## g24: Settings > Controller & keys — the keyboard (from Controls.KEY_LIST)
+func _key_map() -> void:
+	_map_grid(Controls.KEY_LIST)
+
+func _map_grid(rows: Array) -> void:
 	var kk := _kk()
 	var gr := GridContainer.new(); gr.columns = 2
 	gr.add_theme_constant_override("h_separation", int(18 * kk)); gr.add_theme_constant_override("v_separation", int(5 * kk))
@@ -2222,7 +2340,9 @@ func ask(title: String, text: String, yes: String, no: String, on_yes: Callable,
 	var tx := Label.new(); tx.text = text; tx.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; tx.add_theme_font_size_override("font_size", int(14 * kk))
 	tx.add_theme_color_override("font_color", K_TEXT); vb.add_child(tx)
 	var row := HBoxContainer.new(); row.alignment = BoxContainer.ALIGNMENT_END; row.add_theme_constant_override("separation", int(10 * kk)); vb.add_child(row)
+	box.add_to_group("nav_modal")
 	var nb := Button.new(); nb.text = no; kit_btn(nb, "secondary", kk, 14); nb.custom_minimum_size.x = 120 * kk
+	nb.set_meta("nav_back", true); nb.set_meta("nav_first", true)
 	nb.pressed.connect(func():
 		box.queue_free()
 		if on_no.is_valid(): on_no.call()); row.add_child(nb)

@@ -4,7 +4,7 @@ extends Node3D
 ## The loop runs like the web game's v0.35: each frame n = ceil(frameDt / STEP) equal physics steps (each <= 1/90 s),
 ## so every frame shows the true state (no judder).
 
-const BUILD := "g23-b"
+const BUILD := "g24-a"
 const STEP := 1.0 / 90.0
 const QUALITY := [   # 3D picture height in pixels (the screen's own size at most), fog / view distance, sun shadows (PC only)
 	{"name": "high", "h": 1080, "fog": 700.0, "shadow": true, "sd": 90.0},
@@ -84,6 +84,7 @@ var _obj_t := 0.0
 
 func _ready() -> void:
 	G.load_all()
+	_nav_setup()
 	if G.SET.get("cam") == "bonnet":
 		G.SET.cam = "cockpit"
 	_fonts()
@@ -394,6 +395,9 @@ func _process(delta: float) -> void:
 	if state != "bench":
 		delta = minf(delta, MAX_DT)
 	_pad_watch()
+	_nav_tick()
+	if state == "map":
+		_map_pad(delta)
 	var t0 := Time.get_ticks_usec()
 	if aview and in_story:
 		aview.update(delta)
@@ -433,6 +437,47 @@ func _process(delta: float) -> void:
 	prof.steps += (t1 - t0) / 1000.0; prof.visuals += (t2 - t1) / 1000.0; prof.n += 1
 	prof_last_ms = (t2 - t0) / 1000.0
 
+var steer_src := ""
+var seat_from_play := false   # g24: the seat panel was opened with V while driving (Done goes back to the road)
+
+## g24: next gear along the lever P → R → N → D → P; while rolling, gears that are not allowed (P, R) are skipped
+func gear_next() -> void:
+	var sim := drive.sim
+	var order := ["P", "R", "N", "D"]
+	var i := order.find(sim.sel)
+	var moving := absf(sim.v) > 0.6
+	for st in range(1, 4):
+		var g: String = order[(i + st) % 4]
+		if moving and (g == "P" or g == "R" or (g == "D" and sim.gear < 0)):
+			continue
+		if sim.select_gear(g, ctl.brake_held()):
+			snd.play("gear", -8.0)
+		return   # g24: "kb" / "pad" while the keyboard / stick wheel is turned or still coming back
+
+## g24: how much lock the stick / keys may give at this speed (Speed steering on): full in town, lockMin at highway speed
+static func speed_lock(av: float) -> float:
+	if not G.SET.get("sspd", true):
+		return 1.0
+	var v0 := float(G.tune("steer.lockV0", 30)) / 3.6; var v1 := float(G.tune("steer.lockV1", 120)) / 3.6
+	var t := clampf((av - v0) / maxf(v1 - v0, 0.1), 0.0, 1.0)
+	return 1.0 - (1.0 - float(G.tune("steer.lockMin", 0.4))) * t * t * (3.0 - 2.0 * t)
+
+## g24: the stick / keyboard wheel moves towards `want` (-1..1) like hands on a real wheel: turning in slows with
+## speed (Wheel speed), coming back / counter-steering is quicker and the wheel self-centres harder at speed (Return)
+static func steer_wheel(cur: float, want: float, av: float, dt: float) -> float:
+	var tgt := clampf(want, -1.0, 1.0) * speed_lock(av)
+	var ws := float(G.SET.get("wspd", 1.0))
+	if ws >= 50.0:
+		return tgt   # "Instant": the stick is the wheel
+	var rin := float(G.tune("steer.padRate", 2.6)) * ws / (1.0 + av * float(G.tune("steer.padRateV", 0.035)))
+	var rback := float(G.tune("steer.padRate", 2.6)) * float(G.tune("steer.padBack", 2.0)) * float(G.SET.get("kret", 1.0)) * (0.8 + av * float(G.tune("steer.padBackV", 0.012)))
+	var going_back := absf(tgt) < absf(cur) or (signf(tgt) != signf(cur) and cur != 0.0)
+	var rate := maxf(rback, rin) if going_back else rin
+	var nv := move_toward(cur, tgt, rate * dt)
+	if want == 0.0 and absf(nv) < 0.004:
+		nv = 0.0
+	return nv
+
 ## v0.95: soft centre for the wheel / tilt — fine steering near the middle, full lock still full lock
 static func soft_centre(v: float) -> float:
 	var c := float(G.tune("steer.centreSoft", 0.4))
@@ -448,18 +493,30 @@ func _step(dt: float) -> void:
 	if G.SET.get("ctl", "wheel") == "tilt":
 		_tilt_read()
 		ctl.wheel_v = tilt.v
-	elif ctl.wheel_id < 0 and ctl.wheel_v != 0.0:
-		var k := (1.6 + absf(sim.v) * 0.2) * float(G.SET.get("ret", 1.0))
-		ctl.wheel_v *= exp(-k * dt)
-		if absf(ctl.wheel_v) < 0.004:
-			ctl.wheel_v = 0.0
-	var digital := ctl.digital() * float(G.SET.get("steer", 1.0))
-	stb.t = (stb.t + dt if signf(digital) == stb.d else 0.0) if digital != 0.0 else 0.0
-	stb.d = int(signf(digital))
-	var d_gain := minf(1.0, 0.35 + stb.t * (3.2 if absf(sim.v) < 6.0 else 1.6)) if digital != 0.0 else 0.0
-	if ctl.pad.steer != 0.0 and digital == 0.0 and ctl.wheel_id < 0:
-		ctl.wheel_v = ctl.pad.steer   # chat #09: the left stick turns the wheel (shown turning too); let go = it returns
-	var steer := digital * d_gain if digital != 0.0 else soft_centre(ctl.wheel_v) * float(G.SET.get("steer", 1.0))
+	var digital := ctl.digital()
+	var steer := 0.0
+	if ctl.wheel_id < 0 and G.SET.get("ctl", "wheel") != "tilt" and (digital != 0.0 or ctl.pad.steer != 0.0 or steer_src != ""):
+		# g24: controller stick / keyboard / steer buttons turn a wheel with its own speed (Settings > Controller)
+		if digital != 0.0:
+			steer_src = "kb"
+		elif ctl.pad.steer != 0.0:
+			steer_src = "pad"
+		var want: float = digital if digital != 0.0 else float(ctl.pad.steer)
+		if float(ctl.IN.left) > 0.0 or float(ctl.IN.right) > 0.0:
+			want *= float(G.SET.get("steer", 1.0))   # the phone's steer buttons keep their Sensitivity setting
+		if digital != 0.0 and ctl.fine_steer():
+			want *= float(G.tune("steer.fineK", 0.4))
+		ctl.wheel_v = steer_wheel(ctl.wheel_v, want, absf(sim.v), dt)
+		steer = ctl.wheel_v if steer_src == "kb" else soft_centre(ctl.wheel_v)
+		if want == 0.0 and ctl.wheel_v == 0.0:
+			steer_src = ""
+	else:
+		if ctl.wheel_id < 0 and ctl.wheel_v != 0.0 and G.SET.get("ctl", "wheel") != "tilt":
+			var k := (1.6 + absf(sim.v) * 0.2) * float(G.SET.get("ret", 1.0))
+			ctl.wheel_v *= exp(-k * dt)
+			if absf(ctl.wheel_v) < 0.004:
+				ctl.wheel_v = 0.0
+		steer = soft_centre(ctl.wheel_v) * float(G.SET.get("steer", 1.0))
 	var gas := ctl.gas()
 	var brk := ctl.brake()
 	if pilot_on and pilot and route.on:
@@ -558,7 +615,9 @@ func _camera(dt: float) -> void:
 	# quick look buttons hold the head turned; swipe look otherwise
 	var q := (1 if ctl.hold("lookR") else 0) - (1 if ctl.hold("lookL") else 0)
 	var target := ctl.look_target
-	if q != 0:
+	if ctl.hold("lookB"):   # g24: R3 / "/" held = look over your shoulder (back to the front on release)
+		target = Controls.LOOK_MAX; look_q = true; q = 1
+	elif q != 0:
 		target = float(G.tune("view.quickLook", 1.0)) * q; look_q = true
 		look_last["L" if q < 0 else "R"] = drive.t
 	elif look_q:
@@ -861,6 +920,8 @@ func _apply_quality(first := false) -> void:
 	var pc_high := q_level == 0 and pc_fx_ok()
 	get_viewport().msaa_3d = Viewport.MSAA_4X if pc_high else Viewport.MSAA_DISABLED
 	atmos.set_fx(pc_high)
+	if world:
+		world.set_pc_light(pc_high)
 	atmos.set_fog(q.fog * (1.3 if pc_high else 1.0))
 	atmos.set_shadows(q.shadow and not G.is_phone(), q.sd * (1.6 if pc_high else 1.0))
 
@@ -947,19 +1008,190 @@ func _vibrate(ms: int) -> void:
 		return
 	Input.vibrate_handheld(int(ms * (0.6 if v == "light" else 1.0)))
 
+# ---------------------------------------------------------------- g24 menus by keyboard / controller (focus ring)
+## owner: "pick up the controller and never touch the keyboard till the session ends". Godot moves the focus with the
+## arrows / WASD / D-pad / left stick (ui_up ...); Enter / Space / ✕ select (ui_accept); ○ / Esc / Backspace = back.
+## Every screen gets a first focus as soon as a key / button is used; while driving or walking nothing holds focus
+## (so Space brakes and arrows steer instead of pressing a button).
+var nav_on := false
+
+func _nav_setup() -> void:
+	var add := func(act: String, ev: InputEvent):
+		if InputMap.has_action(act) and not InputMap.action_has_event(act, ev):
+			InputMap.action_add_event(act, ev)
+	var ja := InputEventJoypadButton.new(); ja.button_index = JOY_BUTTON_A; add.call("ui_accept", ja)
+	var jb := InputEventJoypadButton.new(); jb.button_index = JOY_BUTTON_B; add.call("ui_cancel", jb)
+	for pr in [["ui_up", KEY_W], ["ui_down", KEY_S], ["ui_left", KEY_A], ["ui_right", KEY_D]]:
+		var k := InputEventKey.new(); k.physical_keycode = pr[1]; add.call(pr[0], k)
+
+## is a box that needs the buttons open over the drive / walk (a question, a story card, a list)?
+func _nav_modal() -> bool:
+	if sui and sui.card_open():
+		return true
+	for n in get_tree().get_nodes_in_group("nav_modal"):
+		if (n as Control).is_visible_in_tree():
+			return true
+	return false
+
+func _nav_free_state() -> bool:
+	return state in ["play", "walk", "edit", "bench"] and not _nav_modal()
+
+## the topmost screen that has buttons (last drawn = on top)
+func _nav_scope() -> Control:
+	var tops: Array = []
+	for n in get_tree().get_nodes_in_group("nav_modal"):
+		if (n as Control).is_visible_in_tree():
+			tops.append(n)
+	if not tops.is_empty():
+		return tops[-1]
+	if sui and sui.card_open():
+		return sui.card
+	if state == "map" and ui.mapper:
+		return ui.mapper
+	if state == "seat" and ui.seat_bar:
+		return ui.seat_bar
+	var kids := ui.root.get_children()
+	for i in range(kids.size() - 1, -1, -1):
+		var c = kids[i]
+		if c is Control and (c as Control).is_visible_in_tree() and c != sui and not _nav_buttons(c).is_empty():
+			return c
+	return null
+
+static func _nav_buttons(n: Node) -> Array:
+	var out: Array = []
+	var stack: Array = [n]
+	while not stack.is_empty():
+		var c: Node = stack.pop_back()
+		if c is Control and not (c as Control).visible:
+			continue
+		if c is BaseButton and (c as BaseButton).focus_mode != Control.FOCUS_NONE and not (c as BaseButton).disabled:
+			out.append(c)
+		var ch := c.get_children()
+		for i in range(ch.size() - 1, -1, -1):
+			stack.append(ch[i])
+	return out
+
+func _nav_tick() -> void:
+	var vp := get_viewport()
+	if vp == null or ui == null or ui.root == null:
+		return
+	var fo := vp.gui_get_focus_owner()
+	if _nav_free_state():
+		if fo != null:
+			vp.gui_release_focus()
+		return
+	if not nav_on:
+		return
+	var sc := _nav_scope()
+	if sc == null or not is_instance_valid(sc):
+		return
+	if fo != null and fo.is_visible_in_tree() and sc.is_ancestor_of(fo):
+		return
+	var bs := _nav_buttons(sc)
+	if bs.is_empty():
+		return
+	var first: Control = bs[0]
+	for b in bs:
+		if b.has_meta("nav_first") and (b as Control).is_visible_in_tree():
+			first = b; break
+	if first.is_visible_in_tree():
+		first.grab_focus()
+
+## ○ / Esc / Backspace: the screen's own back / close / cancel button
+func _nav_back() -> bool:
+	var sc := _nav_scope()
+	if sc == null:
+		return false
+	if sc.has_meta("nav_back_free"):
+		sc.queue_free(); return true
+	if state == "map" and sc == ui.mapper:
+		ui.mapper._btn("close"); return true
+	if state == "seat":
+		_on_action("seat-done", null); return true
+	var words := ["‹", "✕", "close", "back", "cancel", "done", "not now", "no", "stop", "resume", "ok", "later"]
+	var bs := _nav_buttons(sc)
+	for b in bs:
+		if b.has_meta("nav_back"):
+			(b as BaseButton).pressed.emit(); return true
+	for b in bs:
+		if b is Button:
+			var t := (b as Button).text.strip_edges().to_lower()
+			for w in words:
+				if t == w or t.begins_with(w + " ") or t.begins_with(w + "  ") or (w in ["‹", "✕"] and t.begins_with(w)):
+					(b as BaseButton).pressed.emit(); return true
+	return false
+
+## keys in the menus (nothing else took them): Backspace = back
+func ui_nav_key(ev: InputEventKey) -> void:
+	if ev.keycode == KEY_BACKSPACE:
+		_nav_back()
+
+## controller buttons in the menus: ○ back, L1 / R1 = previous / next settings tab, Options = close the menu
+func _pad_menu(ev: InputEventJoypadButton) -> void:
+	if not ev.pressed:
+		return
+	match ev.button_index:
+		JOY_BUTTON_B:
+			_nav_back()
+		JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER:
+			if state == "map":
+				ui.mapper._btn("in" if ev.button_index == JOY_BUTTON_RIGHT_SHOULDER else "out")
+			elif ui.pause.visible and not _nav_modal():
+				var tabs: Array = ui.tabs_row.get_children().filter(func(t): return t is BaseButton and (t as Control).visible)
+				var i := -1
+				for j in tabs.size():
+					if tabs[j].name == ui.cur_tab:
+						i = j
+				if tabs.size() > 0:
+					var nt: BaseButton = tabs[(i + (1 if ev.button_index == JOY_BUTTON_RIGHT_SHOULDER else -1) + tabs.size()) % tabs.size()]
+					nt.pressed.emit()
+					if nav_on:
+						nt.grab_focus()
+		JOY_BUTTON_START:
+			if state == "map":
+				ui.mapper._btn("close")
+			elif state == "menu-opts" or (ui.pause.visible and _nav_modal() == false and state != "pause"):
+				_nav_back()
+
+## the map: right stick moves it (the left stick / D-pad walk the list of places)
+func _map_pad(delta: float) -> void:
+	var d := Controls.pad_dev()
+	if d < 0 or not ui.mapper.visible:
+		return
+	var rx := Input.get_joy_axis(d, JOY_AXIS_RIGHT_X); var ry := Input.get_joy_axis(d, JOY_AXIS_RIGHT_Y)
+	var m := Vector2(rx, ry)
+	if m.length() > 0.2:
+		ui.mapper.center += Vector2(m.x, -m.y) * 520.0 * delta / ui.mapper.scale_k
+		ui.mapper.queue_redraw()
+
 # ---------------------------------------------------------------- input
 func _unhandled_input(ev: InputEvent) -> void:
 	if ev is InputEventJoypadButton:   # chat #09: game controller buttons
 		_pad_button(ev); return
 	if ev is InputEventKey and state == "walk":
-		if ev.pressed and ev.keycode == KEY_ESCAPE:
+		if ev.pressed and ev.keycode in [KEY_ESCAPE, KEY_BACKSPACE] and _nav_modal():
+			_nav_back()
+		elif ev.pressed and ev.keycode == KEY_ESCAPE:
 			_toggle_pause()
 		else:
 			sui.pad.key_event(ev)
 		return
 	if ev is InputEventKey:
 		if state == "play" or ev.keycode == KEY_ESCAPE or ev.keycode == KEY_P:
+			if ev.pressed and ev.keycode == KEY_ESCAPE and (_nav_modal() or not (state in ["play", "pause", "walk", "seat", "map"])):
+				if _nav_back():
+					return
+			if state == "seat" and ev.pressed and ev.keycode in [KEY_ESCAPE, KEY_P]:
+				_on_action("seat-done", null); return
+			if state == "map" and ev.pressed and ev.keycode == KEY_ESCAPE:
+				ui.mapper._btn("close"); return
 			ctl.key_event(ev)
+		elif ev.pressed and not ev.echo and ((state == "seat" and ev.keycode == KEY_V) or (state == "map" and ev.keycode == KEY_M)):
+			ctl.key_event(ev)
+		elif ev.pressed and not ev.echo and state == "map" and ev.keycode in [KEY_EQUAL, KEY_KP_ADD, KEY_MINUS, KEY_KP_SUBTRACT]:
+			ui.mapper._btn("in" if ev.keycode in [KEY_EQUAL, KEY_KP_ADD] else "out")
+		elif ev.pressed and not ev.echo:
+			ui_nav_key(ev)
 
 func _on_tap(what: String, arg) -> void:
 	var sim := drive.sim
@@ -973,6 +1205,22 @@ func _on_tap(what: String, arg) -> void:
 		"gearRD":
 			if sim.toggle_gear(ctl.brake_held()):
 				snd.play("gear", -8.0)
+		"gearNext":   # g24 (owner: "the gear key should switch between all gears"): R key / △ = P → R → N → D → P
+			gear_next()
+		"tips":   # g24: Tab / Share — show or hide every key / button tip
+			G.SET.tips = not G.SET.get("tips", true); G.save_settings()
+			ui.toast("Tips shown" if G.SET.tips else "Tips hidden  (Tab / Share shows them again)", 1.6)
+		"map":   # g24: M opens and closes the map
+			if state == "play":
+				_on_action("map-open", null)
+			elif state == "map":
+				ui.mapper._btn("close")
+		"seat-key":   # g24: V = Seat & camera angle straight from the road (and back to the road)
+			if state == "play":
+				seat_from_play = true; pause_from = "play"; ctl.release_all()
+				_on_action("seat", null)
+			elif state == "seat":
+				_on_action("seat-done", null)
 		"padGear":   # chat #09: controller △ — first press from P / N / R = D, from D = R
 			if sim.select_gear("R" if sim.sel == "D" else "D", ctl.brake_held()):
 				snd.play("gear", -8.0)
@@ -1026,8 +1274,12 @@ func _toggle_pause() -> void:
 ## chat #09: controller buttons — driving: PAD_TAPS in controls.gd; walking: Cross = the action (door, talk), Options =
 ## pause; in the pause menu Options = back to the game
 func _pad_button(ev: InputEventJoypadButton) -> void:
-	if state == "play":
+	if state == "play" and _nav_modal():
+		_pad_menu(ev)
+	elif state == "play":
 		ctl.pad_button(ev)
+	elif state == "walk" and _nav_modal():
+		_pad_menu(ev)
 	elif state == "walk":
 		if ev.pressed and ev.button_index == JOY_BUTTON_START:
 			_toggle_pause()
@@ -1035,8 +1287,10 @@ func _pad_button(ev: InputEventJoypadButton) -> void:
 			sui.pad.act.emit()
 	elif state == "seat" and ev.pressed and ev.button_index in [JOY_BUTTON_START, JOY_BUTTON_B]:
 		_on_action("seat-done", null)
-	elif state == "pause" and ev.pressed and ev.button_index == JOY_BUTTON_START:
+	elif state == "pause" and ev.pressed and ev.button_index == JOY_BUTTON_START and not _nav_modal():
 		_toggle_pause()
+	else:
+		_pad_menu(ev)
 
 var _pad_was := -1
 func _pad_watch() -> void:
@@ -1045,12 +1299,17 @@ func _pad_watch() -> void:
 		if d >= 0:
 			print("PAD connected: ", Input.get_joy_name(d), " (", Input.get_joy_guid(d), ")")
 		if d >= 0 and ui:
-			ui.toast("Controller: R2 / R1 gas · L2 / L1 brake · left stick steer · right stick look · ✕ engine · △ D/R", 4.0)
+			ui.toast("Controller: R2 / R1 gas · L2 / L1 brake · left stick steer · ✕ engine · △ gear (hold = P) · Share = tips", 4.0)
 		_pad_was = d
 
 func _input(ev: InputEvent) -> void:
 	if (ev is InputEventJoypadButton and ev.pressed) or (ev is InputEventJoypadMotion and absf(ev.axis_value) > 0.5):
 		Controls.active_dev = ev.device   # g21-c: a controller counts only once it is really used
+		nav_on = true
+	elif ev is InputEventKey and ev.pressed:
+		nav_on = true
+	elif (ev is InputEventMouseButton and ev.pressed) or (ev is InputEventScreenTouch and ev.pressed):
+		nav_on = false
 	if ev is InputEventKey and ev.pressed and not ev.echo and (ev.keycode == KEY_F11 or (ev.keycode == KEY_ENTER and ev.alt_pressed)) and not OS.has_feature("mobile"):
 		# chat #11: full screen on / off (the Windows game starts full screen)
 		var fs := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
@@ -1150,7 +1409,11 @@ func _on_action(name: String, arg) -> void:
 		"seat-reset":
 			seat_reset()
 		"seat-done":
-			ui.seat_close(); G.save_settings(); state = "pause"; ui.show_pause(G.build(BUILD))
+			ui.seat_close(); G.save_settings()
+			if seat_from_play:
+				seat_from_play = false; state = "play"; ui.show_play()
+			else:
+				state = "pause"; ui.show_pause(G.build(BUILD))
 		"edit-done":
 			ctl.editing = false; ui.edit_bar.visible = false; G.save_settings(); state = "pause"; ui.show_pause(G.build(BUILD))
 		"btn+", "btn-":

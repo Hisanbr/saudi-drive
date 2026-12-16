@@ -9,6 +9,7 @@ signal message(text: String, secs: float)
 
 var C: Dictionary          # car data (cars.json)
 var TP: Dictionary         # tuning.pedal
+var ST: Dictionary         # tuning.steer (g24: tyre limit, yaw build-up)
 # state (names as on the web: P.x, P.y, P.a, P.v, P.steer ...)
 var x := 0.0
 var y := 0.0
@@ -25,6 +26,8 @@ var g_ped := 0.0           # player's throttle after the curve (0 under creep / 
 var push := Vector2.ZERO   # crash slide (m/s)
 var spin := 0.0            # crash spin (rad/s)
 var yaw_rate := 0.0
+var slide := 0.0           # g24: 0..1 how far past the front tyres' limit (understeer): squeal, wheel buzz, tests
+var turn_ask := 0.0        # g24: side force the wheel asks for (m/s²) before the tyre limit
 # gearbox / engine (SG on the web)
 var rpm := 0.0
 var gi := 1
@@ -43,6 +46,7 @@ var auto := false          # autopilot drives (no creep, no brake-beats-gas, sta
 func _init(car: Dictionary) -> void:
 	C = car
 	TP = G.tuning().get("pedal", {})
+	ST = G.tuning().get("steer", {})
 
 func kmax() -> float:
 	return float(C.get("steer", 1.0)) / 4.6
@@ -120,10 +124,31 @@ func step(dt: float, pedal_gas: float, pedal_brake: float, target_steer: float, 
 	braking = pedal_brake > 0.0 and not park
 	gearbox_step(dt)
 	var av := absf(v)
-	yaw_rate = steer * steer_gain(av) * float(C.steer) * (signf(v) if v != 0.0 else 1.0)
-	yaw_rate = clampf(yaw_rate, -av * kmax(), av * kmax())
-	if av > 3.0:
-		yaw_rate = clampf(yaw_rate, -8.5 / av, 8.5 / av)
+	# what the wheel asks for (the web model): turn rate from the wheel, the steering lock (smallest circle) on top
+	var ask := steer * steer_gain(av) * float(C.steer) * (signf(v) if v != 0.0 else 1.0)
+	ask = clampf(ask, -av * kmax(), av * kmax())
+	# g24: the tyre limit — past it the fronts slide (understeer): less turn the more you crank, squeal, speed scrubs off
+	var yt := ask
+	slide = 0.0; turn_ask = absf(ask) * av
+	if auto:
+		# the autopilot is a test robot tuned on the old instant model (map / rule tests in traffic): it keeps it
+		if av > 3.0:
+			yt = clampf(ask, -8.5 / av, 8.5 / av)
+		yaw_rate = yt
+	elif av > 3.0:
+		var lim := float(ST.get("grip", 8.5)) * float(C.get("grip", 1.0))
+		lim *= 1.0 + float(ST.get("brakeTurn", 0.06)) * br - float(ST.get("gasTurn", 0.05)) * g
+		if turn_ask > lim:
+			var r := turn_ask / lim
+			var plough := 1.0 - float(ST.get("plough", 0.14)) * minf(1.0, (r - 1.0) / float(ST.get("ploughSpan", 0.8)))
+			yt = signf(ask) * lim * plough / av
+			slide = clampf((r - 1.0) / 0.5, 0.0, 1.0)
+			var sc := float(ST.get("scrub", 0.35)) * (minf(turn_ask, 2.0 * lim) - lim * plough) * dt
+			v = signf(v) * maxf(0.0, av - sc); av = absf(v)
+	# g24: the car takes a moment to start turning at speed (tyres build side force); at walking pace it is instant
+	if not auto:
+		var tau := float(ST.get("yawLag0", 0.03)) + float(ST.get("yawLagV", 0.0042)) * av
+		yaw_rate += (yt - yaw_rate) * (1.0 - exp(-dt / maxf(tau, 0.001)))
 	a = G.wrapA(a + yaw_rate * dt)
 	var f := G.F(a)
 	x += f.x * v * dt; y += f.y * v * dt
@@ -214,6 +239,6 @@ func ready_to_drive() -> void:
 	engine = true; park = false; sel = "D"; gear = 1; rpm = float(C.sound.get("idle", 780))
 
 func place(px: float, py: float, heading: float, speed := 0.0) -> void:
-	x = px; y = py; a = heading; v = speed; steer = 0.0; push = Vector2.ZERO; spin = 0.0
+	x = px; y = py; a = heading; v = speed; steer = 0.0; push = Vector2.ZERO; spin = 0.0; yaw_rate = 0.0; slide = 0.0
 	if not park:
 		gear = 1 if gear >= 0 else gear

@@ -95,10 +95,13 @@ func _ready() -> void:
 			for i in 90:
 				await get_tree().process_frame
 		res.append(["Cross starts the engine (with brake held)", sim.engine])
-		bt.call(JOY_BUTTON_Y, true); await get_tree().process_frame; bt.call(JOY_BUTTON_Y, false)
-		for i in 10:
-			await get_tree().process_frame
-		res.append(["Triangle selects D (%s)" % sim.sel, sim.sel == "D"])
+		var seen := []
+		for k in 3:   # g24: △ = next gear along the lever, P → R → N → D
+			bt.call(JOY_BUTTON_Y, true); await get_tree().process_frame; bt.call(JOY_BUTTON_Y, false)
+			for i in 4:
+				await get_tree().process_frame
+			seen.append(sim.sel)
+		res.append(["Triangle steps P → R → N → D (%s)" % str(seen), seen == ["R", "N", "D"]])
 		ax.call(JOY_AXIS_TRIGGER_LEFT, 0.0)
 		for i in 4:
 			await get_tree().process_frame
@@ -119,9 +122,9 @@ func _ready() -> void:
 		ax.call(JOY_AXIS_TRIGGER_RIGHT, 0.7)
 		for i in 120:
 			await get_tree().process_frame
-		res.append(["R2 drives the car (%.1f m/s)" % sim.v, sim.v > 1.0])
+		res.append(["R2 drives the car (%.1f m/s, %s, gas %.2f)" % [sim.v, sim.sel, ctl.gas()], sim.v > 1.0])
 		ax.call(JOY_AXIS_LEFT_X, -0.8)
-		for i in 10:
+		for i in 30:   # g24: the wheel follows the stick at its Wheel speed (not instantly)
 			await get_tree().process_frame
 		res.append(["left stick turns the wheel (%.2f)" % ctl.wheel_v, ctl.wheel_v < -0.5])
 		ax.call(JOY_AXIS_LEFT_X, 0.05)   # inside the dead zone: drift is ignored
@@ -1117,6 +1120,122 @@ func _ready() -> void:
 	for i in 10:
 		await get_tree().process_frame
 	await _shot("drive-chase2")
+	if args.has("g24"):   # chat #13: keyboard + controller map, gear cycle, gear in R, menus by pad / keys, tips
+		var res := []
+		var touch := args.has("touch")
+		if not touch:
+			Controls.test_dev = 0
+		main._start()
+		var sim: CarSim = main.drive.sim
+		var ctl: Controls = main.ctl
+		var key := func(k: int, on: bool):
+			var e := InputEventKey.new(); e.keycode = k; e.physical_keycode = k; e.pressed = on; Input.parse_input_event(e); Input.flush_buffered_events()
+		var bt := func(b: int, on: bool):
+			var e := InputEventJoypadButton.new(); e.device = 0; e.button_index = b; e.pressed = on; Input.parse_input_event(e); Input.flush_buffered_events()
+		var frames := func(n: int):
+			for i in n:
+				await get_tree().process_frame
+		await frames.call(40)
+		if not touch:
+			# engine + gear cycle by keyboard (brake held with Space)
+			key.call(KEY_SPACE, true); await frames.call(4)
+			res.append(["Space = brake (%.2f)" % ctl.brake(), ctl.brake() > 0.04])
+			if not sim.engine:
+				key.call(KEY_I, true); key.call(KEY_I, false); await frames.call(90)
+			var seen := []
+			for k in 4:
+				key.call(KEY_R, true); key.call(KEY_R, false); await frames.call(3); seen.append(sim.sel)
+			res.append(["R key: P → R → N → D → P (%s)" % str(seen), seen == ["R", "N", "D", "P"]])
+			key.call(KEY_S, true); key.call(KEY_SPACE, false); await frames.call(2)
+			res.append(["S still brakes after Space is let go", ctl.brake() > 0.04])
+			key.call(KEY_S, false); await frames.call(2)
+			main.ui.pad_on = false
+			await frames.call(10)
+			await _shot("g24-1-tips-keys")
+			res.append(["keyboard tips card shown", main.ui.tips_box != null and main.ui.tips_box.visible])
+			key.call(KEY_TAB, true); key.call(KEY_TAB, false); await frames.call(4)
+			res.append(["Tab hides the tips", not main.ui.tips_box.visible and not G.SET.tips])
+			key.call(KEY_TAB, true); key.call(KEY_TAB, false); await frames.call(4)
+			# △: tap = next gear, hold = P
+			bt.call(JOY_BUTTON_LEFT_SHOULDER, true); await frames.call(30)
+			bt.call(JOY_BUTTON_Y, true); await frames.call(2); bt.call(JOY_BUTTON_Y, false); await frames.call(3)
+			res.append(["△ tap from P = R (%s)" % sim.sel, sim.sel == "R"])
+			bt.call(JOY_BUTTON_Y, true); await frames.call(50); bt.call(JOY_BUTTON_Y, false); await frames.call(3)
+			res.append(["△ held = P (%s)" % sim.sel, sim.sel == "P"])
+			bt.call(JOY_BUTTON_Y, true); await frames.call(2); bt.call(JOY_BUTTON_Y, false); await frames.call(3)
+			bt.call(JOY_BUTTON_LEFT_SHOULDER, false); await frames.call(3)
+			# rolling in D: the cycle skips P and R
+			sim.select_gear("D", true); sim.park = false
+			for i in 3:
+				sim.v = 8.0; await get_tree().process_frame
+			main.gear_next(); 
+			res.append(["rolling: next gear skips P / R -> N (%s)" % sim.sel, sim.sel == "N"])
+			sim.v = 0.0; sim.select_gear("D", true)
+			# look back on R3
+			bt.call(JOY_BUTTON_RIGHT_STICK, true); await frames.call(40)
+			res.append(["R3 held = look back (%.2f)" % main.look_yaw, main.look_yaw > 2.5])
+			bt.call(JOY_BUTTON_RIGHT_STICK, false); await frames.call(60)
+			res.append(["R3 let go = eyes front (%.2f)" % main.look_yaw, absf(main.look_yaw) < 0.4])
+			main.ui.pad_on = true
+			await frames.call(6)
+			await _shot("g24-2-tips-pad")
+		# reverse: the gear stays on screen, the camera sits clear of it
+		sim.v = 0.0
+		if not sim.engine:
+			sim.ready_to_drive()
+		sim.select_gear("R", true); sim.park = false
+		for i in 30:
+			sim.v = -1.2; await get_tree().process_frame
+		var cam_r: Rect2 = main.ui.rear_cam.get_global_rect(); var dash_r: Rect2 = main.ui.dash.get_global_rect()
+		res.append(["in R the gear readout stays (dash %s)" % str(dash_r), main.ui.dash.visible])
+		res.append(["reverse camera clear of it", main.ui.rear_cam.visible and not cam_r.intersects(dash_r)])
+		await _shot("g24-3-reverse")
+		sim.v = 0.0; sim.select_gear("P", true)
+		await frames.call(4)
+		if not touch:
+			# V = seat panel from the road and back; M = map open / close
+			key.call(KEY_V, true); key.call(KEY_V, false); await frames.call(4)
+			res.append(["V opens Seat & camera angle", main.state == "seat"])
+			key.call(KEY_V, true); key.call(KEY_V, false); await frames.call(4)
+			res.append(["V again = back on the road", main.state == "play"])
+			key.call(KEY_M, true); key.call(KEY_M, false); await frames.call(4)
+			res.append(["M opens the map", main.state == "map"])
+			await frames.call(4)
+			bt.call(JOY_BUTTON_B, true); bt.call(JOY_BUTTON_B, false); await frames.call(4)
+			res.append(["○ closes the map", main.state == "play"])
+			# menus by controller: Options, D-pad gives the ring, R1 next tab, ○ back to the road
+			bt.call(JOY_BUTTON_START, true); bt.call(JOY_BUTTON_START, false); await frames.call(4)
+			bt.call(JOY_BUTTON_DPAD_DOWN, true); bt.call(JOY_BUTTON_DPAD_DOWN, false); await frames.call(4)
+			var fo := get_viewport().gui_get_focus_owner()
+			res.append(["pause: the controller has a focus (%s)" % (fo.name if fo else "none"), fo != null and main.ui.pause.is_ancestor_of(fo)])
+			var t0: String = main.ui.cur_tab
+			bt.call(JOY_BUTTON_RIGHT_SHOULDER, true); bt.call(JOY_BUTTON_RIGHT_SHOULDER, false); await frames.call(4)
+			res.append(["R1 = next tab (%s -> %s)" % [t0, main.ui.cur_tab], main.ui.cur_tab != t0])
+			main.ui.show_tab("pad"); await frames.call(6)
+			bt.call(JOY_BUTTON_DPAD_RIGHT, true); bt.call(JOY_BUTTON_DPAD_RIGHT, false); await frames.call(3)
+			for i in 2:
+				bt.call(JOY_BUTTON_DPAD_DOWN, true); bt.call(JOY_BUTTON_DPAD_DOWN, false); await frames.call(3)
+			var fr = get_viewport().gui_get_focus_owner()
+			res.append(["D-pad ▶ goes from the tabs into the rows (%s)" % (fr.get_parent().name if fr else "none"), fr != null and main.ui.tab_box.is_ancestor_of(fr)])
+			await _shot("g24-4-controller-tab")
+			var a0 = get_viewport().gui_get_focus_owner()
+			bt.call(JOY_BUTTON_A, true); bt.call(JOY_BUTTON_A, false); await frames.call(6)
+			res.append(["✕ opens the focused option's choices", main._nav_modal()])
+			await _shot("g24-5-choices")
+			bt.call(JOY_BUTTON_B, true); bt.call(JOY_BUTTON_B, false); await frames.call(6)
+			res.append(["○ closes the choices (still paused)", not main._nav_modal() and main.state == "pause"])
+			bt.call(JOY_BUTTON_B, true); bt.call(JOY_BUTTON_B, false); await frames.call(6)
+			res.append(["○ again = back on the road", main.state == "play"])
+			res.append(["no focus while driving (Space brakes, no button)", get_viewport().gui_get_focus_owner() == null])
+			# main menu by keyboard
+			main._on_action("menu", null); await frames.call(30)
+			key.call(KEY_DOWN, true); key.call(KEY_DOWN, false); await frames.call(4)
+			var fm := get_viewport().gui_get_focus_owner()
+			res.append(["main menu: arrows give a focus (%s)" % (fm.text if fm is Button else "none"), fm != null])
+			await _shot("g24-6-menu-focus")
+		for r in res:
+			print(("PASS  " if r[1] else "FAIL  ") + str(r[0]))
+		get_tree().quit(); return
 	if args.has("g23"):   # chat #12: laptop pause button, Controller settings, Driver's seat panel, clear glass
 		var res := []
 		Controls.test_dev = 0

@@ -220,7 +220,7 @@ func swatches(cols: Array, sel: int, pick: Callable) -> Control:
 		st.border_color = GOLD if i == sel else Color(1, 1, 1, 0.35); st.set_border_width_all(3 if i == sel else 1)
 		for kk in ["normal", "hover", "pressed"]:
 			b.add_theme_stylebox_override(kk, st)
-		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		b.add_theme_stylebox_override("focus", UI.focus_ring(14))
 		var ii := i
 		b.pressed.connect(func(): pick.call(ii))
 		hb.add_child(b)

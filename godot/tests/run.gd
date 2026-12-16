@@ -128,7 +128,8 @@ func t_physics() -> void:
 	ok(cp.v == 0.0, "P locks the wheels")
 	# turning circle at full lock, walking pace: sedan 4.6 m
 	var ct := CarSim.new(G.car("sedan")); ct.ready_to_drive(); ct.v = 2.0; ct.steer = 1.0
-	ct.step(STEP, 0.0, 0.0, 1.0)
+	for i in 30:   # g24: the turn builds up over a few hundredths of a second
+		ct.v = 2.0; ct.step(STEP, 0.0, 0.0, 1.0)
 	ok(absf(absf(ct.v / ct.yaw_rate) - 4.6) < 0.2, "turn radius at full lock %.2f m (4.6)" % absf(ct.v / ct.yaw_rate))
 	# sand drags hard
 	var cs := CarSim.new(G.car("sedan")); cs.ready_to_drive(); cs.v = 25.0; sim(cs, 3.0, 0.0, 0.0, 0.0, true)
@@ -206,7 +207,7 @@ func t_drive() -> void:
 	# freeway: drive off into the sand — no reset, sand drags, chip shown
 	d.place(fw, 2000.0, float(fw.off), 1, 100.0)
 	var v0 := d.sim.v
-	for i in roundi(3.0 / STEP):
+	for i in roundi(3.5 / STEP):   # g24: the turn builds up at speed (yaw lag), so the sand is reached a moment later
 		d.step(STEP, 0.0, 0.0, 0.25 if absf(d.NP.dl) < fw.hw + 12.0 else 0.0)
 	ok(d.offroad and d.sand, "off the freeway: sand + 'Return to the road' chip (dl %.1f)" % d.NP.dl)
 	ok(d.sim.v < v0 - 8.0, "the sand slows you (%.0f -> %.0f km/h)" % [v0 * 3.6, d.sim.v * 3.6])
@@ -554,6 +555,63 @@ func t_curves() -> void:
 		var res := pilot_to(d, {"e": to_e, "dir": tdir, "s": float(to_e.len) - 40.0 if tdir > 0 else 40.0}, 300.0)
 		ok(res.ok and res.fines.is_empty() and res.mistakes.is_empty(), "autopilot %s -> %s on curved roads in %d s: fines %s mistakes %s" % [case[0], case[1], roundi(res.get("t", 0)), res.get("fines", []), res.get("mistakes", [])])
 	wl.free()
+
+## g24: steering at speed behaves like a real car (tyre limit, understeer, yaw build-up) + controller / keyboard wheel
+func t_g24() -> void:
+	var MS: Script = load("res://scripts/main.gd")
+	var lim := float(G.tune("steer.grip", 8.5))
+	# 1. town speed: the same as before (no limit reached, steady turn = the web model)
+	var c1 := CarSim.new(G.car("sedan")); c1.ready_to_drive()
+	for i in 120:
+		c1.v = 8.33; c1.step(STEP, 0.0, 0.0, 0.3)
+	var old1 := c1.steer * CarSim.steer_gain(8.33) * float(c1.C.steer)
+	ok(absf(c1.yaw_rate - old1) < 0.01 and c1.slide == 0.0, "30 km/h: steady turn as before (%.3f vs %.3f rad/s), no slide" % [c1.yaw_rate, old1])
+	# 2. highway, full lock: the fronts slide — side force capped under the tyre limit, squeal, speed scrubs off
+	var c2 := CarSim.new(G.car("sedan")); c2.ready_to_drive(); c2.v = 33.3
+	var c2b := CarSim.new(G.car("sedan")); c2b.ready_to_drive(); c2b.v = 33.3
+	sim(c2, 1.0, 0.0, 0.0, 1.0); sim(c2b, 1.0, 0.0, 0.0, 0.0)
+	var lat2 := absf(c2.v * c2.yaw_rate)
+	ok(c2.slide > 0.5 and lat2 <= lim * 1.07, "120 km/h full lock: understeer (slide %.2f, side force %.1f m/s² <= limit %.1f)" % [c2.slide, lat2, lim])
+	ok(c2b.v - c2.v > 1.5, "understeer scrubs speed (%.1f vs %.1f km/h straight)" % [c2.v * 3.6, c2b.v * 3.6])
+	# 3. cranking past the limit turns LESS than turning just to the limit (plough)
+	var c3 := CarSim.new(G.car("sedan")); c3.ready_to_drive(); c3.v = 33.3
+	var need := lim / 33.3 / (CarSim.steer_gain(33.3) * float(c3.C.steer))
+	for i in 90:
+		c3.v = 33.3; c3.step(STEP, 0.0, 0.0, need * 0.98)
+	var c3b := CarSim.new(G.car("sedan")); c3b.ready_to_drive(); c3b.v = 33.3
+	for i in 90:
+		c3b.v = 33.3; c3b.step(STEP, 0.0, 0.0, 1.0)
+	ok(absf(c3b.yaw_rate) < absf(c3.yaw_rate), "crank past the limit = less turn (%.3f < %.3f rad/s at the limit, wheel %.2f)" % [absf(c3b.yaw_rate), absf(c3.yaw_rate), need])
+	# 4. the turn builds up: slower at 120 km/h than in town
+	var c4 := CarSim.new(G.car("sedan")); c4.ready_to_drive(); c4.v = 33.3; c4.steer = 0.1
+	var c5 := CarSim.new(G.car("sedan")); c5.ready_to_drive(); c5.v = 5.0; c5.steer = 0.1
+	for i in 5:
+		c4.v = 33.3; c4.step(STEP, 0.0, 0.0, 0.1); c5.v = 5.0; c5.step(STEP, 0.0, 0.0, 0.1)
+	var f4 := c4.yaw_rate / (0.1 * CarSim.steer_gain(33.3) * float(c4.C.steer))
+	var f5 := c5.yaw_rate / (0.1 * CarSim.steer_gain(5.0) * float(c5.C.steer))
+	ok(f4 < 0.45 and f5 > 0.6, "yaw builds up: after 0.055 s %.0f %% at 120 km/h, %.0f %% at 18 km/h" % [f4 * 100, f5 * 100])
+	# 5. braking in a bend adds a little turn, gas takes a little away (weight on the front tyres)
+	var cb := CarSim.new(G.car("sedan")); cb.ready_to_drive(); cb.v = 30.0
+	var cg := CarSim.new(G.car("sedan")); cg.ready_to_drive(); cg.v = 30.0
+	for i in 60:
+		cb.step(STEP, 0.0, 0.5, 1.0); cg.step(STEP, 1.0, 0.0, 1.0)
+	ok(absf(cb.v * cb.yaw_rate) > absf(cg.v * cg.yaw_rate), "brake in a bend = more grip at the front (%.1f vs %.1f m/s²)" % [absf(cb.v * cb.yaw_rate), absf(cg.v * cg.yaw_rate)])
+	# 6. controller / keyboard wheel: speed steering, turn-in slower at speed, return quicker than turn-in
+	G.SET.sspd = true; G.SET.wspd = 1.0; G.SET.kret = 1.0
+	ok(absf(MS.speed_lock(5.0) - 1.0) < 0.001 and absf(MS.speed_lock(33.4) - float(G.tune("steer.lockMin", 0.4))) < 0.01, "speed steering: full lock in town, %.2f at 120 km/h" % MS.speed_lock(33.4))
+	G.SET.sspd = false
+	ok(MS.speed_lock(33.4) == 1.0, "speed steering off = full lock at any speed")
+	G.SET.sspd = true
+	var w_slow: float = MS.steer_wheel(0.0, 1.0, 2.0, 0.1); var w_fast: float = MS.steer_wheel(0.0, 1.0, 30.0, 0.1)
+	ok(w_slow > w_fast * 1.5, "the wheel turns in slower at speed (%.2f in 0.1 s at 7 km/h, %.2f at 108 km/h)" % [w_slow, w_fast])
+	var back: float = 0.3 - MS.steer_wheel(0.3, 0.0, 20.0, 0.05); var into: float = MS.steer_wheel(0.0, 1.0, 20.0, 0.05)
+	ok(back > into * 1.4, "it comes back faster than it turns in (%.3f vs %.3f per 0.05 s)" % [back, into])
+	G.SET.wspd = 99
+	ok(MS.steer_wheel(0.0, 0.7, 5.0, 0.016) == 0.7, "Wheel speed Instant: the stick is the wheel")
+	G.SET.wspd = 1.0
+	# 7. gear cycle order + keys / pad map
+	ok(Controls.KEY_TAPS[KEY_R][0] == "gearNext" and Controls.KEYS[KEY_SPACE] == "brake" and Controls.KEY_TAPS[KEY_TAB][0] == "tips", "keys: R next gear, Space brake, Tab tips (old keys kept: %s)" % str(Controls.KEY_TAPS[KEY_4]))
+	ok(Controls.PAD_HOLDS[JOY_BUTTON_RIGHT_STICK] == "lookB" and Controls.PAD_TAPS[JOY_BUTTON_BACK][0] == "tips" and not Controls.PAD_TAPS.has(JOY_BUTTON_Y), "pad: R3 look back, Share tips, △ handled for tap / hold")
 
 func t_g2() -> void:
 	var net := Net.new().build(G.data["map-jeddah"])

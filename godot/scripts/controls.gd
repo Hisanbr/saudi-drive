@@ -294,39 +294,48 @@ func release_all() -> void:
 	refresh_held()
 
 # ---------------------------------------------------------------- keyboard (same keys as the web)
+## g24 (owner: "perfect keyboard, perfect controller"): the old keys all stay, new ones only add. KEY_LIST (below) is the
+## one list Settings > Controller shows, so it never goes out of date.
 const KEYS := {KEY_H: "horn", KEY_F: "flash", KEY_UP: "gas", KEY_W: "gas", KEY_DOWN: "brake", KEY_S: "brake",
-	KEY_LEFT: "left", KEY_A: "left", KEY_RIGHT: "right", KEY_D: "right", KEY_COMMA: "lookL", KEY_PERIOD: "lookR"}
+	KEY_SPACE: "brake", KEY_LEFT: "left", KEY_A: "left", KEY_RIGHT: "right", KEY_D: "right", KEY_COMMA: "lookL",
+	KEY_PERIOD: "lookR", KEY_SLASH: "lookB"}
+const KEY_TAPS := {KEY_R: ["gearNext", null], KEY_I: ["shift", "K"], KEY_ENTER: ["shift", "K"], KEY_1: ["shift", "P"],
+	KEY_2: ["shift", "R"], KEY_3: ["shift", "N"], KEY_4: ["shift", "D"], KEY_G: ["haz", null], KEY_Q: ["indL", null],
+	KEY_Z: ["indL", null], KEY_E: ["indR", null], KEY_X: ["indR", null], KEY_B: ["belt", null], KEY_L: ["lights", null],
+	KEY_C: ["cam", null], KEY_K: ["reset", null], KEY_ESCAPE: ["pause", null], KEY_P: ["pause", null],
+	KEY_TAB: ["tips", null], KEY_M: ["map", null], KEY_V: ["seat-key", null], KEY_7: ["mirror", "left"],
+	KEY_8: ["mirror", "rear"], KEY_9: ["mirror", "right"], KEY_QUOTELEFT: ["test", null]}
+const KEY_LIST := [["W / ↑", "Gas (builds up while held)"], ["S / ↓ / Space", "Brake (builds up while held)"],
+	["A D / ← →", "Steer"], ["Hold Shift + steer", "Fine steering (small corrections)"], ["I / Enter", "Engine on / off (hold the brake)"],
+	["R", "Next gear: P → R → N → D → P (skips what is not allowed now)"], ["1 2 3 4", "P · R · N · D"],
+	["Q / Z  ·  E / X", "Left / right signal"], ["G", "Hazard lights"], ["L", "Headlights"], ["H (hold)", "Horn"], ["F (hold)", "Flash high beam"],
+	["B", "Seat belt"], [", / .  (hold)", "Look left / right"], ["/ (hold)", "Look back"], ["C", "Change camera"],
+	["V", "Seat & camera angle"], ["7 8 9", "Left / rear-view / right mirror on · off"], ["M", "Map (open · close)"],
+	["Tab", "Show / hide the key tips"], ["K", "Back on the road"], ["Esc / P", "Pause · settings"], ["F11", "Full screen"],
+	["Menus", "Arrows / WASD move · Enter / Space select · Esc / Backspace back"], ["On foot", "WASD / arrows walk · E / Space / Enter = the action"]]
 
 func key_event(ev: InputEventKey) -> bool:
 	var code: int = ev.physical_keycode if ev.physical_keycode != 0 else ev.keycode
 	if KEYS.has(code):
 		var k: String = KEYS[code]
-		keys_held[k] = ev.pressed
+		# two keys can hold the same thing (S and Space): it lets go only when neither is down
+		keys_held[k] = ev.pressed or _key_down(k, code)
 		if k == "gas":
-			kb.gas = ev.pressed
+			kb.gas = keys_held[k]
 		elif k == "brake":
-			kb.brake = ev.pressed
+			kb.brake = keys_held[k]
 		return true
 	if not ev.pressed or ev.echo:
 		return false
-	match code:
-		KEY_R: tapped.emit("gearRD", null)
-		KEY_I, KEY_ENTER: tapped.emit("shift", "K")
-		KEY_1: tapped.emit("shift", "P")
-		KEY_2: tapped.emit("shift", "R")
-		KEY_3: tapped.emit("shift", "N")
-		KEY_4: tapped.emit("shift", "D")
-		KEY_G: tapped.emit("haz", null)
-		KEY_Q, KEY_Z: tapped.emit("indL", null)
-		KEY_E, KEY_X: tapped.emit("indR", null)
-		KEY_B: tapped.emit("belt", null)
-		KEY_L: tapped.emit("lights", null)
-		KEY_C: tapped.emit("cam", null)
-		KEY_K: tapped.emit("reset", null)
-		KEY_ESCAPE, KEY_P: tapped.emit("pause", null)
-		KEY_QUOTELEFT: tapped.emit("test", null)
-		_: return false
-	return true
+	if KEY_TAPS.has(code):
+		var a: Array = KEY_TAPS[code]
+		tapped.emit(a[0], a[1])
+		return true
+	return false
+
+## g24: Shift held = fine steering for the keyboard
+func fine_steer() -> bool:
+	return Input.is_physical_key_pressed(KEY_SHIFT) or Input.is_key_pressed(KEY_SHIFT)
 
 func key_held(k: String) -> float:
 	return 1.0 if keys_held.get(k, false) else 0.0
@@ -355,12 +364,15 @@ const PAD_TDZ := 0.04         # trigger dead zone
 const PAD_RAMP := 1.1         # seconds for L1 / R1 to reach full
 var pad := {"dev": -1, "g": 0.0, "b": 0.0, "r1": 0.0, "l1": 0.0, "steer": 0.0, "look": 0.0, "lx": 0.0, "ly": 0.0, "rx": 0.0, "ry": 0.0, "looking": false}
 ## tap buttons -> the same actions as the keyboard / touch keys
-const PAD_TAPS := {JOY_BUTTON_A: ["shift", "K"], JOY_BUTTON_Y: ["padGear", null], JOY_BUTTON_RIGHT_STICK: ["shift", "P"],
+## g24: △ is handled on its own (tap = next gear, hold PAD_PARK_T s = P); R3 = look back (held), Share = key tips
+const PAD_TAPS := {JOY_BUTTON_A: ["shift", "K"],
 	JOY_BUTTON_DPAD_LEFT: ["indL", null], JOY_BUTTON_DPAD_RIGHT: ["indR", null], JOY_BUTTON_DPAD_UP: ["lights", null],
-	JOY_BUTTON_DPAD_DOWN: ["haz", null], JOY_BUTTON_LEFT_STICK: ["belt", null], JOY_BUTTON_BACK: ["cam", null],
+	JOY_BUTTON_DPAD_DOWN: ["haz", null], JOY_BUTTON_LEFT_STICK: ["belt", null], JOY_BUTTON_BACK: ["tips", null],
 	JOY_BUTTON_TOUCHPAD: ["cam", null], JOY_BUTTON_START: ["pause", null]}
 ## held buttons -> held keys
-const PAD_HOLDS := {JOY_BUTTON_X: "horn", JOY_BUTTON_B: "flash"}
+const PAD_HOLDS := {JOY_BUTTON_X: "horn", JOY_BUTTON_B: "flash", JOY_BUTTON_RIGHT_STICK: "lookB"}
+const PAD_PARK_T := 0.6
+var _tri := {"t": -1.0, "done": false}   # △ held since (s), P already given
 
 static var test_dev := -1   # tests: a pad "connected" by hand (headless Godot has no joypads)
 ## g21-c (owner: "even restricted my phone"): many phones list a built-in device (sensor, fingerprint key) as a
@@ -423,16 +435,29 @@ func step_pad(dt: float) -> void:
 		pad.looking = false; look_target = 0.0; _look_id = -1
 	for b in PAD_HOLDS:
 		keys_held[PAD_HOLDS[b]] = Input.is_joy_button_pressed(d, b) or (keys_held.get(PAD_HOLDS[b], false) and _key_down(PAD_HOLDS[b]))
+	if _tri.t >= 0.0:
+		_tri.t += dt
+		if _tri.t >= PAD_PARK_T and not _tri.done:
+			_tri.done = true
+			tapped.emit("shift", "P")
 
-## a held key also held on the keyboard (so the pad never lets go of a key the keyboard holds)
-func _key_down(k: String) -> bool:
+## a held key also held on the keyboard (so the pad never lets go of a key the keyboard holds); `but` = skip that key
+func _key_down(k: String, but := -1) -> bool:
 	for code in KEYS:
-		if KEYS[code] == k and Input.is_physical_key_pressed(code):
+		if code != but and KEYS[code] == k and Input.is_physical_key_pressed(code):
 			return true
 	return false
 
 ## a pad button press while driving -> the action (true = used)
 func pad_button(ev: InputEventJoypadButton) -> bool:
+	if ev.button_index == JOY_BUTTON_Y:   # g24: tap = next gear, hold = P (given in step_pad when the time is up)
+		if ev.pressed:
+			_tri.t = 0.0; _tri.done = false
+		else:
+			if _tri.t >= 0.0 and not _tri.done:
+				tapped.emit("gearNext", null)
+			_tri.t = -1.0
+		return true
 	if not ev.pressed:
 		return PAD_HOLDS.has(ev.button_index)
 	if PAD_TAPS.has(ev.button_index):

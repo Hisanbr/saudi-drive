@@ -92,7 +92,7 @@ func set_time(t: String) -> void:
 	sky_mat.set_shader_parameter("top", L.top); sky_mat.set_shader_parameter("hor", L.hor); sky_mat.set_shader_parameter("gnd", L.gnd)
 	sun.light_color = L.sun; sun.light_energy = L.e
 	sun.rotation_degrees = Vector3(-L.elev, L.az, 0)
-	env.ambient_light_energy = L.amb
+	env.ambient_light_energy = float(L.amb) * (1.12 if fx else 1.0)
 	# night: the black sky gives no fill light, so use a moonlit blue fill (the web's night look)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR if time == "night" else Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_color = Color(0.32, 0.36, 0.5)
@@ -237,7 +237,26 @@ func set_fx(on: bool) -> void:
 	if on:
 		env.glow_intensity = 0.55; env.glow_strength = 1.0; env.glow_bloom = 0.03
 		env.glow_hdr_threshold = 1.0; env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+	# g24 light pass (owner: graphics look "cheap Vice City"): a film-like tone curve that rolls bright sand / white
+	# walls off softly instead of clipping them (AgX), calmer colours (less saturation), a touch more contrast
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX if on else Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 1.12 if on else 1.0
+	env.tonemap_white = 6.0 if on else 1.0
 	env.adjustment_enabled = on
-	env.adjustment_contrast = 1.06; env.adjustment_saturation = 1.08; env.adjustment_brightness = 1.0
-	sun.shadow_blur = 1.8 if on else 1.2
+	env.adjustment_contrast = 1.1; env.adjustment_saturation = 1.04; env.adjustment_brightness = 1.0
+	# sun shadows: two cascades (sharp near the car, still there 150 m away) instead of one blurry map, and the
+	# bias lowered so shadows sit on the ground instead of floating / going missing under kerbs and cars
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if on else DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.directional_shadow_split_1 = 0.18
+	sun.directional_shadow_blend_splits = on
+	sun.shadow_bias = 0.04 if on else 0.1
+	sun.shadow_normal_bias = 1.1 if on else 2.5
+	sun.shadow_blur = 1.5 if on else 1.2
 	RenderingServer.directional_shadow_atlas_set_size(4096 if on else 2048, true)
+	# warmer, stronger sky fill on PC: shaded sides of buildings read as lit by a blue sky, not flat grey
+	env.ambient_light_sky_contribution = 1.0
+	if time != "night":
+		env.ambient_light_energy = float(LOOK[time].amb) * (1.12 if on else 1.0)
+	pc_light.emit(on)
+
+signal pc_light(on: bool)   # g24: world swaps building lighting (per pixel on PC High)

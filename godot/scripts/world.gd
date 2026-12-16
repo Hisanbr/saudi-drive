@@ -111,6 +111,20 @@ class MB:
 			parent.add_child(mi)
 			stats.meshes += 1
 
+# ---------------------------------------------------------------- g24 light pass: buildings lit per pixel on PC High
+## (phones keep the cheap per-corner lighting): sun shadows fall on walls properly and the walls shade smoothly
+var _bld_vtx: Shader = null
+var _bld_px: Shader = null
+func set_pc_light(on: bool) -> void:
+	if not mats.has("bld"):
+		return
+	var m: ShaderMaterial = mats.bld
+	if _bld_vtx == null:
+		_bld_vtx = m.shader
+	if on and _bld_px == null:
+		_bld_px = Shader.new(); _bld_px.code = _bld_vtx.code.replace(", vertex_lighting;", ";")
+	m.shader = _bld_px if on else _bld_vtx
+
 # ---------------------------------------------------------------- materials
 func _tex_mat(key: String, tint: Color, low_col: Color) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()

@@ -11,8 +11,40 @@
 > the owner's 6 Dec Free Roam rule ("no fines / mistake cards, crashes still stop") that M4 never wired. The admin "Fines off"
 > switch still covers the Story. Test in t_rules. Graphics: the planned pass stays AFTER the polish rounds (scope freeze, v1.0
 > only on the owner's word) — no date set.**
-> **CHAT SERIAL: last used #12. The next chat is #13 — put "Rukhsah #13" at the top of its first reply.**
-> **NEXT = chat #13 step g24 "Controller + light" (plan shown to the owner in #12; wait for his GO).** Owner notes after g23-b:
+> **CHAT SERIAL: last used #13. The next chat is #14 — put "Rukhsah #14" at the top of its first reply.**
+> **(chat #13) g24-a "Controller + keyboard + light" DONE (content patch over base 11; new Windows zip). OWNER (#13):
+> "perfect keyboard, perfect controller"; no spare P on R3 ("use it for something better"); the gear key switches through
+> ALL gears; reverse must not hide the gear name; steering must behave differently at high speed like a real car
+> ("research and learn from other game physics").** What was done:
+> 1. STEERING PHYSICS (`car_sim.gd`, numbers in `js/tuning.js` steer.*): research = CryEngine handling (v0SteerMax /
+>    kvSteerMax / steerSpeed / steerRelaxation), BeamNG + GDSim steering assists (slower turn-in, quicker countersteer),
+>    Marco Monster tyre limit. Town speeds unchanged (test). New: tyre limit `grip` 8.5 m/s² (+ brakeTurn / − gasTurn);
+>    past it = understeer: `slide` 0..1, LESS turn the more you crank (`plough`), speed scrubs (`scrub`), fronts squeal
+>    (engine_audio); yaw builds up (yawLag0 + yawLagV·v: ~0.07 s town, ~0.17 s at 120). `sim.yaw_rate` is now a state.
+> 2. CONTROLLER / KEYBOARD WHEEL (`main.steer_wheel`, `speed_lock`): stick / keys / phone steer buttons move a wheel at
+>    "Wheel speed" (slower at speed), come back / counter-steer faster ("Return to centre", stronger at speed); "Speed
+>    steering" = less lock at speed (full to 30 km/h, 40 % from 120). Shift + A/D = fine steering (×0.4). Touch wheel +
+>    tilt untouched. Settings > "Controller & keys": Steering preset (Gentle / Normal / Sharp / Custom, `UI.STEER_PRESETS`
+>    fills the rows; a hand change = Custom), Sensitivity (padSens), Wheel speed `wspd` (99 = Instant), Return `kret`,
+>    Speed steering `sspd`, tips `tips`; button map + keyboard map (`Controls.KEY_LIST`).
+> 3. KEYS (`Controls.KEYS` held / `KEY_TAPS`; all old keys kept): Space = brake too, R = next gear, Tab = tips, M = map
+>    open/close, V = seat panel from the road (`seat_from_play`: Done -> road), 7 8 9 = mirrors, / held = look back.
+>    Two keys for one thing let go only when both are up (`_key_down(k, but)`).
+> 4. PAD: △ tap = next gear, △ held 0.6 s = P (`_tri`, `PAD_PARK_T`); R3 held = look back (`lookB`); Share = tips
+>    (touchpad = camera). Gear cycle `main.gear_next()`: P → R → N → D → P, while rolling P / R are skipped.
+> 5. MENUS: focus ring (`UI.focus_ring`, kit buttons, tab rail, menu rows; white on gold buttons). `main._nav_*`:
+>    ui_accept += ✕, ui_cancel += ○, ui_* += WASD; every screen gets a first focus once a key / pad is used (`nav_on`;
+>    a mouse / finger turns it off), meta `nav_first` / `nav_back`, group `nav_modal` (ask, option choices: ○ = cancel);
+>    ○ / Esc / Backspace = back; L1 / R1 = settings tab; map: right stick pans, R1 / L1 zoom, ○ close. While driving /
+>    walking nothing holds focus (`_nav_free_state`). ScrollContainers follow focus.
+> 6. GEAR IN R: the dash no longer hides in R; the reverse camera moves above the readout when they would overlap.
+> 7. TIPS: `G.SET.tips` (Tab / Share): compact card right side above the gauge (`ui._tips_update`, pad or keys list),
+>    contextual hints (engine, seat belt "L3 / B", gear) also follow it.
+> 8. LIGHT (PC High only, phones unchanged): AgX tone mapping + exposure 1.12, saturation 1.04 / contrast 1.1, sun
+>    shadows 2 cascades + lower bias, sky fill ×1.12, buildings lit per pixel (`world.set_pc_light`). Compatibility
+>    renderer: no SSAO / contact shadows possible.
+> Tests: `t_g24` (physics + map), play `g24` (24 PASS laptop, phone reverse), pad play test updated (△ steps).
+> **NEXT = chat #14: the owner's notes after g24-a (wait for his GO).** Owner notes after g23-b:
 > steering on PC / controller is hard -> flexible but simple; how is P done on a pad? -> clear; use all buttons, keep the
 > current map (only add, never scramble); ONE button shows / hides all controller tips; seat belt set up; controller must
 > work in every menu ("pick up the controller and never touch the keyboard till the session ends"); indicators + hazard
