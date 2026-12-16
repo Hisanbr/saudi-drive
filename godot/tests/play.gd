@@ -1117,6 +1117,53 @@ func _ready() -> void:
 	for i in 10:
 		await get_tree().process_frame
 	await _shot("drive-chase2")
+	if args.has("hud"):   # chat #11: the new HUD in its layouts (PC gauge / PC centre / phone), with a route + signal
+		var res := []
+		if not args.has("touch"):
+			Controls.test_dev = 0
+		main._start()
+		for i in 60:
+			await get_tree().process_frame
+		var sim: CarSim = main.drive.sim
+		sim.engine = false
+		for i in 20:
+			await get_tree().process_frame
+		await _shot("hud-a-engineoff")
+		if not args.has("touch"):
+			res.append(["PC: controller hint shown while the engine is off", main.ui.hints.visible and main.ui.pc])
+			res.append(["PC: map bottom-left", main.ui.mini.position.x < 100 and main.ui.mini.position.y > 300])
+		var pl: Array = main.route.places()
+		var tg: Dictionary = pl[mini(3, pl.size() - 1)]
+		main._on_map_go(tg.t, str(tg.get("name", "Destination")))
+		sim.engine = true; sim.sel = "D"; sim.park = false
+		main.ind = -1
+		for i in 40:
+			sim.v = 15.5; main.drive.sim.rpm = 2300.0
+			await get_tree().process_frame
+		res.append(["route on: turn card shows (%s)" % main.ui.gps_main.text, main.ui.gps_icon.visible and main.ui.gps.visible])
+		res.append(["hint gone while driving", not main.ui.hints.visible])
+		main.ui.card("mistake", "Signal before you change lanes", "Use the indicator 3 s before", null, 20.0)
+		for i in 6:
+			sim.v = 15.5; await get_tree().process_frame
+		await _shot("hud-a-route")
+		if not args.has("touch"):
+			G.SET.hudpc = "centre"
+			for i in 8:
+				sim.v = 15.5; await get_tree().process_frame
+			await _shot("hud-b-route")
+			G.SET.hudpc = "gauge"
+			G.SET.cam = "cockpit"
+			for i in 30:
+				sim.v = 15.5; await get_tree().process_frame
+			await _shot("hud-a-cockpit")
+			G.SET.cam = "chase"
+			sim.v = 22.0
+			for i in 8:
+				sim.v = 22.0; await get_tree().process_frame
+			await _shot("hud-a-over")
+		for r in res:
+			print(("PASS  " if r[1] else "FAIL  ") + str(r[0]))
+		get_tree().quit(); return
 	if args.has("nobench"):
 		get_tree().quit(); return
 	# speed test runs to the end and gives its line

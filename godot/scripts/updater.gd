@@ -19,6 +19,10 @@ func check(manual := false) -> void:
 		if manual:
 			info.emit("The browser version updates itself: reload the page when a new version is out.")
 		return
+	if OS.has_feature("windows"):   # chat #11: the Windows game is one file — a new version is a new download
+		if manual:
+			info.emit("On Windows, download the new MinhajurRukhsah.exe when a new version is out.")
+		return
 	var v := G.version()
 	if v.is_empty():
 		if manual:

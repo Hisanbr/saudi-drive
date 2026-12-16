@@ -1247,7 +1247,7 @@ func t_g5b() -> void:
 		ui._ready()   # (outside a running scene tree _ready has not run yet)
 	ui.set_fines(36250, 58400, 6)
 	ok(ui.fines_lbl.text == "SAR 36,250", "fines strip: one figure, not a range (%s)" % ui.fines_lbl.text)
-	ok(not ui.status.is_ancestor_of(ui.limit_box) and ui.gps.is_ancestor_of(ui.limit_box), "limit sign moved from the fines strip into the GPS card")
+	ok(not ui.status.is_ancestor_of(ui.limit_box), "limit sign not in the fines strip (chat #11: it lives in the speed cluster)")
 	var run := {"fines": [{"en": "No seat belt", "ar": "", "min": 150, "max": 300, "points": 0, "where": ""}], "mistakes": [], "good": 0, "points": 0}
 	ui.show_summary(run, 5150, 9300)
 	var owe: Label = ui.root.find_child("owe", true, false)
@@ -1872,7 +1872,8 @@ func t_g10() -> void:
 	var ui := UI.new(); root.add_child(ui)
 	ui.show_play()
 	await process_frame
-	ok((ui.status.get_theme_stylebox("panel") is StyleBoxTexture) and (ui.gps.get_theme_stylebox("panel") is StyleBoxTexture), "status + GPS panels: solid skin (not see-through glass)")
+	var sp = ui.status.get_theme_stylebox("panel"); var gp = ui.gps.get_theme_stylebox("panel")
+	ok(sp is StyleBoxFlat and gp is StyleBoxFlat and (sp as StyleBoxFlat).shadow_size > 0 and (sp as StyleBoxFlat).bg_color.a >= 0.75, "chat #11: status + GPS = the HUD's charcoal panel with a shadow (solid enough to read)")
 	ui.dash_span = Vector2(240, 600)
 	ui.set_cockpit(false, {"kmh": 40.0, "rpm": 2000.0, "red": 6500.0, "sel": "D", "ind": 0, "blink": false, "beam": 0, "belt": true, "haz": false, "park": false, "lim": 50})
 	ok(not ui.strip_bar.visible and not ui.notch.visible and ui.dash.visible, "g21-d: no bottom bar / notch, the speed cluster floats on its own")

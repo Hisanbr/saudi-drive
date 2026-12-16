@@ -140,13 +140,13 @@ func _tex_mat(key: String, tint: Color, low_col: Color) -> StandardMaterial3D:
 func _make_mats() -> void:
 	if logic_only:
 		return
-	mats.asphalt = _tex_mat("asphalt", Color8(118, 118, 122), Color8(56, 58, 62))   # dark like the web
+	mats.asphalt = _road_mat(_tex_mat("asphalt", Color8(118, 118, 122), Color8(56, 58, 62)))   # dark like the web; chat #11 shader
 	mats.walk = _tex_mat("pavement", Color8(242, 234, 216), Color8(205, 196, 178))
 	mats.sand = _sand_mat(_tex_mat("sand", Color8(243, 217, 166), Color8(222, 196, 150)))
-	var paint := StandardMaterial3D.new()
-	paint.vertex_color_use_as_albedo = true; paint.roughness = 0.75; paint.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var paint := ShaderMaterial.new()   # chat #11: worn markings + paver aprons (shaders/paint.gdshader)
+	paint.shader = _lite_shader("res://shaders/paint.gdshader")
+	paint.set_shader_parameter("noise", _sand_noise())
 	mats.paint = paint
-	G.lite_mat(paint)
 	var bld := ShaderMaterial.new()
 	bld.shader = load("res://scripts/building.gdshader")
 	mats.bld = bld
@@ -1297,6 +1297,30 @@ func _ground() -> void:
 	var g := Node3D.new(); g.name = "Ground"; add_child(g)
 	mb.build(g, mats.sand, 0.0, stats)
 
+## chat #11: a shader from a file, with per-vertex light (+ LITE) on phones like G.lite_mat does for the standard ones
+static var _lite_sh := {}
+static func _lite_shader(path: String) -> Shader:
+	if not G.lite():
+		return load(path)
+	if not _lite_sh.has(path):
+		var src: Shader = load(path)
+		var sh := Shader.new()
+		sh.code = src.code.replace("render_mode cull_disabled;", "render_mode cull_disabled, vertex_lighting;\n#define LITE")
+		_lite_sh[path] = sh
+	return _lite_sh[path]
+
+func _road_mat(src: StandardMaterial3D) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = _lite_shader("res://shaders/asphalt.gdshader")
+	m.set_shader_parameter("has_tex", 1.0 if src.albedo_texture else 0.0)
+	if src.albedo_texture:
+		m.set_shader_parameter("tex", src.albedo_texture)
+		m.set_shader_parameter("tint", Color(src.albedo_color.r, src.albedo_color.g, src.albedo_color.b))
+		m.set_shader_parameter("tile", 1.0 / maxf(src.uv1_scale.x, 0.0001))
+	m.set_shader_parameter("base", Color8(56, 58, 62))
+	m.set_shader_parameter("noise", _sand_noise())
+	return m
+
 ## M3 (owner: "the sand looks ugly"): the desert ground drawn by shaders/sand.gdshader (two scales, patches, ripples)
 func _sand_mat(src: StandardMaterial3D) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
@@ -1604,34 +1628,74 @@ func _multi(nm: String, mesh: Mesh, items: Array, vis_end: float, shadows: bool,
 		if is_pool:
 			light_pools.append(mmi)
 
+## chat #11: a date palm — a gently curving, ringed trunk; feathery fronds (saw-tooth leaflets) arching up and drooping,
+## the lowest ones dry; date clusters under the crown. Phones get the same shape with fewer pieces.
 func _palm_mesh() -> ArrayMesh:
+	var full := not G.lite()
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var trunk := Color8(128, 98, 66)
-	var leaf := Color8(64, 112, 44)
+	var trunk := Color8(138, 110, 78)
 	var H := 7.5
-	# trunk: 6-sided, slightly tapering, segmented colour
-	for i in 6:
-		var a0 := TAU * i / 6.0; var a1 := TAU * (i + 1) / 6.0
-		for sgi in 5:
-			var h0 := H * sgi / 5.0; var h1 := H * (sgi + 1) / 5.0
-			var r0 := 0.26 - 0.02 * sgi; var r1 := 0.24 - 0.02 * sgi
-			var col := trunk if sgi % 2 == 0 else trunk.darkened(0.12)
-			var P := [Vector3(cos(a0) * r0, h0, sin(a0) * r0), Vector3(cos(a1) * r0, h0, sin(a1) * r0), Vector3(cos(a1) * r1, h1, sin(a1) * r1), Vector3(cos(a0) * r1, h1, sin(a0) * r1)]
+	var lean := Vector3(0.45, 0, 0.12)
+	var off := func(h: float) -> Vector3: return lean * pow(h / H, 2.0) + Vector3(0, h, 0)
+	var sides := 8 if full else 6
+	var rings := 12 if full else 5
+	for sgi in rings:
+		var h0 := H * sgi / rings; var h1 := H * (sgi + 1) / rings
+		var r0 := 0.31 - 0.09 * h0 / H; var r1 := (0.31 - 0.09 * h1 / H) * 1.06   # each ring's top a bit wider: the bark collars
+		var c0 := trunk.darkened(0.25); var c1 := trunk.lightened(0.06)
+		var o0: Vector3 = off.call(h0); var o1: Vector3 = off.call(h1)
+		for i in sides:
+			var a0 := TAU * i / sides; var a1 := TAU * (i + 1) / sides
+			var n0 := Vector3(cos(a0), 0, sin(a0)); var n1 := Vector3(cos(a1), 0, sin(a1))
+			var P := [o0 + n0 * r0, o0 + n1 * r0, o1 + n1 * r1, o1 + n0 * r1]
+			var N := [n0, n1, n1, n0]
+			var C := [c0, c0, c1, c1]
 			for j in [0, 2, 1, 0, 3, 2]:
-				st.set_color(col); st.set_normal(Vector3(cos((a0 + a1) / 2), 0, sin((a0 + a1) / 2))); st.add_vertex(P[j])
-	# crown: 9 drooping fronds (two-segment strips)
-	for i in 9:
-		var ang := TAU * i / 9.0
+				st.set_color(C[j]); st.set_normal(N[j]); st.add_vertex(P[j])
+	var top: Vector3 = off.call(H)
+	var n_fr := 15 if full else 9
+	var segs := 6 if full else 3
+	var r := RandomNumberGenerator.new(); r.seed = 77
+	for i in n_fr:
+		var ang := TAU * i / n_fr + r.randf_range(-0.15, 0.15)
 		var dir := Vector3(cos(ang), 0, sin(ang))
-		var side := dir.cross(Vector3.UP).normalized() * 0.55
-		var p0 := Vector3(0, H, 0)
-		var p1 := p0 + dir * 1.9 + Vector3(0, 0.55, 0)
-		var p2 := p0 + dir * 3.4 + Vector3(0, -0.6, 0)
-		var col2 := leaf if i % 2 == 0 else leaf.lightened(0.12)
-		for tri in [[p0, p1 + side, p1 - side], [p1 - side, p1 + side, p2]]:
-			for v in tri:
-				st.set_color(col2); st.set_normal(Vector3.UP); st.add_vertex(v)
+		var side := dir.cross(Vector3.UP).normalized()
+		var tier := i % 3                       # 0 upper (upright), 1 middle, 2 lower (droops, dry)
+		var L := r.randf_range(3.0, 3.8)
+		var rise: float = [2.4, 1.5, 0.6][tier]
+		var droop: float = [2.2, 2.8, 3.2][tier]
+		var leaf := Color8(62, 112, 44).lerp(Color8(92, 128, 52), r.randf())
+		if tier == 2 and r.randf() < 0.45:
+			leaf = Color8(150, 128, 70)   # a dry frond
+		var tipc := leaf.lerp(Color8(170, 160, 80), 0.35)
+		var sp: Array = []
+		for k in segs + 1:
+			var t := float(k) / segs
+			sp.append(top + Vector3(0, -0.15, 0) + dir * L * t + Vector3(0, rise * t - droop * t * t, 0))
+		for k in segs:
+			var t1 := float(k + 1) / segs
+			var w := 0.72 * sin(t1 * PI * 0.92) + 0.08
+			var cc := leaf.lerp(tipc, t1)
+			for sd in [-1.0, 1.0]:
+				# a leaflet: from the spine at k to the spine at k+1 and out to the edge just past k+1 (saw-tooth silhouette)
+				var e: Vector3 = sp[k + 1] + side * sd * w + Vector3(0, -0.28 * w, 0) + dir * 0.12
+				var nrm := ((sp[k + 1] - sp[k]) as Vector3).cross(e - sp[k]).normalized()
+				if nrm.y < 0.0:
+					nrm = -nrm
+				for v in [sp[k], sp[k + 1], e]:
+					st.set_color(cc); st.set_normal(nrm); st.add_vertex(v)
+	if full:   # date clusters
+		for i in 3:
+			var ang := TAU * i / 3.0 + 0.4
+			var c := top + Vector3(cos(ang) * 0.45, -0.55, sin(ang) * 0.45)
+			var dc := Color8(196, 118, 40)
+			var R := 0.22
+			var pts := [Vector3(R, 0, 0), Vector3(-R, 0, 0), Vector3(0, R * 0.8, 0), Vector3(0, -R * 1.4, 0), Vector3(0, 0, R), Vector3(0, 0, -R)]
+			for f in [[0, 2, 4], [4, 2, 1], [1, 2, 5], [5, 2, 0], [4, 3, 0], [1, 3, 4], [5, 3, 1], [0, 3, 5]]:
+				var nn := ((pts[f[1]] - pts[f[0]]) as Vector3).cross(pts[f[2]] - pts[f[0]]).normalized()
+				for idx in f:
+					st.set_color(dc); st.set_normal(nn); st.add_vertex(c + pts[idx])
 	var m := st.commit()
 	m.surface_set_material(0, mats.veg)
 	return m

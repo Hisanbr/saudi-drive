@@ -332,6 +332,51 @@ func _skin_panel() -> StyleBox:
 	sb.content_margin_left = GAP; sb.content_margin_right = GAP; sb.content_margin_top = 5; sb.content_margin_bottom = 7
 	return sb
 
+# ---------------------------------------------------------------- chat #11 "prestige" HUD kit
+## Owner (16 Dec): "throw away my ideas, I want proper stuff". One modern look: soft charcoal panels with a shadow, no
+## coloured frames, one HUD typeface (Barlow Semi Condensed), colour only where it means something (green = route /
+## good, amber = mistake, red = fine / over the limit). Two layouts from the same parts: PHONE (thumbs own the bottom
+## corners: info top + middle) and PC (no on-screen buttons: map bottom-left, speed bottom-right or bottom-centre,
+## turn card top-centre, controller hints only when they help).
+const HUD_BG := Color(0.035, 0.04, 0.05, 0.80)
+const HUD_ACC := Color(0.30, 0.88, 0.56)
+const HUD_RED := Color(1.0, 0.33, 0.29)
+const HUD_AMBER := Color(1.0, 0.72, 0.28)
+var pc := false          # set by main: no on-screen buttons (laptop / PC, keyboard or controller)
+var pad_on := false      # set by main: a game controller is in use
+static var _hf := {}
+static func hud_font(heavy := false) -> Font:
+	var k := "x" if heavy else "s"
+	if not _hf.has(k):
+		var p := "res://fonts/BarlowSC-%s.woff2" % ("ExtraBold" if heavy else "SemiBold")
+		var f: Font = load(p) if ResourceLoader.exists(p) else null
+		if f == null:
+			f = bold_font() if heavy else ThemeDB.fallback_font
+		elif f is FontFile:
+			(f as FontFile).fallbacks = [ThemeDB.fallback_font]   # Arabic + symbols come from the default font
+		_hf[k] = f
+	return _hf[k]
+
+static func hud_panel(rad := 14, pad := 10.0, alpha := 0.8) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new(); sb.bg_color = Color(HUD_BG, alpha); sb.set_corner_radius_all(rad); sb.anti_aliasing = true
+	sb.border_color = Color(1, 1, 1, 0.07); sb.set_border_width_all(1)
+	sb.shadow_color = Color(0, 0, 0, 0.32); sb.shadow_size = 10; sb.shadow_offset = Vector2(0, 3)
+	sb.content_margin_left = pad; sb.content_margin_right = pad; sb.content_margin_top = pad * 0.55; sb.content_margin_bottom = pad * 0.7
+	return sb
+
+func _hl(l: Label, heavy: bool, fs: int, a := 1.0) -> void:
+	_lbl(l, fs, a); l.add_theme_font_override("font", hud_font(heavy))
+
+## the PC speed cluster: "gauge" = round gauge bottom-right (Forza-like), "centre" = a bar at the bottom centre
+func pc_cluster_rect(W: float, H: float) -> Rect2:
+	if str(G.SET.get("hudpc", "gauge")) == "gauge":
+		var h := clampf(H * 0.34, 170.0, 280.0)
+		var w := h * 1.22
+		return Rect2(Vector2(W - w - M, H - h - M), Vector2(w, h))
+	var ch := clampf(H * 0.15, 80.0, 128.0)
+	var cw := ch * 0.66 * 3.4 / 0.8 + ch * 0.4
+	return Rect2(Vector2(W / 2.0 - cw / 2.0, H - ch - M), Vector2(cw, ch))
+
 var strip := Control.new()        # g10: slim solid strip across the bottom, raised notch in the middle for the speedometer
 var strip_bar: NinePatchRect
 var notch: NinePatchRect
@@ -379,7 +424,7 @@ func _build_hud() -> void:
 	# top-left block
 	# g5-b (owner notes 3 + 11): a slim SOLID strip with only the fines total and the mistakes. The speed moved to the GT
 	# readout at the bottom centre (every view); the limit sign moved into the GPS card (it belongs to the road).
-	var sst := _skin_panel(); sst.content_margin_top = 4; sst.content_margin_bottom = 6; sst.content_margin_left = 12; sst.content_margin_right = 12
+	var sst := hud_panel(12, 12)
 	status = PanelContainer.new(); status.add_theme_stylebox_override("panel", sst); status.position = Vector2(M, M - 4)
 	status.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 10); row.alignment = BoxContainer.ALIGNMENT_CENTER; status.add_child(row)
@@ -387,20 +432,20 @@ func _build_hud() -> void:
 	spd_box.add_child(speed_lbl); spd_box.add_child(gear_lbl)
 	limit_box = Control.new(); limit_box.custom_minimum_size = Vector2(44, 44); limit_box.size = Vector2(44, 44)
 	limit_box.draw.connect(_draw_limit); limit_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_lbl(fines_lbl, 17); _lbl(mist_lbl, 12, 0.72)
+	_hl(fines_lbl, true, 20); _hl(mist_lbl, false, 15, 0.72)
 	fines_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; mist_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(fines_lbl); row.add_child(mist_lbl)
 	fines_box = status
 	hud.add_child(status)
 	# GPS (top right, left of the buttons)
-	gps = PanelContainer.new(); var gst := _skin_panel(); gst.set_content_margin_all(6); gst.content_margin_bottom = 8; gps.add_theme_stylebox_override("panel", gst)
+	gps = PanelContainer.new(); var gst := hud_panel(14, 10); gst.content_margin_top = 6; gst.content_margin_bottom = 7; gps.add_theme_stylebox_override("panel", gst)
 	gps.mouse_filter = Control.MOUSE_FILTER_IGNORE; gps.custom_minimum_size = Vector2(GPS_W, 0)
 	var gh := HBoxContainer.new(); gh.add_theme_constant_override("separation", GAP); gps.add_child(gh)
 	gh.add_child(limit_box)   # g5-b: the speed limit of the road you are on, next to its name
 	gps_icon = Control.new(); gps_icon.custom_minimum_size = Vector2(44, 44); gps_icon.draw.connect(_draw_gps_icon); gh.add_child(gps_icon)
 	var gv := VBoxContainer.new(); gv.add_theme_constant_override("separation", -1); gv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	gv.alignment = BoxContainer.ALIGNMENT_CENTER; gh.add_child(gv)
-	_lbl(gps_main, 18); _lbl(gps_sub, 13, 0.8)
+	_hl(gps_main, true, 22); _hl(gps_sub, false, 15, 0.75)
 	for l in [gps_main, gps_sub]:
 		l.clip_text = true; l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS; l.custom_minimum_size = Vector2(GPS_W - 70, 0)
 	gv.add_child(gps_main); gv.add_child(gps_sub)
@@ -422,7 +467,7 @@ func _build_hud() -> void:
 	# g5-b (owner note 11): a small "–" on the disc hides the mini-map; it shrinks to a compass
 	mini_hide.text = "–"; mini_hide.focus_mode = Control.FOCUS_NONE; mini_hide.custom_minimum_size = Vector2(30, 30)
 	mini_hide.add_theme_font_size_override("font_size", 18)
-	var hs := _glass(1.0); hs.set_corner_radius_all(15); hs.set_content_margin_all(0)
+	var hs := hud_panel(15, 0.0, 0.92); hs.set_content_margin_all(0)
 	for st in ["normal", "hover", "pressed", "focus"]:
 		mini_hide.add_theme_stylebox_override(st, hs)
 	mini_hide.pressed.connect(func(): action.emit("set", ["mini", false]))
@@ -463,6 +508,8 @@ func _build_hud() -> void:
 	var dl := CanvasLayer.new(); dl.layer = 3; add_child(dl)
 	var dhold := Control.new(); dhold.mouse_filter = Control.MOUSE_FILTER_IGNORE; dhold.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dl.add_child(dhold); _build_strip(dhold); dhold.add_child(dash)
+	hints.mouse_filter = Control.MOUSE_FILTER_IGNORE; hints.draw.connect(_draw_hints); hints.visible = false
+	dhold.add_child(hints)
 	# g5-b: reverse camera picture (bottom centre while in R, every view) with parking guide lines
 	rear_cam.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; rear_cam.stretch_mode = TextureRect.STRETCH_SCALE
 	rear_cam.visible = false; rear_cam.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -514,13 +561,13 @@ static func sar(v: int) -> String:
 
 func set_gps(kind: String, main_t: String, sub_t: String) -> void:
 	_set_text(gps_main, "gm", main_t); _set_text(gps_sub, "gs", sub_t)
-	gps_sub.visible = sub_t != ""
+	gps_sub.visible = sub_t != "" and not (pc and (kind == "free" or kind == ""))
 	if kind != gps_kind:
 		gps_kind = kind; gps_icon.queue_redraw()
 
 func _draw_gps_icon() -> void:
 	var c := gps_icon.size / 2
-	gps_icon.draw_circle(c, 21, Color(0.08, 0.55, 0.28))
+	gps_icon.draw_circle(c, 21, Color(0.13, 0.62, 0.36))
 	var col := Color.WHITE
 	var k := gps_kind
 	if k == "free" or k == "":
@@ -530,7 +577,7 @@ func _draw_gps_icon() -> void:
 		return
 	if k == "arrive":
 		gps_icon.draw_circle(c + Vector2(0, -4), 9, col); gps_icon.draw_colored_polygon(PackedVector2Array([c + Vector2(-8, 0), c + Vector2(8, 0), c + Vector2(0, 16)]), col)
-		gps_icon.draw_circle(c + Vector2(0, -4), 4, Color(0.08, 0.55, 0.28)); return
+		gps_icon.draw_circle(c + Vector2(0, -4), 4, Color(0.13, 0.62, 0.36)); return
 	if k.begins_with("ring"):
 		gps_icon.draw_arc(c, 10, 0, TAU, 24, col, 4.0, true)
 		gps_icon.draw_line(c + Vector2(0, 20), c + Vector2(0, 10), col, 4.0)
@@ -572,7 +619,9 @@ func _draw_mini() -> void:
 		var lp := c + nv * (R - 8.0)
 		mini.draw_string(fn, lp + Vector2(-4, 4), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1, 0.8, 0.75))
 		return
-	mini.draw_circle(c, R, Color(0.06, 0.07, 0.08, 0.82))
+	for i in 4:   # chat #11: soft shadow under the disc
+		mini.draw_circle(c + Vector2(0, 3), R + 8.0 - i * 2.0, Color(0, 0, 0, 0.06))
+	mini.draw_circle(c, R, Color(0.05, 0.06, 0.07, 0.86))
 
 ## g9 speed: the mini-map's roads are drawn ONCE (world metres, in 300 m cells) and only moved / turned each frame.
 ## (It used to redraw every road of the city 10 times a second: a 5–8 ms spike on the phone = the stutter.)
@@ -589,6 +638,7 @@ var _mini_route_sig := []
 var _mini_route_pts: Array = []
 var _mini_target = null
 var _mini_mat: ShaderMaterial
+var _mini_top_a := 1e9
 
 func _mini_setup() -> void:
 	var sh := Shader.new()
@@ -661,23 +711,34 @@ func _draw_mini_route() -> void:
 		var pl := PackedVector2Array()
 		for p in rp:
 			pl.append(Vector2(p.x, -p.y))
-		_mini_route.draw_polyline(pl, Color(0.2, 0.9, 0.45), 4.0 / sc)
+		_mini_route.draw_polyline(pl, HUD_ACC, 5.0 / sc)
 	if _mini_target != null:
-		_mini_route.draw_circle(Vector2(_mini_target.x, -_mini_target.y), 6.0 / sc, Color(0.2, 0.9, 0.45))
+		_mini_route.draw_circle(Vector2(_mini_target.x, -_mini_target.y), 7.0 / sc, HUD_ACC)
 
 func _draw_mini_top() -> void:
 	if not G.SET.get("mini", true):
 		return
 	var R := mini.size.x / 2.0
 	var c := Vector2(R, R)
-	_mini_top.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -9), c + Vector2(6, 7), c + Vector2(-6, 7)]), Color.WHITE)
-	_mini_top.draw_arc(c, R - 1, 0, TAU, 64, Color(1, 1, 1, 0.35), 1.5, true)
-	var f := ThemeDB.fallback_font
-	var tr2 := Rect2(Vector2(R - 22, R * 2 - 22), Vector2(44, 17))
-	var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.04, 0.05, 0.06, 0.85); sb.set_corner_radius_all(8)
+	var k := R / 56.0
+	# you: a white arrow with a dark rim
+	var arrow := PackedVector2Array([c + Vector2(0, -10) * k, c + Vector2(7, 8) * k, c + Vector2(0, 4) * k, c + Vector2(-7, 8) * k])
+	_mini_top.draw_colored_polygon(arrow, Color.WHITE)
+	_mini_top.draw_polyline(PackedVector2Array([arrow[0], arrow[1], arrow[2], arrow[3], arrow[0]]), Color(0, 0, 0, 0.6), 1.5, true)
+	_mini_top.draw_arc(c, R - 1, 0, TAU, 64, Color(1, 1, 1, 0.18), 2.0, true)
+	# north on the rim (the map turns with you)
+	var a: float = float(mini_data.get("a", 0.0))
+	var nv := Vector2(sin(-a), -cos(-a))
+	var np := c + nv * (R - 11.0 * k)
+	_mini_top.draw_circle(np, 8.0 * k, Color(0.05, 0.06, 0.07, 0.95))
+	var f := hud_font(true)
+	var nfs := int(11 * k); var nw := f.get_string_size("N", HORIZONTAL_ALIGNMENT_LEFT, -1, nfs).x
+	_mini_top.draw_string(f, np + Vector2(-nw / 2, nfs * 0.36), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, nfs, HUD_RED)
+	var tr2 := Rect2(Vector2(R - 22, R * 2 - 21), Vector2(44, 16))
+	var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.04, 0.05, 0.06, 0.9); sb.set_corner_radius_all(8)
 	_mini_top.draw_style_box(sb, tr2)
 	var w := f.get_string_size("MAP", HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
-	_mini_top.draw_string(f, tr2.get_center() + Vector2(-w / 2, 4), "MAP", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1, 1, 1, 0.9))
+	_mini_top.draw_string(f, tr2.get_center() + Vector2(-w / 2, 4), "MAP", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1, 1, 1, 0.85))
 
 ## every frame (cheap): move and turn the drawn roads under the arrow
 func mini_update(net: Net, x: float, y: float, a: float, route_pts: Array, target) -> void:
@@ -693,6 +754,8 @@ func mini_update(net: Net, x: float, y: float, a: float, route_pts: Array, targe
 		_mini_build(net)
 	var R := mini.size.x / 2.0
 	var sc := R / MINI_M
+	if absf(a - _mini_top_a) > 0.01:
+		_mini_top_a = a; _mini_top.queue_redraw()
 	if _mini_top.size != mini.size:
 		_mini_top.size = mini.size; _mini_top.queue_redraw(); mini.queue_redraw()
 		for k in _mini_cells:
@@ -713,29 +776,48 @@ func mini_update(net: Net, x: float, y: float, a: float, route_pts: Array, targe
 		_mini_route_sig = sig; _mini_route_pts = route_pts; _mini_target = target
 		_mini_route.queue_redraw()
 
-## lays out the top row every frame (cheap: positions only). col_x = left edge of the icon buttons, left_top = top of the wheel group
+## lays out the HUD every frame (cheap: positions only). col_x = left edge of the icon buttons, left_top = top of the wheel group
 func layout_hud(col_x := -1.0, left_top := -1.0, gears := Rect2()) -> void:
 	var W := root.size.x
 	var H := root.size.y
 	cockpit_on = G.SET.get("cam", "chase") == "cockpit" or G.SET.get("cam", "chase") == "driver"
 	var right := col_x if col_x > 0.0 else W - 100.0
-	limit_box.visible = limit_val > 0
-	# the turn arrow only while a route is on (or the compass when there is no limit sign, e.g. open ground)
-	gps_icon.visible = not (gps_kind == "free" or gps_kind == "") or limit_val <= 0
-	status.position = Vector2(M, M - 4)
+	# chat #11: the speed limit lives in the speed cluster (where the eye lands), not in the GPS card
+	limit_box.visible = false
+	var free := gps_kind == "free" or gps_kind == ""
+	gps_icon.visible = not free
+	# contextual: on PC the free-drive card is just the street name (no "tap the map" line: there is no tapping)
+	gps_sub.visible = str(_last.get("gs", "")) != "" and not (pc and free)
+	var gw := (360.0 if not free else 210.0) if pc else GPS_W
+	if gps.custom_minimum_size.x != gw:
+		gps.custom_minimum_size.x = gw
+		for l in [gps_main, gps_sub]:
+			l.custom_minimum_size.x = gw - (70.0 if not free else 24.0)
+	gps_main.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if pc and free else HORIZONTAL_ALIGNMENT_LEFT
+	status.position = Vector2(M, M)
 	status.size = Vector2.ZERO   # shrink to content
 	gps.size = Vector2.ZERO
-	gps.position = Vector2(right - GAP - gps.size.x, M - 4)
 	var shown: bool = G.SET.get("mini", true)
 	var ms := MINI if shown else COMPASS
+	if pc and shown:
+		ms = roundf(clampf(H * 0.27, 150.0, 220.0))
 	if mini.size.x != ms:
 		mini.custom_minimum_size = Vector2(ms, ms); mini.size = Vector2(ms, ms)
 		mini.queue_redraw()
-	mini.position = Vector2(gps.position.x + gps.size.x - ms, gps.position.y + gps.size.y + GAP)
+	if pc:
+		# PC: turn card top-centre (top-right in the cockpit, where the mirror owns the centre); map bottom-left
+		var gx := W / 2.0 - gps.size.x / 2.0
+		if mirror_rect.visible or side_l.visible:
+			gx = W - M - gps.size.x
+		gps.position = Vector2(gx, M)
+		mini.position = Vector2(M + 4.0, H - ms - M - 4.0)
+	else:
+		gps.position = Vector2(right - GAP - gps.size.x, M - 4)
+		mini.position = Vector2(gps.position.x + gps.size.x - ms, gps.position.y + gps.size.y + GAP)
 	map_btn.position = mini.position; map_btn.size = mini.size
 	map_btn.visible = hud.visible
 	mini_hide.visible = hud.visible and shown and mini.visible
-	mini_hide.position = mini.position + Vector2(-6, -4)
+	mini_hide.position = mini.position + (Vector2(ms - 26, -4) if pc else Vector2(-6, -4))
 	var y := status.position.y + status.size.y + GAP
 	if gears.size.x > 0.0 and gears.position.x < W / 2 and gears.position.y < H * 0.4:
 		y = maxf(y, gears.end.y + GAP)   # v0.90: the gears strip sits under the panel; fps line and cards go below it
@@ -744,9 +826,13 @@ func layout_hud(col_x := -1.0, left_top := -1.0, gears := Rect2()) -> void:
 		y += 16.0
 	toasts.position = Vector2(M, y)
 	var bottom := left_top if left_top > 0.0 else H * 0.38
+	if pc:
+		bottom = mini.position.y - GAP
 	toast_room = bottom - GAP - y
-	# chip under the mirrors (cockpit) or at the top (chase)
+	# chip under the mirrors (cockpit) or at the top (chase); on PC under the turn card
 	var chip_y := (mirror_rect.position.y + mirror_rect.size.y + GAP) if mirror_rect.visible else M
+	if pc and not (mirror_rect.visible or side_l.visible):
+		chip_y = gps.position.y + gps.size.y + GAP
 	chip.position = Vector2(W / 2 - chip.size.x / 2, chip_y)
 
 func _max_toasts() -> int:
@@ -798,15 +884,16 @@ func set_hud(kmh: float, sel: String, engine: bool, limit: int, road: String) ->
 
 # ---- toasts: one column at the left edge, max 2, slide in from the left and away again
 func _style_for(kind: String) -> StyleBox:
-	# First Hour (owner): jet-black cards, the kind shown by a distinct gradient edge (red fine, amber mistake, green
-	# good, cyan hint) — no more brown / green filled boxes
-	var acc := CYAN
+	# chat #11: the HUD's charcoal panel; the kind shows as a coloured bar on the left edge (red fine, amber mistake,
+	# green good, white hint)
+	var acc := Color(1, 1, 1, 0.55)
 	match kind:
-		"fine": acc = Color(1, 0.42, 0.36)
-		"mistake", "bad": acc = Color(1.0, 0.72, 0.3)
-		"good": acc = Color(0.4, 0.95, 0.55)
-	var st := card_box(acc, 10.0)
-	st.content_margin_top = 5; st.content_margin_bottom = 6
+		"fine": acc = HUD_RED
+		"mistake", "bad": acc = HUD_AMBER
+		"good": acc = HUD_ACC
+	var st := hud_panel(10, 12.0, 0.88)
+	st.set_border_width_all(0); st.border_width_left = 4; st.border_color = acc
+	st.content_margin_top = 6; st.content_margin_bottom = 7
 	return st
 
 const RANK := {"hint": 0, "sign": 1, "good": 2, "mistake": 3, "bad": 3, "fine": 4}
@@ -885,8 +972,7 @@ func card(kind: String, title: String, sub: String, tex: Texture2D, secs := 4.0,
 ## sign card = a small pill: small icon + one short line (e.g. "Motorway begins"), not a big board
 func pill(title: String, tex: Texture2D, secs := 2.6, rtl := false) -> void:
 	var p := PanelContainer.new()
-	var st := _glass(0.8); st.content_margin_top = 3; st.content_margin_bottom = 3; st.content_margin_left = 6; st.content_margin_right = 10
-	st.set_corner_radius_all(15)
+	var st := hud_panel(15, 10.0, 0.85); st.content_margin_top = 3; st.content_margin_bottom = 3; st.content_margin_left = 6
 	p.add_theme_stylebox_override("panel", st)
 	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 6); p.add_child(h)
 	var ic := TextureRect.new(); ic.texture = tex; ic.custom_minimum_size = Vector2(22, 22); ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -1016,70 +1102,155 @@ func _dash_round(w: float, h: float) -> void:
 	_gauge(c, R, float(d.kmh) / 200.0, 10, str(roundi(float(d.kmh))), "km/h", float(d.rpm) / 8000.0, red, str(d.sel))
 	_dash_lamps(c, R, h)
 
-## g5-b (owner note 3): Gran Turismo style — one big speed number on a small dark disc, a thin rev ring round it, the
-## gear letter under the number. Turns red over the limit. Warning lamps on the wings only while on. Drawn in every view.
+## The speed cluster drawn in every view (dash setting "gt"). Phone + PC "centre" = a capsule; PC "gauge" = round gauge.
 func _dash_gt(w: float, h: float) -> void:
-	# g21-d: a floating instrument cluster — one dark capsule with a thin edge: gear chip | big speed + km/h | limit,
-	# a thin rev bar along its bottom, signal arrows outside both ends (blink green), warning lamps in a row above it.
+	if pc and str(G.SET.get("hudpc", "gauge")) == "gauge":
+		_dash_gauge(w, h); return
+	# chat #11: one soft charcoal capsule with a shadow, no coloured frame: limit sign | big speed + km/h | gear,
+	# a thin rev line along its bottom, signal arrows outside both ends, warning lamps in a row above it.
 	var d := dash_data
-	var f := ThemeDB.fallback_font
+	var fh := hud_font(true); var fs_ := hud_font(false)
 	var ph := h * 0.66                      # capsule height
 	var pw := minf(w * 0.8, ph * 3.4)       # capsule width
 	var cap := Rect2(Vector2((w - pw) / 2.0, h - ph - 2.0), Vector2(pw, ph))
-	var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.03, 0.04, 0.05, 0.92)
-	sb.set_corner_radius_all(int(ph / 2.0)); sb.border_color = Color(CYAN, 0.55); sb.set_border_width_all(maxi(1, int(ph * 0.03)))
-	sb.anti_aliasing = true
-	dash.draw_style_box(sb, cap)
 	var kmh := roundi(float(d.kmh))
 	var lim := int(d.get("lim", 0))
 	var over := lim > 0 and lim < 999 and kmh > lim
+	var sb := hud_panel(int(ph / 2.0), 0.0, 0.84)
+	if over:
+		sb.border_color = Color(HUD_RED, 0.85); sb.set_border_width_all(maxi(2, int(ph * 0.035)))
+	dash.draw_style_box(sb, cap)
+	var cy := cap.position.y + ph * 0.5
 	# speed: big digits, centre
 	var label := str(kmh)
-	var fs := int(ph * 0.62)
-	var tw := f.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	var cy := cap.position.y + ph * 0.5
-	var sx := cap.get_center().x - tw / 2.0
-	dash.draw_string(f, Vector2(sx, cy + fs * 0.3), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1.0, 0.32, 0.28) if over else Color.WHITE)
-	var ufs := int(ph * 0.17)
-	dash.draw_string(f, Vector2(sx + tw + ph * 0.06, cy + fs * 0.3), "km/h", HORIZONTAL_ALIGNMENT_LEFT, -1, ufs, Color(1, 1, 1, 0.55))
-	# gear chip, left inside the capsule
-	var g := str(d.sel)
-	var gs := ph * 0.5
-	var gr := Rect2(Vector2(cap.position.x + ph * 0.28, cy - gs / 2.0), Vector2(gs * (1.5 if g == "OFF" else 1.0), gs))
-	var gc := _gear_col(g)
-	var gsb := StyleBoxFlat.new(); gsb.bg_color = Color(gc, 0.16); gsb.border_color = Color(gc, 0.9); gsb.set_border_width_all(maxi(1, int(ph * 0.03)))
-	gsb.set_corner_radius_all(int(gs * 0.3)); gsb.anti_aliasing = true
-	dash.draw_style_box(gsb, gr)
-	var gfs := int(gs * (0.42 if g == "OFF" else 0.7))
-	var gw := f.get_string_size(g, HORIZONTAL_ALIGNMENT_LEFT, -1, gfs).x
-	dash.draw_string(f, Vector2(gr.get_center().x - gw / 2.0, gr.get_center().y + gfs * 0.36), g, HORIZONTAL_ALIGNMENT_LEFT, -1, gfs, gc)
-	# speed limit, right inside the capsule: a small red ring with the number
+	var fs := int(ph * 0.66)
+	var tw := fh.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var sx := cap.get_center().x - tw / 2.0 - ph * 0.12
+	dash.draw_string(fh, Vector2(sx, cy + fs * 0.34), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, HUD_RED if over else Color.WHITE)
+	dash.draw_string(fs_, Vector2(sx + tw + ph * 0.06, cy + fs * 0.34), "km/h", HORIZONTAL_ALIGNMENT_LEFT, -1, int(ph * 0.19), Color(1, 1, 1, 0.55))
+	# speed limit: left inside the capsule (the road's rule next to your speed)
 	if lim > 0 and lim < 999:
-		var lr := ph * 0.27
-		var lc := Vector2(cap.end.x - ph * 0.28 - lr, cy)
-		dash.draw_circle(lc, lr, Color.WHITE)
-		dash.draw_arc(lc, lr - ph * 0.035, 0, TAU, 32, Color(0.85, 0.1, 0.1), ph * 0.07, true)
-		var ls := str(lim); var lfs := int(lr * (0.95 if ls.length() < 3 else 0.75))
-		var lw := f.get_string_size(ls, HORIZONTAL_ALIGNMENT_LEFT, -1, lfs).x
-		dash.draw_string(f, Vector2(lc.x - lw / 2.0, lc.y + lfs * 0.36), ls, HORIZONTAL_ALIGNMENT_LEFT, -1, lfs, Color(0.05, 0.05, 0.05))
-	# rev bar: a thin line along the inside bottom of the capsule
+		_limit_sign(Vector2(cap.position.x + ph * 0.5, cy), ph * 0.3)
+	# gear letter: right inside the capsule
+	var g := str(d.sel)
+	var gfs := int(ph * (0.24 if g == "OFF" else 0.42))
+	var gw := fh.get_string_size(g, HORIZONTAL_ALIGNMENT_LEFT, -1, gfs).x
+	var gx := cap.end.x - ph * 0.5
+	dash.draw_circle(Vector2(gx, cy), ph * 0.3, Color(_gear_col(g), 0.14))
+	dash.draw_string(fh, Vector2(gx - gw / 2.0, cy + gfs * 0.36), g, HORIZONTAL_ALIGNMENT_LEFT, -1, gfs, _gear_col(g))
+	# rev line
 	var red := clampf(float(d.red) / 8000.0, 0.0, 1.0)
 	var fr := clampf(float(d.rpm) / 8000.0, 0.0, 1.0)
-	var bx0 := cap.position.x + ph * 0.45; var bx1 := cap.end.x - ph * 0.45
-	var by := cap.end.y - ph * 0.1
-	dash.draw_line(Vector2(bx0, by), Vector2(bx1, by), Color(1, 1, 1, 0.1), maxf(2.0, ph * 0.05), true)
+	var bx0 := cap.position.x + ph * 0.95; var bx1 := cap.end.x - ph * 0.95
+	var by := cap.end.y - ph * 0.11
+	var lw := maxf(2.0, ph * 0.045)
+	dash.draw_line(Vector2(bx0, by), Vector2(bx1, by), Color(1, 1, 1, 0.1), lw, true)
 	if fr > 0.002:
-		dash.draw_line(Vector2(bx0, by), Vector2(lerpf(bx0, bx1, fr), by), Color(1.0, 0.3, 0.15) if fr >= red else CYAN, maxf(2.0, ph * 0.05), true)
+		dash.draw_line(Vector2(bx0, by), Vector2(lerpf(bx0, bx1, fr), by), HUD_RED if fr >= red else Color(1, 1, 1, 0.75), lw, true)
 	# signal arrows outside both ends
+	_signals(Vector2(cap.get_center().x, cy), pw / 2.0 + ph * 0.32, ph * 0.2)
+	_lamp_row(Vector2(cap.get_center().x, cap.position.y - ph * 0.24), ph * 0.16)
+
+## the PC gauge (Forza-like): a round dial, 0–240 km/h on a 250° arc, the road's limit marked on the dial in red,
+## the speed in big digits, gear row P R N D under it, a thin rev arc inside, limit sign beside the dial.
+func _dash_gauge(w: float, h: float) -> void:
+	var d := dash_data
+	var fh := hud_font(true); var fs_ := hud_font(false)
+	var R := minf(h * 0.47, w * 0.4)
+	var c := Vector2(w - R - 4.0, h - R - 4.0)
+	var kmh := float(d.kmh)
+	var lim := int(d.get("lim", 0))
+	var over := lim > 0 and lim < 999 and roundi(kmh) > lim
+	# backdrop: soft shadow + charcoal disc
+	for i in 4:
+		dash.draw_circle(c + Vector2(0, 3), R + 10.0 - i * 2.5, Color(0, 0, 0, 0.06))
+	dash.draw_circle(c, R, Color(HUD_BG, 0.9))
+	dash.draw_arc(c, R, 0, TAU, 64, Color(1, 1, 1, 0.07), 1.0, true)
+	var VMAX := 240.0
+	var a0 := deg_to_rad(145.0); var span := deg_to_rad(250.0)
+	var ra := R * 0.86
+	dash.draw_arc(c, ra, a0, a0 + span, 64, Color(1, 1, 1, 0.12), R * 0.045, true)
+	# ticks every 20, numbers every 40
+	for i in 13:
+		var v := i * 20.0
+		var a := a0 + span * v / VMAX
+		var dv := Vector2(cos(a), sin(a))
+		var major := i % 2 == 0
+		dash.draw_line(c + dv * (ra - R * (0.1 if major else 0.06)), c + dv * (ra - R * 0.03), Color(1, 1, 1, 0.7 if major else 0.35), 1.5, true)
+		if major:
+			var t := str(int(v)); var tfs := int(R * 0.1)
+			var tsz := fs_.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, tfs)
+			dash.draw_string(fs_, c + dv * (ra - R * 0.2) + Vector2(-tsz.x / 2.0, tfs * 0.35), t, HORIZONTAL_ALIGNMENT_LEFT, -1, tfs, Color(1, 1, 1, 0.5))
+	# the limit on the dial: a red notch (the point you must not pass)
+	if lim > 0 and lim < 999:
+		var la := a0 + span * clampf(lim / VMAX, 0.0, 1.0)
+		var lv := Vector2(cos(la), sin(la))
+		dash.draw_line(c + lv * (ra - R * 0.12), c + lv * (ra + R * 0.07), HUD_RED, R * 0.04, true)
+	# speed arc
+	var fk := clampf(kmh / VMAX, 0.0, 1.0)
+	if fk > 0.003:
+		dash.draw_arc(c, ra, a0, a0 + span * fk, maxi(4, int(64 * fk)), HUD_RED if over else Color.WHITE, R * 0.06, true)
+	# rev arc (inside, thin)
+	var red := clampf(float(d.red) / 8000.0, 0.0, 1.0)
+	var fr := clampf(float(d.rpm) / 8000.0, 0.0, 1.0)
+	var rr := R * 0.62
+	dash.draw_arc(c, rr, a0 + span * red, a0 + span, 16, Color(HUD_RED, 0.4), R * 0.025, true)
+	if fr > 0.003:
+		dash.draw_arc(c, rr, a0, a0 + span * fr, maxi(4, int(48 * fr)), HUD_RED if fr >= red else Color(HUD_AMBER, 0.85), R * 0.025, true)
+	# speed number + unit
+	var label := str(roundi(kmh))
+	var fs := int(R * 0.5)
+	var tw := fh.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	dash.draw_string(fh, Vector2(c.x - tw / 2.0, c.y + fs * 0.24), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, HUD_RED if over else Color.WHITE)
+	var ufs := int(R * 0.12); var uw := fs_.get_string_size("km/h", HORIZONTAL_ALIGNMENT_LEFT, -1, ufs).x
+	dash.draw_string(fs_, Vector2(c.x - uw / 2.0, c.y + R * 0.3), "km/h", HORIZONTAL_ALIGNMENT_LEFT, -1, ufs, Color(1, 1, 1, 0.55))
+	# gear row: P R N D, the one in use bright (OFF = engine off)
+	var g := str(d.sel)
+	var gfs := int(R * 0.15)
+	var gy := c.y + R * 0.62
+	if g == "OFF":
+		var ow := fh.get_string_size("ENGINE OFF", HORIZONTAL_ALIGNMENT_LEFT, -1, int(gfs * 0.8)).x
+		dash.draw_string(fh, Vector2(c.x - ow / 2.0, gy), "ENGINE OFF", HORIZONTAL_ALIGNMENT_LEFT, -1, int(gfs * 0.8), _gear_col("OFF"))
+	else:
+		var gs := ["P", "R", "N", "D"]
+		var step := R * 0.19
+		for i in 4:
+			var on: bool = gs[i] == g
+			var x := c.x + (i - 1.5) * step
+			var gf := int(gfs * (1.25 if on else 1.0))
+			var ww := fh.get_string_size(gs[i], HORIZONTAL_ALIGNMENT_LEFT, -1, gf).x
+			dash.draw_string(fh, Vector2(x - ww / 2.0, gy), gs[i], HORIZONTAL_ALIGNMENT_LEFT, -1, gf, _gear_col(gs[i]) if on else Color(1, 1, 1, 0.25))
+	# signals inside the top of the dial; lamps along the top
+	_signals(Vector2(c.x, c.y - R * 0.38), R * 0.22, R * 0.07)
+	_lamp_row(Vector2(c.x - R - R * 0.26, c.y + R * 0.12), R * 0.075, true)
+	# the road's limit sign left of the dial
+	if lim > 0 and lim < 999:
+		_limit_sign(Vector2(c.x - R - R * 0.26, c.y + R * 0.58), R * 0.24)
+
+func _limit_sign(lc: Vector2, lr: float) -> void:
+	var fh := hud_font(true)
+	dash.draw_circle(lc + Vector2(0, 2), lr + 2.0, Color(0, 0, 0, 0.3))
+	dash.draw_circle(lc, lr, Color.WHITE)
+	dash.draw_arc(lc, lr - lr * 0.12, 0, TAU, 40, Color(0.85, 0.1, 0.1), lr * 0.24, true)
+	var lim := int(dash_data.get("lim", 0))
+	var ls := str(lim); var lfs := int(lr * (1.0 if ls.length() < 3 else 0.8))
+	var lw := fh.get_string_size(ls, HORIZONTAL_ALIGNMENT_LEFT, -1, lfs).x
+	dash.draw_string(fh, Vector2(lc.x - lw / 2.0, lc.y + lfs * 0.36), ls, HORIZONTAL_ALIGNMENT_LEFT, -1, lfs, Color(0.06, 0.06, 0.06))
+
+## turn-signal arrows either side of p (only bright while blinking; faint outline otherwise)
+func _signals(p0: Vector2, dx: float, s: float) -> void:
+	var d := dash_data
 	var bl: bool = d.blink
-	var s := ph * 0.2
 	for side in [-1, 1]:
 		var on: bool = (int(d.ind) == side or d.haz) and bl
-		var p := Vector2(cap.get_center().x + side * (pw / 2.0 + s * 1.6), cy)
-		var col := Color(0.2, 1.0, 0.35) if on else Color(1, 1, 1, 0.12)
+		var p := p0 + Vector2(side * dx, 0)
+		var col := Color(0.2, 1.0, 0.35) if on else Color(1, 1, 1, 0.1)
 		var tip := p + Vector2(side * s * 1.2, 0)
 		dash.draw_colored_polygon(PackedVector2Array([tip, p + Vector2(0, -s), p + Vector2(0, -s * 0.4), p + Vector2(-side * s, -s * 0.4), p + Vector2(-side * s, s * 0.4), p + Vector2(0, s * 0.4), p + Vector2(0, s)]), col)
-	# warning lamps (only while on) in one row above the capsule
+
+## warning lamps (only those on) in one row centred on p
+func _lamp_row(p: Vector2, s: float, column := false) -> void:
+	var d := dash_data
 	var lamps: Array = []
 	if not d.belt:
 		lamps.append("belt")
@@ -1087,17 +1258,84 @@ func _dash_gt(w: float, h: float) -> void:
 		lamps.append("high")
 	elif int(d.beam) == 1:
 		lamps.append("low")
-	if d.haz and bl:
+	if d.haz and d.blink:
 		lamps.append("haz")
 	if d.park:
 		lamps.append("P")
-	var ls2 := ph * 0.16
-	var step := ls2 * 3.0
-	var x0 := cap.get_center().x - (lamps.size() - 1) * step / 2.0
+	var step := s * 3.0
+	var x0 := p.x - (lamps.size() - 1) * step / 2.0
 	for i in lamps.size():
-		var lp := Vector2(x0 + i * step, cap.position.y - ls2 * 1.5)
-		dash.draw_circle(lp, ls2 * 1.35, Color(0.03, 0.04, 0.05, 0.8))
-		_lamp(lamps[i], lp, ls2)
+		var lp := Vector2(p.x, p.y - i * step) if column else Vector2(x0 + i * step, p.y)
+		dash.draw_circle(lp, s * 1.45, Color(HUD_BG, 0.85))
+		_lamp(lamps[i], lp, s)
+
+# ---- controller / keyboard hints (PC only, only when they help: engine off, standing in P)
+var hints := Control.new()
+var _hint_items: Array = []
+func _hints_update(d: Dictionary) -> void:
+	var items: Array = []
+	if pc and hud.visible:
+		var g := str(d.get("sel", ""))
+		if g == "OFF":
+			items = [["X" if pad_on else "Enter", "Start engine"], ["L2" if pad_on else "S", "hold brake"]]
+		elif g == "P" and float(d.get("kmh", 0.0)) < 1.0:
+			items = [["T" if pad_on else "4", "Drive (D)"]]
+	if items != _hint_items:
+		_hint_items = items
+		hints.visible = not items.is_empty()
+		hints.queue_redraw()
+	if hints.visible:
+		var W := root.size.x; var H := root.size.y
+		hints.size = Vector2(420, 44)
+		var cy := H - M - 44.0
+		if str(G.SET.get("hudpc", "gauge")) != "gauge" and dash.visible:
+			cy = dash.position.y - 52.0
+		hints.position = Vector2(W / 2.0 - 210.0, cy)
+
+func _draw_hints() -> void:
+	var fs_ := hud_font(false); var fh := hud_font(true)
+	var fsz := 17
+	var widths: Array = []
+	var total := 0.0
+	for it in _hint_items:
+		var tw := fs_.get_string_size(str(it[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, fsz).x
+		var kw := 30.0 if pad_on else maxf(30.0, fh.get_string_size(str(it[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 16.0)
+		widths.append([kw, tw]); total += kw + 8.0 + tw + 22.0
+	total -= 22.0
+	var bg := Rect2(Vector2(210.0 - total / 2.0 - 14.0, 2), Vector2(total + 28.0, 40))
+	hints.draw_style_box(hud_panel(20, 0.0, 0.78), bg)
+	var x := bg.position.x + 14.0
+	for i in _hint_items.size():
+		var it: Array = _hint_items[i]
+		var kw: float = widths[i][0]
+		var kc := Vector2(x + kw / 2.0, 22)
+		if pad_on:
+			_pad_glyph(str(it[0]), kc, 13.0)
+		else:
+			var kb := StyleBoxFlat.new(); kb.bg_color = Color(1, 1, 1, 0.92); kb.set_corner_radius_all(5); kb.anti_aliasing = true
+			hints.draw_style_box(kb, Rect2(Vector2(x, 9), Vector2(kw, 26)))
+			var kt := str(it[0]); var ktw := fh.get_string_size(kt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+			hints.draw_string(fh, Vector2(kc.x - ktw / 2.0, 27), kt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.05, 0.05, 0.06))
+		hints.draw_string(fs_, Vector2(x + kw + 8.0, 28), str(it[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, Color(1, 1, 1, 0.92))
+		x += kw + 8.0 + float(widths[i][1]) + 22.0
+
+## PlayStation-style face / shoulder glyphs: X cross, O circle, T triangle, S square, L2 / R2 text
+func _pad_glyph(k: String, c: Vector2, r: float) -> void:
+	hints.draw_circle(c, r, Color(1, 1, 1, 0.95))
+	var ink := Color(0.06, 0.06, 0.08)
+	match k:
+		"X":
+			hints.draw_line(c + Vector2(-5, -5), c + Vector2(5, 5), Color(0.25, 0.45, 0.95), 2.5, true)
+			hints.draw_line(c + Vector2(5, -5), c + Vector2(-5, 5), Color(0.25, 0.45, 0.95), 2.5, true)
+		"O":
+			hints.draw_arc(c, 5.5, 0, TAU, 20, Color(0.92, 0.25, 0.3), 2.5, true)
+		"T":
+			hints.draw_polyline(PackedVector2Array([c + Vector2(0, -6), c + Vector2(6, 4.5), c + Vector2(-6, 4.5), c + Vector2(0, -6)]), Color(0.15, 0.7, 0.55), 2.2, true)
+		"S":
+			hints.draw_rect(Rect2(c - Vector2(5, 5), Vector2(10, 10)), Color(0.85, 0.4, 0.7), false, 2.2)
+		_:
+			var f := hud_font(true); var tw := f.get_string_size(k, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+			hints.draw_string(f, c + Vector2(-tw / 2.0, 4.5), k, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ink)
 
 ## Twin gauges: speedo left, rev counter right (x1000 rpm, red zone), gear letter between them
 func _dash_twin(w: float, h: float) -> void:
@@ -1217,13 +1455,16 @@ func set_cockpit(on: bool, data: Dictionary) -> void:
 	dash.visible = dash_style != "hidden" and not rear_cam.visible
 	if dash.visible:
 		var r := dash_rect(dash_span, root.size.x, root.size.y, float(G.SET.get("dashSize", 1.0)), dash_style, G.SET.get("layout", {}).get("dash"))
+		if pc and dash_style == "gt":
+			r = pc_cluster_rect(root.size.x, root.size.y)
 		dash.position = r.position
 		dash.size = r.size
-		var sig := [roundi(data.kmh), roundi(data.rpm / 100.0), data.sel, data.ind, data.blink, data.beam, data.belt, data.haz, data.get("park", false), dash.size, dash_style, data.get("lim", 0)]
+		var sig := [roundi(data.kmh), roundi(data.rpm / 100.0), data.sel, data.ind, data.blink, data.beam, data.belt, data.haz, data.get("park", false), dash.size, dash_style, data.get("lim", 0), pc, G.SET.get("hudpc", "gauge")]
 		if sig != _dash_sig:
 			_dash_sig = sig
 			dash_data = data
 			dash.queue_redraw()
+	_hints_update(data)
 	place_strip()
 
 ## g5-b: the reverse camera picture: on while the gear is R. Mirrored like a real one (left on the screen = left of the car).
@@ -1618,7 +1859,7 @@ const OPTS := {
 	"cam": [["chase", "Chase"], ["cockpit", "Cockpit"], ["driver", "Driver's eye"]],
 	"mirror": [[true, "On"], [false, "Off"]], "sidemir": [[true, "On"], [false, "Off"]], "aids": [[true, "On"], [false, "Off"]],
 	"snd": [[true, "On"], [false, "Off"]], "vib": [["off", "Off"], ["light", "Light"], ["strong", "Strong"]],
-	"quality": [["auto", "Auto"], ["high", "High"], ["medium", "Medium"], ["low", "Low"], ["lowest", "Lowest"], ["minimum", "Minimum"]],
+	"quality": [["auto", "Auto"], ["high", "High (PC: + effects)"], ["medium", "Medium"], ["low", "Low"], ["lowest", "Lowest"], ["minimum", "Minimum"]],
 	"tex": [["auto", "Auto (phone 1K, PC 2K)"], ["low", "Low (no download)"], ["medium", "Medium 1K"], ["high", "High 2K"]],
 	"carDetail": [["auto", "Auto (phone light)"], ["light", "Light"], ["full", "Full"]],
 	"time": [["day", "Day"], ["sunset", "Sunset"], ["night", "Night"]],
@@ -1626,6 +1867,7 @@ const OPTS := {
 	"cardLang": [["en", "English"], ["ar", "العربية (Arabic)"]],
 	"map": [["real", "Real Jeddah · Al-Rawdah"], ["district", "Practice district"]],
 	"traffic": [["normal", "Normal"], ["busy", "Busy"], ["light", "Light"], ["off", "Off"]],
+	"hudpc": [["gauge", "Round gauge, bottom right"], ["centre", "Speed bar, bottom centre"]],
 	"dash": [["gt", "GT (speed number)"], ["round", "Round (cockpit)"], ["twin", "Twin gauges (cockpit)"], ["bar", "Digital bar (cockpit)"], ["hidden", "Hidden"]],
 	"chase": [[0.7, "Very close"], [0.85, "Close"], [1.0, "Medium"], [1.15, "Far"]],
 	"mini": [[true, "Shown"], [false, "Compass only"]],
@@ -1803,7 +2045,7 @@ func show_tab(t: String) -> void:
 			_opt_row("Camera", "cam"); _opt_row("Chase distance", "chase")
 			_sect("On screen")
 			_opt_row("Mini-map", "mini"); _opt_row("Rear-view mirror", "mirror"); _opt_row("Side mirrors", "sidemir"); _opt_row("Driving aids", "aids")
-			_opt_row("Card language", "cardLang"); _opt_row("Speed display", "dash")
+			_opt_row("Card language", "cardLang"); _opt_row("Speed display", "dash"); _opt_row("PC speed display", "hudpc")
 			_btn_row([["Move / size the dash", "edit"]])
 		"sound":
 			_opt_row("Sound", "snd"); _opt_row("Vibration", "vib")

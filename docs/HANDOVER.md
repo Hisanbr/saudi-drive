@@ -11,29 +11,36 @@
 > the owner's 6 Dec Free Roam rule ("no fines / mistake cards, crashes still stop") that M4 never wired. The admin "Fines off"
 > switch still covers the Story. Test in t_rules. Graphics: the planned pass stays AFTER the polish rounds (scope freeze, v1.0
 > only on the owner's word) — no date set.**
-> **CHAT SERIAL: last used #10. The next chat is #11 — put "Rukhsah #11" at the top of its first reply.**
-> **#11 = THE "PRESTIGE" STEP (agreed in #10; owner says "go" in #11 → start at once, one push at the end).** Why: the owner
-> gives the game to a friend to play on a good office laptop (Intel-class graphics) with a controller — "a matter of
-> prestige". OWNER RULE (16 Dec): **"throw away my ideas, I want proper stuff — if mine disturbs that, throw it away."**
-> So his older HUD/style wishes (jet black, gradient edges, current layout "perfect") are NO LONGER binding: do what proper
-> modern games do. HUD = "the most important". The browser version STAYS BASIC (he will make the friend download).
-> 1. **HUD redesign (first).** Research done in #10 (Forza Horizon model): restraint — only what earns its place (speed +
->    limit, GPS turn + mini-map, then the rest); contextual — signals, warning lamps, sensors, cards appear only when
->    active; clear hierarchy (speed + limit where the eye lands); the road wins; speed stays on the HUD in cockpit view.
->    TWO layouts from the same parts, not one scaled: PHONE = thumbs own the bottom corners, info top/middle, fewer and
->    bigger; LAPTOP + PAD = no on-screen buttons, mini-map/GPS bottom-left, speed bottom-centre or bottom-right, turn
->    instruction top-centre, cards at the side, controller hints (✕ engine, △ gear). Make 2–3 mockups as real in-game
->    screenshots (laptop 1280x720 + phone 844x390), send them, owner picks; meanwhile do 2 and 3.
-> 2. **Windows download** (new export preset "Windows Desktop", CI job, release asset next to the APK). PC uses the stronger
->    renderer (forward_plus via the per-platform `rendering_method` override; phone + web stay gl_compatibility). Check every
->    custom shader (building, palace, sky dome, controls) works in both. Untestable on a real GPU here — say so; friend's
->    laptop is the first real test. A "PC High" quality level: full res, MSAA/FXAA, longer softer shadows, SSAO + glow +
->    better fog where the renderer allows; keep 60 fps on Intel graphics (auto-quality drops if not).
-> 3. **Graphics pass, all 5 points:** (a) PC High level (above); (b) sky + light: sun glow, a few clouds, warm Jeddah light,
->    lamps/car lights glow at night; (c) roads: asphalt texture, worn paint, junction patches, clean kerbs, roundabouts
->    finished properly; (d) city: real window patterns + building variety, better palms, nicer sand; (e) cars: better
->    paint/glass on player + traffic cars, contact shadow under every car. Phones must not get slower.
-> 4. Tests (CI suite + new), screenshots at both sizes, ONE push, report with the download link.
+> **CHAT SERIAL: last used #11. The next chat is #12 — put "Rukhsah #12" at the top of its first reply.**
+> **(chat #11) g22-a "PRESTIGE" — done, one push (content patch over base 11 for phones; new Windows download).**
+> OWNER picked **round gauge, bottom right** for PC (setting `hudpc` "gauge", default; "centre" = speed bar bottom centre).
+> 1. **HUD (ui.gd "prestige HUD kit")**: `hud_panel()` = soft charcoal panel + shadow, no coloured frames; HUD font
+>    Barlow Semi Condensed (`fonts/BarlowSC-*.woff2`, OFL, `UI.hud_font(heavy)`); colour only with meaning (HUD_ACC
+>    green route/good, HUD_AMBER mistake, HUD_RED fine/over limit). `ui.pc` (set by main = no on-screen buttons) switches
+>    layout: PC = turn card top-centre (top-right in cockpit), map 150–220 px bottom-left, speed gauge bottom-right
+>    (`_dash_gauge`: 0–240 dial, road limit = red notch, P R N D row, rev arc, limit sign + lamp column left of it),
+>    contextual pad/keyboard hints bottom-centre only while the engine is off / standing in P (`_hints_update`,
+>    PlayStation glyphs). PHONE = same parts, old places (capsule speed bar bottom-centre with the limit inside).
+>    Limit sign left the GPS card (lives in the speed cluster). Toasts: charcoal + coloured left bar. Mini-map: N on the rim.
+>    Check: `godot-play.sh day x 1280x720 hud nobench` (4 PASS) and `... touch 844x390 hud`.
+> 2. **Windows download**: preset "Windows Desktop" (one .exe, pck embedded, ~187 MB, zipped by CI as
+>    `MinhajurRukhsah-Windows.zip` in the releases repo's "app" release). Starts full screen (`window/size/mode.windows=3`),
+>    F11 / Alt+Enter toggles. Like the browser: OPEN FOR ALL (`gate_on` false on windows) and no updater (new version =
+>    new download). **Renderer stays gl_compatibility** (Forward+ could not be tested here: no Vulkan in the container;
+>    Compatibility is the tested path and runs on Intel graphics, ANGLE fallback auto). Never run on a real Windows PC
+>    yet: the friend's laptop is the first real test.
+> 3. **PC High** = quality "high" on a desktop (not phones, not web; `main.pc_fx_ok`): MSAA 4x, bloom (glow softlight),
+>    4096 shadow atlas + softer + 1.6x further shadows, 1.3x view distance, slight contrast/saturation. Auto quality drops
+>    to medium (= no extras) under 50 fps. No SSAO (Compatibility has none).
+> 4. **Graphics** (all levels unless said): warmer Jeddah day light; sun glow quad + 12 soft clouds on the sky dome
+>    (atmos `_sky_extras`, 2 draws); asphalt = `shaders/asphalt.gdshader` (world UV, 2 scales, lifted to grey, repair
+>    patches; phones LITE = 1 scale + vertex light via `World._lite_shader`); road paint = `shaders/paint.gdshader` (worn
+>    white/yellow markings, roundabout apron PAVER colour → brick pavers fading with distance); sand: wind streaks;
+>    buildings: sky-reflecting glass, curtains, split AC units, ground darkening; palms rebuilt (curved ringed trunk,
+>    saw-tooth fronds in 3 tiers, dry lower fronds, dates; phones fewer pieces); car contact shadow (superellipse, darker,
+>    bigger) + darker tinted glass. City cache rebuilds once (world.gd changed).
+> Tests: full CI list 732/732 after updating 2 old HUD assertions (limit sign place, skin panels). Headless = no real GPU:
+> smoothness on the laptop/phones is untested — owner's phone check + friend's laptop.
 > **(chat #09) g21-a "Browser + game controller" (owner tests on a laptop with a PS4-style pad, P4GAMES CUH-ZCT2E):**
 > 1. BROWSER GAME: export preset "Web" (no threads = plain GitHub Pages, desktop texture formats, PWA). CI exports it,
 >    `tools/godot-web-post.sh` patches Godot's service worker so ALL files (wasm + pck, ~80 MB) are kept on the FIRST

@@ -277,7 +277,7 @@ func _style(mat, re_p: RegEx, re_g: RegEx, re_l: RegEx, color: Color) -> Materia
 	if re_g.search(nm) != null and mat is BaseMaterial3D:
 		var g: BaseMaterial3D = mat.duplicate()
 		g.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		g.albedo_color = Color(0.12, 0.14, 0.16, 0.38); g.metallic = 0.2; g.roughness = 0.05
+		g.albedo_color = Color(0.08, 0.1, 0.11, 0.5); g.metallic = 0.25; g.roughness = 0.04   # chat #11: Saudi-style tint
 		return g
 	if re_l.search(nm) != null and mat is BaseMaterial3D:
 		var l: BaseMaterial3D = mat.duplicate()
@@ -454,9 +454,9 @@ func _lamps() -> void:
 	beam_mi.visible = false
 	add_child(beam_mi)
 	# soft contact shadow under the car
-	var sh := MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2(W * 1.08, L * 1.04); sh.mesh = pm
+	var sh := MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2(W * 1.22, L * 1.1); sh.mesh = pm
 	var sm := StandardMaterial3D.new(); sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	sm.albedo_color = Color(0, 0, 0, 0.45); sm.albedo_texture = _soft_tex()
+	sm.albedo_color = Color(0, 0, 0, 0.62); sm.albedo_texture = _soft_tex()
 	sh.material_override = sm; sh.position.y = 0.05; sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(sh)
 
@@ -477,9 +477,9 @@ func _hero_extras() -> void:
 	bmat.albedo_texture = _beam_tex(); bmat.albedo_color = Color(1.0, 0.93, 0.78, 0.7); bmat.render_priority = 2
 	beam_mi.material_override = bmat; beam_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; beam_mi.visible = false
 	add_child(beam_mi)
-	var sh := MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2(size.x * 1.0, size.z * 1.02); sh.mesh = pm
+	var sh := MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2(size.x * 1.22, size.z * 1.1); sh.mesh = pm
 	var sm2 := StandardMaterial3D.new(); sm2.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; sm2.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	sm2.albedo_color = Color(0, 0, 0, 0.45); sm2.albedo_texture = _soft_tex()
+	sm2.albedo_color = Color(0, 0, 0, 0.62); sm2.albedo_texture = _soft_tex()
 	sh.material_override = sm2; sh.position.y = 0.05; sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(sh)
 
@@ -551,12 +551,15 @@ func _beam_tex() -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 func _soft_tex() -> ImageTexture:
-	var img := Image.create(32, 64, false, Image.FORMAT_RGBA8)
-	for i in 32:
-		for j in 64:
-			var dx := absf(i - 15.5) / 16.0; var dy := absf(j - 31.5) / 32.0
-			var k := clampf((1.0 - maxf(dx, dy)) * 3.0, 0.0, 1.0)
-			img.set_pixel(i, j, Color(1, 1, 1, k))
+	# chat #11: a rounded-rectangle shadow with a smooth falloff (darkest under the middle of the car)
+	var img := Image.create(64, 128, false, Image.FORMAT_RGBA8)
+	for i in 64:
+		for j in 128:
+			var dx := absf(i - 31.5) / 32.0; var dy := absf(j - 63.5) / 64.0
+			var d := pow(pow(dx, 4.0) + pow(dy, 4.0), 0.25)   # superellipse: a car-shaped rounded box
+			var k := clampf((1.0 - d) / 0.45, 0.0, 1.0)
+			img.set_pixel(i, j, Color(1, 1, 1, k * k * (3.0 - 2.0 * k)))
+	img.generate_mipmaps()
 	return ImageTexture.create_from_image(img)
 
 ## per frame: lamps (beam 0/1/2, brake, reverse, indicators blinking), wheels (spin + steer), body lean

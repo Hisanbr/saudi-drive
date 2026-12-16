@@ -76,6 +76,14 @@ jobs:
           $G --headless --export-release "Web" build/web/index.html 2>&1 | tail -5
           cd .. && sh tools/godot-web-post.sh godot/build/web
           ls -la godot/build/web
+      - name: Export the Windows game (chat #11; laptop + controller, one .exe, zipped)
+        run: |
+          G=~/godot-dl/Godot_v${GV}-stable_linux.x86_64
+          cd godot && mkdir -p build/win
+          $G --headless --export-release "Windows Desktop" build/win/MinhajurRukhsah.exe 2>&1 | tail -8
+          ls -la build/win
+          test -s build/win/MinhajurRukhsah.exe
+          cd build/win && zip -q -9 ../MinhajurRukhsah-Windows.zip MinhajurRukhsah.exe && ls -la ../MinhajurRukhsah-Windows.zip
       # M1 (7 Dec 2026): everything players download lives in the PUBLIC repo Hisanbr/minhajur-rukhsah-releases (this source
       # repo goes private). Token: secret RELEASES_TOKEN (fine-grained, that repo only, Contents read+write).
       - name: Releases repo — admin page + readme (also gives an empty repo its first commit)
@@ -102,6 +110,8 @@ jobs:
           cp godot/build/RukhsaGodot.apk godot/build/MinhajurRukhsah.apk
           gh release view app -R $REL >/dev/null 2>&1 || gh release create app -R $REL --target main --title "Minhajur Rukhsah — app" --notes "Install MinhajurRukhsah.apk. After that the game updates itself (small content updates); a new APK is only needed when the game says so."
           gh release upload app -R $REL godot/build/MinhajurRukhsah.apk --clobber
+          gh release upload app -R $REL godot/build/MinhajurRukhsah-Windows.zip --clobber
+          gh release edit app -R $REL --notes "Phone: install MinhajurRukhsah.apk (after that the game updates itself). Windows laptop / PC: download MinhajurRukhsah-Windows.zip, unzip, run MinhajurRukhsah.exe (Windows may say 'unknown publisher': More info → Run anyway). F11 = full screen on / off. A PlayStation / Xbox controller works." || true
       - name: Content update (v0.90) — patch over the base app, published to the releases repo ("content")
         env: { GH_TOKEN: '${{ secrets.RELEASES_TOKEN }}' }
         run: |

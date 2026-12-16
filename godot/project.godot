@@ -20,6 +20,7 @@ window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 window/handheld/orientation=4
 window/vsync/vsync_mode=1
+window/size/mode.windows=3
 
 [input_devices]
 pointing/emulate_touch_from_mouse=true

@@ -1,0 +1,34 @@
+shader_type spatial;
+render_mode cull_disabled;
+// chat #11: vertex-coloured road paint, kerbs, aprons. White / yellow markings are worn in noisy patches; the
+// roundabout truck apron (its colour = World.PAVER) gets a brick paver pattern that fades out with distance.
+uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
+varying vec2 wp;
+float hash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+void vertex() {
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
+}
+void fragment() {
+	vec3 c = COLOR.rgb;
+	ROUGHNESS = 0.75;
+	bool marking = (c.r > 0.88 && c.g > 0.88) || (c.r > 0.9 && c.g > 0.7 && c.g < 0.85 && c.b < 0.3);
+	if (marking) {
+		float w = texture(noise, wp / 2.3).r * 0.6 + texture(noise, wp / 0.55 + vec2(0.3, 0.6)).r * 0.4;
+		c = mix(c, vec3(0.42, 0.42, 0.43), smoothstep(0.5, 0.25, w) * 0.65);
+		c *= 0.94;
+	}
+	if (abs(c.r - 0.74) < 0.015 && abs(c.g - 0.70) < 0.015 && abs(c.b - 0.62) < 0.015) {
+		// running-bond pavers, 20 x 10 cm, two tones, mortar lines
+		vec2 q = wp / vec2(0.2, 0.1);
+		q.x += 0.5 * mod(floor(q.y), 2.0);
+		vec2 id = floor(q);
+		vec2 fq = fract(q);
+		float h = hash(id);
+		vec3 brick = mix(vec3(0.6, 0.42, 0.36), vec3(0.62, 0.6, 0.56), step(0.55, h)) * (0.9 + 0.18 * hash(id + 3.1));
+		float edge = step(fq.x, 0.07) + step(fq.y, 0.12);
+		brick = mix(brick, vec3(0.45, 0.43, 0.4), clamp(edge, 0.0, 1.0));
+		float far = smoothstep(0.02, 0.06, length(fwidth(wp)));
+		c = mix(brick, vec3(0.6, 0.5, 0.45), far);
+	}
+	ALBEDO = c;
+}

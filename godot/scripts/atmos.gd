@@ -14,10 +14,16 @@ var fog_far := 560.0
 ## resource stays for the fill light / reflections (worked out once per change, not per frame).
 var dome := MeshInstance3D.new()
 var dome_mat := StandardMaterial3D.new()
+var sun_glow := MeshInstance3D.new()   # chat #11: a soft sun in the sky (one quad)
+var clouds := MeshInstance3D.new()     # chat #11: a few soft clouds low on the dome (one mesh, one draw)
+var glow_mat := StandardMaterial3D.new()
+var cloud_mat := StandardMaterial3D.new()
+var fx := false                        # PC High extras (glow, finer + softer shadows)
 
 const LOOK := {
-	"day": {"top": Color(0.33, 0.55, 0.86), "hor": Color(0.82, 0.86, 0.9), "gnd": Color(0.78, 0.7, 0.58), "sun": Color(1.0, 0.96, 0.88), "e": 1.1,
-		"elev": 52.0, "az": 145.0, "amb": 0.5, "fog": Color(0.83, 0.85, 0.86)},
+	# chat #11: warm Jeddah light — a deeper sky overhead, a hazy warm horizon, a warm sun
+	"day": {"top": Color(0.24, 0.47, 0.84), "hor": Color(0.86, 0.87, 0.86), "gnd": Color(0.78, 0.7, 0.58), "sun": Color(1.0, 0.93, 0.8), "e": 1.18,
+		"elev": 52.0, "az": 145.0, "amb": 0.48, "fog": Color(0.86, 0.85, 0.82)},
 	"sunset": {"top": Color(0.24, 0.32, 0.55), "hor": Color(0.98, 0.62, 0.36), "gnd": Color(0.55, 0.42, 0.34), "sun": Color(1.0, 0.66, 0.38), "e": 0.95,
 		"elev": 9.0, "az": 255.0, "amb": 0.55, "fog": Color(0.86, 0.62, 0.45)},
 	"night": {"top": Color(0.02, 0.03, 0.07), "hor": Color(0.07, 0.08, 0.13), "gnd": Color(0.03, 0.03, 0.04), "sun": Color(0.55, 0.62, 0.85), "e": 0.12,
@@ -70,6 +76,7 @@ func _ready() -> void:
 	dome.extra_cull_margin = 16384.0
 	dome.name = "SkyDome"
 	add_child(dome)
+	_sky_extras()
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = 90.0
@@ -94,6 +101,7 @@ func set_time(t: String) -> void:
 	env.fog_light_color = L.fog
 	env.background_color = L.hor
 	_dome_mesh(L)
+	_sky_colors(L)
 	set_fog(fog_far)
 
 ## the sky colour in direction y (same curves as the SKY shader above)
@@ -139,3 +147,97 @@ func follow(p: Vector3) -> void:
 func follow_cam(p: Vector3) -> void:
 	if dome.is_inside_tree():
 		dome.global_position = p
+		# the sun glow sits on the dome where the sun is (the light comes from +Z of the sun's basis)
+		var d := sun.global_transform.basis.z.normalized()
+		var r := dome.scale.x * 0.93
+		sun_glow.global_position = p + d * r
+		sun_glow.scale = Vector3.ONE * r * 0.16
+		sun_glow.look_at(p, Vector3.UP if absf(d.y) < 0.98 else Vector3.FORWARD)
+
+# ---------------------------------------------------------------- chat #11: sun glow + clouds + PC extras
+func _sky_extras() -> void:
+	var q := QuadMesh.new(); q.size = Vector2(2, 2); sun_glow.mesh = q
+	glow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; glow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glow_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; glow_mat.disable_fog = true; glow_mat.no_depth_test = false
+	glow_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED; glow_mat.render_priority = -98
+	glow_mat.albedo_texture = _radial_tex(); glow_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	sun_glow.material_override = glow_mat; sun_glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sun_glow.extra_cull_margin = 16384.0; sun_glow.name = "SunGlow"
+	add_child(sun_glow)
+	cloud_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; cloud_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	cloud_mat.disable_fog = true; cloud_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED; cloud_mat.render_priority = -99
+	cloud_mat.albedo_texture = _cloud_tex(); cloud_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	cloud_mat.vertex_color_use_as_albedo = true
+	clouds.material_override = cloud_mat; clouds.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	clouds.extra_cull_margin = 16384.0; clouds.name = "Clouds"
+	clouds.mesh = _cloud_mesh()
+	dome.add_child(clouds)   # follows the camera + the fog distance with the dome (unit sphere space)
+
+func _sky_colors(L: Dictionary) -> void:
+	var t := time
+	glow_mat.albedo_color = {"day": Color(1.0, 0.92, 0.75, 0.55), "sunset": Color(1.0, 0.6, 0.3, 0.85), "night": Color(0.6, 0.68, 0.9, 0.12)}[t]
+	cloud_mat.albedo_color = {"day": Color(1.0, 0.99, 0.97, 0.75), "sunset": Color(1.0, 0.72, 0.55, 0.8), "night": Color(0.25, 0.28, 0.38, 0.35)}[t]
+
+## 12 soft clouds on a ring, 4–16 degrees above the horizon, standing upright and facing the middle
+func _cloud_mesh() -> ArrayMesh:
+	var r := RandomNumberGenerator.new(); r.seed = 1427
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 12:
+		var az := TAU * (float(i) + r.randf_range(-0.3, 0.3)) / 12.0
+		var el := deg_to_rad(r.randf_range(4.0, 15.0))
+		var c := Vector3(cos(az) * cos(el), sin(el), sin(az) * cos(el)) * 0.92
+		var right := Vector3(-sin(az), 0, cos(az))
+		var w := r.randf_range(0.16, 0.34); var h := w * r.randf_range(0.22, 0.32)
+		var up := Vector3.UP
+		var u0 := 0.5 * float(i % 2)   # two cloud shapes in the picture (left / right half)
+		var P := [c - right * w - up * h * 0.35, c + right * w - up * h * 0.35, c + right * w + up * h, c - right * w + up * h]
+		var U := [Vector2(u0, 1), Vector2(u0 + 0.5, 1), Vector2(u0 + 0.5, 0), Vector2(u0, 0)]
+		var a := r.randf_range(0.55, 1.0)
+		for k in [0, 1, 2, 0, 2, 3]:
+			st.set_color(Color(1, 1, 1, a)); st.set_uv(U[k]); st.add_vertex(P[k])
+	return st.commit()
+
+static func _radial_tex() -> ImageTexture:
+	var n := 128
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	for i in n:
+		for j in n:
+			var d := Vector2(i - n / 2.0 + 0.5, j - n / 2.0 + 0.5).length() / (n / 2.0)
+			var core := clampf((0.11 - d) / 0.03, 0.0, 1.0)
+			var halo := pow(clampf(1.0 - d, 0.0, 1.0), 3.0) * 0.55
+			img.set_pixel(i, j, Color(1, 1, 1, clampf(core + halo, 0.0, 1.0)))
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+## two soft cumulus shapes side by side (fbm noise inside a flat-bottomed puffy outline)
+static func _cloud_tex() -> ImageTexture:
+	var W := 256; var H := 64
+	var fn := FastNoiseLite.new(); fn.seed = 11; fn.frequency = 1.0 / 18.0; fn.fractal_octaves = 4
+	var img := Image.create(W, H, false, Image.FORMAT_RGBA8)
+	for x in W:
+		for y in H:
+			var lx := float(x % 128) / 128.0
+			var v := float(y) / H        # 0 top, 1 bottom
+			var cx := 2.0 * lx - 1.0
+			var dome_h := 1.0 - cx * cx  # puffy top, flat bottom
+			var top := 1.0 - dome_h * (0.75 + 0.25 * fn.get_noise_2d(x * 0.6, 3.0))
+			var n := fn.get_noise_2d(x, y) * 0.5 + 0.5
+			var inside := smoothstep(top - 0.05, top + 0.25, v) * smoothstep(1.0, 0.82, v) * smoothstep(0.0, 0.25, dome_h)
+			var a := clampf(inside * (0.55 + 0.6 * n), 0.0, 1.0)
+			var shade := lerpf(1.0, 0.82, v)   # undersides a little greyer
+			img.set_pixel(x, y, Color(shade, shade, shade * 1.02, a))
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+## PC High (desktop only, never phones or the browser): soft bloom on bright lamps / the sun, sharper + softer shadows,
+## a touch of contrast. The Compatibility renderer has no SSAO; MSAA is set on the viewport by main.
+func set_fx(on: bool) -> void:
+	fx = on
+	env.glow_enabled = on
+	if on:
+		env.glow_intensity = 0.55; env.glow_strength = 1.0; env.glow_bloom = 0.03
+		env.glow_hdr_threshold = 1.0; env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+	env.adjustment_enabled = on
+	env.adjustment_contrast = 1.06; env.adjustment_saturation = 1.08; env.adjustment_brightness = 1.0
+	sun.shadow_blur = 1.8 if on else 1.2
+	RenderingServer.directional_shadow_atlas_set_size(4096 if on else 2048, true)

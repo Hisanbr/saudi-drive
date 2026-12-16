@@ -4,7 +4,7 @@ extends Node3D
 ## The loop runs like the web game's v0.35: each frame n = ceil(frameDt / STEP) equal physics steps (each <= 1/90 s),
 ## so every frame shows the true state (no judder).
 
-const BUILD := "g21-e"
+const BUILD := "g22-a"
 const STEP := 1.0 / 90.0
 const QUALITY := [   # 3D picture height in pixels (the screen's own size at most), fog / view distance, sun shadows (PC only)
 	{"name": "high", "h": 1080, "fog": 700.0, "shadow": true, "sd": 90.0},
@@ -498,6 +498,7 @@ func _visuals(delta: float) -> void:
 		ui.chip.visible = drive.offroad
 		ui.set_fines(drive.rules.total_min(), drive.rules.total_max(), drive.rules.RUN.mistakes.size())
 		ui.set_pulse(bool(G.tune("fines.pulseOn", true)) and drive.rules.total_min() > int(G.tune("fines.pulseSar", 1500)), Time.get_ticks_msec() / 1000.0)
+		ui.pc = not ctl.show_touch; ui.pad_on = Controls.pad_dev() >= 0   # chat #11: PC layout (no on-screen buttons)
 		ctl.gears_top = ui.status.position.y + ui.status.size.y + 8.0; ctl.gears_left = ui.status.position.x
 		ui.layout_hud(ctl.right_column_x(), ctl.left_top(), ctl.rects.gears.r if ctl.rects.has("gears") else Rect2())
 		_gps(delta)
@@ -629,8 +630,7 @@ func _camera(dt: float) -> void:
 	cam.position.y += sin(tt * 37.0) * rv + sin(tt * 23.7) * rv * 0.6
 	cam.rotate_object_local(Vector3.FORWARD, -clampf(sim.feel_lat * float(G.tune("view.camRoll", 0.0025)) * (1.0 if mode == "chase" else 0.6), -0.03, 0.03))
 	atmos.follow_cam(cam.global_position)
-	var qd: Dictionary = QUALITY[q_level]
-	cam.far = qd.fog + 60.0
+	cam.far = float(QUALITY[q_level].fog) * (1.3 if q_level == 0 and pc_fx_ok() else 1.0) + 60.0
 
 var _steer_was := false
 var _ped_was := false
@@ -796,8 +796,16 @@ func _apply_quality(first := false) -> void:
 		q_level = q_start
 	var q: Dictionary = QUALITY[q_level]
 	get_viewport().scaling_3d_scale = render_scale()
-	atmos.set_fog(q.fog)
-	atmos.set_shadows(q.shadow and not G.is_phone(), q.sd)
+	# chat #11 "PC High": the top level on a desktop (not phones, not the browser) adds MSAA 4x, bloom, finer + softer
+	# shadows that reach further and a longer view; auto quality drops it the moment the frame rate falls under 50
+	var pc_high := q_level == 0 and pc_fx_ok()
+	get_viewport().msaa_3d = Viewport.MSAA_4X if pc_high else Viewport.MSAA_DISABLED
+	atmos.set_fx(pc_high)
+	atmos.set_fog(q.fog * (1.3 if pc_high else 1.0))
+	atmos.set_shadows(q.shadow and not G.is_phone(), q.sd * (1.6 if pc_high else 1.0))
+
+static func pc_fx_ok() -> bool:
+	return not G.is_phone() and not OS.has_feature("web")
 
 ## frame pacing (fix list #2): "vsync" = wait for the screen (default), "free60" = no vsync + 60 fps cap,
 ## "adaptive" = vsync, but a late frame is shown at once. The speed test measures the city with each one.
@@ -981,6 +989,11 @@ func _pad_watch() -> void:
 func _input(ev: InputEvent) -> void:
 	if (ev is InputEventJoypadButton and ev.pressed) or (ev is InputEventJoypadMotion and absf(ev.axis_value) > 0.5):
 		Controls.active_dev = ev.device   # g21-c: a controller counts only once it is really used
+	if ev is InputEventKey and ev.pressed and not ev.echo and (ev.keycode == KEY_F11 or (ev.keycode == KEY_ENTER and ev.alt_pressed)) and not OS.has_feature("mobile"):
+		# chat #11: full screen on / off (the Windows game starts full screen)
+		var fs := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_MAXIMIZED if fs else DisplayServer.WINDOW_MODE_FULLSCREEN)
+		get_viewport().set_input_as_handled(); return
 	if ev is InputEventKey and ev.pressed and ev.keycode == KEY_F4 and G.SET.get("fps", false):
 		test_x4 = not test_x4
 	if ev is InputEventKey and ev.pressed and ev.keycode == KEY_F5 and G.SET.get("fps", false):
@@ -1426,7 +1439,7 @@ var drv := {}   # the drive going on now: start time, seconds, metres, crashes
 ## the password screen is for the phone app (and a desktop run with "-- cloud"); tests and dev runs skip it
 func gate_on() -> bool:
 	# chat #09 (owner): the browser game is OPEN FOR ALL — no invitation, no Phone ID
-	if OS.has_feature("web"):
+	if OS.has_feature("web") or OS.has_feature("windows"):   # chat #11: the Windows download is open like the browser
 		return false
 	return not G.testing and (not G.version().is_empty() or OS.get_cmdline_user_args().has("cloud"))
 

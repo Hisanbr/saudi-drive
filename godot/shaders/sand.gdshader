@@ -20,9 +20,11 @@ void fragment() {
 	float n2 = texture(noise, wp / 47.0 + vec2(0.5, 0.21)).r;
 	c *= mix(0.8, 1.12, n) * mix(0.93, 1.05, n2);
 	c = mix(c, c * vec3(1.03, 0.97, 0.9), smoothstep(0.55, 0.8, n));   // warmer, redder patches
+	float n3 = texture(noise, wp * vec2(1.0 / 95.0, 1.0 / 13.0) + vec2(0.13, 0.71)).r;   // chat #11: long wind streaks
+	c *= mix(0.94, 1.05, n3);
 	float rip = sin(dot(wp, vec2(0.83, 0.55)) * 2.6 + n2 * 9.0) * 0.5 + 0.5;
 	c *= 1.0 - 0.04 * rip;
-	c = mix(c, vec3(dot(c, vec3(0.3333))), 0.3) * vec3(1.04, 1.03, 1.0);   // paler, less orange (Jeddah sand)
+	c = mix(c, vec3(dot(c, vec3(0.3333))), 0.36) * vec3(1.05, 1.03, 0.99);   // paler, less orange (Jeddah sand)
 	ALBEDO = c;
 	ROUGHNESS = 0.96;
 }
