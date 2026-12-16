@@ -19,6 +19,7 @@ var SPEED: Dictionary
 var RUN := {"fines": [], "mistakes": [], "good": 0, "goodT": {}, "done": {}, "spd": {}, "t": 0.0, "points": 0}
 var T := {"over": 0.0, "shoulder": 0.0, "cross": 0.0, "left": 0.0, "wrong": 0.0, "opp": 0.0, "nostop": 0.0, "min": 0.0, "dark": 0.0, "hb": 0.0, "tail": 0.0, "keep": 0.0}
 var free_drive := true
+var roam := false                  # chat #10 (owner): Free drive = drive freely — no fines, no mistake cards, no buzz (crashes still stop you)
 var relaxed := false               # owner's admin page, per player: "Fines off" = drive freely, no fines or mistakes
 var god := false                    # practice / tests: rules run, nothing is recorded
 # where you are (web NP)
@@ -63,7 +64,7 @@ func save_carry() -> void:
 
 ## main calls this every step while driving in the open world
 func clean_tick(dist: float) -> void:
-	if not persist or god or not free_drive:
+	if not persist or god or not free_drive or roam:   # Free drive gives no benefits (no clean-km discount either)
 		return
 	clean_m += absf(dist)
 	if clean_m >= 1000.0:
@@ -106,7 +107,7 @@ func no_fine_zone() -> bool:
 
 func fine(key: String, extra := {}) -> void:
 	var once: String = extra.get("once", key)
-	if _seen(once) or god or relaxed or no_fine_zone():
+	if _seen(once) or god or relaxed or roam or no_fine_zone():
 		return
 	RUN.done[once] = RUN.t
 	if not FINES.has(key):
@@ -123,7 +124,7 @@ func fine(key: String, extra := {}) -> void:
 
 func mistake(key: String, extra := {}) -> void:
 	var once: String = extra.get("once", key)
-	if _seen(once) or god or relaxed or no_fine_zone():
+	if _seen(once) or god or relaxed or roam or no_fine_zone():
 		return
 	RUN.done[once] = RUN.t
 	if not MIST.has(key):

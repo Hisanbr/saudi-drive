@@ -388,6 +388,10 @@ func t_rules() -> void:
 	ok("signal" in fines_of(d), "lane change, no signal -> fine %s" % [fines_of(d)])
 	d = _rd(); d.place(ave, 40.0, _lane(ave, 1), 1, 45.0); run_r(d, 1.0, 0.3, 0.0, 0.0, -1); run_r(d, 1.4, 0.3, 0.0, -0.06, -1); run_r(d, 2.0, 0.3, 0.0, 0.03)
 	ok(fines_of(d).is_empty(), "lane change with signal -> nothing %s" % [fines_of(d)])
+	# chat #10 (owner): Free drive = no fines, no mistakes, no clean-km discount
+	d = _rd(); d.rules.roam = true; d.place(ave, 40.0, _lane(ave, 1), 1, 45.0); run_r(d, 1.0, 0.3, 0.0); run_r(d, 1.4, 0.3, 0.0, -0.06); run_r(d, 2.0, 0.3, 0.0, 0.03)
+	d.rules.fine("redlight", {"once": "rx"}); d.rules.mistake("tap", {"once": "rm"})
+	ok(fines_of(d).is_empty() and d.rules.RUN.mistakes.is_empty(), "free drive (roam): lane change without signal + red light -> no fine, no mistake %s" % [fines_of(d)])
 	# crossing the median of an avenue (not at an opening)
 	d = _rd(); d.place(ave, 150.0, _lane(ave, 0), 1, 20.0)
 	var uo_free := true

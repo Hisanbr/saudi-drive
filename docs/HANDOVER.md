@@ -5,7 +5,13 @@
 > **(chat #09, g21-d) HUD: the full-width bottom bar + notch are gone (`place_strip` hides them); the default "gt" speed readout is a floating capsule (gear chip, big speed + km/h, limit sign, rev line, signal arrows outside, warning lamps above); signal / hazard keys use the dark key skin. LISTS: `UI._touch_scroll_node` (tree node_added) gives every ScrollContainer a finger dead zone and PASS on its buttons; at scroll start each button's pressed handlers are wrapped so a release that ends a scroll does nothing (`UI.scroll_busy`). Check: godot-play.sh ... scroll (4 PASS).**
 > **(chat #09, g21-c) A pad counts only after real use (`Controls.active_dev`, set in main._input): phones list built-in devices as joypads and g21-a/b hid their touch buttons. Phones never hide touch buttons.**
 > **(chat #09, g21-b) OWNER: the browser game is OPEN FOR ALL: `gate_on()` returns false on web (no invitation / Phone ID). Cloud requests set `accept_gzip = false` on web (double unzip broke every request).**
-> **CHAT SERIAL: last used #09. The next chat is #10 — put "Rukhsah #10" at the top of its first reply.**
+> **(chat #10, g21-e) OWNER: "why does free drive fine me? the voot voot vibration is annoying — it's supposed to be free drive."
+> Free drive (menu row, `main._start`) now sets `rules.roam = true` (story sets it false): `fine()` / `mistake()` return early
+> = no cards, no fine sound, no buzz; `clean_tick` off (no benefits). Crashes still stop you (wall/traffic buzz stays). This is
+> the owner's 6 Dec Free Roam rule ("no fines / mistake cards, crashes still stop") that M4 never wired. The admin "Fines off"
+> switch still covers the Story. Test in t_rules. Graphics: the planned pass stays AFTER the polish rounds (scope freeze, v1.0
+> only on the owner's word) — no date set.**
+> **CHAT SERIAL: last used #10. The next chat is #11 — put "Rukhsah #11" at the top of its first reply.**
 > **(chat #09) g21-a "Browser + game controller" (owner tests on a laptop with a PS4-style pad, P4GAMES CUH-ZCT2E):**
 > 1. BROWSER GAME: export preset "Web" (no threads = plain GitHub Pages, desktop texture formats, PWA). CI exports it,
 >    `tools/godot-web-post.sh` patches Godot's service worker so ALL files (wasm + pck, ~80 MB) are kept on the FIRST

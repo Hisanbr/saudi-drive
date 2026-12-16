@@ -4,7 +4,7 @@ extends Node3D
 ## The loop runs like the web game's v0.35: each frame n = ceil(frameDt / STEP) equal physics steps (each <= 1/90 s),
 ## so every frame shows the true state (no judder).
 
-const BUILD := "g21-d"
+const BUILD := "g21-e"
 const STEP := 1.0 / 90.0
 const QUALITY := [   # 3D picture height in pixels (the screen's own size at most), fog / view distance, sun shadows (PC only)
 	{"name": "high", "h": 1080, "fog": 700.0, "shadow": true, "sd": 90.0},
@@ -364,6 +364,7 @@ func _start() -> void:
 	drive.start_at_spawn()
 	drive.rules.clear_run()
 	drive.rules.relaxed = cloud.relaxed()
+	drive.rules.roam = true   # chat #10: Free drive = no fines / mistakes / buzz
 	if traffic and traffic.on:
 		traffic.reset_all()
 	_route_clear()
@@ -375,8 +376,7 @@ func _start() -> void:
 	cam_a = null; cam_b = null; cam_pos = Vector3.ZERO
 	_tilt_zero()
 	ui.toast("Seat belt on, hold the brake and press START.", 4.0, "hint")
-	if drive.rules.relaxed:
-		ui.toast("Free driving: Mamu switched fines off for you.", 4.0, "good")
+	ui.toast("Free drive: no fines here — just drive. Lessons and fines live in the Story.", 4.0, "good")
 	snd.play("door", -5.0)
 
 # ---------------------------------------------------------------- loop
@@ -1685,6 +1685,7 @@ func _story_start() -> void:
 	_route_clear()
 	drive.rules.clear_run()
 	drive.rules.relaxed = cloud.relaxed()
+	drive.rules.roam = false
 	if traffic and traffic.on:
 		traffic.reset_all()
 	_park_in_bay()
