@@ -49,7 +49,15 @@
 > driver behaviour) goes to MINHAJUR RIHLAH (first intercity highway there), NOT Rukhsah.** In Rukhsah: next polish
 > round renames the in-game road to a generic "Expressway (practice)" so it no longer claims to be the real one.
 > Owner also: the game is still laggy and loads slowly on phone AND laptop -> a big optimization step (g25 "Speed")
-> is wanted; asked whether more graphics updates come. Plan given in #13, waits for his GO. Owner notes after g23-b:
+> is wanted; asked whether more graphics updates come. Plan given in #13, waits for his GO:
+> **g25 "Speed" plan (as told to the owner):** LOADING 1. bake the city into the game files at build time (today it is
+> built at start: every time on web, first run on phone / laptop) 2. menu shows at once, world loads behind it 3. shrink
+> the download (Windows ~190 MB, web similar): harder model / texture / audio compression, drop unused files, aim ~half.
+> SMOOTHNESS 4. merge buildings / palms / lamps / signs per area (~300 draws -> under 100) 5. visibility ranges for far
+> detail + simpler far traffic cars 6. far traffic updated less often + fix the jerky traffic turns 7. frame cap option
+> 30 / 60 for steady pacing. PROOF: before / after numbers (profiler + in-game speed test). Asked the owner for the speed
+> test line from phone + laptop (optional; if none, measure here and start). AFTER g25: graphics = roundabouts, sand,
+> building textures; laptop-only optional Forward+ renderer with the current look as fallback (untestable here). Owner notes after g23-b:
 > steering on PC / controller is hard -> flexible but simple; how is P done on a pad? -> clear; use all buttons, keep the
 > current map (only add, never scramble); ONE button shows / hides all controller tips; seat belt set up; controller must
 > work in every menu ("pick up the controller and never touch the keyboard till the session ends"); indicators + hazard
