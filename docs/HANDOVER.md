@@ -12,6 +12,24 @@
 > switch still covers the Story. Test in t_rules. Graphics: the planned pass stays AFTER the polish rounds (scope freeze, v1.0
 > only on the owner's word) — no date set.**
 > **CHAT SERIAL: last used #12. The next chat is #13 — put "Rukhsah #13" at the top of its first reply.**
+> **NEXT = chat #13 step g24 "Controller + light" (plan shown to the owner in #12; wait for his GO).** Owner notes after g23-b:
+> steering on PC / controller is hard -> flexible but simple; how is P done on a pad? -> clear; use all buttons, keep the
+> current map (only add, never scramble); ONE button shows / hides all controller tips; seat belt set up; controller must
+> work in every menu ("pick up the controller and never touch the keyboard till the session ends"); indicators + hazard
+> are perfect; graphics look "cheap Vice City" -> lighting / shadows.
+> Pad map g24 (kept: R2 gas, L2 brake, R1/L1 ramped gas/brake, L-stick steer, R-stick look, D◀▶ signals, D▼ hazard,
+> D▲ lights, ✕ engine, □ horn hold, ○ flash hold, Options pause, touchpad camera, L3 belt):
+>  - △ tap = D/R as now; △ HOLD 0.6 s = P (Park). R3 = P stays as a spare. On-screen gear hint names the button.
+>  - Share/View = show / hide ALL controller tips (button labels beside HUD items + gear / belt hints); touchpad = camera.
+>  - Belt: L3; when the engine is on and unbuckled, a side hint "L3 — seat belt"; walking: ✕ = action as now.
+>  - Menus: D-pad / L-stick move a gold focus ring, ✕ select, ○ back, Options close; every screen gets a first focus
+>    (main menu, pause/settings tabs + rows, seat panel, dialogs, maps, garage, reception, theory test).
+> Steering (Settings > Controller "Steering", one preset row + 3 rows, keyboard too): Preset Gentle / Normal / Sharp;
+> Sensitivity (exists); Wheel speed (how fast the wheel follows the stick / keys: slow - instant); Return to centre
+> (gentle - quick); Speed steering on/off (less lock at highway speed). Dead zone stays.
+> Light (PC High first, phone keeps cost): tone mapping AgX/filmic + exposure, sky-based ambient instead of flat grey,
+> SSAO + contact shadows on PC, sun shadow cascades tuned (no blobby / missing shadows), softer saturation, light haze,
+> road / ground roughness so asphalt is not plastic. Check with laptop screenshots before / after.
 > **(chat #12) g23-a "Driver's seat" (content patch over base 11; new Windows zip). Owner notes after g22-a + his #12 asks:**
 > 1. TRAFFIC LAG: `traffic_view.gd` steers each car's body like a real car — the rear axle is dragged behind the centre
 >    (tractrix, wheelbase 0.62 x len), heading = rear -> centre (clamped ±0.7 rad from the logic heading; a jump snaps).
