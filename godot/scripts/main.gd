@@ -4,7 +4,7 @@ extends Node3D
 ## The loop runs like the web game's v0.35: each frame n = ceil(frameDt / STEP) equal physics steps (each <= 1/90 s),
 ## so every frame shows the true state (no judder).
 
-const BUILD := "g23-a"
+const BUILD := "g23-b"
 const STEP := 1.0 / 90.0
 const QUALITY := [   # 3D picture height in pixels (the screen's own size at most), fog / view distance, sun shadows (PC only)
 	{"name": "high", "h": 1080, "fog": 700.0, "shadow": true, "sd": 90.0},
@@ -565,7 +565,7 @@ func _camera(dt: float) -> void:
 		look_q = false
 	look_yaw += (target - look_yaw) * (1.0 - exp(-(14.0 if q != 0 or ctl._look_id >= 0 else 5.0) * dt))
 	var so := seat_off()
-	var hfov := float(so.fov) if mode == "driver" else (86.0 + float(so.fov) - 92.0 if mode == "cockpit" else 78.0)
+	var hfov := float(so.fov)
 	var fov_w := _vfov(hfov) + clampf(absf(sim.v) * 0.26, 0.0, 11.0)
 	cam.fov += (fov_w - cam.fov) * (1.0 - exp(-3.0 * dt))
 	# g8 (owner: "driver's eye view is messed up, Family sedan"): a model without a cabin inside (cabin: false) shows only
@@ -624,12 +624,14 @@ func _camera(dt: float) -> void:
 		var fb := G.F(cam_a + look_yaw)
 		var ck := float(G.SET.get("chase", 0.85))
 		var dist := (float(G.tune("view.chaseBase", 4.9)) + float(C.len) * float(G.tune("view.chasePerLen", 0.42))) * ck
-		var want := G.v3(sim.x - fb.x * dist * back, sim.y - fb.y * dist * back, (float(G.tune("view.chaseH", 2.55)) + float(C.seat) * 0.38) * (0.55 + 0.45 * ck) + drive.hz - tan(drive.pitch) * dist)
+		dist = maxf(2.5, dist - float(so.f) * 6.0)   # chat #12b: seat panel rows move the chase camera (x6 scale)
+		var sd := G.F(cam_a + look_yaw + PI / 2.0) * float(so.x) * 5.0
+		var want := G.v3(sim.x - fb.x * dist * back + sd.x, sim.y - fb.y * dist * back + sd.y, (float(G.tune("view.chaseH", 2.55)) + float(C.seat) * 0.38) * (0.55 + 0.45 * ck) + drive.hz - tan(drive.pitch) * dist + float(so.h) * 6.0)
 		if cam_pos == Vector3.ZERO:
 			cam_pos = want
 		cam_pos = cam_pos.lerp(want, 1.0 - exp(-11.0 * dt))
 		cam.position = cam_pos
-		cam.look_at(G.v3(sim.x + fb.x * 7.0 * back, sim.y + fb.y * 7.0 * back, 0.2 + drive.hz + tan(drive.pitch) * 7.0))
+		cam.look_at(G.v3(sim.x + fb.x * 7.0 * back + sd.x, sim.y + fb.y * 7.0 * back + sd.y, 0.2 + drive.hz + tan(drive.pitch) * 7.0 + tan(deg_to_rad(float(so.tilt))) * 7.0))
 	if drive.shake > 0.0:
 		drive.shake -= dt
 		var sh := drive.shake * (0.4 if mode == "chase" else 0.15)   # chat #12: a crash shakes the eye far less from inside
@@ -650,10 +652,21 @@ const SEAT_DEF := {"h": 0.0, "f": 0.0, "x": 0.0, "tilt": 0.0, "fov": 92.0}
 const SEAT_STEP := {"h": 0.02, "f": 0.03, "x": 0.02, "tilt": 1.0, "fov": 2.0}
 const SEAT_MIN := {"h": -0.25, "f": -0.35, "x": -0.20, "tilt": -12.0, "fov": 66.0}
 const SEAT_MAX := {"h": 0.25, "f": 0.35, "x": 0.20, "tilt": 12.0, "fov": 112.0}
-func seat_off() -> Dictionary:
+## chat #12b (owner: "seat adjustment and angle setting everywhere"): one panel for every view; each view of each car
+## keeps its own values (driver = the car id, as in g23-a; cockpit / chase = "car|view"). In the chase view the same
+## rows move the camera: height, closer / further, left / right, look angle, field of view.
+const SEAT_FOV := {"driver": 92.0, "cockpit": 86.0, "chase": 78.0}
+func _seat_key(view: String) -> String:
+	var id := str(G.SET.get("car", "cls"))
+	return id if view == "driver" else id + "|" + view
+
+func seat_off(view := "") -> Dictionary:
+	if view == "":
+		view = str(G.SET.get("cam", "chase"))
 	var all: Dictionary = G.SET.get("seats", {})
-	var mine: Dictionary = all.get(str(G.SET.get("car", "cls")), {})
+	var mine: Dictionary = all.get(_seat_key(view), {})
 	var o := SEAT_DEF.duplicate()
+	o.fov = float(SEAT_FOV.get(view, 92.0))
 	for k in mine:
 		if o.has(k):
 			o[k] = float(mine[k])
@@ -662,18 +675,25 @@ func seat_off() -> Dictionary:
 func seat_nudge(k: String, d: int) -> void:
 	if not SEAT_DEF.has(k):
 		return
+	var view := str(G.SET.get("cam", "chase"))
 	var all: Dictionary = G.SET.get("seats", {})
-	var id := str(G.SET.get("car", "cls"))
-	var mine: Dictionary = all.get(id, {})
-	var o := seat_off()
+	var key := _seat_key(view)
+	var mine: Dictionary = all.get(key, {})
+	var o := seat_off(view)
 	mine[k] = snappedf(clampf(float(o[k]) + float(SEAT_STEP[k]) * d, float(SEAT_MIN[k]), float(SEAT_MAX[k])), 0.001)
-	all[id] = mine; G.SET.seats = all
-	ui.seat_show(seat_off())
+	all[key] = mine; G.SET.seats = all
+	ui.seat_show(seat_off(view), view)
 
 func seat_reset() -> void:
+	var view := str(G.SET.get("cam", "chase"))
 	var all: Dictionary = G.SET.get("seats", {})
-	all.erase(str(G.SET.get("car", "cls"))); G.SET.seats = all
-	ui.seat_show(seat_off())
+	all.erase(_seat_key(view)); G.SET.seats = all
+	ui.seat_show(seat_off(view), view)
+
+func seat_view(view: String) -> void:
+	G.SET.cam = view
+	cam_pos = Vector3.ZERO
+	ui.seat_show(seat_off(view), view)
 
 ## cockpit view: hide the body, show only the bonnet in front of you
 func _cockpit_body(on: bool) -> void:
@@ -1121,8 +1141,10 @@ func _on_action(name: String, arg) -> void:
 		"seat":   # chat #12: the Driver's seat panel, live over the driver's eye view
 			if pause_from == "walk":
 				ui.toast("Sit in your car first", 2.5); return
-			G.SET.cam = "driver"
-			state = "seat"; ui.pause.visible = false; ui.seat_open(seat_off())
+			var sv := str(G.SET.get("cam", "chase"))
+			state = "seat"; ui.pause.visible = false; ui.seat_open(seat_off(sv), sv)
+		"seat-view":
+			seat_view(str(arg))
 		"seat-nudge":
 			seat_nudge(str(arg[0]), int(arg[1]))
 		"seat-reset":

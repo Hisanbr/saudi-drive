@@ -37,6 +37,11 @@
 > 8. WINDOWS "NEW VERSION": the updater reads the same manifest on Windows; a newer `build` -> `new_win` -> asked in the
 >    menu / pause only: "Download" opens the zip link (`Updater.WIN_ZIP`). No self-update.
 > Tests: CI list 732/732; play check `godot-play.sh day x 1280x720 g23 nobench` (9 PASS) + phone `touch 844x390 hud`.
+> g23-b (owner: "seat adjustment and angle setting everywhere"): the panel ("Seat & camera angle") now works for every
+> view — Chase / Cockpit / Driver's eye switch at its top; values per car per view (`main._seat_key`: driver = car id,
+> others "car|view"; `SEAT_FOV` default fov per view). Chase: height x6, closer/further x6 (min 2.5 m), left/right x5,
+> look angle, fov. Opened from a "Seat & angle" button beside Save on EVERY settings tab while driving
+> (`ui.seat_rail_btn`), and from View. Compact panel on short screens (`root.size.y < 680 * kk`).
 > **OWNER NOTES after g22-a (16 Dec, for #12):** (1) traffic movement looks laggy; (2) driver's-eye view is messed up —
 > very shaky, and the windscreen looks foggy (the darker g22-a glass tint seen from inside: the cabin glass needs its own
 > clear material); (3) the driver's eye must be VERY customizable: seat height, seat position (fore/aft, left/right),

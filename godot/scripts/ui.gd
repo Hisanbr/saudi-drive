@@ -1850,6 +1850,13 @@ func _build_pause() -> void:
 	kit_btn(save_btn, "primary", kk, 15)
 	save_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	save_btn.pressed.connect(func(): save_pending())
+	# chat #12b (owner: "seat adjustment and angle setting everywhere"): one tap to the seat / camera-angle panel from
+	# every settings tab while driving (next to Save, so it fits phones too)
+	seat_rail_btn = Button.new(); seat_rail_btn.text = "Seat & angle"; kit_btn(seat_rail_btn, "secondary", kk, 13.5)
+	seat_rail_btn.custom_minimum_size = Vector2(120 * kk, 40 * kk)
+	seat_rail_btn.pressed.connect(func(): action.emit("seat", null))
+	seat_rail_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	top.add_child(seat_rail_btn)
 	top.add_child(save_btn)
 	_save_state()
 	var sc := ScrollContainer.new(); sc.size_flags_vertical = Control.SIZE_EXPAND_FILL; sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -1862,6 +1869,8 @@ func show_pause(ver: String, menu_mode := false) -> void:
 	pause.visible = true
 	pause.move_to_front()   # g8 (owner: "Settings on the main menu does not work"): the menu was drawn over the options
 	(pause.find_child("res", true, false) as Button).text = "‹  Back" if menu_mode else "‹  Resume"
+	if seat_rail_btn:
+		seat_rail_btn.visible = not menu_mode
 	(pause.find_child("ver", true, false) as Label).text = "Minhajur Rukhsah · " + ver + ("  ·  " + car_name if car_name != "" else "")
 	show_tab(G.SET.get("ptab", "drive"))
 
@@ -2069,7 +2078,7 @@ func show_tab(t: String) -> void:
 			_sect("Camera")
 			_opt_row("Camera", "cam"); _opt_row("Chase distance", "chase")
 			if not from_menu:
-				_btn_row([["Adjust driver's seat (live)", "seat"]])
+				_btn_row([["Seat & camera angle (live)", "seat"]])
 			_sect("On screen")
 			_opt_row("Mini-map", "mini"); _opt_row("Rear-view mirror", "mirror"); _opt_row("Side mirrors", "sidemir"); _opt_row("Driving aids", "aids")
 			_opt_row("Card language", "cardLang"); _opt_row("Speed display", "dash"); _opt_row("PC speed display", "hudpc")
@@ -2127,49 +2136,66 @@ var seat_bar: PanelContainer = null
 var _seat_vals := {}
 const SEAT_ROWS := [["h", "Seat height", "Lower", "Higher"], ["f", "Back · forward", "Back", "Forward"], ["x", "Left · right", "Left", "Right"],
 	["tilt", "Look down · up", "Down", "Up"], ["fov", "Field of view", "Narrow", "Wide"]]
-func seat_open(vals: Dictionary) -> void:
+var seat_rail_btn: Button = null   # chat #12b: the rail's "Seat & camera angle" (every settings tab, while driving)
+const SEAT_LAB := {"chase": ["Camera height", "Closer · further", "Left · right", "Look down · up", "Field of view"]}
+func seat_open(vals: Dictionary, view := "driver") -> void:
 	if seat_bar == null:
 		var kk := _kk()
-		seat_bar = PanelContainer.new(); seat_bar.add_theme_stylebox_override("panel", kit_panel(GOLD, kk, 14))
+		var sh := root.size.y < 680.0 * kk   # short screen (phone landscape): a compact panel that fits
+		var rh := (28.0 if sh else 36.0) * kk
+		seat_bar = PanelContainer.new(); seat_bar.add_theme_stylebox_override("panel", kit_panel(GOLD, kk, 8 if sh else 14))
 		# right edge, centred vertically; it grows left and both ways from its own content size
 		seat_bar.anchor_left = 1.0; seat_bar.anchor_right = 1.0; seat_bar.anchor_top = 0.5; seat_bar.anchor_bottom = 0.5
 		seat_bar.grow_horizontal = Control.GROW_DIRECTION_BEGIN; seat_bar.grow_vertical = Control.GROW_DIRECTION_BOTH
 		seat_bar.offset_right = -16 * kk; seat_bar.offset_left = -16 * kk; seat_bar.offset_top = 0; seat_bar.offset_bottom = 0
-		var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", int(8 * kk)); seat_bar.add_child(vb)
-		vb.add_child(kit_title("Driver's seat", GOLD, kk, 17))
+		var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", int((4 if sh else 8) * kk)); seat_bar.add_child(vb)
+		if not sh:
+			var tt := kit_title("Seat & camera angle", GOLD, kk, 17); tt.name = "title"; vb.add_child(tt)
+		var vr := HBoxContainer.new(); vr.add_theme_constant_override("separation", int(6 * kk)); vb.add_child(vr)
+		for pv in [["chase", "Chase"], ["cockpit", "Cockpit"], ["driver", "Driver's eye"]]:
+			var vbn := Button.new(); vbn.text = pv[1]; vbn.name = "view_" + pv[0]; vbn.toggle_mode = true
+			kit_btn(vbn, "choice", kk, 13); vbn.size_flags_horizontal = Control.SIZE_EXPAND_FILL; vbn.custom_minimum_size.y = rh
+			var pk: String = pv[0]
+			vbn.pressed.connect(func(): action.emit("seat-view", pk)); vr.add_child(vbn)
 		var gr := GridContainer.new(); gr.columns = 4; vb.add_child(gr)
-		gr.add_theme_constant_override("h_separation", int(6 * kk)); gr.add_theme_constant_override("v_separation", int(6 * kk))
+		gr.add_theme_constant_override("h_separation", int(6 * kk)); gr.add_theme_constant_override("v_separation", int((3 if sh else 6) * kk))
 		for r in SEAT_ROWS:
 			var k: String = r[0]
 			var lab := Label.new(); lab.add_theme_font_size_override("font_size", int(13 * kk)); lab.add_theme_color_override("font_color", K_TEXT)
-			lab.text = str(r[1]); lab.custom_minimum_size.x = 150 * kk; gr.add_child(lab)
-			var mb := Button.new(); mb.text = "‹"; mb.tooltip_text = str(r[2]); kit_btn(mb, "secondary", kk, 16); mb.custom_minimum_size = Vector2(44 * kk, 36 * kk)
+			lab.text = str(r[1]); lab.name = "l_" + k; lab.custom_minimum_size.x = 150 * kk; gr.add_child(lab)
+			var mb := Button.new(); mb.text = "‹"; mb.tooltip_text = str(r[2]); kit_btn(mb, "secondary", kk, 16); mb.custom_minimum_size = Vector2(44 * kk, rh)
 			mb.pressed.connect(func(): action.emit("seat-nudge", [k, -1])); gr.add_child(mb)
 			var v := Label.new(); v.name = "v_" + k; v.custom_minimum_size.x = 66 * kk; v.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			v.add_theme_font_size_override("font_size", int(14 * kk)); v.add_theme_color_override("font_color", GOLD); v.add_theme_font_override("font", bold_font())
 			gr.add_child(v)
-			var pb := Button.new(); pb.text = "›"; pb.tooltip_text = str(r[3]); kit_btn(pb, "secondary", kk, 16); pb.custom_minimum_size = Vector2(44 * kk, 36 * kk)
+			var pb := Button.new(); pb.text = "›"; pb.tooltip_text = str(r[3]); kit_btn(pb, "secondary", kk, 16); pb.custom_minimum_size = Vector2(44 * kk, rh)
 			pb.pressed.connect(func(): action.emit("seat-nudge", [k, 1])); gr.add_child(pb)
 			if k == "h":
 				mb.name = "first"
-		var hint := Label.new(); hint.text = "Shows live · saved for this car"; hint.add_theme_font_size_override("font_size", int(11.5 * kk))
-		hint.add_theme_color_override("font_color", K_MUTED); vb.add_child(hint)
+		var hint := Label.new(); hint.text = "Shows live · saved for this car and this view"; hint.add_theme_font_size_override("font_size", int(11.5 * kk))
+		hint.add_theme_color_override("font_color", K_MUTED); hint.visible = not sh; vb.add_child(hint)
 		var row := HBoxContainer.new(); row.add_theme_constant_override("separation", int(8 * kk)); vb.add_child(row)
 		var rb := Button.new(); rb.text = "Reset"; kit_btn(rb, "quiet", kk, 13.5); rb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		rb.pressed.connect(func(): action.emit("seat-reset", null)); row.add_child(rb)
 		var db := Button.new(); db.text = "Done"; kit_btn(db, "primary", kk, 14); db.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		db.custom_minimum_size.y = 40 * kk
+		db.custom_minimum_size.y = rh if sh else 40 * kk
 		db.pressed.connect(func(): action.emit("seat-done", null)); row.add_child(db)
 		root.add_child(seat_bar)
 	seat_bar.visible = true
-	seat_show(vals)
+	seat_show(vals, view)
 	var fb := seat_bar.find_child("first", true, false) as Button
 	if fb:
 		fb.grab_focus()   # a controller can work the panel with the D-pad + ✕
 
-func seat_show(vals: Dictionary) -> void:
+func seat_show(vals: Dictionary, view := "driver") -> void:
 	if seat_bar == null:
 		return
+	for pv in ["chase", "cockpit", "driver"]:
+		(seat_bar.find_child("view_" + pv, true, false) as Button).button_pressed = pv == view
+	var labs: Array = SEAT_LAB.get(view, [])
+	for i in SEAT_ROWS.size():
+		var k: String = SEAT_ROWS[i][0]
+		(seat_bar.find_child("l_" + k, true, false) as Label).text = str(labs[i]) if not labs.is_empty() else str(SEAT_ROWS[i][1])
 	for r in SEAT_ROWS:
 		var k: String = r[0]
 		var v := float(vals.get(k, 0.0))
@@ -2177,7 +2203,7 @@ func seat_show(vals: Dictionary) -> void:
 		match k:
 			"tilt": t = "%+d°" % roundi(v)
 			"fov": t = "%d°" % roundi(v)
-			_: t = "%+d cm" % roundi(v * 100.0)
+			_: t = "%+d cm" % roundi(v * 100.0 * ((6.0 if k != "x" else 5.0) if view == "chase" else 1.0))   # chase rows move x6 / x5
 		(seat_bar.find_child("v_" + k, true, false) as Label).text = t
 
 func seat_close() -> void:

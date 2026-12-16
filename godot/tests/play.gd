@@ -1135,10 +1135,22 @@ func _ready() -> void:
 			await get_tree().process_frame
 		res.append(["Controller tab lists the buttons", main.ui.tab_box.get_child_count() >= 5])
 		await _shot("g23-1-controller")
+		res.append(["rail fits the screen", main.ui.seat_rail_btn.get_global_rect().end.y <= main.ui.root.size.y + 1 and main.ui.seat_rail_btn.get_global_rect().end.x <= main.ui.root.size.x + 1])
 		main.ui.show_tab("view")
 		for i in 4:
 			await get_tree().process_frame
+		res.append(["rail button shown while driving", main.ui.seat_rail_btn.visible])
 		main._on_action("seat", null)
+		for i in 4:
+			await get_tree().process_frame
+		var cz: float = main.cam.global_position.y
+		main._on_action("seat-nudge", ["h", 1]); main._on_action("seat-nudge", ["tilt", 2])
+		for i in 30:
+			await get_tree().process_frame
+		res.append(["chase camera raised by the panel (%.2f)" % (main.cam.global_position.y - cz), main.cam.global_position.y - cz > 0.05])
+		await _shot("g23-2a-chase")
+		main._on_action("seat-reset", null)
+		main._on_action("seat-view", "driver")
 		for i in 10:
 			await get_tree().process_frame
 		res.append(["seat panel open over the driver's eye", main.state == "seat" and main.ui.seat_bar.visible and G.SET.cam == "driver"])
