@@ -13,7 +13,29 @@
 > only on the owner's word) — no date set.**
 > **OWNER (#15): the BROWSER GAME is updated ONLY when he says so. CI exports it only if the commit message has `[web]`;
 > otherwise the releases site keeps its current play/ folder. Phone patch + Windows zip still go out on every push.**
-> **CHAT SERIAL: last used #17. The next chat is #18 — put "Rukhsah #18" at the top of its first reply.**
+> **CHAT SERIAL: last used #18. The next chat is #19 — put "Rukhsah #19" at the top of its first reply.**
+> **(chat #18) g29-a "Speed feel + smoothness" DONE (content patch over base 11; browser game NOT updated — no [web]).
+> OWNER (#18): "the car does not feel fast in the driver's eye — a still cardboard dashboard"; then "no crazy shaking,
+> real cars can be quiet stable" / "shaking is not the problem, the way you execute it is"; "scan other flaws, maximum
+> optimization". Test group g29 (in CI); play check `godot-play.sh day x 1280x720 g29` (driver's eye 0 / 100 km/h /
+> hard brake). Probes `tests/frame18.tscn` (frame time with world groups removed), `tests/nodes18.tscn` (node census).**
+> 1. SPEED FEEL (`scripts/head_feel.gd`, `main.head`): inside the car the head rides a damped spring (2.2 Hz, ζ 0.75,
+>    eased target): back on the gas, forward on the brake, outward + tilted in turns, eyes ~6° into the turn; a soft
+>    1–2 mm float tied to distance (no buzz — owner); speed widens the view up to +11° (driver) / +8° (cockpit) from
+>    20 km/h, full at ~140. Settings > View > "Speed feel (inside the car)": Normal / Strong / Off (= old still camera,
+>    G.SET.speedFeel). Chase view unchanged (#17 fixes). Wind + road rumble rise in pitch with speed (engine_audio).
+> 2. SHADER WARM-UP (`main._warm_shaders`, end of `_load`): every (material, surface format, MultiMesh?, shadow?) of
+>    the scene drawn once, tiny, in front of the camera behind the loading screen, 3 frames, then freed (~265 variants
+>    on the real map). Godot compiles on first draw: before, the palace / mall / a traffic model / far palms froze a
+>    frame when first seen. Skipped headless and in the bake run. `load_parts.warm`.
+> 3. AUTO QUALITY SEE-SAW: a drop that gained ≥ 3 fps sets `q_ceil` — never climbed back above it this session (before:
+>    59 fps for 5 s climbed to High, fell under 50, dropped again = 4K shadow map + MSAA rebuilt every ~10 s = a hitch).
+> 4. UI `_push`: the same card (kind + texts) already on screen is not shown again (Free drive card was seen twice).
+> FINDINGS (llvmpipe, laptop settings, city street): roads / ground / buildings / mall = ~half the frame (pixel fill:
+> per-pixel sun + 2 shadow splits + MSAA 4x on PC High); palms + lamps + pools ~6 %, signs ~4 %; GDScript per frame
+> ~2 ms (main ~1 ms, _visuals 0.5, _step 0.3, traffic 0.13). Ground meshes already cast no shadow. Hero car = 41–64
+> draws, 120–140k triangles on PC (merged per material already; the "lo" model on phones). Next speed ideas: MSAA 2x
+> instead of 4x on PC High, shadow distance 144 m -> ~100 m, a mesh LOD for the hero exterior in the inside views.
 > **(chat #17) g28-a "Logic & feel" DONE (owner's 10 notes from 17 Dec phone play; content patch over base 11; browser
 > game NOT updated — no [web], owner rule #15). Test group g28 (in CI).**
 > 1. COLLISIONS (`drive._solids`): every solid is an exact TURNED box (x, y, a, w across, d along) or a circle, tested

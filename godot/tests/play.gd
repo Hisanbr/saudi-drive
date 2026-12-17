@@ -346,6 +346,35 @@ func _ready() -> void:
 				await get_tree().process_frame
 			await _shot("%s_%03d_%d_%d" % [kind, j, roundi(nd.x), roundi(nd.y)])
 		get_tree().quit(); return
+	if args.has("g29"):   # #18 speed feel: driver's eye standing, cruising 100 km/h, hard braking, in a turn
+		print("warm_count ", main.warm_count)
+		main._start()
+		var dd: Drive = main.drive
+		dd.sim.ready_to_drive()
+		var pk2: Dictionary = main.net.edges.filter(func(e): return e.type == "avenue3" and e.len > 500)[0]
+		dd.place(pk2, 40.0, float(pk2.off), 1, 0.0)
+		G.SET.cam = "driver"
+		for i in 30:
+			await get_tree().process_frame
+		await _shot("g29-1-standing")
+		for i in 40:
+			dd.sim.v = minf(28.0, dd.sim.v + 1.2); dd.sim.feel_lon = 4.0
+			await get_tree().process_frame
+		await _shot("g29-2-speeding-up")
+		for i in 30:
+			dd.sim.v = 28.0; dd.sim.feel_lon = 0.0
+			await get_tree().process_frame
+		await _shot("g29-3-cruise-100")
+		for i in 20:
+			dd.sim.v = maxf(8.0, dd.sim.v - 0.25); dd.sim.feel_lon = -9.0
+			await get_tree().process_frame
+		await _shot("g29-4-hard-brake")
+		for i in 30:
+			dd.sim.v = 12.0; dd.sim.feel_lon = 0.0; dd.sim.feel_lat = 5.0; dd.sim.yaw_rate = 0.4
+			await get_tree().process_frame
+		await _shot("g29-5-right-turn")
+		print("head ", main.head.pos, " yaw ", main.head.yaw, " fov ", main.cam.fov)
+		get_tree().quit(); return
 	if args.has("drivercam"):   # g8: the driver's-eye / cockpit view of the car chosen with car=<key>
 		var pk: Dictionary = main.net.edges.filter(func(e): return e.type == "avenue" and e.len > 150)[0]
 		d.place(pk, 40.0, float(pk.off), 1, 0.0)

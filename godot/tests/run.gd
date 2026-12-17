@@ -3905,3 +3905,49 @@ func t_g28() -> void:
 		ok(res.ok and res.fines.is_empty(), "autopilot makes the U-turn at the opening: %d s, fines %s %s" % [roundi(res.get("t", 0)), res.get("fines", []), res.get("why", "")])
 	# 7. the mission objective: far from the palace = where to go; at the palace = the parking detail
 	ok(StoryUI.short_of("Drive into the courtyard arena and stop in the green START zone (follow the gold arrow).") == "Drive into the courtyard arena and stop in the green START zone", "folded objective line: first sentence, no brackets")
+
+# #18 "Speed feel + smoothness": driver's head on a spring, view widens with speed, no shaking; auto quality never
+# see-saws; shaders warmed behind the loading screen (play check: godot-play.sh ... warm)
+func t_g29() -> void:
+	var h := HeadFeel.new()
+	for i in 120:
+		h.step(1.0 / 60.0, 20.0, 3.0, 0.0, 0.0, 1.0)
+	ok(h.pos.z > 0.015 and h.pos.z < 0.05, "speeding up presses the head back (%.3f m)" % h.pos.z)
+	ok(h.fov_add > 3.0, "the view widens at 72 km/h (+%.1f°)" % h.fov_add)
+	for i in 120:
+		h.step(1.0 / 60.0, 20.0, -6.0, 0.0, 0.0, 1.0)
+	ok(h.pos.z < -0.02, "braking throws the head forward (%.3f m)" % h.pos.z)
+	for i in 120:
+		h.step(1.0 / 60.0, 15.0, 0.0, 5.0, 0.33, 1.0)
+	ok(h.pos.x < -0.015, "a right turn pushes the head to the left (outside) (%.3f m)" % h.pos.x)
+	ok(h.yaw > 0.05, "the eyes look into the right turn (%.2f rad)" % h.yaw)
+	# smooth: a sudden full brake from cruise moves the head less than 1 cm per frame, never past 7 cm
+	var h2 := HeadFeel.new()
+	var maxd := 0.0; var maxz := 0.0
+	for i in 60:
+		h2.step(1.0 / 60.0, 25.0, 0.0, 0.0, 0.0, 1.6)
+	for i in 180:
+		var z0 := h2.pos.z
+		h2.step(1.0 / 60.0, 25.0, -11.0, 0.0, 0.0, 1.6)
+		maxd = maxf(maxd, absf(h2.pos.z - z0)); maxz = maxf(maxz, absf(h2.pos.z))
+	ok(maxd < 0.01 and maxz <= 0.075, "no jolts: hard braking, strong level — %.1f mm per frame max, %.1f cm max" % [maxd * 1000.0, maxz * 100.0])
+	var r := 0.0
+	for i in 600:
+		h2.odo += 0.5
+		r = maxf(r, absf(h2.road(i / 60.0, 33.0, 1.6).y))
+	ok(r < 0.004, "the road under you is a soft float, no shaking (%.1f mm max at 120 km/h, strong)" % (r * 1000.0))
+	var h3 := HeadFeel.new()
+	for i in 60:
+		h3.step(1.0 / 60.0, 30.0, 4.0, 6.0, 0.3, HeadFeel.level_k("off"))
+	ok(h3.pos == Vector3.ZERO and h3.fov_add == 0.0 and h3.road(1.0, 30.0, 0.0) == Vector2.ZERO, "Speed feel Off = the old still camera")
+	ok(UI.OPTS.has("speedFeel") and G.SET.has("speedFeel"), "Settings > View > Speed feel exists (default %s)" % G.SET.get("speedFeel"))
+	var src := FileAccess.get_file_as_string("res://scripts/main.gd")
+	ok(src.contains("q_level > maxi(q_start, q_ceil)") and src.contains("q_ceil = q_level"), "auto quality: a level that was too heavy is never climbed back to (no hitch every ~10 s)")
+	ok(src.contains("await _warm_shaders()"), "shaders are warmed before the game starts")
+	# a card already on screen is not stacked a second time
+	var u := UI.new(); root.add_child(u)
+	await process_frame
+	var n0 := u.toasts.get_child_count()
+	u.toast("same text", 3.0, "good"); u.toast("same text", 3.0, "good")
+	ok(u.toasts.get_child_count() == n0 + 1, "the same card twice is shown once (%d)" % (u.toasts.get_child_count() - n0))
+	u.queue_free()

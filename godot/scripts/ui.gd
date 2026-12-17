@@ -926,6 +926,11 @@ const RANK := {"hint": 0, "sign": 1, "good": 2, "mistake": 3, "bad": 3, "fine": 
 func _push(p: PanelContainer, kind: String, secs: float, width := TW) -> void:
 	var max_n := _max_toasts()
 	var live: Array = toasts.get_children().filter(func(h): return not h.get_meta("leaving", false))
+	# #18: the same card twice on screen (seen: "Free drive: no fines here" stacked twice) — the copy is not shown
+	var sig := kind + "|" + "|".join(p.find_children("*", "Label", true, false).map(func(l): return (l as Label).text))
+	for h in live:
+		if h.get_meta("sig", "") == sig:
+			p.queue_free(); return
 	while live.size() >= max_n:
 		# fines are the last to go: drop the oldest hint, then sign card, good move, mistake, and only then a fine;
 		# a card less important than everything on screen is simply not shown (a sign card never pushes out a fine)
@@ -941,7 +946,7 @@ func _push(p: PanelContainer, kind: String, secs: float, width := TW) -> void:
 			p.queue_free(); return
 		live.erase(old)
 		toasts.remove_child(old); old.queue_free()
-	var holder := Control.new(); holder.set_meta("kind", kind); holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var holder := Control.new(); holder.set_meta("kind", kind); holder.set_meta("sig", sig); holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.custom_minimum_size.x = width
 	holder.add_child(p)
@@ -1959,6 +1964,7 @@ const OPTS := {
 	"traffic": [["normal", "Normal"], ["busy", "Busy"], ["light", "Light"], ["off", "Off"]],
 	"hudpc": [["gauge", "Round gauge, bottom right"], ["centre", "Speed bar, bottom centre"]],
 	"dash": [["gt", "GT (speed number)"], ["round", "Round (cockpit)"], ["twin", "Twin gauges (cockpit)"], ["bar", "Digital bar (cockpit)"], ["hidden", "Hidden"]],
+	"speedFeel": [["normal", "Normal"], ["strong", "Strong"], ["off", "Off (still camera)"]],
 	"chase": [[0.7, "Very close"], [0.85, "Close"], [1.0, "Medium"], [1.15, "Far"]],
 	"padSens": [[0.6, "Very fine (more stick)"], [0.8, "Fine"], [1.0, "Normal"], [1.2, "Quick"], [1.4, "Very quick"]],
 	"sPreset": [["gentle", "Gentle (easy at speed)"], ["normal", "Normal"], ["sharp", "Sharp (quick, no speed help)"], ["custom", "Custom"]],
@@ -2185,7 +2191,7 @@ func show_tab(t: String) -> void:
 			_key_map()
 		"view":
 			_sect("Camera")
-			_opt_row("Camera", "cam"); _opt_row("Chase distance", "chase")
+			_opt_row("Camera", "cam"); _opt_row("Chase distance", "chase"); _opt_row("Speed feel (inside the car)", "speedFeel")
 			if not from_menu:
 				_btn_row([["Seat & camera angle (live)", "seat"]])
 			_sect("On screen")

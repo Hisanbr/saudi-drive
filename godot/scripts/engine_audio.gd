@@ -223,6 +223,8 @@ func update(sim: CarSim, dt: float, cabin: bool, horn_on: bool, onsand: bool, ac
 	_gas_prev = gas
 	var v := absf(sim.v)
 	wind.volume_db = linear_to_db(maxf(0.0001, minf(0.5, v * v * 0.00028))) if live else -80.0
+	wind.pitch_scale = clampf(0.7 + v * 0.02, 0.7, 1.6)   # #18: the wind rises in pitch with speed (speed feel)
+	rumble.pitch_scale = clampf(0.75 + v * 0.012, 0.75, 1.3)
 	rumble.volume_db = linear_to_db(maxf(0.0001, minf(0.6, v * 0.012 * (3.0 if onsand else 1.0)))) if live else -80.0
 	var lat := absf(sim.feel_lat)
 	# g24: past the tyre limit (understeer) the fronts squeal even when the car hardly turns

@@ -4,7 +4,7 @@ extends Node3D
 ## The loop runs like the web game's v0.35: each frame n = ceil(frameDt / STEP) equal physics steps (each <= 1/90 s),
 ## so every frame shows the true state (no judder).
 
-const BUILD := "g28-b"
+const BUILD := "g29-a"
 const STEP := 1.0 / 90.0
 const QUALITY := [   # 3D picture height in pixels (the screen's own size at most), fog / view distance, sun shadows (PC only)
 	{"name": "high", "h": 1080, "fog": 700.0, "shadow": true, "sd": 90.0},
@@ -40,6 +40,7 @@ var tilt := {"a0": null, "v": 0.0}
 var q_level := 1
 var q_floor := -1            # g10: lowest level worth dropping to (a drop that gained nothing is undone)
 var q_start := 1
+var q_ceil := -1   # #18: best level allowed again after a drop that really helped (no High <-> Medium see-saw)
 var q_acc := {"t": 0.0, "n": 0, "slow": 0.0, "good": 0}
 var fps_info := {"t": 0.0, "n": 0, "slow": 0.0, "fps": 0, "slowest": 0}
 var mirrors := {}
@@ -121,6 +122,75 @@ func _ready() -> void:
 	_load_guard()
 	_load()
 
+## #18 (owner: "laggy, not smooth"): Godot compiles a material's shader the first time it is DRAWN. Nothing drew the
+## palace, the mall, the far palms, a traffic model, the shadow pass ... before you drove up to them, so each new
+## thing on screen froze a frame or several (worst on phones). Here every material of the world, the cars and the
+## palace is drawn once — tiny, right in front of the camera, behind the loading screen — for both its plain and its
+## many-copies (MultiMesh) form and with shadows on, then removed. warm_count = how many (tests).
+var warm_count := 0
+func _warm_shaders() -> void:
+	if OS.get_cmdline_user_args().has("bake") or DisplayServer.get_name() == "headless":
+		return
+	var seen := {}
+	var root := Node3D.new(); root.name = "ShaderWarm"
+	var st: Array = [self]
+	var i := 0
+	while not st.is_empty():
+		var n: Node = st.pop_back()
+		for c in n.get_children():
+			st.append(c)
+		if n == root or not (n is GeometryInstance3D):
+			continue
+		var gi := n as GeometryInstance3D
+		var mesh: Mesh = null
+		var multi := false
+		if n is MeshInstance3D:
+			mesh = (n as MeshInstance3D).mesh
+		elif n is MultiMeshInstance3D and (n as MultiMeshInstance3D).multimesh:
+			mesh = (n as MultiMeshInstance3D).multimesh.mesh; multi = true
+		if mesh == null or mesh.get_surface_count() == 0:
+			continue
+		var key := ""
+		for si in mesh.get_surface_count():
+			var m: Material = gi.material_override
+			if m == null and n is MeshInstance3D:
+				m = (n as MeshInstance3D).get_active_material(si)
+			if m == null:
+				m = mesh.surface_get_material(si)
+			var k := "%d|%d|%s|%s" % [m.get_rid().get_id() if m else 0, (mesh as ArrayMesh).surface_get_format(si) if mesh is ArrayMesh else 0, multi, gi.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF]
+			if not seen.has(k):
+				seen[k] = true; key = k
+		if key == "":
+			continue
+		var ab := mesh.get_aabb()
+		var sc := 0.25 / maxf(0.01, maxf(ab.size.x, maxf(ab.size.y, ab.size.z)))
+		var tr := Transform3D(Basis().scaled(Vector3.ONE * sc), Vector3(-0.9 + float(i % 7) * 0.3, -0.45 + float(i / 7 % 4) * 0.3, -2.5) - ab.get_center() * sc)
+		var g: GeometryInstance3D
+		if multi:
+			var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D
+			var src: MultiMesh = (n as MultiMeshInstance3D).multimesh
+			mm.use_colors = src.use_colors; mm.use_custom_data = src.use_custom_data
+			mm.mesh = mesh; mm.instance_count = 1; mm.set_instance_transform(0, Transform3D())
+			var mmi := MultiMeshInstance3D.new(); mmi.multimesh = mm; g = mmi
+		else:
+			var mi := MeshInstance3D.new(); mi.mesh = mesh; g = mi
+			for si in mesh.get_surface_count():
+				var om := (n as MeshInstance3D).get_surface_override_material(si)
+				if om:
+					mi.set_surface_override_material(si, om)
+		g.material_override = gi.material_override
+		g.cast_shadow = gi.cast_shadow
+		g.transform = tr
+		root.add_child(g)
+		i += 1
+	warm_count = i
+	if i == 0:
+		root.free(); return
+	cam.add_child(root)
+	for f in 3:   # the frames that draw them (+ the shadow pass) — then they go
+		await get_tree().process_frame
+	root.queue_free()
+
 ## the city, the car and the sign pictures, built behind the menu (one stage per frame so the screen stays alive)
 func _load() -> void:
 	await get_tree().process_frame
@@ -170,6 +240,8 @@ func _load() -> void:
 	ui.mapper.clear_route.connect(func(): _route_clear())
 	lap.call("map")
 	_story_setup()
+	await _warm_shaders()
+	lap.call("warm")
 	city_ms = Time.get_ticks_msec()
 	_ready_done = true
 	_load_done()
@@ -644,8 +716,12 @@ func _camera(dt: float) -> void:
 	var hfov := float(so.fov)
 	# #17 (owner: "the camera zooms in and out like a hiccup"): the speed widening is smaller, starts only past 30 km/h
 	# and follows slowly — a hard stop (a hit) used to pull the view 11° in within half a second
-	var fov_w := _vfov(hfov) + clampf((absf(sim.v) - 8.3) * 0.16, 0.0, 6.0)
-	cam.fov += (fov_w - cam.fov) * (1.0 - exp(-1.2 * dt))
+	# #18 (owner: "the car does not feel fast in the driver's eye — a still cardboard dashboard"): inside the car the
+	# head rides on a spring (HeadFeel) and the view widens more with speed; Settings > View > Speed feel
+	var hk := HeadFeel.level_k(str(G.SET.get("speedFeel", "normal"))) if mode != "chase" else 0.0
+	head.step(dt, sim.v, sim.feel_lon, sim.feel_lat, sim.yaw_rate, hk, 11.0 if mode == "driver" else 8.0)
+	var fov_w := _vfov(hfov) + (head.fov_add if hk > 0.0 else clampf((absf(sim.v) - 8.3) * 0.16, 0.0, 6.0))
+	cam.fov += (fov_w - cam.fov) * (1.0 - exp(-(4.0 if hk > 0.0 else 1.2) * dt))
 	# g8 (owner: "driver's eye view is messed up, Family sedan"): a model without a cabin inside (cabin: false) shows only
 	# its bonnet from the driver's seat, like the cockpit view — no roof / body panels across the picture
 	var no_cabin: bool = mode == "driver" and not bool(C.get("hero", {}).get("cabin", true))
@@ -681,6 +757,8 @@ func _camera(dt: float) -> void:
 		var h := eye.y + clampf(lon_s * 0.002, -0.02, 0.02) + drive.hz
 		var cx := sim.x + f.x * (-eye.z) + r.x * eye.x
 		var cy := sim.y + f.y * (-eye.z) + r.y * eye.x
+		var rd := head.road(Time.get_ticks_msec() / 1000.0, sim.v, hk * 0.5)   # #18: the road under the bonnet, softer
+		h += rd.y
 		cam.position = G.v3(cx, cy, h)
 		cam.look_at(G.v3(cx + fl.x * 20.0, cy + fl.y * 20.0, h - 1.15 + tan(drive.pitch) * 20.0 + tan(deg_to_rad(float(so.tilt))) * 20.0))   # g10: ~1.5° lower: the bonnet stays in view above the HUD strip
 	elif mode == "driver":
@@ -688,11 +766,15 @@ func _camera(dt: float) -> void:
 		# chat #12 (owner: "the driver's eye must be VERY customizable"): seat height / fore-aft / left-right, look up-down
 		# and field of view from the Driver's seat panel (saved per car)
 		var sl: Vector3 = car.seat + Vector3(float(so.x), float(so.h), -float(so.f))
-		var eye := car.global_transform * sl
-		cam.position = eye
-		var ty := sl.y - 0.30 + tan(deg_to_rad(float(so.tilt))) * 20.0
-		var tgt := car.global_transform * Vector3(sl.x + sin(look_yaw) * 20.0, ty, sl.z - cos(look_yaw) * 20.0)
+		# #18: the head on its spring + the road under the seat (car-local), eyes a little into the turn
+		var rd := head.road(Time.get_ticks_msec() / 1000.0, sim.v, hk)
+		var hp := sl + head.pos + Vector3(rd.x, rd.y, 0.0)
+		cam.position = car.global_transform * hp
+		var ly := look_yaw + head.yaw
+		var ty := hp.y - 0.30 + tan(deg_to_rad(float(so.tilt)) + head.pitch) * 20.0
+		var tgt := car.global_transform * Vector3(hp.x + sin(ly) * 20.0, ty, hp.z - cos(ly) * 20.0)
 		cam.look_at(tgt)
+		cam.rotate_object_local(Vector3.FORWARD, -head.roll)
 	else:
 		cam.near = 0.8   # g5-b: was 0.3 — the camera is metres behind the car; far depth precision ×2.7 (flicker)
 		# g5-b (owner note 3): the camera no longer swings round in reverse (the reverse camera picture shows behind);
@@ -735,7 +817,7 @@ func _camera(dt: float) -> void:
 		else:
 			var amp := _shk_a * env * (0.07 if mode == "chase" else 0.018)
 			cam.position += Vector3(sin(_shk_t * 31.0) * amp * 0.4, sin(_shk_t * 26.0 + 1.0) * amp, 0)
-	var rv := minf(1.0, absf(sim.v) / 35.0) * (0.006 if mode == "chase" else 0.0006)   # chat #12: inside = a faint road feel only
+	var rv := minf(1.0, absf(sim.v) / 35.0) * (0.006 if mode == "chase" else (0.0 if hk > 0.0 else 0.0006))   # #18: HeadFeel.road inside   # chat #12: inside = a faint road feel only
 	var tt := Time.get_ticks_msec() / 1000.0
 	cam.position.y += sin(tt * 37.0) * rv + sin(tt * 23.7) * rv * 0.6
 	cam.rotate_object_local(Vector3.FORWARD, -clampf(sim.feel_lat * float(G.tune("view.camRoll", 0.0025)) * (1.0 if mode == "chase" else 0.25), -0.03, 0.03))
@@ -743,6 +825,7 @@ func _camera(dt: float) -> void:
 	cam.far = float(QUALITY[q_level].fog) * (1.3 if q_level == 0 and pc_fx_ok() else 1.0) + 60.0
 
 var _steer_was := false
+var head := HeadFeel.new()   # #18: driver's head on a spring (speed feel)
 var _ped_was := false
 var _shk_a := 0.0   # #17: camera nudge after a hit (strength 0..1) and its time
 var _shk_t := 0.0
@@ -1067,6 +1150,11 @@ func _quality_auto(dt: float) -> void:
 		var tried: Dictionary = q_acc.get("tried", {})
 		if not tried.is_empty():
 			q_acc.tried = {}
+			if fps >= float(tried.fps) + 3.0:
+				# #18 (owner: "not smooth"): the drop helped, so the level above is too heavy for this machine — never climb
+				# back to it this session. Before, 5 s of 59 fps climbed back, it fell under 50 again, dropped again...:
+				# every switch rebuilds the 4K shadow map + MSAA = a hitch every ~10 s on a 60 Hz laptop
+				q_ceil = q_level
 			if fps < float(tried.fps) + 3.0:
 				q_floor = int(tried.lvl); q_level = q_floor; q_acc.good = 0; _apply_quality()
 				q_acc.t = 0.0; q_acc.n = 0
@@ -1074,7 +1162,7 @@ func _quality_auto(dt: float) -> void:
 		if fps < 50.0 and q_level < QUALITY.size() - 1 and (q_floor < 0 or q_level < q_floor):
 			q_acc.tried = {"lvl": q_level, "fps": fps}
 			q_level += 1; q_acc.good = 0; _apply_quality()
-		elif fps > 58.0 and q_level > q_start:
+		elif fps > 58.0 and q_level > maxi(q_start, q_ceil):
 			q_acc.good += 1
 			if q_acc.good >= 2:
 				q_level -= 1; q_acc.good = 0; _apply_quality()
