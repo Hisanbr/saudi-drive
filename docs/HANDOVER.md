@@ -14,6 +14,28 @@
 > **OWNER (#15): the BROWSER GAME is updated ONLY when he says so. CI exports it only if the commit message has `[web]`;
 > otherwise the releases site keeps its current play/ folder. Phone patch + Windows zip still go out on every push.**
 > **CHAT SERIAL: last used #18. The next chat is #19 — put "Rukhsah #19" at the top of its first reply.**
+> **FINISH PLAN (agreed with the owner in #18): the game is finished in 2 GOES. A new chat "Continue Rukhsah — go 1" /
+> "— go 2" = START WORKING AT ONCE (the go is given), whole step, no plan-and-wait. Browser game: NOT updated (owner,
+> 17 Dec) — no [web] in commits. CC0 textures: the workspace CAN download from Poly Haven (dl.polyhaven.org) and
+> ambientCG (checked #18). Owner's ChatGPT art is UPLOADED to his Google Drive game folder
+> https://drive.google.com/drive/folders/1EbFEMCOfK4nEHWYsmlP6lCAtL9Ojdsb9 (read it with the Google Drive connector):
+> (1) About-screen header banner 21:9, left 40 % fading to jet black; (2) 4x2 sheet of Jeddah shop fronts, straight-on,
+> icon-only signs; (3) 2x2 sheet of Jeddah apartment wall sections, 3 floors each, straight-on.**
+> **GO 1 = g30 "Look":** (a) painted-in light: building / palm / lamp sun shadows projected onto the ground at city build
+> (per time of day) + soft corner / wall-base darkening (vertex AO) -> phones get shadows at ~no cost; PC live shadows
+> only near the cars (shorter distance); (b) new CC0 textures (asphalt, pavement, plaster, sand) + owner's shop-front and
+> wall sheets on buildings, phone-sized; (c) colourful traffic: Saudi palette (mostly white / silver / black / grey, some
+> red, blue, sand, dark green) per car + hero garage cars mixed into traffic; (d) colour grading per day / sunset / night;
+> (e) END: 2–3 picture mockups of the new menu + HUD style for the owner to pick (Go 2 builds the pick).
+> **GO 2 = g31 "Finish" -> v1.0-rc:** (a) one design system for ALL screens (one font family, fixed sizes, jet black
+> panels + gradient outlines, contrast, spacing, tap animation + sound; controller / keyboard everywhere); (b) HUD final
+> pass in the picked style; (c) About screen rewritten (purpose, how to play, credits, version) with the header art;
+> (d) PALACE GARAGE IN FREE DRIVE (owner #18): stop in the marked palace garage bay -> card with every car whose story
+> key is earned (others = locked silhouettes + "unlocked by mission X"), pick -> it waits in the bay, colour kept,
+> remembered as the Free drive car; pause-menu "Palace garage" shortcut; Story keeps the reception's car; autopilot test
+> (earn key -> switch -> restart -> right car); (e) optimization 2: MSAA 2x on PC High, simple hero exterior in the
+> inside views, faster load, speed check; (f) full bug sweep: autopilot plays every mission, theory test + licence
+> flow, every EN / AR text, old open items (e.g. no key after Act III); (g) label v1.0-rc (v1.0 only on the owner's word).
 > **(chat #18) g29-a "Speed feel + smoothness" DONE (content patch over base 11; browser game NOT updated — no [web]).
 > OWNER (#18): "the car does not feel fast in the driver's eye — a still cardboard dashboard"; then "no crazy shaking,
 > real cars can be quiet stable" / "shaking is not the problem, the way you execute it is"; "scan other flaws, maximum
