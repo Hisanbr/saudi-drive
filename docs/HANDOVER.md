@@ -43,6 +43,14 @@
 >    desktop + browser; phones skip it (extra full-screen pass).
 > 5. MOCKUPS for go 2: Claude artifact "Minhajur Rukhsah — menu & HUD styles" (A Jet & Gold, B Carbon & Saudi green,
 >    C Desert daylight). GO 2 builds the owner's pick.
+> 6. **OWNER'S PICK (#19, 17 Dec): "A+B — go with design principles and UI bibles, surely it will decide better than
+>    me."** = Claude decides the blend in go 2, by established UI rules (one type scale, 8-pt spacing, contrast
+>    WCAG AA+, 44–48 px touch targets, one accent per meaning, consistent states: normal / focus / pressed /
+>    disabled). Starting direction: A's identity (jet-black SOLID panels, gold gradient edge, Arabic title in gold,
+>    one gold primary action) + B's structure (sharp cut corners, high-contrast motorsport HUD, segmented speed /
+>    rev bar where it reads faster); Saudi green only for "go / OK / clean driving" states, red only for fines /
+>    danger. Keep the current HUD layout + contents and the pedal / wheel design (owner likes them) — restyle only.
+>    Next chat: "Continue Rukhsah — go 2" = #20, start at once (go given).
 > **GO 1 = g30 "Look":** (a) painted-in light: building / palm / lamp sun shadows projected onto the ground at city build
 > (per time of day) + soft corner / wall-base darkening (vertex AO) -> phones get shadows at ~no cost; PC live shadows
 > only near the cars (shorter distance); (b) new CC0 textures (asphalt, pavement, plaster, sand) + owner's shop-front and
