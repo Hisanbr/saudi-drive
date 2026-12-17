@@ -1114,6 +1114,56 @@ func _ready() -> void:
 			await get_tree().process_frame
 		await _shot("arena-5-slalom-cockpit")
 		get_tree().quit(); return
+	if args.has("solids"):   # g30-b audit (owner: "I hit things before I reach them"): every collision shape in red, top down
+		main.ui.hud.visible = false; main.ctl.visible = false
+		var im := ImmediateMesh.new(); var lm := StandardMaterial3D.new()
+		lm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; lm.albedo_color = Color(1, 0, 0); lm.no_depth_test = true; lm.render_priority = 120
+		var lines := MeshInstance3D.new(); lines.mesh = im; lines.material_override = lm; main.add_child(lines)
+		im.surface_begin(Mesh.PRIMITIVE_LINES)
+		var seg := func(a: Vector2, b: Vector2) -> void:
+			im.surface_add_vertex(G.v3(a.x, a.y, 4.0)); im.surface_add_vertex(G.v3(b.x, b.y, 4.0))
+		for s2 in main.world.solids:
+			var c := Vector2(s2.x, s2.y)
+			if s2.has("r"):
+				for k in 24:
+					seg.call(c + Vector2(cos(TAU * k / 24.0), sin(TAU * k / 24.0)) * float(s2.r), c + Vector2(cos(TAU * (k + 1) / 24.0), sin(TAU * (k + 1) / 24.0)) * float(s2.r))
+			else:
+				var f := G.F(float(s2.get("a", 0.0))) * float(s2.d) / 2.0; var r := G.RT(float(s2.get("a", 0.0))) * float(s2.w) / 2.0
+				var q := [c + f + r, c + f - r, c - f - r, c - f + r]
+				for k in 4:
+					seg.call(q[k], q[(k + 1) % 4])
+		for nd in main.net.nodes:   # roundabouts: island stop line for the car's CENTRE (Ri + 0.95) and the outer wall polygon
+			if nd.kind == "ring":
+				var C := Vector2(nd.x, nd.y)
+				for k in 48:
+					seg.call(C + Vector2(cos(TAU * k / 48.0), sin(TAU * k / 48.0)) * (Net.RING.Ri + 0.95), C + Vector2(cos(TAU * (k + 1) / 48.0), sin(TAU * (k + 1) / 48.0)) * (Net.RING.Ri + 0.95))
+				if main.world.ring_wall.has(int(nd.nid)):
+					var P: PackedVector2Array = main.world.ring_wall[int(nd.nid)]
+					for k in P.size():
+						seg.call(P[k], P[(k + 1) % P.size()])
+		im.surface_end()
+		var cam := Camera3D.new(); cam.projection = Camera3D.PROJECTION_ORTHOGONAL; cam.far = 600.0; main.add_child(cam)
+		var Pl = main.world.palace
+		var areas := []
+		if Pl:
+			areas.append(["palace-all", Pl.L(100, 0), 240.0])
+			areas.append(["palace-forecourt", Pl.L(20, 0), 50.0])
+			areas.append(["palace-arena", Pl.L(130, -90), 110.0])
+			areas.append(["palace-garage", Pl.L(50, -30), 45.0])
+		if main.world.mall:
+			areas.append(["mall", main.world.mall.bounds.get_center(), maxf(main.world.mall.bounds.size.x, main.world.mall.bounds.size.y) + 20.0])
+		if main.world.press:
+			areas.append(["press", main.world.press.bounds.get_center(), maxf(main.world.press.bounds.size.x, main.world.press.bounds.size.y) + 30.0])
+		for rr in main.net.nodes.filter(func(n): return n.kind == "ring").slice(0, 2):
+			areas.append(["ring-%s" % str(rr.id), Vector2(rr.x, rr.y), 70.0])
+		for A in areas:
+			cam.size = A[2]; cam.make_current()
+			cam.position = G.v3(A[1].x, A[1].y, 300.0); cam.rotation = Vector3(-PI / 2.0, 0.0, 0.0)
+			for k in 6:
+				await get_tree().process_frame
+			await _shot("solids-" + A[0])
+		get_tree().quit()
+		return
 	if args.has("palace"):
 		# M2: Zone A of Qasr al-Hisan — aerial, the Grand Gate, the forecourt, the arena, then the game's own view
 		var P = main.world.palace

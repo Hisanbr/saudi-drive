@@ -3985,3 +3985,113 @@ func t_g30() -> void:
 	ok(Atmos.GRADE.has("day") and Atmos.GRADE.has("sunset") and Atmos.GRADE.has("night"), "colour grading for day / sunset / night")
 	w.free()
 	G.SET.map = map0
+
+## g30-b (owner: "I hit the roundabout before I reach it — there are 2 feet left"): a car whose whole body (4 corners +
+## bumper / side middles) is on the ring's asphalt touches nothing, at any heading
+func _ring_free_hits(d: Drive, every := 1) -> Dictionary:
+	var bad: Array = []
+	var n := 0
+	var CW := 0.95; var CL := 2.35
+	var k := 0
+	for nd in _RNET.nodes:
+		if nd.kind != "ring":
+			continue
+		k += 1
+		if k % every != 0:
+			continue
+		var C := Vector2(nd.x, nd.y)
+		var r := Net.RING.Ri + 0.4
+		while r < Net.RING.Ro - 0.3:
+			for ai in 24:
+				var a := TAU * ai / 24.0
+				var p := C + Vector2(cos(a), sin(a)) * r
+				for tw in [0.0, 0.5, -0.5, 1.2, PI / 2.0]:
+					var hd: float = a + PI / 2.0 + float(tw)   # along the ring (counter-clockwise ~ tangent) turned by tw
+					var f := G.F(hd); var rt := G.RT(hd)
+					var inside := true
+					for c in [f * CL + rt * CW, f * CL - rt * CW, -f * CL + rt * CW, -f * CL - rt * CW, rt * CW, -rt * CW, f * CL, -f * CL]:
+						var rr: float = (p + (c as Vector2) - C).length()
+						if rr < Net.RING.Ri + 0.05 or rr > Net.RING.Ro - 0.05:
+							inside = false
+					if not inside:
+						continue
+					var hl := _probe(d, p.x, p.y, hd)
+					n += 1
+					if not hl.is_empty():
+						bad.append("ring %s r%.1f a%d tw%.1f: %s" % [str(nd.id), r, roundi(rad_to_deg(a)), tw, hl[0].what])
+			r += 0.5
+	return {"n": n, "bad": bad}
+
+func t_g30b() -> void:
+	var d := _real()
+	var R := _ring_free_hits(d)
+	ok(R.bad.is_empty(), "roundabouts: a car fully on the ring asphalt touches nothing (%d spots, %d hits) %s" % [R.n, R.bad.size(), R.bad.slice(0, 8)])
+	# the island: the raised red-white kerb is the wall (the paver apron round it is mountable)
+	var rn: Dictionary = _RNET.nodes.filter(func(x): return x.kind == "ring")[0]
+	var C := Vector2(rn.x, rn.y)
+	var Rk: float = Net.RING.Ri - World.APRON
+	var side_free := _probe(d, C.x + Rk + 0.05 + 0.93 + 0.25, C.y, 0.0)   # tangent, side 0.25 m off the kerb
+	var side_hit := _probe(d, C.x + Rk + 0.93 - 0.3, C.y, 0.0)           # side 0.3 m into the kerb
+	var nose_free := _probe(d, C.x + Rk + 2.4 + 0.4, C.y, -PI / 2.0)      # driving straight at it, bumper 0.4 m off
+	ok(side_free.is_empty() and nose_free.is_empty() and not side_hit.is_empty(), "roundabout island: on the apron next to the kerb = free, into the kerb = hit (%s / %s / %s)" % [side_free, nose_free, side_hit])
+	# a desert roundabout has no wall out in the sand
+	var desert_wall := 0
+	var urban_wall := 0
+	for nd in _RNET.nodes:
+		if nd.kind != "ring":
+			continue
+		var urb := (nd.edges as Array).any(func(x): return Net.urban(x.type))
+		for ai in 12:
+			var a := TAU * ai / 12.0
+			var p := Vector2(nd.x, nd.y) + Vector2(cos(a), sin(a)) * (Net.RING.Ro + 9.0)
+			var hl := _probe(d, p.x, p.y, a)
+			if not urb and not hl.is_empty() and str(hl[0].what).contains("kerb"):
+				desert_wall += 1
+	ok(desert_wall == 0, "desert roundabouts: no invisible wall in the open sand (%d)" % desert_wall)
+	# Al-Habib Press: the building is solid
+	var pr: Press = _RW.press
+	ok(pr != null and _RW.solids.any(func(x): return str(x.get("what", "")) == "You hit Al-Habib Press"), "Al-Habib Press building has a collision box")
+	if pr:
+		var inb := pr.W(Net.walk_w(pr.e.type) + 0.6 + 7.0, 0.0)
+		ok(not _probe(d, inb.x, inb.y, 0.0).is_empty(), "standing inside the press building is a hit")
+	var M := _mouth_free_hits(d)
+	ok(M.bad.is_empty(), "roundabout mouths: a car fully on the asphalt (curved corners incl.) touches nothing (%d spots, %d hits) %s" % [M.n, M.bad.size(), M.bad.slice(0, 10)])
+
+## the mouths: every spot inside the ring's asphalt outline (ring_wall shrunk back by its 4 m) incl. the curved fillets
+func _mouth_free_hits(d: Drive) -> Dictionary:
+	var bad: Array = []
+	var n := 0
+	var CW := 0.95; var CL := 2.35
+	for nd in _RNET.nodes:
+		if nd.kind != "ring" or not _RW.ring_wall.has(int(nd.nid)):
+			continue
+		var polys := Geometry2D.offset_polygon(_RW.ring_wall[int(nd.nid)], -4.0)
+		if polys.is_empty():
+			continue
+		var P: PackedVector2Array = polys[0]
+		var C := Vector2(nd.x, nd.y)
+		var bb := Rect2(P[0], Vector2.ZERO)
+		for q in P:
+			bb = bb.expand(q)
+		var x := bb.position.x
+		while x < bb.end.x:
+			var y := bb.position.y
+			while y < bb.end.y:
+				var p := Vector2(x, y)
+				if (p - C).length() > Net.RING.Ro - 0.5 and Geometry2D.is_point_in_polygon(p, P):
+					for ai in 8:
+						var hd: float = TAU * ai / 8.0
+						var f := G.F(hd); var rt := G.RT(hd)
+						var inside := true
+						for c in [f * CL + rt * CW, f * CL - rt * CW, -f * CL + rt * CW, -f * CL - rt * CW, rt * CW, -rt * CW, f * CL, -f * CL]:
+							var w: Vector2 = p + (c as Vector2)
+							if (w - C).length() < Net.RING.Ri + 0.05 or not Geometry2D.is_point_in_polygon(w, P):
+								inside = false
+						if inside:
+							var hl := _probe(d, p.x, p.y, hd)
+							n += 1
+							if not hl.is_empty():
+								bad.append("ring %s (%.0f,%.0f) d%.1f %d°: %s" % [str(nd.id), x - C.x, y - C.y, (p - C).length(), ai * 45, hl[0].what])
+				y += 1.0
+			x += 1.0
+	return {"n": n, "bad": bad}

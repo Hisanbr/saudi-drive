@@ -19,7 +19,7 @@ func _ready() -> void:
 		for v in [Vector3(-2, 0, -2), Vector3(2, 0, -2), Vector3(2, 0, 2), Vector3(-2, 0, -2), Vector3(2, 0, 2), Vector3(-2, 0, 2)]:
 			st.set_color(Color(0, 0, 0, 1)); st.add_vertex(v + o)
 		var mi := MeshInstance3D.new(); mi.mesh = st.commit()
-		var m := ShaderMaterial.new(); m.shader = load("res://shaders/shade.gdshader"); m.set_shader_parameter("far", 400.0); if "g" in mode: m.set_shader_parameter("boost", 4.0)
+		var m := ShaderMaterial.new(); m.shader = load("res://shaders/shade.gdshader"); m.set_shader_parameter("far", 400.0)
 		mi.material_override = m; add_child(mi)
 	await get_tree().process_frame; await get_tree().process_frame; await get_tree().process_frame
 	get_viewport().get_texture().get_image().save_png("/tmp/probe_%s.png" % mode); get_tree().quit()

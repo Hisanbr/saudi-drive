@@ -155,9 +155,7 @@ var _bld_vtx: Shader = null
 var _bld_px: Shader = null
 var _glow := false
 func set_pc_light(on: bool) -> void:
-	_glow = on   # g30: PC High has glow = the packed HDR buffer: the painted shade's multiply is undone x4
-	for sm in _shade_mats.values():
-		(sm as ShaderMaterial).set_shader_parameter("boost", 4.0 if on else 1.0)
+	_glow = on
 	if not mats.has("bld"):
 		return
 	var m: ShaderMaterial = mats.bld
@@ -2337,7 +2335,6 @@ func _shade_mat(kind: String, night: bool, fog_far: float) -> ShaderMaterial:
 		_shade_mats[kind] = m
 	var sm: ShaderMaterial = _shade_mats[kind]
 	sm.set_shader_parameter("far", fog_far)
-	sm.set_shader_parameter("boost", 4.0 if _glow else 1.0)
 	if kind == "sun":
 		sm.set_shader_parameter("tint", Color(0.56, 0.6, 0.72))
 	else:

@@ -28,9 +28,12 @@
 >    y 0.17 (`shaders/shade.gdshader`: unshaded multiply, STENCIL so two overlapping shadows are one shade, fades with
 >    the fog). Contact shade: a 1.6 m band out from every wall (`shade_ao.gdshader`, day + night). 500 m cells (~120
 >    pieces, ~0.3 s to paint here). Buildings / palms / lamps no longer cast LIVE shadows; PC live shadow distance
->    capped at 70 m (cars, palace, near pieces only). GOTCHA: with glow on (PC High) the Compatibility renderer keeps
->    HDR at 1/4 in the buffer — a multiply blend comes out black unless the shader multiplies by 4 (`boost`, set in
->    `World.set_pc_light`). Probe `tests/shadeprobe.tscn` (-- e/g/m/s/t/f/a flags).
+>    capped at 70 m (cars, palace, near pieces only). g30-b FIX (owner: "orange tint in the courtyard when the car
+>    starts"): the shade used a MULTIPLY blend with a x4 'boost' for glow (Compatibility keeps HDR at 1/4 in the buffer
+>    on llvmpipe) — on the owner's real GPU that brightened the ground x4 once auto quality went to PC High = yellow-
+>    orange near walls. Now plain ALPHA blending (dark shade, alpha 0.44): same result with or without glow on every
+>    chip. NEVER use blend_mul in this project. Colour-grading LUT dropped too (contrast + saturation only).
+>    Probe `tests/shadeprobe.tscn` (-- e/g/m/s/t/f/a flags).
 > 2. TEXTURES: Poly Haven CC0 Asphalt 04 / Concrete Pavers / Dense Sand replace ambientCG (colour maps scaled to the old
 >    mean brightness so the road / sand shaders keep their tuning). OWNER ART on buildings (`textures/city/shops.jpg`
 >    4x2 shop fronts, 3.4 m bays on the ground floor, 1 in 8 a closed shutter, lit at night; `walls.jpg` 2x2 wall
@@ -51,6 +54,18 @@
 >    rev bar where it reads faster); Saudi green only for "go / OK / clean driving" states, red only for fines /
 >    danger. Keep the current HUD layout + contents and the pedal / wheel design (owner likes them) — restyle only.
 >    Next chat: "Continue Rukhsah — go 2" = #20, start at once (go given).
+> 7. **g30-b (#19, owner's phone/laptop notes)**: (i) orange tint in the courtyard after the car starts = the shade's
+>    multiply ×4 'boost' on a real GPU at PC High → alpha blend now, LUT grading dropped (see 1). (ii) COLLISION AUDIT
+>    (owner: "I hit things before I reach them, especially roundabouts — 2 feet from the curve"): `godot-play.sh day x
+>    1000x1000 solids` draws every solid + the ring island / wall lines in red over top-down shots (palace, arena,
+>    garage, mall, press, 2 rings). Found: the ring ISLAND stopped the car's centre at Ri + 0.95 = the outer edge of
+>    the flat paver apron (looks like road) → now the raised red-white kerb (Ri − APRON) against the car's real outline
+>    (`circle_vs_box`), apron mountable; DESERT rings had a wall out in open sand → none (sand like any road out of
+>    town); CITY rings stopped you 0.3 m past the pavement → 1.2 m, same as a city street (`_ring_wall_dist`);
+>    Al-Habib PRESS building had no solid (drivable through) → box added. Palace / arena / mall solids match the
+>    drawing exactly. Test group g30b: 28k ring spots + 57k mouth spots with the whole car on asphalt = 0 hits,
+>    island kerb free / hit, desert ring no wall, press solid. Still open (not a false hit, the opposite): raised
+>    SPLITTER islands at ring arms have no physics (you can drive over them).
 > **GO 1 = g30 "Look":** (a) painted-in light: building / palm / lamp sun shadows projected onto the ground at city build
 > (per time of day) + soft corner / wall-base darkening (vertex AO) -> phones get shadows at ~no cost; PC live shadows
 > only near the cars (shorter distance); (b) new CC0 textures (asphalt, pavement, plaster, sand) + owner's shop-front and

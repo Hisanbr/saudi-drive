@@ -137,12 +137,22 @@ func _kerbs() -> void:
 	if not nd.is_empty() and nd.kind == "ring":
 		var r := Vector2(sim.x - nd.x, sim.y - nd.y).length()
 		var rv := Vector2(sim.x - nd.x, sim.y - nd.y) / maxf(r, 0.01)
-		if r < Net.RING.Ri + 0.95:
-			_hit("You hit the roundabout island", rv, Net.RING.Ri + 0.95 - r)
+		# g30-b (owner: "I hit the roundabout 2 feet before the curve"): the island stopped the car's CENTRE at Ri + 0.95,
+		# i.e. at the outer edge of the flat paver apron — which looks like road. The wall is now the raised red-white
+		# kerb you see (Ri - apron), tested against the car's real outline; the apron is mountable like a real one.
+		var Rk: float = Net.RING.Ri - World.APRON + 0.05
+		if r < Rk + 3.5:
+			var ih := circle_vs_box(Vector2(nd.x, nd.y), Rk, Vector2(sim.x, sim.y), G.F(sim.a), G.RT(sim.a),
+				float(sim.C.get("len", 4.6)) / 2.0 - 0.05, float(sim.C.get("width", 1.85)) / 2.0 - 0.03)
+			if not ih.is_empty():
+				_hit("You hit the roundabout island", ih.n, float(ih.pen))
 		elif r > Net.RING.Ro + 1.0 and not _in_ring_wall(nd, r):
+			# g30-b: a desert roundabout (no pavement drawn round it) has no wall in the open sand — sand + chip like any
+			# road out of town; a city one stops you 1.2 m past its pavement, the same as a city street (was 0.3 m)
+			var urban := (nd.edges as Array).any(func(x): return Net.urban(x.type))
 			var e: Dictionary = NP.e
 			var corridor: bool = not e.is_empty() and absf(NP.d) < e.hw + Net.walk_w(e.type) + 0.5
-			if not corridor:
+			if urban and not corridor and _ring_wall_dist(nd) > 0.9:
 				_hit("You hit the kerb and a wall", -rv, 0.05)
 		return
 	if not nd.is_empty() or NP.e.is_empty():
@@ -176,6 +186,18 @@ func _kerbs() -> void:
 			_hit("You hit the kerb on the other side", _road_right(), out_l)
 		else:
 			_kerb_prev = {"k": key, "r": out_r, "l": out_l}
+
+## g30-b: how far (m) the car's centre is outside the roundabout's wall outline
+func _ring_wall_dist(nd: Dictionary) -> float:
+	if world == null or not world.ring_wall.has(int(nd.nid)):
+		return 99.0
+	var P: PackedVector2Array = world.ring_wall[int(nd.nid)]
+	var p := Vector2(sim.x, sim.y)
+	var best := 1e9
+	for i in P.size():
+		var q := Geometry2D.get_closest_point_to_segment(p, P[i], P[(i + 1) % P.size()])
+		best = minf(best, q.distance_to(p))
+	return best
 
 ## g10: inside the roundabout's kerb wall (the asphalt outline incl. the arm fillets, grown by 4 m)?
 func _in_ring_wall(nd: Dictionary, r: float) -> bool:

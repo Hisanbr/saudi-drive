@@ -48,6 +48,10 @@ func setup(w: World, place: Dictionary) -> void:
 	bounds = Rect2(pts[0], Vector2.ZERO)
 	for p in pts:
 		bounds = bounds.expand(p)
+	# g30-b audit: the shop building was drawn but had no collision box (you could drive through Al-Habib Press)
+	var f0 := Net.walk_w(e.type) + 0.6
+	var bc := W(f0 + 7.0, 0.0)
+	w.solids.append({"x": bc.x, "y": bc.y, "a": heading, "w": 14.0, "d": 22.0, "pal": true, "draw": false, "what": "You hit Al-Habib Press", "h": 7.6})
 
 ## local (right, ahead) -> world
 func W(rx: float, ay: float) -> Vector2:

@@ -286,7 +286,9 @@ func _grade() -> void:
 		gr.colors = PackedColorArray([Color(0, 0, 0), R.lo, R.hi, Color(1, 1, 1)])
 		var gt := GradientTexture1D.new(); gt.gradient = gr; gt.width = 256
 		_grade_tex[time] = gt
-	env.adjustment_color_correction = _grade_tex[time]
+	# g30-b (owner: "everything gets an orange tint when the car starts"): the per-channel colour curve (LUT) is read
+	# differently by some graphics chips — dropped; grading is contrast + saturation only (same on every chip)
+	env.adjustment_color_correction = null
 	env.adjustment_contrast = float(R.con) * (1.03 if fx else 1.0)
 	env.adjustment_saturation = float(R.sat)
 	env.adjustment_brightness = 1.0
