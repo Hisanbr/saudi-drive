@@ -11,7 +11,32 @@
 > the owner's 6 Dec Free Roam rule ("no fines / mistake cards, crashes still stop") that M4 never wired. The admin "Fines off"
 > switch still covers the Story. Test in t_rules. Graphics: the planned pass stays AFTER the polish rounds (scope freeze, v1.0
 > only on the owner's word) — no date set.**
-> **CHAT SERIAL: last used #14. The next chat is #15 — put "Rukhsah #15" at the top of its first reply.**
+> **CHAT SERIAL: last used #15. The next chat is #16 — put "Rukhsah #16" at the top of its first reply.**
+> **(chat #15) g26-a "Speed 2" DONE (owner's GO from 17 Dec; content patch over base 11; new Windows zip + browser game).
+> Pure speed: no change to look, feel or rules (one hidden bug fixed, see 4). Measured here (xvfb/llvmpipe, laptop
+> settings, shipped city; probe `tests/loadt.tscn`): LOAD 6.0–7.0 s -> 3.6–4.0 s (w0 1.9 s -> 0.4 s, w3 1.5 s -> 0.5 s).
+> Draws at the prof street 234 -> 219 (3D part 123 -> 108). Phones: same gains on every start from their saved city.**
+> 1. JUNCTION RESULTS SAVED: `World.logic_snapshot()` (LOGIC_KEYS: corners, sides, ring_wall, counters, road_solids,
+>    pillars, desert) goes into the saved / shipped city as meta "logic"; `cache_try` / `baked_try` read it into
+>    `_logic`; stage 0 then skips draw_junction / draw_ring (they only threw the drawing away). Old file without it =
+>    worked out as before. t_g26 checks saved == worked out (real map, through a real .scn round trip).
+> 2. MALL PARKED CARS: one PlayerCar built, the other 9 are `duplicate()` copies (shared meshes, own paint). (~0.9 s)
+> 3. DESERT (dunes + scrub) is built in stage 2 and saved with the city (was rebuilt every start in stage 3).
+> 4. FIX (hidden since H1): bridge-pillar walls come from draw_road, which a saved-city start skips — so after the first
+>    start you could drive through the expressway pillars. Now they travel in the snapshot (`road_solids`).
+> 5. MB INDEXED: a quad = 4 corners + 6 indices (was 6 corners): a third fewer vertices built / uploaded / shaded, same
+>    triangles. NOTE: the shipped city file did NOT halve (zstd already squeezed the repeats; 18.4 -> 20.0 MB with the
+>    index buffer + saved desert); real welding (SurfaceTool.index) only gains 8 % more — not worth ~1 s per build.
+>    Tests that read `_B.walk.cells` now use the index array (cells[k][4]).
+> 6. BIGGER CELLS where nothing has a view range: asphalt + pavement 500 m (`World.BIG_CELL`, was 250), sand ground 2 km
+>    (was one mesh per 500 m square = 630 meshes). Paint keeps 250 m (its 420 m view range is measured per cell).
+> 7. CACHE_V 4 (every saved city is built once more after this patch: one slow first start on phones).
+> Probes added: `tests/loadt.tscn` (load parts), `tests/draws.tscn` (draws per world group), `tests/cpu.tscn` (CPU per
+> part, headless). FINDINGS for later: traffic logic is cheap (0.2 ms, ~5 of 24 cars active) — "far traffic less often"
+> would save nothing, skipped; the player's hero car is the biggest single draw item (CLS 43 draws, ~120k triangles on
+> PC: 21 body materials + 4 wheels x 5) — merging same-look surfaces would need a custom shader (look risk), left for
+> the graphics step; first frame after the city appears ~0.5 s = shader compiles (Compatibility renderer).
+> **NEXT: the graphics step (roundabouts, sand, building textures, lighting) — waits for the owner's GO (16 Dec rule).**
 > **(chat #14) g25-a "Speed" DONE (owner said GO; content patch over base 11 — a big one this time (~35 MB: every texture
 > re-imported); new Windows zip + browser game).** Measured here (xvfb/llvmpipe, laptop settings, city street, chase):
 > LOAD 14.1 s -> 4.8 s (first start on the laptop, EVERY start in the browser); TRIANGLES per frame 487k -> 182k; draws
@@ -68,7 +93,7 @@
 >    shadows 2 cascades + lower bias, sky fill ×1.12, buildings lit per pixel (`world.set_pc_light`). Compatibility
 >    renderer: no SSAO / contact shadows possible.
 > Tests: `t_g24` (physics + map), play `g24` (24 PASS laptop, phone reverse), pad play test updated (△ steps).
-> **NEXT = chat #15: g26 "Speed 2" — owner already said GO (17 Dec: "just do speed 2 if it does not harm anything").
+> **(done in #15, see above) NEXT = chat #15: g26 "Speed 2" — owner already said GO (17 Dec: "just do speed 2 if it does not harm anything").
 > Start at once, no plan-and-wait. Must not change look, feel or behaviour (pure optimization; all tests stay green).
 > Scope: far traffic updated less often + smoother traffic turns; merge buildings per area (fewer draws); faster
 > w0 junction/road logic (~2 s); indexed road meshes (halves the shipped city 18 MB); anything else the probe

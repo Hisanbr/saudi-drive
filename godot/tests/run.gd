@@ -1365,8 +1365,9 @@ func mapcheck_report(net: Net, w: World, verbose: bool) -> Dictionary:
 	var walk_bad := {}
 	for k in w._B.walk.cells:
 		var V: PackedVector3Array = w._B.walk.cells[k][0]
-		for i in range(0, V.size(), 3):
-			var c := (V[i] + V[i + 1] + V[i + 2]) / 3.0
+		var I: PackedInt32Array = w._B.walk.cells[k][4]   # g26: the mesh builder is indexed
+		for i in range(0, I.size(), 3):
+			var c := (V[I[i]] + V[I[i + 1]] + V[I[i + 2]]) / 3.0
 			var p := Vector2(c.x, -c.z)
 			var on := _on_carriage(net, p)
 			if not on.is_empty():
@@ -1967,8 +1968,9 @@ func t_g10() -> void:
 	var bad := 0
 	for k in d.world._B.walk.cells:
 		var V: PackedVector3Array = d.world._B.walk.cells[k][0]
-		for i in range(0, V.size(), 3):
-			var c := (V[i] + V[i + 1] + V[i + 2]) / 3.0
+		var I: PackedInt32Array = d.world._B.walk.cells[k][4]   # g26: the mesh builder is indexed
+		for i in range(0, I.size(), 3):
+			var c := (V[I[i]] + V[I[i + 1]] + V[I[i + 2]]) / 3.0
 			var p := Vector2(c.x, -c.z)
 			for n in rings:
 				if Vector2(n.x, n.y).distance_to(p) < Net.RING.Ro + Net.RING.ST + 0.5 and d.net.on_carriage(p, null, 0.4):
@@ -3645,3 +3647,69 @@ func ok_once(cond: bool, what: String) -> void:
 
 func c_count(n: Node) -> int:
 	return n.get_child_count() if n else 0
+
+## g26 "Speed 2": pure speed work — the same results, quicker
+func _g26_state(w: World) -> String:
+	var sol := w.solids.map(func(q): return [q.get("x"), q.get("y"), q.get("w"), q.get("d"), q.get("r"), q.get("a"), q.get("what")])
+	return var_to_str([w.corners, w.sides, w.ring_wall, w.corners_clipped, w.sides_walked, w.ring_segs, w.ring_merged, w.pillars, sol, w.crossings.size(), w.open_ground, w.reserved])
+func t_g26() -> void:
+	var map0 = G.SET.get("map", "real"); G.SET.map = "real"
+	var net := Net.new().build(G.map_data())
+	# 1. a start from the saved city takes the junction results from the file: exactly what working them out gives
+	var ref := World.new(); ref.logic_only = true; ref.build(net, "low")
+	var snap: Dictionary = ref.logic_snapshot()
+	var holder := Node3D.new(); holder.set_meta("logic", snap)
+	var ps := PackedScene.new(); ps.pack(holder); holder.free()
+	ResourceSaver.save(ps, "user://g26-logic.scn", ResourceSaver.FLAG_COMPRESS)
+	var back: Node = (ResourceLoader.load("user://g26-logic.scn", "", ResourceLoader.CACHE_MODE_IGNORE) as PackedScene).instantiate()
+	var fast := World.new(); fast.logic_only = true
+	fast._restore = Node3D.new(); fast._logic = back.get_meta("logic", {})
+	back.free()
+	var t0 := Time.get_ticks_msec()
+	fast.build(net, "low")
+	var tf := Time.get_ticks_msec() - t0
+	ok(not fast._logic.is_empty() and _g26_state(fast) == _g26_state(ref), "saved junction results = worked out (%d corners, %d sides, %d ring walls, %d pillar walls; %d ms)" % [ref.corners.size(), ref.sides.size(), ref.ring_wall.size(), ref.road_solids.size(), tf])
+	ok(ref.corners.size() > 50 and ref.ring_wall.size() > 0, "the real map has corners + roundabouts")
+	fast._restore.free(); fast.free(); ref.free()
+	DirAccess.remove_absolute("user://g26-logic.scn")
+	# 2. indexed mesh builder: the same triangles, a quad has 4 corners
+	World.MB.off = false   # (a logic-only build stops before it switches drawing back on)
+	var mb := World.MB.new()
+	var A := Vector2(0, 0); var B := Vector2(4, 0); var C := Vector2(4, 3); var D := Vector2(0, 3)
+	mb.quad(A, B, C, D, 0.1)
+	mb.quad(A, D, C, B, 0.2)   # wound the other way: turned to face up
+	mb.tri(A, C, B, 0.3)
+	mb.vquad(A, B, 0.0, 2.0)
+	mb.quad_h(A, B, C, D, 0.0, 0.0, 1.0, 1.0)
+	mb.wall_h(A, B, 0.0, 0.0, 1.0, 2.0)
+	var nd := Node3D.new(); var st := {"meshes": 0}
+	mb.build(nd, StandardMaterial3D.new(), 0.0, st)
+	var am: ArrayMesh = (nd.get_child(0) as MeshInstance3D).mesh
+	var arr := am.surface_get_arrays(0)
+	var F := am.get_faces()
+	var v3 := func(p: Vector2, h: float) -> Vector3: return Vector3(p.x, h, -p.y)
+	var want := PackedVector3Array([v3.call(A, 0.1), v3.call(B, 0.1), v3.call(C, 0.1), v3.call(A, 0.1), v3.call(C, 0.1), v3.call(D, 0.1)])
+	var up_ok := true
+	for i in range(0, 15, 3):   # every flat face faces up (2 quads + the triangle)
+		up_ok = up_ok and (F[i + 1] - F[i]).cross(F[i + 2] - F[i]).y > 0.0
+	var first := PackedVector3Array(); for i in 6: first.append(F[i])
+	var same := true
+	for i in 6: same = same and first[i].is_equal_approx(want[i])
+	ok(same and up_ok and F.size() == 3 * 11 and arr[Mesh.ARRAY_VERTEX].size() == 4 * 5 + 3, "indexed mesh builder: same triangles, 23 corners for 11 triangles (was 33)")
+	nd.free()
+	# 3. the mall's parked cars: one built, the rest copies sharing its meshes, each with its own paint
+	var w := World.new(); w.build(net, "low")
+	if w.mall:
+		var cars: Array = w.mall.get_children().filter(func(c): return c.get_node_or_null("Body/BodyMesh") != null)
+		var meshes := {}; var paints := {}
+		for c in cars:
+			var bm: MeshInstance3D = c.get_node("Body/BodyMesh")
+			meshes[bm.mesh.get_rid()] = true
+			for si in bm.mesh.get_surface_count():
+				var o := bm.get_surface_override_material(si)
+				if o: paints[o.get_rid()] = true
+		ok(cars.size() == w.mall.parked.size() and meshes.size() == 1 and paints.size() == cars.size(), "mall: %d parked cars, %d shared body mesh, %d own paints" % [cars.size(), meshes.size(), paints.size()])
+	else:
+		ok(false, "mall built on the real map")
+	w.free()
+	G.SET.map = map0

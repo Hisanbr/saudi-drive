@@ -217,10 +217,18 @@ func build_meshes() -> void:
 	# the parked cars (same family sedan look as the courtyard's parked cars)
 	var paints := [Color(0.92, 0.92, 0.9), Color(0.55, 0.57, 0.6), Color(0.12, 0.2, 0.38), Color(0.62, 0.1, 0.1), Color(0.08, 0.08, 0.09)]
 	var k := 0
+	var tpl: Node3D = null   # g26: one car is built, the others are copies sharing its meshes (was one build each)
 	for q in parked:
-		var car := PlayerCar.new()
-		add_child(car)
-		car.setup(G.car("sedan"), Color.WHITE, "auto", true)
+		var car: Node3D
+		if tpl == null:
+			var pcar := PlayerCar.new()
+			add_child(pcar)
+			car = pcar
+			pcar.setup(G.car("sedan"), Color.WHITE, "auto", true)
+			tpl = car
+		else:
+			car = tpl.duplicate(Node.DUPLICATE_GROUPS)
+			add_child(car)
 		var body: MeshInstance3D = car.get_node_or_null("Body/BodyMesh")
 		if body and body.mesh:
 			for si in body.mesh.get_surface_count():

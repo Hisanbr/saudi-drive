@@ -32,30 +32,38 @@ var crossings: Array = []     # {e, cs, p (centre), a}
 
 class MB:
 	## mesh builder: quads into per-cell arrays (x, y map coords -> Vector3(x, h, -y)); uv = world metres
+	## g26 "Speed 2": indexed — a quad is 4 corners + 6 indices (was 6 corners): a third fewer vertices to build, store,
+	## load and send to the graphics chip; the same triangles in the same order (same look).
 	var cells := {}
 	var colored := false
+	var csz := 250.0   # g26: cell size; pieces with no view range (asphalt, pavement, sand) use bigger cells = fewer draws
 	static var off := false
 	func _cell(x: float, y: float) -> Array:
-		var k := Vector2i(floori(x / 250.0), floori(y / 250.0))
+		var k := Vector2i(floori(x / csz), floori(y / csz))
 		if not cells.has(k):
-			cells[k] = [PackedVector3Array(), PackedVector2Array(), PackedColorArray(), PackedVector3Array()]
+			cells[k] = [PackedVector3Array(), PackedVector2Array(), PackedColorArray(), PackedVector3Array(), PackedInt32Array()]
 		return cells[k]
+	static func _q(m: Array, i0: int, i1: int, i2: int, i3: int, i4: int, i5: int) -> void:
+		var n: int = m[0].size() - 4
+		m[4].append(n + i0); m[4].append(n + i1); m[4].append(n + i2); m[4].append(n + i3); m[4].append(n + i4); m[4].append(n + i5)
 	func quad(a: Vector2, b: Vector2, c: Vector2, d: Vector2, h: float, col := Color.WHITE) -> void:
 		if off: return
 		var m := _cell(a.x, a.y)
-		var Q := [a, b, c, a, c, d]
-		if (b - a).cross(c - a) + (c - a).cross(d - a) < 0.0:   # keep every flat face wound the same way (faces up)
-			Q = [a, d, c, a, c, b]
-		for q in Q:
+		for q in [a, b, c, d]:
 			m[0].append(Vector3(q.x, h, -q.y)); m[1].append(Vector2(q.x, -q.y)); m[2].append(col); m[3].append(Vector3.UP)
+		if (b - a).cross(c - a) + (c - a).cross(d - a) < 0.0:   # keep every flat face wound the same way (faces up)
+			_q(m, 0, 3, 2, 0, 2, 1)
+		else:
+			_q(m, 0, 1, 2, 0, 2, 3)
 	func vquad(a: Vector2, b: Vector2, h0: float, h1: float, col := Color.WHITE) -> void:
 		if off: return
 		## vertical face from a to b, heights h0..h1
 		var m := _cell(a.x, a.y)
 		var n := Vector3(b.y - a.y, 0, b.x - a.x).normalized()
 		var P := [Vector3(a.x, h0, -a.y), Vector3(b.x, h0, -b.y), Vector3(b.x, h1, -b.y), Vector3(a.x, h1, -a.y)]
-		for i in [0, 1, 2, 0, 2, 3]:
+		for i in 4:
 			m[0].append(P[i]); m[1].append(Vector2(P[i].x + P[i].z, P[i].y)); m[2].append(col); m[3].append(n)
+		_q(m, 0, 1, 2, 0, 2, 3)
 	func vquad_uv(a: Vector2, b: Vector2, h0: float, h1: float, uv: Rect2, n2: Vector2) -> void:
 		if off: return
 		## vertical textured face a -> b (a = viewer's left), uv = atlas cell
@@ -63,33 +71,41 @@ class MB:
 		var n := Vector3(n2.x, 0, -n2.y)
 		var P := [Vector3(a.x, h0, -a.y), Vector3(b.x, h0, -b.y), Vector3(b.x, h1, -b.y), Vector3(a.x, h1, -a.y)]
 		var U := [Vector2(uv.position.x, uv.end.y), Vector2(uv.end.x, uv.end.y), Vector2(uv.end.x, uv.position.y), uv.position]
-		for i in [0, 1, 2, 0, 2, 3]:
+		for i in 4:
 			m[0].append(P[i]); m[1].append(U[i]); m[2].append(Color.WHITE); m[3].append(n)
+		_q(m, 0, 1, 2, 0, 2, 3)
 	## H1: a face with its own height at each corner (bridge decks, ramps); n = its normal
 	func quad_h(a: Vector2, b: Vector2, c: Vector2, d: Vector2, ha: float, hb: float, hc: float, hd: float, col := Color.WHITE) -> void:
 		if off: return
 		var m := _cell(a.x, a.y)
 		var P: Array[Vector3] = [Vector3(a.x, ha, -a.y), Vector3(b.x, hb, -b.y), Vector3(c.x, hc, -c.y), Vector3(d.x, hd, -d.y)]
 		var n: Vector3 = (P[1] - P[0]).cross(P[2] - P[0]).normalized()
-		var I := [0, 1, 2, 0, 2, 3]
-		if n.y < 0.0:
-			n = -n; I = [0, 3, 2, 0, 2, 1]
-		for i in I:
+		var flip := n.y < 0.0
+		if flip:
+			n = -n
+		for i in 4:
 			m[0].append(P[i]); m[1].append(Vector2(P[i].x, P[i].z)); m[2].append(col); m[3].append(n)
+		if flip:
+			_q(m, 0, 3, 2, 0, 2, 1)
+		else:
+			_q(m, 0, 1, 2, 0, 2, 3)
 	## H1: a vertical-ish face a -> b, bottom heights a0 / b0, top heights a1 / b1 (bridge sides, barriers)
 	func wall_h(a: Vector2, b: Vector2, a0: float, b0: float, a1: float, b1: float, col := Color.WHITE) -> void:
 		if off: return
 		var m := _cell(a.x, a.y)
 		var n := Vector3(b.y - a.y, 0, b.x - a.x).normalized()
 		var P := [Vector3(a.x, a0, -a.y), Vector3(b.x, b0, -b.y), Vector3(b.x, b1, -b.y), Vector3(a.x, a1, -a.y)]
-		for i in [0, 1, 2, 0, 2, 3]:
+		for i in 4:
 			m[0].append(P[i]); m[1].append(Vector2(P[i].x + P[i].z, P[i].y)); m[2].append(col); m[3].append(n)
+		_q(m, 0, 1, 2, 0, 2, 3)
 	func tri(a: Vector2, b: Vector2, c: Vector2, h: float, col := Color.WHITE) -> void:
 		if off: return
 		var m := _cell(a.x, a.y)
 		var Q := [a, b, c] if (b - a).cross(c - a) >= 0.0 else [a, c, b]
+		var n0: int = m[0].size()
 		for q in Q:
 			m[0].append(Vector3(q.x, h, -q.y)); m[1].append(Vector2(q.x, -q.y)); m[2].append(col); m[3].append(Vector3.UP)
+		m[4].append(n0); m[4].append(n0 + 1); m[4].append(n0 + 2)
 	func build(parent: Node3D, mat: Material, vis_end: float, stats: Dictionary) -> void:
 		for k in cells:
 			var m: Array = cells[k]
@@ -97,7 +113,7 @@ class MB:
 				continue
 			var arr := []
 			arr.resize(Mesh.ARRAY_MAX)
-			arr[Mesh.ARRAY_VERTEX] = m[0]; arr[Mesh.ARRAY_TEX_UV] = m[1]; arr[Mesh.ARRAY_NORMAL] = m[3]
+			arr[Mesh.ARRAY_VERTEX] = m[0]; arr[Mesh.ARRAY_TEX_UV] = m[1]; arr[Mesh.ARRAY_NORMAL] = m[3]; arr[Mesh.ARRAY_INDEX] = m[4]
 			if colored:
 				arr[Mesh.ARRAY_COLOR] = m[2]
 			var am := ArrayMesh.new()
@@ -310,7 +326,7 @@ func kerb(mb: MB, p0: Vector2, p1: Vector2, a: float, l: float, r: float, h: flo
 # ---------------------------------------------------------------- v0.90 city cache
 ## The meshes of roads, signs, buildings, palms and lamps are saved once (user://cache) and loaded the next time:
 ## the road logic (corners, kerbs, signs list, lights) is still worked out every start, only the drawing is skipped.
-const CACHE_V := 3   # g25: near / far palms + lamps
+const CACHE_V := 4   # g25: near / far palms + lamps; g26: junction results saved with the city, indexed meshes
 var _restore: Node = null     # the cached city meshes (set by cache_try before stage 0)
 var _static_from := 0
 var cache_path := ""
@@ -325,6 +341,7 @@ func cache_try(key: String) -> bool:
 		_restore = (ps as PackedScene).instantiate()
 		if _restore and _restore.get_child_count() < 3:   # broken / empty cache: build as usual
 			_restore.free(); _restore = null
+	_logic = _restore.get_meta("logic", {}) if _restore else {}
 	return _restore != null
 
 ## g25 "Speed": the city drawn at build time (tests/bake.tscn in CI) and shipped inside the laptop and browser game, so
@@ -340,9 +357,29 @@ func baked_try(variant: String, dk: int) -> bool:
 		if _restore and (_restore.get_child_count() < 3 or int(_restore.get_meta("dk", 0)) != dk):   # made from other map data
 			_restore.free(); _restore = null
 	baked = _restore != null
+	_logic = _restore.get_meta("logic", {}) if _restore else {}
 	return baked
 
 var baked := false   # this start uses the shipped city
+## g26 "Speed 2": what the junction + roundabout drawing works out for the car (kerb corners, straight kerb sides, the ring
+## walls) is saved with the city. A start from the saved / shipped city takes it from there instead of working through
+## every junction again only to throw the drawing away (~1.3 s of the start). Same numbers, so the car behaves the same.
+var _logic := {}
+const LOGIC_KEYS := ["corners", "sides", "ring_wall", "corners_clipped", "sides_walked", "ring_segs", "ring_merged", "road_solids", "pillars", "desert"]
+const BIG_CELL := 500.0      # g26: asphalt + pavement mesh cells (were 250 m: 4x the draws for the same picture)
+var road_solids: Array = []   # walls that drawing the roads makes (H1 bridge pillars)
+func logic_snapshot() -> Dictionary:
+	var o := {}
+	for k in LOGIC_KEYS:
+		o[k] = get(k)
+	return o
+func _logic_restore(L: Dictionary) -> void:
+	for k in LOGIC_KEYS:
+		if k == "road_solids" or k == "pillars" or k == "desert":   # set with the roads / the scenery
+			continue
+		if L.has(k):
+			var v = L[k]
+			set(k, v.duplicate(true) if (v is Array or v is Dictionary) else v)
 var bake_dk := 0     # set when baking: the map data the city was made from
 
 func _cache_restore() -> void:
@@ -391,7 +428,7 @@ func _cache_save() -> void:
 		remove_child(c); holder.add_child(c)
 		c.owner = holder
 		_own(c, holder)
-	holder.set_meta("rng", rng.state); holder.set_meta("stats", stats)
+	holder.set_meta("rng", rng.state); holder.set_meta("stats", stats); holder.set_meta("logic", logic_snapshot())
 	if bake_dk != 0:
 		holder.set_meta("dk", bake_dk)
 	var ps := PackedScene.new()
@@ -452,14 +489,27 @@ func build_stage(n: Net, quality_tex: String, st: int) -> void:
 						solids.append_array(mall.solids)
 			_B ={"asphalt": MB.new(), "paint": MB.new(), "walk": MB.new()}
 			_B.paint.colored = true
+			_B.asphalt.csz = BIG_CELL; _B.walk.csz = BIG_CELL
+			var fast := _restore != null and not _logic.is_empty()   # g26: the saved city carries the junction results
 			if _restore == null:   # roads are only drawing (the cached city has them)
+				var s0 := solids.size()
 				for e in net.edges:
 					draw_road(_B, e)
+				road_solids = solids.slice(s0)
+			elif fast:
+				# g26 fix: the bridge pillars' walls come from drawing the roads, so a start from the saved city had none
+				road_solids = (_logic.get("road_solids", []) as Array).duplicate(true)
+				pillars = int(_logic.get("pillars", 0))
+				solids.append_array(road_solids)
+			if fast:
+				_logic_restore(_logic)
 			for nd in net.nodes:
 				if nd.kind == "junction":
-					draw_junction(_B, nd)
+					if not fast:
+						draw_junction(_B, nd)
 				elif nd.kind == "ring":
-					draw_ring(_B, nd)
+					if not fast:
+						draw_ring(_B, nd)
 				elif nd.kind == "end" and nd.wall:
 					var e: Dictionary = nd.edges[0]
 					var E := net.edge_end(e, nd)
@@ -502,8 +552,13 @@ func build_stage(n: Net, quality_tex: String, st: int) -> void:
 				return
 			if _restore:
 				_cache_restore()
+				if _logic.has("desert"):
+					desert = (_logic.desert as Dictionary).duplicate()
+				else:
+					_desert()   # a saved city from before g26
 			else:
 				_scenery()
+				_desert()   # g26: the dunes + scrub are saved with the city too (~0.1 s of every start)
 				_cache_save()
 			MB.off = false
 		3:
@@ -518,7 +573,6 @@ func build_stage(n: Net, quality_tex: String, st: int) -> void:
 				press.build_meshes()
 			if mall:
 				mall.build_meshes()
-			_desert()
 			_xway_furniture()
 			_B = {}
 
@@ -1322,6 +1376,7 @@ func _arrow(mb: MB, c: Vector2, h: float, kinds: Array) -> void:
 func _ground() -> void:
 	var b := net.bounds.grow(1200)
 	var mb := MB.new()
+	mb.csz = 2000.0   # g26: was one mesh per 500 m square (630 meshes, ~19 draws in view)
 	var step := 500.0
 	var x := b.position.x
 	while x < b.end.x:
