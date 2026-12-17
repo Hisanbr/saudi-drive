@@ -4,7 +4,7 @@ extends Node3D
 ## The loop runs like the web game's v0.35: each frame n = ceil(frameDt / STEP) equal physics steps (each <= 1/90 s),
 ## so every frame shows the true state (no judder).
 
-const BUILD := "g28-a"
+const BUILD := "g28-b"
 const STEP := 1.0 / 90.0
 const QUALITY := [   # 3D picture height in pixels (the screen's own size at most), fog / view distance, sun shadows (PC only)
 	{"name": "high", "h": 1080, "fog": 700.0, "shadow": true, "sd": 90.0},
@@ -813,6 +813,13 @@ const SEAT_MAX := {"h": 0.25, "f": 0.35, "x": 0.20, "tilt": 12.0, "fov": 112.0}
 ## keeps its own values (driver = the car id, as in g23-a; cockpit / chase = "car|view"). In the chase view the same
 ## rows move the camera: height, closer / further, left / right, look angle, field of view.
 const SEAT_FOV := {"driver": 92.0, "cockpit": 86.0, "chase": 78.0}
+## #17 (owner: "I customised my camera — make it the default"): his own panel values (17 Dec screenshots) are what a
+## new player (and Reset) gets. Chase rows are stored /6 (height, closer) as the panel shows them x6.
+## The driver's-eye seat is per car (each cabin is different): his values are for the Family sedan (Camry in the CLS cabin).
+const SEAT_DEF_V := {
+	"chase": {"h": -0.12, "f": 0.17, "x": 0.0, "tilt": 6.0, "fov": 102.0},
+	"cockpit": {"h": -0.16, "f": 0.35, "x": 0.0, "tilt": 7.0, "fov": 84.0}}
+const SEAT_DEF_CAR := {"sedan": {"h": -0.06, "f": -0.30, "x": 0.14, "tilt": 4.0, "fov": 66.0}}
 func _seat_key(view: String) -> String:
 	var id := str(G.SET.get("car", "cls"))
 	return id if view == "driver" else id + "|" + view
@@ -824,6 +831,9 @@ func seat_off(view := "") -> Dictionary:
 	var mine: Dictionary = all.get(_seat_key(view), {})
 	var o := SEAT_DEF.duplicate()
 	o.fov = float(SEAT_FOV.get(view, 92.0))
+	var dv: Dictionary = SEAT_DEF_V.get(view, {}) if view != "driver" else SEAT_DEF_CAR.get(str(G.SET.get("car", "cls")), {})
+	for k in dv:
+		o[k] = float(dv[k])
 	for k in mine:
 		if o.has(k):
 			o[k] = float(mine[k])

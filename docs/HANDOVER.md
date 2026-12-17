@@ -39,9 +39,9 @@
 >    ✓/✗/→ checklist left, tiles (reward, GPS / where, fines, mistakes, time) + Mamu's quote right; type shrinks a
 >    frame after layout if taller than the screen. Data: `story.brief_info`, `story.last_res`. The objective and the
 >    mini-map "–" hide under it.
-> OPEN: owner's own camera settings as the new defaults (note 10) — they live only in his phone's settings.json; he was
-> asked for screenshots of the Driver's seat panel (Chase / Cockpit / Driver's eye) + Chase distance -> put the numbers
-> in `SEAT_DEF` per view (main.gd) / `DEF_SET.chase` (g.gd).
+> 7. g28-b: the owner's own camera values (his 17 Dec panel screenshots) are the defaults: `main.SEAT_DEF_V` (chase:
+>    height −72 cm shown = h −0.12, further +102 = f 0.17, look +6°, FOV 102; cockpit: −16 / +35 / +7° / 84) and
+>    `SEAT_DEF_CAR.sedan` for the driver's eye (−6 / −30 / +14 / +4° / 66 — cabins differ, so per car). Reset = these.
 > **(chat #16) g27-a "Graphics" DONE (owner: "Continue Rukhsah — go graphics"; content patch over base 11; new Windows zip;
 > browser game NOT updated — no [web], owner rule #15).**
 > 1. ROOT CAUSE of the "cheap Vice City" look: every face built by `World.MB` and `Palace.PB` was wound counter-clockwise
