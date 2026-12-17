@@ -3688,14 +3688,15 @@ func t_g26() -> void:
 	var arr := am.surface_get_arrays(0)
 	var F := am.get_faces()
 	var v3 := func(p: Vector2, h: float) -> Vector3: return Vector3(p.x, h, -p.y)
-	var want := PackedVector3Array([v3.call(A, 0.1), v3.call(B, 0.1), v3.call(C, 0.1), v3.call(A, 0.1), v3.call(C, 0.1), v3.call(D, 0.1)])
+	# g27: triangles are now Godot FRONT faces (clockwise seen from their normal): the ground gets the sun + shadows
+	var want := PackedVector3Array([v3.call(A, 0.1), v3.call(C, 0.1), v3.call(B, 0.1), v3.call(A, 0.1), v3.call(D, 0.1), v3.call(C, 0.1)])
 	var up_ok := true
-	for i in range(0, 15, 3):   # every flat face faces up (2 quads + the triangle)
-		up_ok = up_ok and (F[i + 1] - F[i]).cross(F[i + 2] - F[i]).y > 0.0
+	for i in range(0, 15, 3):   # every flat face is a front face seen from above (2 quads + the triangle)
+		up_ok = up_ok and (F[i + 1] - F[i]).cross(F[i + 2] - F[i]).y < 0.0
 	var first := PackedVector3Array(); for i in 6: first.append(F[i])
 	var same := true
 	for i in 6: same = same and first[i].is_equal_approx(want[i])
-	ok(same and up_ok and F.size() == 3 * 11 and arr[Mesh.ARRAY_VERTEX].size() == 4 * 5 + 3, "indexed mesh builder: same triangles, 23 corners for 11 triangles (was 33)")
+	ok(same and up_ok and F.size() == 3 * 11 and arr[Mesh.ARRAY_VERTEX].size() == 4 * 5 + 3, "indexed mesh builder: same triangles (front faces up, g27), 23 corners for 11 triangles (was 33)")
 	nd.free()
 	# 3. the mall's parked cars: one built, the rest copies sharing its meshes, each with its own paint
 	var w := World.new(); w.build(net, "low")
@@ -3711,5 +3712,52 @@ func t_g26() -> void:
 		ok(cars.size() == w.mall.parked.size() and meshes.size() == 1 and paints.size() == cars.size(), "mall: %d parked cars, %d shared body mesh, %d own paints" % [cars.size(), meshes.size(), paints.size()])
 	else:
 		ok(false, "mall built on the real map")
+	w.free()
+	G.SET.map = map0
+
+# ---------------------------------------------------------------- g27: graphics (sun on the ground, roundabout pieces)
+func t_g27() -> void:
+	var map0 = G.SET.get("map", "real"); G.SET.map = "real"
+	var net := Net.new().build(G.map_data())
+	var w := World.new(); w.build(net, "low")
+	# 1. every face the city builder makes is a Godot front face on the side its normal points to (clockwise seen from
+	#    the normal): before g27 they were back faces, so per-pixel light saw the roads facing DOWN (no sun, no shadows)
+	var bad := 0; var faces := 0
+	for grp in ["Buildings", "RingFeatures"]:
+		var nd: Node = w.get_node_or_null(grp)
+		if nd == null:
+			continue
+		for mi in nd.get_children():
+			var am: ArrayMesh = (mi as MeshInstance3D).mesh
+			var arr := am.surface_get_arrays(0)
+			var V: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]; var N: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]; var I: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+			for t in range(0, I.size(), 3):
+				var c := (V[I[t + 1]] - V[I[t]]).cross(V[I[t + 2]] - V[I[t]])
+				if c.length() < 1e-6:
+					continue
+				faces += 1
+				if c.dot(N[I[t]] + N[I[t + 1]] + N[I[t + 2]]) > 0.0:
+					bad += 1
+	ok(faces > 10000 and bad == 0, "city faces are front faces on their normal's side (%d faces, %d wrong)" % [faces, bad])
+	# 2. every roundabout has a centre piece (plinth + dallah / lantern, or a palm grove) that casts a shadow
+	var rings := net.nodes.filter(func(n): return n.kind == "ring").size()
+	var rf: Node = w.get_node_or_null("RingFeatures")
+	ok(w.ring_features == rings and rings > 20 and rf != null and rf.get_child_count() > 0, "roundabout centre pieces: %d of %d rings" % [w.ring_features, rings])
+	var casts := true
+	if rf:
+		for mi in rf.get_children():
+			casts = casts and (mi as GeometryInstance3D).cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	ok(casts and w.mats.has("brass"), "centre pieces cast shadows, brass material")
+	# 3. the in-game expressway no longer claims to be the real Jeddah–Makkah road (that one goes to Minhajur Rihlah)
+	var names := {}
+	for e in net.edges:
+		names[str(e.get("name", ""))] = true
+	ok(names.has("Expressway (practice)") and not names.has("Jeddah–Makkah Expressway"), "expressway renamed: Expressway (practice)")
+	# 4. shaded sides get warm sand bounce, not the pure blue sky
+	var at := Atmos.new(); root.add_child(at); at.set_time("day")
+	ok(at.env.ambient_light_sky_contribution < 1.0 and at.env.ambient_light_color.r > at.env.ambient_light_color.b, "day fill light: sky + warm ground bounce")
+	at.set_time("night")
+	ok(at.env.ambient_light_source == Environment.AMBIENT_SOURCE_COLOR, "night fill light unchanged")
+	at.queue_free()
 	w.free()
 	G.SET.map = map0

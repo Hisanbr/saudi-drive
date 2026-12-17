@@ -75,6 +75,10 @@ Coordinates are x = east and y = north, in metres. Heading 0 = north, turning cl
   signs, speed cameras, traffic exits, mission 13 rewritten. Test `h1`. See `docs/HANDOVER.md` top box (also the airport
   plan). Next: M9 on the owner's go (then M10, M11 = v1.0; scope frozen).
 
+- **17 Dec 2026: g27-a "Graphics" (chat #16, content patch over base 11)** — ground faces were Godot back faces (no sun,
+  no shadows on roads / sand): fixed in MB / PB builders; re-tuned asphalt, sand, lawn, kerbs, warm fill light; building
+  parapets + weathering; roundabout centre pieces (dallah / lantern / palms); "Expressway (practice)". Test `g27`.
+
 - **14 Dec 2026: M9 (g17-a, content patch over base 11)** — theory test (`js/theory.js`), Act IV (missions 15–16),
   independent practice, licence application + the owner's review on the admin page (Firestore rules changed: the owner
   pastes them). Test `m9`. See `docs/HANDOVER.md` top box. Next: M10 (graduation fund) on the owner's go, then M11 = v1.0.

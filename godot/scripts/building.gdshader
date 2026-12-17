@@ -8,6 +8,8 @@ varying vec3 wp;
 varying vec3 wn;
 // v0.90: hash without sin() (cheaper and steady on phone GPUs)
 float hash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+float vnoise(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y); }
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
@@ -64,6 +66,14 @@ void fragment() {
 		}
 		// a thin cornice line at each floor + darker band at the top
 		if (!shop && fv < 0.05) { ALBEDO = base * 0.86; }
+		// g27 weathering: soft plaster mottling, a dark streak running down from each sill (fades towards the floor line)
+		if (!win) {
+			ALBEDO *= mix(0.92, 1.04, vnoise(vec2(u * 0.45, wp.y * 0.3)));
+			if (!shop && !frame && fv < v0 - 0.06 && fu > w0 && fu < 1.0 - w0) {
+				float t = clamp((v0 - 0.06 - fv) / (v0 - 0.06), 0.0, 1.0);
+				ALBEDO *= 1.0 - (1.0 - t) * 0.16 * hash(cell + 6.6) * (0.6 + 0.4 * vnoise(vec2(u * 6.0, fv * 2.0)));
+			}
+		}
 		// soft darkening where the wall meets the ground
 		ALBEDO *= mix(0.7, 1.0, smoothstep(0.0, 1.5, wp.y));
 	}

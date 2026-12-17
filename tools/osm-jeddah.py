@@ -859,7 +859,7 @@ def write(graph, D, png=None):
 # the map (the road to Makkah itself comes later). Heights: road "zp" [[metres from its `from` node, height], ...].
 XWAY = {"gantries": [], "cameras": []}
 def xway(N, roads, by, P_of, HX, Y):
-    XW, XA = "Jeddah–Makkah Expressway", "طريق جدة مكة السريع"
+    XW, XA = "Expressway (practice)", "الطريق السريع (تدريب)"   # g27: a practice road, not the real one (real road -> Minhajur Rihlah)
     C = 11.5          # carriageway centre line, metres from the axis (3 m median between the two barriers)
     H = 8.0           # bridge deck height
     HE = HX + 12000
@@ -1246,7 +1246,7 @@ def extras(nodes, roads, D):
     out.append({"id": "makkah", "kind": "road", "name": "Makkah Road (east)", "ar": "طريق مكة", "road": mk, "at": 600, "dir": 1})
     # H1: the expressway and the two exit streets
     xs = next(ri2 for ri2, r2_ in enumerate(roads) if r2_ is XWAY["start"])
-    out.append({"id": "xway", "kind": "road", "name": "Jeddah–Makkah Expressway", "ar": "طريق جدة مكة السريع", "road": xs, "at": 1500, "dir": 1})
+    out.append({"id": "xway", "kind": "road", "name": "Expressway (practice)", "ar": "الطريق السريع (تدريب)", "road": xs, "at": 1500, "dir": 1})
     for rr, k, name, ar in XWAY.get("streets", []):
         ri3 = next(ri2 for ri2, r2_ in enumerate(roads) if r2_ is rr)
         out.append({"id": "exit%d" % k, "kind": "road", "name": "Exit %d · %s" % (k, name), "ar": "مخرج %d · %s" % (k, ar), "road": ri3, "at": 300, "dir": 1})

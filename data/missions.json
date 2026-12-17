@@ -784,7 +784,7 @@
    ],
    "traffic": true,
    "skill": "Exits and ramps, turning round under the bridge, overtaking on the left",
-   "brief": "Out on the Jeddah–Makkah Expressway, built like the real one: two separate carriageways, exits on the right, bridges.\n\n1. Drive to EXIT 3. The green signs over the road count it down: 1 km, 500 m. Move to the RIGHT lane early, signal right, and take the ramp slowly (60).\n2. The ramp runs down to a roundabout UNDER the bridge. Go round it and take the ramp up on the other side: you are back on the expressway, now heading for Jeddah. That is how you turn round on an expressway.\n3. Take EXIT 2 to the Camel market road.\n\nThen drive home. KEEP RIGHT unless you are overtaking. Overtake on the LEFT only, then come back to the right lane.\n\nTo pass: no fine, no cut-ins, back to the right lane after every overtake.",
+   "brief": "Out on the practice expressway, built like a real Saudi expressway: two separate carriageways, exits on the right, bridges.\n\n1. Drive to EXIT 3. The green signs over the road count it down: 1 km, 500 m. Move to the RIGHT lane early, signal right, and take the ramp slowly (60).\n2. The ramp runs down to a roundabout UNDER the bridge. Go round it and take the ramp up on the other side: you are back on the expressway, now heading for Jeddah. That is how you turn round on an expressway.\n3. Take EXIT 2 to the Camel market road.\n\nThen drive home. KEEP RIGHT unless you are overtaking. Overtake on the LEFT only, then come back to the right lane.\n\nTo pass: no fine, no cut-ins, back to the right lane after every overtake.",
    "legs": [
     {
      "to": "road",

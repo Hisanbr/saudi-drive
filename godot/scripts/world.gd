@@ -98,6 +98,19 @@ class MB:
 		for i in 4:
 			m[0].append(P[i]); m[1].append(Vector2(P[i].x + P[i].z, P[i].y)); m[2].append(col); m[3].append(n)
 		_q(m, 0, 1, 2, 0, 2, 3)
+	## g27: any 3D quad with its own corner normals (monuments: lathe + tube shapes). Wound so the outside (the side the
+	## normals point to) is counter-clockwise like every face above (build() turns them into front faces).
+	func quad3(P: Array, N: Array, col := Color.WHITE) -> void:
+		if off: return
+		var m := _cell(P[0].x, -P[0].z)
+		var nn: Vector3 = N[0] + N[1] + N[2] + N[3]
+		var flip: bool = ((P[2] - P[0]) as Vector3).cross(P[3] - P[1]).dot(nn) < 0.0   # diagonals: fine when 2 corners meet (cone tips)
+		for i in 4:
+			m[0].append(P[i]); m[1].append(Vector2(P[i].x + P[i].z, P[i].y)); m[2].append(col); m[3].append(N[i])
+		if flip:
+			_q(m, 0, 3, 2, 0, 2, 1)
+		else:
+			_q(m, 0, 1, 2, 0, 2, 3)
 	func tri(a: Vector2, b: Vector2, c: Vector2, h: float, col := Color.WHITE) -> void:
 		if off: return
 		var m := _cell(a.x, a.y)
@@ -106,6 +119,15 @@ class MB:
 		for q in Q:
 			m[0].append(Vector3(q.x, h, -q.y)); m[1].append(Vector2(q.x, -q.y)); m[2].append(col); m[3].append(Vector3.UP)
 		m[4].append(n0); m[4].append(n0 + 1); m[4].append(n0 + 2)
+	## g27 (the "cheap Vice City" look): every face above is wound counter-clockwise seen from its normal, but Godot's
+	## front faces are CLOCKWISE. With cull_disabled the back face was drawn with its normal turned round, so per-pixel
+	## lighting saw the ground facing DOWN: no sun on roads / pavement / sand at all (only the sky's ambient) and no
+	## shadows on them. Turning each triangle round here makes the faces front faces (normals unchanged).
+	static func front_faces(ix: PackedInt32Array) -> PackedInt32Array:
+		var o := ix.duplicate()
+		for t in range(0, o.size() - 2, 3):
+			var b := o[t + 1]; o[t + 1] = o[t + 2]; o[t + 2] = b
+		return o
 	func build(parent: Node3D, mat: Material, vis_end: float, stats: Dictionary) -> void:
 		for k in cells:
 			var m: Array = cells[k]
@@ -113,7 +135,7 @@ class MB:
 				continue
 			var arr := []
 			arr.resize(Mesh.ARRAY_MAX)
-			arr[Mesh.ARRAY_VERTEX] = m[0]; arr[Mesh.ARRAY_TEX_UV] = m[1]; arr[Mesh.ARRAY_NORMAL] = m[3]; arr[Mesh.ARRAY_INDEX] = m[4]
+			arr[Mesh.ARRAY_VERTEX] = m[0]; arr[Mesh.ARRAY_TEX_UV] = m[1]; arr[Mesh.ARRAY_NORMAL] = m[3]; arr[Mesh.ARRAY_INDEX] = front_faces(m[4])
 			if colored:
 				arr[Mesh.ARRAY_COLOR] = m[2]
 			var am := ArrayMesh.new()
@@ -184,6 +206,10 @@ func _make_mats() -> void:
 	veg.vertex_color_use_as_albedo = true; veg.roughness = 0.85; veg.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mats.veg = veg
 	G.lite_mat(veg)
+	var brass := StandardMaterial3D.new()   # g27: roundabout sculptures
+	brass.vertex_color_use_as_albedo = true; brass.metallic = 0.55; brass.roughness = 0.32; brass.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mats.brass = brass
+	G.lite_mat(brass)
 	var lamp := StandardMaterial3D.new()
 	lamp.albedo_color = Color8(110, 112, 116); lamp.metallic = 0.4; lamp.roughness = 0.5
 	mats.lamp = lamp
@@ -326,7 +352,7 @@ func kerb(mb: MB, p0: Vector2, p1: Vector2, a: float, l: float, r: float, h: flo
 # ---------------------------------------------------------------- v0.90 city cache
 ## The meshes of roads, signs, buildings, palms and lamps are saved once (user://cache) and loaded the next time:
 ## the road logic (corners, kerbs, signs list, lights) is still worked out every start, only the drawing is skipped.
-const CACHE_V := 4   # g25: near / far palms + lamps; g26: junction results saved with the city, indexed meshes
+const CACHE_V := 5   # g25: near / far palms + lamps; g26: junction results saved with the city, indexed meshes
 var _restore: Node = null     # the cached city meshes (set by cache_try before stage 0)
 var _static_from := 0
 var cache_path := ""
@@ -1599,7 +1625,10 @@ func _scenery() -> void:
 	var placed: Array = []
 	var palms: Array = []
 	var lamps: Array = []
-	var pal := [Color8(206, 190, 162), Color8(214, 202, 180), Color8(190, 170, 140), Color8(218, 212, 200), Color8(184, 162, 132), Color8(200, 180, 150), Color8(170, 160, 150)]
+	# g27: Jeddah blocks are mostly white, cream and pale sand, a few grey or pale terracotta ones (the sun now reaches the
+	# walls properly, so the old darker sand tones looked muddy)
+	var pal := [Color8(226, 214, 192), Color8(236, 230, 216), Color8(214, 196, 166), Color8(232, 226, 214), Color8(204, 184, 154),
+		Color8(222, 204, 178), Color8(196, 190, 182), Color8(214, 178, 150), Color8(240, 236, 228), Color8(208, 200, 186)]
 	for e in net.edges:
 		if not Net.urban(e.type) or e.get("private", false) or e.get("bare", false):
 			continue
@@ -1632,11 +1661,14 @@ func _scenery() -> void:
 					var col: Color = pal[rng.randi() % pal.size()]
 					col.a = [0.0, 0.5, 1.0][rng.randi() % 3]   # facade style for the shader: 0 standard, 0.5 wide windows, 1 tall + screens
 					var hgt := floors * 3.3 + 0.6
-					if turned:
-						var roof := col.darkened(0.15); roof.a = col.a
-						_obox(bmb, Array(poly), 0.0, hgt, col, roof)
-					else:
-						_box(bmb, rect, hgt, col)
+					# g27: light roof slab + a parapet in a trim colour (r == b: the shader draws no windows on it)
+					var tv := rng.randf_range(0.86, 0.94)
+					var trim := Color(tv, tv * 0.985, tv, 0.0) if rng.randf() < 0.7 else Color(col.r * 0.86, col.g * 0.86, col.r * 0.86, 0.0)
+					var roof := Color(0.7, 0.69, 0.7, 0.0)
+					var foot: Array = Array(poly) if turned else [rect.position, Vector2(rect.end.x, rect.position.y), rect.end, Vector2(rect.position.x, rect.end.y)]
+					_obox(bmb, foot, 0.0, hgt, col, roof)
+					for k in 4:
+						bmb.vquad(foot[k], foot[(k + 1) % 4], hgt, hgt + 1.0, trim)
 					# roof: water tanks and AC boxes (Jeddah roofs)
 					for k in rng.randi_range(1, 3):
 						var sz := Vector2(rng.randf_range(1.2, 2.2), rng.randf_range(1.2, 2.2))
@@ -1671,9 +1703,103 @@ func _scenery() -> void:
 	bmb.build(bnode, mats.bld, 650.0, stats)
 	for mi in bnode.get_children():
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	_ring_features(palms)
 	_multi("Palms", _palm_mesh(), palms.map(func(p): return {"p": p, "a": rng.randf() * TAU, "s": rng.randf_range(0.85, 1.15)}), 380.0, true, false, _palm_far_mesh(), PALM_NEAR)
 	_multi("Lamps", _lamp_mesh(), lamps, 320.0, false, false, _lamp_far_mesh(), LAMP_NEAR)
 	_multi("LampPools", _pool_mesh(), lamps, 260.0, false, true)
+
+# ---------------------------------------------------------------- g27: roundabout centre pieces
+## owner: "roundabouts still badly finished / ugly". Every Jeddah roundabout has a centre piece. Each island gets a stone
+## plinth with a flower bed and one of three pieces (picked from its position, so it never changes): a giant brass
+## dallah (Arabic coffee pot), a white lantern tower with a gold cap, or a palm grove. Palms join the shared palm cells;
+## stone + brass go in two merged meshes per 250 m cell (a few draws for the whole city).
+var ring_features := 0
+func _ring_features(palms: Array) -> void:
+	var stone := MB.new(); stone.colored = true
+	var brass := MB.new(); brass.colored = true
+	for nd in net.nodes:
+		if nd.kind != "ring":
+			continue
+		var C := Vector2(nd.x, nd.y)
+		var h := absi(int(roundf(nd.x * 7.0 + nd.y * 13.0))) % 3
+		var R0 := Net.RING.Ri - APRON - 0.35   # grass edge
+		# flower bed: a low ring wall filled with bougainvillea
+		_lathe(stone, C, 0.0, [Vector2(R0 - 0.9, 0.2), Vector2(R0 - 0.9, 0.5), Vector2(R0 - 1.4, 0.5), Vector2(R0 - 1.4, 0.2)], 32, Color(0.62, 0.6, 0.56))
+		_lathe(stone, C, 0.0, [Vector2(R0 - 1.4, 0.46), Vector2(R0 - 2.4, 0.56)], 32, Color(0.2, 0.34, 0.12))   # clipped hedge
+		if h == 2:
+			for k in 5:
+				var a := TAU * k / 5.0 + 0.3
+				palms.append(C + Vector2(cos(a), sin(a)) * 2.4)
+			palms.append(C)
+		else:
+			# plinth: two octagonal steps of light stone with a dark granite band
+			_lathe(stone, C, 0.2, [Vector2(2.7, 0.0), Vector2(2.7, 0.45), Vector2(2.2, 0.45), Vector2(2.2, 0.9), Vector2(1.75, 0.9), Vector2(1.75, 1.0)], 8, Color(0.88, 0.85, 0.78), true)
+			_lathe(stone, C, 0.2, [Vector2(2.21, 0.6), Vector2(2.21, 0.78)], 8, Color(0.2, 0.2, 0.22), true)
+			if h == 0:
+				_dallah(brass, C, 1.2)
+			else:
+				_lathe(stone, C, 1.2, [Vector2(1.0, 0.0), Vector2(0.75, 0.5), Vector2(0.62, 7.0), Vector2(0.9, 7.3), Vector2(0.9, 7.6)], 4, Color(0.95, 0.94, 0.9), true)
+				_lathe(brass, C, 8.8, [Vector2(0.95, 0.0), Vector2(0.95, 0.25), Vector2(0.5, 0.9), Vector2(0.12, 1.8), Vector2(0.0, 2.1)], 8, Color(0.86, 0.66, 0.26))
+			for k in 3:   # behind the piece seen from the arms is impossible on a ring: keep them out at the hedge, off the spout axis
+				var a := TAU * k / 3.0 + PI / 2.0
+				palms.append(C + Vector2(cos(a), sin(a)) * 5.3)
+		ring_features += 1
+	var node := Node3D.new(); node.name = "RingFeatures"; add_child(node)
+	stone.build(node, mats.veg, 420.0, stats)
+	brass.build(node, mats.brass, 420.0, stats)
+	for mi in node.get_children():
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+
+## a shape turned round a vertical axis at map point C from height h0: profile = (radius, height) points bottom to top.
+## seg 4 / 8 + flat = a square / octagonal block with sharp faces (turned 45 / 22.5 degrees: faces square to the map)
+func _lathe(mb: MB, C: Vector2, h0: float, prof: Array, seg: int, col: Color, flat := false) -> void:
+	var a0 := (PI / seg) if flat else 0.0
+	for j in prof.size() - 1:
+		var p0: Vector2 = prof[j]; var p1: Vector2 = prof[j + 1]
+		var d := p1 - p0
+		var nr := Vector2(d.y, -d.x).normalized()   # outward (radius, up) normal of this band
+		for i in seg:
+			var t0 := a0 + TAU * i / seg; var t1 := a0 + TAU * (i + 1) / seg
+			var P := []; var N := []
+			for q in [[t0, p0], [t1, p0], [t1, p1], [t0, p1]]:
+				var t: float = q[0] if not flat else (t0 + t1) / 2.0
+				var pp: Vector2 = q[1]
+				P.append(Vector3(C.x + cos(q[0]) * pp.x, h0 + pp.y, -(C.y + sin(q[0]) * pp.x)))
+				N.append(Vector3(cos(t) * nr.x, nr.y, -sin(t) * nr.x).normalized())
+			mb.quad3(P, N, col)
+
+## a round tube along points (3D), radius per point (spout / handle of the dallah)
+func _tube(mb: MB, pts: Array, rad: Array, col: Color, seg := 8) -> void:
+	# rings along the path with a frame carried from ring to ring (no twist where the path turns upright)
+	var rings := []
+	var side := Vector3.ZERO
+	for k in pts.size():
+		var t: Vector3 = (pts[mini(k + 1, pts.size() - 1)] - pts[maxi(k - 1, 0)]).normalized()
+		if k == 0:
+			side = t.cross(Vector3.UP if absf(t.y) < 0.95 else Vector3.RIGHT).normalized()
+		else:
+			side = (side - t * side.dot(t)).normalized()
+		var up := side.cross(t).normalized()
+		var ring := []
+		for i in seg + 1:
+			var a := TAU * i / seg
+			var n := side * cos(a) + up * sin(a)
+			ring.append([pts[k] + n * float(rad[k]), n])
+		rings.append(ring)
+	for k in pts.size() - 1:
+		for i in seg:
+			mb.quad3([rings[k][i][0], rings[k][i + 1][0], rings[k + 1][i + 1][0], rings[k + 1][i][0]], [rings[k][i][1], rings[k][i + 1][1], rings[k + 1][i + 1][1], rings[k + 1][i][1]], col)
+
+## the giant brass dallah (Jeddah's coffee-pot roundabout): body, waist, collar, domed lid with a finial, beak spout, handle
+func _dallah(mb: MB, C: Vector2, h0: float) -> void:
+	var gold := Color(0.84, 0.64, 0.25)
+	_lathe(mb, C, h0, [Vector2(0.0, 0.0), Vector2(1.0, 0.0), Vector2(1.25, 0.3), Vector2(1.32, 0.9), Vector2(1.12, 1.6), Vector2(0.58, 2.2),
+		Vector2(0.46, 2.55), Vector2(0.82, 2.95), Vector2(0.92, 3.12), Vector2(0.62, 3.3), Vector2(0.68, 3.75), Vector2(0.34, 4.35),
+		Vector2(0.13, 4.75), Vector2(0.24, 4.95), Vector2(0.0, 5.2)], 16, gold)
+	var B := func(r: float, h: float) -> Vector3: return Vector3(C.x + r, h0 + h, -C.y)   # spout on the east side
+	_tube(mb, [B.call(1.05, 1.15), B.call(1.55, 1.55), B.call(1.95, 2.25), B.call(2.25, 2.95), B.call(2.7, 3.35)], [0.34, 0.27, 0.2, 0.15, 0.12], gold)
+	var H := func(r: float, h: float) -> Vector3: return Vector3(C.x - r, h0 + h, -C.y)   # handle on the west side
+	_tube(mb, [H.call(0.95, 3.0), H.call(1.55, 2.95), H.call(1.9, 2.4), H.call(1.85, 1.6), H.call(1.4, 1.05), H.call(1.15, 0.9)], [0.11, 0.11, 0.11, 0.11, 0.11, 0.11], gold, 6)
 
 func _box_at(mb: MB, rect: Rect2, h0: float, h1: float, col: Color) -> void:
 	var a := rect.position; var b := Vector2(rect.end.x, rect.position.y); var c := rect.end; var d := Vector2(rect.position.x, rect.end.y)

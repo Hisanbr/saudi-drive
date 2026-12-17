@@ -30,5 +30,18 @@ void fragment() {
 		float far = smoothstep(0.02, 0.06, length(fwidth(wp)));
 		c = mix(brick, vec3(0.6, 0.5, 0.45), far);
 	}
+	if (abs(c.r - 0.33) < 0.015 && abs(c.g - 0.5) < 0.015 && abs(c.b - 0.22) < 0.015) {
+		// g27: median / roundabout grass (World.GREEN): watered lawn — deep green, lighter and drier patches, blades close by
+		float g1 = texture(noise, wp / 9.0).r;
+		float g2 = texture(noise, wp / 1.7 + vec2(0.21, 0.63)).r;
+		c = mix(vec3(0.17, 0.33, 0.1), vec3(0.3, 0.42, 0.14), g1);
+		c = mix(c, vec3(0.46, 0.45, 0.24), smoothstep(0.66, 0.85, g2) * 0.55);   // dry spots
+		float blade = hash(floor(wp * vec2(26.0, 9.0) + vec2(0.0, floor(wp.x * 26.0) * 0.37)));
+		c *= 0.86 + 0.28 * blade * (1.0 - smoothstep(0.02, 0.09, length(fwidth(wp))));
+		ROUGHNESS = 0.92;
+	}
+	if (abs(c.r - 0.72) < 0.015 && abs(c.g - 0.16) < 0.015 && abs(c.b - 0.14) < 0.015) {
+		c = vec3(0.6, 0.15, 0.13) * mix(0.82, 1.0, texture(noise, wp / 3.0).r);   // g27: kerb red, sun-faded + dusty
+	}
 	ALBEDO = c;
 }

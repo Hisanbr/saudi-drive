@@ -13,7 +13,32 @@
 > only on the owner's word) — no date set.**
 > **OWNER (#15): the BROWSER GAME is updated ONLY when he says so. CI exports it only if the commit message has `[web]`;
 > otherwise the releases site keeps its current play/ folder. Phone patch + Windows zip still go out on every push.**
-> **CHAT SERIAL: last used #15. The next chat is #16 — put "Rukhsah #16" at the top of its first reply.**
+> **CHAT SERIAL: last used #16. The next chat is #17 — put "Rukhsah #17" at the top of its first reply.**
+> **(chat #16) g27-a "Graphics" DONE (owner: "Continue Rukhsah — go graphics"; content patch over base 11; new Windows zip;
+> browser game NOT updated — no [web], owner rule #15).**
+> 1. ROOT CAUSE of the "cheap Vice City" look: every face built by `World.MB` and `Palace.PB` was wound counter-clockwise
+>    seen from its normal = a Godot BACK face. With cull_disabled the back face is drawn with its normal turned round, so
+>    per-pixel light saw roads / pavement / sand / medians facing DOWN: NO sun on the ground at all (only sky light) and
+>    no shadows on it (palms, buildings, cars cast nothing visible). Vertex-lit materials (buildings, palace, phones)
+>    hid it partly. FIX: `MB.front_faces()` turns every triangle round in `MB.build`; `PB.tri3` writes a, d, b.
+>    Probe `tests/shtest.tscn` (box over PlaneMesh / MB quad / MB walls). Test t_g27: 100k city faces, 0 wrong.
+>    Press + garage key board + palace gate lamps (cull_back materials) now show their outside faces (was the inside).
+> 2. RE-TUNE for real sun: asphalt lift ×2.6 -> ×1.65 warm (+ softer, fewer repair patches, fine grain close by);
+>    sand less grey + warmer + darker (ripples / grit only near); medians + islands = lawn shader in paint.gdshader
+>    (World.GREEN detected: deep green, dry spots, blades near); kerb red sun-faded (KERB_R detected); day ambient 0.56
+>    with 30 % warm ground bounce (`ambient_light_sky_contribution` 0.7, sunset warm too, night unchanged).
+> 3. BUILDINGS: paler Jeddah palette (10 tones), light grey roof slab, 1 m PARAPET in a trim colour (r == b -> the shader
+>    draws no windows on it), shader weathering (plaster mottling, dark streak below each sill).
+> 4. ROUNDABOUTS (`World._ring_features`, node "RingFeatures", 2 merged meshes per 250 m cell, cast shadows): every ring
+>    gets a hedge ring + 1 of 3 pieces picked from its position: brass DALLAH (coffee pot: lathe + spout / handle tubes,
+>    `mats.brass`), white LANTERN tower with a gold cap, or a palm grove; monuments get 3 palms at 5.3 m. Helpers
+>    `MB.quad3` (any 3D quad, orients itself by its normals), `_lathe`, `_tube` (frame carried along: no twist).
+> 5. Road renamed "Expressway (practice)" / "الطريق السريع (تدريب)" (map-real.js + osm-jeddah.py + 2 mission texts).
+> 6. CACHE_V 5 (every saved city rebuilds once). Screens: `godot-play.sh day x 1280x720 gfx` (+ `touch 844x390 gfx phone`,
+>    `sunset`, `night`; `shprobe` = test box in the city): views ring-low/high/dallah, street, buildings, shadow-top,
+>    city-air, sand, sand-side, chase.
+> NOT done (ideas for a later look step): 4-split shadows on PC High, balconies / building variety in shape, sand blown
+> onto road edges, hero car draw merge (43 draws).
 > **(chat #15) g26-a "Speed 2" DONE (owner's GO from 17 Dec; content patch over base 11; new Windows zip + browser game).
 > Pure speed: no change to look, feel or rules (one hidden bug fixed, see 4). Measured here (xvfb/llvmpipe, laptop
 > settings, shipped city; probe `tests/loadt.tscn`): LOAD 6.0–7.0 s -> 3.6–4.0 s (w0 1.9 s -> 0.4 s, w3 1.5 s -> 0.5 s).

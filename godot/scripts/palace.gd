@@ -228,7 +228,7 @@ class PB:
 	var uv := PackedVector2Array()
 	var tris := 0
 	func tri3(a: Vector3, b: Vector3, d: Vector3, nn: Vector3, col: Color) -> void:
-		for p in [a, b, d]:
+		for p in [a, d, b]:   # g27: clockwise seen from the normal = Godot's front face (was a back face: no sun per pixel)
 			v.append(p); n.append(nn); c.append(col); uv.append(Vector2(p.x, p.z))
 		tris += 1
 	func quad3(a: Vector3, b: Vector3, d: Vector3, e: Vector3, nn: Vector3, col: Color) -> void:

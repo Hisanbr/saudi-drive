@@ -238,6 +238,66 @@ func _ready() -> void:
 	main._start()
 	print("map ", G.SET.map, " roads ", main.net.edges.size(), " city build ms ", main.city_ms, " parts ", main.load_parts)
 	var d: Drive = main.drive
+	if args.has("gfx"):   # g27 graphics: fixed views without HUD (roundabout low + high, street, buildings, sand, palace)
+		main.ui.hud.visible = false; main.ctl.visible = false
+		print("sun shadow ", main.atmos.sun.shadow_enabled, " dist ", main.atmos.sun.directional_shadow_max_distance, " mode ", main.atmos.sun.directional_shadow_mode, " energy ", main.atmos.sun.light_energy, " phone ", G.is_phone(), " lite ", G.lite(), " q ", main.q_level)
+		var camg := Camera3D.new(); camg.fov = 62.0; camg.far = 1500.0
+		main.add_child(camg)
+		var rings: Array = main.net.nodes.filter(func(n): return n.kind == "ring")
+		var views := []
+		if not rings.is_empty():
+			var r0: Dictionary = rings[0]
+			for rr in rings:   # a city roundabout with 4 arms (not a dead-end ring in the sand)
+				if rr.edges.size() >= 4 and rr.edges.all(func(e): return Net.urban(e.type)):
+					r0 = rr; break
+			views.append(["ring-low", Vector3(r0.x + 34.0, 7.0, -r0.y - 30.0), Vector3(r0.x, 0.0, -r0.y)])
+			views.append(["ring-high", Vector3(r0.x + 10.0, 48.0, -r0.y - 40.0), Vector3(r0.x, 0.0, -r0.y)])
+			for rr in rings:   # g27: the brass dallah centre piece (same pick as World._ring_features)
+				if absi(int(roundf(rr.x * 7.0 + rr.y * 13.0))) % 3 == 0:
+					views.append(["ring-dallah", Vector3(rr.x + 16.0, 4.0, -rr.y - 12.0), Vector3(rr.x, 3.5, -rr.y)])
+					break
+		var av: Array = main.net.edges.filter(func(e): return e.type == "avenue" and e.len > 200)
+		if not av.is_empty():
+			var e0: Dictionary = av[0]
+			var p0: Vector2 = main.net.at(e0, 30.0); var p1: Vector2 = main.net.at(e0, 160.0)
+			views.append(["street", Vector3(p0.x, 2.2, -p0.y), Vector3(p1.x, 1.2, -p1.y)])
+			var sd := (p1 - p0).normalized(); var nrm := Vector2(sd.y, -sd.x)
+			var pb := p0.lerp(p1, 0.5)
+			views.append(["buildings", Vector3(pb.x + nrm.x * 4.0, 3.0, -(pb.y + nrm.y * 4.0)), Vector3(pb.x + nrm.x * 40.0 + sd.x * 30.0, 8.0, -(pb.y + nrm.y * 40.0 + sd.y * 30.0))])
+			views.append(["shadow-top", Vector3(pb.x, 30.0, -pb.y + 0.01), Vector3(pb.x, 0.0, -pb.y)])
+			views.append(["city-air", Vector3(pb.x - sd.x * 120.0, 70.0, -(pb.y - sd.y * 120.0)), Vector3(pb.x + sd.x * 60.0, 0.0, -(pb.y + sd.y * 60.0))])
+		var dz: Array = main.net.edges.filter(func(e): return e.type == "highway" or e.type == "rural")
+		if not dz.is_empty():
+			var e1: Dictionary = dz[dz.size() / 2]
+			var q0: Vector2 = main.net.at(e1, minf(60.0, e1.len * 0.3)); var q1: Vector2 = main.net.at(e1, minf(260.0, e1.len * 0.9))
+			views.append(["sand", Vector3(q0.x, 2.4, -q0.y), Vector3(q1.x, 1.0, -q1.y)])
+			var qn := (q1 - q0).normalized()
+			views.append(["sand-side", Vector3(q0.x, 3.0, -q0.y), Vector3(q0.x + qn.y * 80.0 + qn.x * 40.0, 0.0, -(q0.y - qn.x * 80.0 + qn.y * 40.0))])
+		if args.has("shprobe") and views.size() > 4:
+			var pc: Vector3 = views[4][2]
+			var pl := MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2(8, 8); pl.mesh = pm
+			pl.position = pc + Vector3(6, 0.4, 0); main.add_child(pl)
+			var bx := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3(1.5, 6, 1.5); bx.mesh = bm
+			bx.position = pc + Vector3(6, 3.4, 0); main.add_child(bx)
+			views = [views[4]]
+		for v in views:
+			var ne3: Dictionary = main.net.nearest_edge(v[1].x, -v[1].z, 300.0)
+			if not ne3.is_empty():
+				d.place(ne3.e, ne3.s, float(ne3.e.off), 1, 0.0)
+			for k in 20:
+				camg.make_current()
+				camg.position = v[1]; camg.look_at(v[2], Vector3.UP)
+				await get_tree().process_frame
+			await _shot("gfx-" + v[0])
+		G.SET.cam = "chase"
+		main.get_viewport().get_camera_3d().current = false
+		camg.queue_free()
+		var pk2: Dictionary = av[0] if not av.is_empty() else main.net.edges[0]
+		d.place(pk2, 40.0, float(pk2.off), 1, 0.0)
+		for i in 40:
+			await get_tree().process_frame
+		await _shot("gfx-chase")
+		get_tree().quit(); return
 	if args.has("g5b"):
 		# g5-b: start view (facing the city), reverse camera (chase + cockpit), compass instead of the mini-map
 		G.SET.cam = "chase"

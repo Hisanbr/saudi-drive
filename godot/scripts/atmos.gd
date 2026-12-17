@@ -23,7 +23,7 @@ var fx := false                        # PC High extras (glow, finer + softer sh
 const LOOK := {
 	# chat #11: warm Jeddah light — a deeper sky overhead, a hazy warm horizon, a warm sun
 	"day": {"top": Color(0.24, 0.47, 0.84), "hor": Color(0.86, 0.87, 0.86), "gnd": Color(0.78, 0.7, 0.58), "sun": Color(1.0, 0.93, 0.8), "e": 1.18,
-		"elev": 52.0, "az": 145.0, "amb": 0.48, "fog": Color(0.86, 0.85, 0.82)},
+		"elev": 52.0, "az": 145.0, "amb": 0.56, "fog": Color(0.86, 0.85, 0.82)},
 	"sunset": {"top": Color(0.24, 0.32, 0.55), "hor": Color(0.98, 0.62, 0.36), "gnd": Color(0.55, 0.42, 0.34), "sun": Color(1.0, 0.66, 0.38), "e": 0.95,
 		"elev": 9.0, "az": 255.0, "amb": 0.55, "fog": Color(0.86, 0.62, 0.45)},
 	"night": {"top": Color(0.02, 0.03, 0.07), "hor": Color(0.07, 0.08, 0.13), "gnd": Color(0.03, 0.03, 0.04), "sun": Color(0.55, 0.62, 0.85), "e": 0.12,
@@ -96,6 +96,11 @@ func set_time(t: String) -> void:
 	# night: the black sky gives no fill light, so use a moonlit blue fill (the web's night look)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR if time == "night" else Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_color = Color(0.32, 0.36, 0.5)
+	if time != "night":
+		# g27: now that the ground really gets the sun, shadows showed the pure blue sky fill; real shade in Jeddah is
+		# also lit by the bright sand and walls around it: 30 % warm ground bounce in the fill light
+		env.ambient_light_color = Color(0.86, 0.76, 0.62) if time == "day" else Color(0.9, 0.62, 0.45)
+		env.ambient_light_sky_contribution = 0.7
 	if time == "night":
 		env.ambient_light_energy = 0.55
 	env.fog_light_color = L.fog
@@ -254,7 +259,7 @@ func set_fx(on: bool) -> void:
 	sun.shadow_blur = 1.5 if on else 1.2
 	RenderingServer.directional_shadow_atlas_set_size(4096 if on else 2048, true)
 	# warmer, stronger sky fill on PC: shaded sides of buildings read as lit by a blue sky, not flat grey
-	env.ambient_light_sky_contribution = 1.0
+	env.ambient_light_sky_contribution = 0.7 if time != "night" else 1.0
 	if time != "night":
 		env.ambient_light_energy = float(LOOK[time].amb) * (1.12 if on else 1.0)
 	pc_light.emit(on)
