@@ -68,8 +68,11 @@
 >    shadows 2 cascades + lower bias, sky fill ×1.12, buildings lit per pixel (`world.set_pc_light`). Compatibility
 >    renderer: no SSAO / contact shadows possible.
 > Tests: `t_g24` (physics + map), play `g24` (24 PASS laptop, phone reverse), pad play test updated (△ steps).
-> **NEXT = chat #15: owner's speed-test lines after g25-a (phone + laptop); then the graphics step (roundabouts, sand,
-> buildings) or more speed — wait for his GO.**
+> **NEXT = chat #15: g26 "Speed 2" — owner already said GO (17 Dec: "just do speed 2 if it does not harm anything").
+> Start at once, no plan-and-wait. Must not change look, feel or behaviour (pure optimization; all tests stay green).
+> Scope: far traffic updated less often + smoother traffic turns; merge buildings per area (fewer draws); faster
+> w0 junction/road logic (~2 s); indexed road meshes (halves the shipped city 18 MB); anything else the probe
+> (`tests/tris.tscn`, prof) shows. Measure before/after like g25. Graphics step comes after.**
 > **OWNER (#13, end): the REAL Jeddah–Makkah road (exits, ramps, elevated expressway, U-turn under the bridge, real
 > driver behaviour) goes to MINHAJUR RIHLAH (first intercity highway there), NOT Rukhsah.** In Rukhsah: next polish
 > round renames the in-game road to a generic "Expressway (practice)" so it no longer claims to be the real one.
