@@ -46,6 +46,7 @@ var gps_kind := ""
 var mini: Control
 var map_btn := Button.new()
 var mini_hide := Button.new()
+var modal_card := false   # #17: a centred story card is open (the mini-map "–" must not sit on top of it)
 const COMPASS := 58.0
 var pulse := Control.new()   # v0.90: three thin edge strips (the old full-screen layer cost ~4 ms a frame on the phone)
 var pulse_on := false
@@ -841,7 +842,7 @@ func layout_hud(col_x := -1.0, left_top := -1.0, gears := Rect2()) -> void:
 	pause_btn.position = Vector2(W - M - PAUSE_W, M)
 	map_btn.position = mini.position; map_btn.size = mini.size
 	map_btn.visible = hud.visible
-	mini_hide.visible = hud.visible and shown and mini.visible
+	mini_hide.visible = hud.visible and shown and mini.visible and not modal_card
 	mini_hide.position = mini.position + (Vector2(ms - 26, -4) if pc else Vector2(-6, -4))
 	var y := status.position.y + status.size.y + GAP
 	if gears.size.x > 0.0 and gears.position.x < W / 2 and gears.position.y < H * 0.4:

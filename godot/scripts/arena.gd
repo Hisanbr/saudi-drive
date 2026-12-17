@@ -158,9 +158,9 @@ func _props() -> void:
 		P().world.solids.erase(s)
 	props.clear()
 	var pp := par()
-	for c in [pp.front, pp.rear, pull.p]:
-		var w := P().L(c.x, c.y)
-		var s := {"x": w.x, "y": w.y, "a": 0.0, "w": 1.84, "d": 4.7, "pal": true, "draw": false, "what": "You touched a parked car", "arena": true}
+	for c in [[pp.front, PI], [pp.rear, PI], [pull.p, float(pull.a)]]:   # #17: turned like the drawn car (prop_poses)
+		var w := P().L(c[0].x, c[0].y)
+		var s := {"x": w.x, "y": w.y, "a": c[1], "w": 1.84, "d": 4.7, "pal": true, "draw": false, "what": "You touched a parked car", "arena": true, "h": 1.5}
 		P().world.solids.append(s)
 		props.append(s)
 

@@ -20,7 +20,8 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pad = WalkPad.new(); add_child(pad); pad.visible = false
-	obj = PanelContainer.new(); obj.add_theme_stylebox_override("panel", _box(CYAN)); obj.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	obj = PanelContainer.new(); obj.add_theme_stylebox_override("panel", _box(CYAN)); obj.mouse_filter = Control.MOUSE_FILTER_STOP
+	obj.gui_input.connect(_obj_tap)
 	obj_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	obj.add_child(obj_lbl); add_child(obj); obj.visible = false
 	fade.color = Color(0, 0, 0, 0); fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -37,8 +38,15 @@ func _relayout() -> void:
 		theme = Theme.new()
 	theme.set_constant("line_spacing", "Label", int(-3 * k))
 	theme.set_constant("line_spacing", "Button", int(-3 * k))
-	obj_lbl.add_theme_font_size_override("font_size", int(12.5 * k))
+	var folded := not _obj_open and not pad.visible
+	obj_lbl.add_theme_font_size_override("font_size", int((11.5 if folded else 12.5) * k))
 	var ow := minf(vw.x * (0.34 if pad.visible else 0.28), 330 * k)
+	if folded:   # one slim line, only as wide as it needs
+		var fnt := obj_lbl.get_theme_font("font")
+		var tw := fnt.get_string_size(obj_lbl.text, HORIZONTAL_ALIGNMENT_LEFT, -1, int(11.5 * k)).x + 30 * k
+		ow = clampf(tw, 120 * k, minf(vw.x * 0.42, 420 * k))
+	obj_lbl.autowrap_mode = TextServer.AUTOWRAP_OFF if folded else TextServer.AUTOWRAP_WORD_SMART
+	obj_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if folded else TextServer.OVERRUN_NO_TRIMMING
 	obj.custom_minimum_size = Vector2(ow, 0)
 	obj.size = Vector2(ow, 0)
 	# walking: top left; driving: top centre, between the status block and the GPS card (never over the road)
@@ -88,10 +96,50 @@ func set_quick(items: Array) -> void:
 			quick.position = under_objective(quick.size.x)
 		move_child(quick, get_child_count() - 2)
 
+## #17 (owner: "large instructions hang on my screen"): a new objective shows in full for a few seconds, then folds to
+## one short line (its first sentence, no brackets). Tap the line to read it all again.
+const OBJ_FULL_T := 7.0
+var _obj_full := ""
+var _obj_t := 0.0
+var _obj_open := true
 func set_objective(t: String) -> void:
-	obj.visible = t != "" and not (pad.visible and card_open())   # walking: an open card sits where the objective is
-	obj_lbl.text = "▸ " + t if t != "" else ""
+	# walking: an open card sits where the objective is; #17: a centred report / briefing card is never covered by it
+	obj.visible = t != "" and not (card_open() and (pad.visible or card.has_meta("center")))
+	if t != _obj_full:
+		_obj_full = t; _obj_t = OBJ_FULL_T; _obj_open = true
+	_obj_show()
+
+static func short_of(t: String) -> String:
+	var x := t
+	var p := x.find(" (")
+	if p > 0:
+		var q := x.find(")", p)
+		x = x.substr(0, p) + (x.substr(q + 1) if q > p else "")
+	for sep in [". ", " — ", ": "]:
+		var i := x.find(sep)
+		if i > 12:
+			x = x.substr(0, i)
+	return x.trim_suffix(".").strip_edges()
+
+func _obj_show() -> void:
+	var t := _obj_full
+	if t == "":
+		obj_lbl.text = ""
+	elif _obj_open or pad.visible:
+		obj_lbl.text = "▸ " + t
+	else:
+		obj_lbl.text = "▸ " + short_of(t) + ("  ⋯" if short_of(t) != t.trim_suffix(".") else "")
 	_relayout()
+
+func _obj_fold(dt: float) -> void:
+	if _obj_open and _obj_t > 0.0:
+		_obj_t -= dt
+		if _obj_t <= 0.0:
+			_obj_open = false; _obj_show()
+
+func _obj_tap(ev: InputEvent) -> void:
+	if (ev is InputEventMouseButton and ev.pressed) or (ev is InputEventScreenTouch and ev.pressed):
+		_obj_open = true; _obj_t = OBJ_FULL_T; _obj_show()
 
 func walking(on: bool) -> void:
 	pad.visible = on
@@ -185,6 +233,131 @@ func show_card(title: String, body: String, buttons: Array, accent := GOLD, extr
 		obj.visible = false   # walking: the card sits where the objective line is
 	card.modulate.a = 0.0
 	create_tween().tween_property(card, "modulate:a", 1.0, 0.18)
+
+## #17 (owner: "the mission brief and report card are stupid — one line at a time, how much scrolling? make it organised
+## and presentable"): a wide card that shows EVERYTHING at once, no scrolling. spec:
+##   eyebrow (small caps line), title, accent,
+##   text (the task, for a briefing)  and / or  rows [[icon, text, colour], …] (a result checklist),
+##   stats [[label, value, colour], …] (tiles on the right), quote (the mentor's line), buttons [[label, Callable], …]
+## The type shrinks until the card fits the screen. Shown in the middle: you are parked when it comes.
+func show_report(spec: Dictionary) -> void:
+	close_card()
+	book_pages = []
+	var accent: Color = spec.get("accent", GOLD)
+	var vw := size if size.x > 10 else Vector2(844, 390)
+	var cw := minf(vw.x * 0.7, 780 * k)
+	var maxh := vw.y - 20 * k
+	var fs := float(spec.get("_fs", 14.0))
+	var built := _report_body(spec, accent, cw, fs)
+	card = PanelContainer.new(); card.add_theme_stylebox_override("panel", _box(accent, 0.98))
+	card.mouse_filter = Control.MOUSE_FILTER_STOP
+	card.set_meta("center", true)
+	card.add_child(built)
+	add_child(card)
+	move_child(card, get_child_count() - 2)
+	card.custom_minimum_size = Vector2(cw, 0)
+	_place_card()
+	obj.visible = false
+	card.modulate.a = 0.0
+	# wrapped text only knows its height once laid out: measure a frame later and, if it is taller than the screen,
+	# build it again with smaller type (down to 10.5)
+	var c0 := card
+	get_tree().process_frame.connect(func():
+		await get_tree().process_frame
+		if not is_instance_valid(c0) or c0 != card:
+			return
+		var h := c0.get_combined_minimum_size().y
+		if h > maxh and fs > 10.6:
+			var sp2 := spec.duplicate(); sp2["_fs"] = maxf(10.5, fs * clampf(sqrt(maxh / h), 0.7, 0.95))
+			show_report(sp2)
+		else:
+			create_tween().tween_property(c0, "modulate:a", 1.0, 0.16), CONNECT_ONE_SHOT)
+
+func _report_body(spec: Dictionary, accent: Color, cw: float, fs: float) -> Control:
+	var inner := cw - 28 * k
+	var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", int(10 * k))
+	vb.custom_minimum_size.x = inner
+	# head: eyebrow + title + accent rule
+	var head := VBoxContainer.new(); head.add_theme_constant_override("separation", int(2 * k)); vb.add_child(head)
+	if str(spec.get("eyebrow", "")) != "":
+		var eb := Label.new(); eb.text = str(spec.eyebrow).to_upper()
+		eb.add_theme_font_size_override("font_size", int(10.5 * k)); eb.add_theme_color_override("font_color", accent)
+		eb.add_theme_font_override("font", UI.bold_font()); head.add_child(eb)
+	var tl := Label.new(); tl.text = str(spec.get("title", "")); tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tl.add_theme_font_size_override("font_size", int((fs + 4.5) * k)); tl.add_theme_color_override("font_color", UI.K_TEXT)
+	tl.add_theme_font_override("font", UI.bold_font()); tl.custom_minimum_size.x = inner; head.add_child(tl)
+	var rule := ColorRect.new(); rule.color = accent; rule.custom_minimum_size = Vector2(46 * k, 3 * k); head.add_child(rule)
+	# body: left = task / checklist, right = tiles + mentor
+	var stats: Array = spec.get("stats", [])
+	var quote := str(spec.get("quote", ""))
+	var side := not stats.is_empty() or quote != ""
+	var body := HBoxContainer.new(); body.add_theme_constant_override("separation", int(14 * k)); vb.add_child(body)
+	var lw := inner * (0.56 if side else 1.0)
+	var rw := inner - lw - 14 * k
+	var left := VBoxContainer.new(); left.add_theme_constant_override("separation", int(5 * k)); left.custom_minimum_size.x = lw
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL; body.add_child(left)
+	var txt := str(spec.get("text", ""))
+	if txt != "":
+		for para in txt.split("\n\n", false):
+			var l := Label.new(); l.text = para.strip_edges(); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			l.add_theme_font_size_override("font_size", int(fs * k)); l.add_theme_color_override("font_color", UI.K_TEXT)
+			l.add_theme_constant_override("line_spacing", int(-3 * k)); l.custom_minimum_size.x = lw
+			left.add_child(l)
+	for r in spec.get("rows", []):
+		var row := HBoxContainer.new(); row.add_theme_constant_override("separation", int(7 * k)); left.add_child(row)
+		var ic := Label.new(); ic.text = str(r[0]); ic.add_theme_font_size_override("font_size", int(fs * k))
+		ic.add_theme_color_override("font_color", r[2]); ic.add_theme_font_override("font", UI.bold_font())
+		ic.custom_minimum_size.x = 16 * k; ic.size_flags_vertical = Control.SIZE_SHRINK_BEGIN; row.add_child(ic)
+		var tx := Label.new(); tx.text = str(r[1]); tx.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		tx.add_theme_font_size_override("font_size", int(fs * k)); tx.add_theme_color_override("font_color", UI.K_TEXT)
+		tx.add_theme_constant_override("line_spacing", int(-3 * k))
+		tx.custom_minimum_size.x = lw - 23 * k; tx.size_flags_horizontal = Control.SIZE_EXPAND_FILL; row.add_child(tx)
+	if side:
+		var right := VBoxContainer.new(); right.add_theme_constant_override("separation", int(8 * k)); right.custom_minimum_size.x = rw
+		body.add_child(right)
+		if not stats.is_empty():
+			var gr := GridContainer.new(); gr.columns = 2
+			gr.add_theme_constant_override("h_separation", int(6 * k)); gr.add_theme_constant_override("v_separation", int(6 * k))
+			right.add_child(gr)
+			for st in stats:
+				var tile := PanelContainer.new()
+				tile.add_theme_stylebox_override("panel", UI.kbox(UI.K_SURF, UI.K_LINE, 8 * k, 1.0 * k, 7 * k))
+				tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				var tv := VBoxContainer.new(); tv.add_theme_constant_override("separation", 0); tile.add_child(tv)
+				var tlab := Label.new(); tlab.text = str(st[0]).to_upper(); tlab.add_theme_font_size_override("font_size", int(9.5 * k))
+				tlab.add_theme_color_override("font_color", UI.K_MUTED); tv.add_child(tlab)
+				var tval := Label.new(); tval.text = str(st[1]); tval.add_theme_font_size_override("font_size", int((fs + 2.0) * k))
+				tval.add_theme_color_override("font_color", st[2] if st.size() > 2 else UI.K_TEXT); tval.add_theme_font_override("font", UI.bold_font())
+				tv.add_child(tval)
+				gr.add_child(tile)
+		if quote != "":
+			var qp := PanelContainer.new()
+			var qs := UI.kbox(Color(0.05, 0.055, 0.05), Color(0, 0, 0, 0), 6 * k, 0.0, 9 * k)
+			qs.border_width_left = int(3 * k); qs.border_color = GOLD
+			qp.add_theme_stylebox_override("panel", qs); right.add_child(qp)
+			var ql := Label.new(); ql.text = quote; ql.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			ql.add_theme_font_size_override("font_size", int((fs - 1.0) * k)); ql.add_theme_color_override("font_color", Color(0.96, 0.9, 0.74))
+			ql.add_theme_constant_override("line_spacing", int(-3 * k)); ql.custom_minimum_size.x = rw - 24 * k
+			qp.add_child(ql)
+	# buttons: quiet left, actions right, the last action gold
+	var buttons: Array = spec.get("buttons", [])
+	var row2 := HBoxContainer.new(); row2.alignment = BoxContainer.ALIGNMENT_END; row2.add_theme_constant_override("separation", int(8 * k))
+	vb.add_child(row2)
+	var qi: Array = []; var ai: Array = []
+	for i in buttons.size():
+		(qi if UI.is_quiet(str(buttons[i][0])) else ai).append(i)
+	for i in qi + ai:
+		var bd: Array = buttons[i]
+		var bt := Button.new(); bt.text = str(bd[0])
+		var role := "primary" if (not ai.is_empty() and i == ai[-1]) else ("quiet" if UI.is_quiet(str(bd[0])) else "secondary")
+		UI.kit_btn(bt, role, k, 13.5)
+		bt.custom_minimum_size.x = maxf(bt.custom_minimum_size.x, (130.0 if role == "primary" else 90.0) * k)
+		var cb: Callable = bd[1]
+		bt.pressed.connect(func():
+			close_card()
+			if cb.is_valid(): cb.call())
+		row2.add_child(bt)
+	return vb
 
 ## chat #07: a practice answer — your answer (red edge) and the right one (green edge) as boxes, then why it is so
 func show_answer(ok: bool, yours: String, right: String, why: String, pic: Control, buttons: Array) -> void:
@@ -292,7 +465,8 @@ func _place_card() -> void:
 			tsc.custom_minimum_size.y = maxf(34 * k, tsc.custom_minimum_size.y - over)
 			card.reset_size()
 			h = card.get_combined_minimum_size().y
-	card.position = Vector2(12 * k, clampf((vw.y - h) * 0.5, 8 * k, maxf(8 * k, vw.y - h - 8 * k)) if h <= vw.y - 16 * k else vw.y - h - 8 * k)
+	var cx := (vw.x - card.size.x) * 0.5 if card.has_meta("center") else 12 * k
+	card.position = Vector2(cx, clampf((vw.y - h) * 0.5, 8 * k, maxf(8 * k, vw.y - h - 8 * k)) if h <= vw.y - 16 * k else vw.y - h - 8 * k)
 
 static func _first_scroll(n: Node) -> ScrollContainer:
 	for c in n.get_children():
@@ -627,9 +801,10 @@ func _tick_clock() -> void:
 		var sec := maxi(0, int((Time.get_ticks_msec() - _clock_from) / 1000))
 		_clock_lbl.text = "⏱ %d:%02d" % [sec / 60, sec % 60]
 
-func _process(_d: float) -> void:
+func _process(dt: float) -> void:
 	if _clock_lbl and is_instance_valid(_clock_lbl) and Engine.get_process_frames() % 15 == 0:
 		_tick_clock()
+	_obj_fold(dt)
 
 ## M9: the virtual licence card (jet black, gold edge) — for the graduation / licence cards
 func licence_view(name: String, no: String, issued: String, note: String) -> Control:

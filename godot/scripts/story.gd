@@ -44,6 +44,8 @@ var watch: MissionWatch       # M6: what a mission watches (gap, signals, the sl
 var _conn: Drive = null       # the car whose bumps we count (mall parking: no touch)
 var set_time := Callable()   # M8: (t: String) -> void — the game shows another time of day ("" = back to the player's own)
 var time_now := ""           # M8: the time a mission set ("" = none)
+var brief_info := {}          # #17: the last briefing's parts (task, reward, traffic, gps, quote) for the card
+var last_res := {}            # #17: the last result's numbers (fines, mistakes, secs, paid, quote) for the card
 
 ## M8: every card goes through here — a `quiet` mission (14 "On Your Own") shows no hints
 func _say(kind: String, title: String, text: String) -> void:
@@ -207,8 +209,12 @@ func objective() -> String:
 				return "Park parallel in the gap at the planter kerb (yellow mark), then P. Moves: %d / %d" % [int(M.pk.moves), _max_moves()]
 			return "Park nose-in in the bay with the yellow P, then P. Moves: %d / %d" % [int(M.pk.moves), _max_moves()]
 		"go":
+			# #17 (owner: "I'm in the middle of the city and a big 'park it, put it in P' hangs on my screen — let me get there
+			# first"): the parking part shows only once you are close; on the way, just where to go
 			if lg.get("park", "") == "kerb":
-				return "Drive to Al-Habib Press and park at the kerb in a marked bay, then P."
+				if PR and Vector2(d.sim.x, d.sim.y).distance_to(Net.at_dir(PR.e, float(PR.at), int(PR.dir), 0.0)) < 120.0:
+					return "Park at the kerb in a marked bay, then select P."
+				return "Drive to Al-Habib Press." + ("" if lg.get("gps", true) else " No GPS: read the map.")
 			if str(lg.to) == "lot":
 				return "Drive to Al Basateen Mall and turn into its car park."
 			if lg.get("gps", true):
@@ -216,7 +222,10 @@ func objective() -> String:
 			if str(lg.to) == "place":
 				return "Find your own way to %s (no GPS — look at the map)." % str(_place(str(lg.place)).get("name", "the place"))
 			return "Find your own way."
-		"home": return "Back to the palace: park in bay 1 and select P." + ("" if lg.get("gps", true) else " No GPS.")
+		"home":
+			if P and P.plot.grow(10.0).has_point(Vector2(d.sim.x, d.sim.y)):
+				return "Park in bay 1 at the learner garage, then select P."
+			return "Drive back to the palace." + ("" if lg.get("gps", true) else " No GPS: read the map.")
 		"brief": return "Read the briefing, then start the mission."
 	var nx := str(S.get("sel", "")) if str(S.get("sel", "")) != "" else next_id()
 	if nx == "":
@@ -369,6 +378,11 @@ func seated() -> void:
 		var m6 := mentor_once("a06")
 		if m6 != "":
 			tail += "\n" + m6
+		# #17: the parts of the briefing for the new briefing card (main shows it laid out, no scrolling)
+		var legs: Array = m.get("legs", [])
+		brief_info = {"task": str(m.brief), "reward": 0 if bool(S.m[id].get("paid", false)) else int(m.reward),
+			"traffic": bool(m.get("traffic", false)), "gps": legs.all(func(lg): return bool(lg.get("gps", true))),
+			"legs": legs.size(), "out": legs.any(func(lg): return str(lg.get("to", "")) in ["place", "road", "lot"]), "quote": (mm + ("\n" + m6 if m6 != "" else "")).strip_edges(), "n": int(m.n), "title": str(m.title)}
 		brief.emit(id, "Mission %d · %s" % [int(m.n), str(m.title)], str(m.brief) + tail, "Start")
 
 func start(id: String) -> void:
@@ -435,7 +449,9 @@ func _next_leg() -> void:
 			elif route_off.is_valid():
 				route_off.call()
 			if int(M.leg) > 0:
-				_say("hint", "Back to the palace", "Park in bay 1 at the learner garage and select P." + ("" if gps else " No GPS this time: find your own way."))
+				# #17: the parking detail comes when you are there (the objective line switches at the palace walls)
+				var there := P != null and P.plot.grow(10.0).has_point(Vector2(d.sim.x, d.sim.y))
+				_say("hint", "Back to the palace", ("Park in bay 1 at the learner garage and select P." if there else "Drive back to the palace — the GPS shows the way." if gps else "Drive back to the palace. No GPS this time: find your own way."))
 		"lot":
 			var ml: Mall = d.world.mall if d.world else null
 			M.pk = {"moves": 0, "dir": 0, "near": false, "touch": 0, "judged": false, "still": 0.0}
@@ -610,6 +626,8 @@ func _finish() -> void:
 		lines.append(mres)
 	if ok and not done(id):
 		S.m[id].at = int(Time.get_unix_time_from_system())
+	last_res = {"ok": ok, "fines": fines.size(), "mistakes": mist.size(), "secs": int(M.t), "quote": mres,
+		"paid": int(m.reward) if (ok and lines.any(func(x): return str(x).begins_with("Reward:"))) else 0, "n": int(m.n), "title": str(m.title)}
 	S.m[id]["pass"] = done(id) or ok
 	if ok and float(M.gap) >= 0.0:
 		S.m[id].best = minf(float(S.m[id].get("best", 9.0)), maxf(float(M.gap), 0.0))
@@ -739,11 +757,13 @@ func _lesson_end(q: Vector2) -> void:
 		lines.append("Tip: you braked hard — next time start braking a bit earlier and softer.")
 	if ok:
 		M.lesson = {"over": over}
+		last_res = {"lesson": true}
 		result.emit("lesson", "Courtyard lesson · Passed", lines, true)
 		_next_leg()
 	else:
 		lines.append("Drive back into the start box and try again.")
 		phase = "lesson_wait"
+		last_res = {"lesson": true}
 		result.emit("lesson", "Courtyard lesson · Try again", lines, false)
 
 # ---------------------------------------------------------------- M7: the learner record, Fine Relief, key holding, keys

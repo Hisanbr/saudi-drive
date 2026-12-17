@@ -27,6 +27,7 @@ var crumb := {}             # last good spot on a road {e, s, dir}
 var _crumb_t := 0.0
 var _last_acc := -99.0
 var shake := 0.0
+var hit_log: Array = []     # #17: what stopped you and where (tests: no invisible walls)
 var god := false            # practice ground / test: no accidents recorded (walls still stop you)
 var rules: Rules
 var traffic: Traffic = null   # v0.85: traffic around you (collisions + the rules that need other cars)
@@ -135,13 +136,14 @@ func _kerbs() -> void:
 	var nd: Dictionary = NP.node
 	if not nd.is_empty() and nd.kind == "ring":
 		var r := Vector2(sim.x - nd.x, sim.y - nd.y).length()
+		var rv := Vector2(sim.x - nd.x, sim.y - nd.y) / maxf(r, 0.01)
 		if r < Net.RING.Ri + 0.95:
-			_hit("You hit the roundabout island")
+			_hit("You hit the roundabout island", rv, Net.RING.Ri + 0.95 - r)
 		elif r > Net.RING.Ro + 1.0 and not _in_ring_wall(nd, r):
 			var e: Dictionary = NP.e
 			var corridor: bool = not e.is_empty() and absf(NP.d) < e.hw + Net.walk_w(e.type) + 0.5
 			if not corridor:
-				_hit("You hit the kerb and a wall")
+				_hit("You hit the kerb and a wall", -rv, 0.05)
 		return
 	if not nd.is_empty() or NP.e.is_empty():
 		_corner_kerb(); return
@@ -152,7 +154,7 @@ func _kerbs() -> void:
 	if e2.type == "carriage" or e2.type == "ramp":
 		var out_b: float = absf(NP.dl) - (hw - 0.45)
 		if out_b > 0.0 and not net.on_carriage(Vector2(sim.x, sim.y), e2, 0.6, hz):
-			_hit("You hit the crash barrier")
+			_hit("You hit the crash barrier", _road_right() * (-signf(NP.dl) if NP.dl != 0.0 else -1.0), out_b)
 		return
 	var near_corner: bool = NP.dist > hw and (NP.s < 1.5 or NP.s > e2.len - 1.5)
 	if near_corner:
@@ -169,9 +171,9 @@ func _kerbs() -> void:
 			out_r = minf(out_r, 0.0); out_l = minf(out_l, 0.0)
 		# (a new nearest road with you already well outside = you were out before: no wall)
 		if out_r > 0.0 and (out_r < 1.5 if was.is_empty() else float(was.r) <= 0.0):
-			_hit("You hit the kerb and a wall")
+			_hit("You hit the kerb and a wall", -_road_right(), out_r)
 		elif out_l > 0.0 and (out_l < 1.5 if was.is_empty() else float(was.l) <= 0.0):
-			_hit("You hit the kerb on the other side")
+			_hit("You hit the kerb on the other side", _road_right(), out_l)
 		else:
 			_kerb_prev = {"k": key, "r": out_r, "l": out_l}
 
@@ -181,31 +183,80 @@ func _in_ring_wall(nd: Dictionary, r: float) -> bool:
 		return r <= Net.RING.Ro + 4.0
 	return Geometry2D.is_point_in_polygon(Vector2(sim.x, sim.y), world.ring_wall[int(nd.nid)])
 
-## dead-end walls + (M2) the palace walls, buildings, hedges, fountain, gate — checked everywhere, open ground included
-func _solids(dt: float) -> void:
+## dead-end walls + (M2) the palace walls, buildings, hedges, fountain, gate, parked cars — checked everywhere, open
+## ground included. #17 (owner: "the railing is a continent away and it still blocks me — no object owns one inch more
+## than its own space"): every box is an exact turned box (centre, heading a, width w across, depth d along) tested
+## against your car's own outline (its length and width, turned with it) — before, the car was a fixed 4.6 x 1.9 box
+## grown to its upright bounding box (up to 2.3 m extra on each side when driving at an angle) and dead-end walls a
+## point test with 2.2 m to spare. Returns the push out along the shortest way.
+func _solids(_dt: float) -> void:
 	if world == null:
 		return
+	var hl := float(sim.C.get("len", 4.6)) / 2.0 - 0.05
+	var hw := float(sim.C.get("width", 1.85)) / 2.0 - 0.03
+	var me := Vector2(sim.x, sim.y)
 	var cf := G.F(sim.a); var cr := G.RT(sim.a)
 	for s in world.solids:
-		var rel := Vector2(sim.x - s.x, sim.y - s.y)
-		if not s.get("pal", false):
-			var f0 := G.F(s.a); var r0 := G.RT(s.a)
-			if absf(rel.dot(r0)) < s.w / 2 and absf(rel.dot(f0)) < s.d / 2 + 2.2:
-				_hit("You hit the wall")
-			continue
 		if s.get("off", false):
 			continue
 		if s.get("low", false) and hz > 3.0:   # H1: a bridge pillar is under you, not in your way
 			continue
-		if s.has("r"):   # round (fountain, bollard)
-			if rel.length() < float(s.r) + 1.15:
-				_hit(s.what)
+		var c := Vector2(s.x, s.y)
+		if absf(c.x - me.x) > 400.0 or absf(c.y - me.y) > 400.0:
 			continue
-		# box vs your car (2.3 m half length, 0.95 m half width), axis-aligned palace boxes
-		var ex := absf(cf.x) * 2.3 + absf(cr.x) * 0.95
-		var ey := absf(cf.y) * 2.3 + absf(cr.y) * 0.95
-		if absf(rel.x) < s.w / 2 + ex and absf(rel.y) < s.d / 2 + ey:
-			_hit(s.what)
+		var hit := {}
+		if s.has("r"):   # round (fountain, bollard, pillar)
+			hit = circle_vs_box(c, float(s.r), me, cf, cr, hl, hw)
+		else:
+			var a := float(s.get("a", 0.0))
+			hit = box_vs_box(me, cf, cr, hl, hw, c, G.F(a), G.RT(a), float(s.d) / 2.0, float(s.w) / 2.0)
+		if not hit.is_empty():
+			_hit(str(s.get("what", "You hit the wall")), hit.n, float(hit.pen))
+
+## separating axes: box A (centre ca, forward fa, right ra, half length la, half width wa) vs box B. {} = apart, else
+## {n: push direction for A (out of B), pen: metres}
+static func box_vs_box(ca: Vector2, fa: Vector2, ra: Vector2, la: float, wa: float, cb: Vector2, fb: Vector2, rb: Vector2, lb: float, wb: float) -> Dictionary:
+	var dv := ca - cb
+	if dv.length() > la + wa + lb + wb:
+		return {}
+	var best := 1e9; var bn := Vector2.ZERO
+	for ax in [fa, ra, fb, rb]:
+		var pa := la * absf(fa.dot(ax)) + wa * absf(ra.dot(ax))
+		var pb := lb * absf(fb.dot(ax)) + wb * absf(rb.dot(ax))
+		var dist: float = dv.dot(ax)
+		var o: float = pa + pb - absf(dist)
+		if o <= 0.0:
+			return {}
+		if o < best:
+			best = o; bn = ax * (1.0 if dist >= 0.0 else -1.0)
+	return {"n": bn, "pen": best}
+
+## a round post / fountain (centre c, radius r) vs your car box: {} = apart, else {n (out of the post), pen}
+static func circle_vs_box(c: Vector2, r: float, cb: Vector2, fb: Vector2, rb: Vector2, lb: float, wb: float) -> Dictionary:
+	var q := c - cb
+	var lx := clampf(q.dot(fb), -lb, lb); var ly := clampf(q.dot(rb), -wb, wb)
+	var near := cb + fb * lx + rb * ly
+	var dv := near - c
+	var dd := dv.length()
+	if dd >= r:
+		return {}
+	if dd < 1e-4:   # the post's centre is inside the car outline: out the shortest way
+		var ox := lb - absf(q.dot(fb)); var oy := wb - absf(q.dot(rb))
+		if ox < oy:
+			return {"n": -fb * signf(q.dot(fb) + 1e-6), "pen": ox + r}
+		return {"n": -rb * signf(q.dot(rb) + 1e-6), "pen": oy + r}
+	return {"n": dv / dd, "pen": r - dd}
+
+## your road's right-hand side (in your driving direction) where you are
+func _road_right() -> Vector2:
+	var e: Dictionary = NP.e
+	if e.is_empty():
+		return G.RT(sim.a)
+	return G.RT(Net.hd_dir(e, NP.s, NP.dir))
+
+func _corner_over(x: float, y: float) -> float:
+	var cd := world.corner_depth(x, y)
+	return cd.x - cd.y
 
 var _kerb_prev := {}     # g5-b: last kerb distances (a kerb stops you only when you cross it outwards)
 var _corner_prev := -1.0
@@ -218,25 +269,47 @@ func _corner_kerb() -> void:
 	var fresh := t - _corner_t < 0.1
 	_corner_t = t
 	if over > 0.0 and (_corner_prev <= 0.0 if fresh else over < 1.5):
-		_hit("You hit the kerb and a wall")
+		# #17: the push out goes down the slope of the corner depth (measured 0.3 m either way)
+		var g := Vector2(_corner_over(sim.x + 0.3, sim.y) - _corner_over(sim.x - 0.3, sim.y), _corner_over(sim.x, sim.y + 0.3) - _corner_over(sim.x, sim.y - 0.3))
+		if g.length() > 1e-4:
+			_hit("You hit the kerb and a wall", -g.normalized(), over)
+		else:
+			_hit("You hit the kerb and a wall")
 	else:
 		_corner_prev = over
 
-func _hit(what: String) -> void:
-	if t - _last_acc < 0.3:
-		# still against it: keep the car out
+## #17 (owner: "hitting stuff physics needs work", "the camera shakes like crazy"): a hit is solid and calm. With a
+## contact normal n (pointing from the obstacle to you) and the overlap pen, you are moved out of it by exactly that
+## much and the part of your speed that goes INTO it stops ("a crash is a crash": no bounce back, no jump back in time).
+## Without a normal (corner kerbs) the old way stays: back to where you were 0.3 s ago, standing still.
+## shake = how hard the hit was (0..1); the camera turns it into a short, gentle nudge.
+func _hit(what: String, n := Vector2.ZERO, pen := 0.0) -> void:
+	if hit_log.size() < 40:
+		hit_log.append({"what": what, "x": sim.x, "y": sim.y})
+	var fv := G.F(sim.a) * sim.v + sim.push
+	var into := -fv.dot(n) if n != Vector2.ZERO else absf(sim.v)
+	if n != Vector2.ZERO:
+		sim.x += n.x * (pen + 0.01); sim.y += n.y * (pen + 0.01)
+		if into > 0.0:
+			# the speed into the obstacle is gone; sliding along it is not (a car scraping a wall stops quickly: friction)
+			var along := fv - n * fv.dot(n)
+			var keep := along.dot(G.F(sim.a))
+			sim.v = keep * 0.35 if absf(keep) > 0.3 else 0.0
+		sim.push = Vector2.ZERO; sim.spin = 0.0
+	else:
 		if not safe.is_empty():
 			sim.x = safe.x; sim.y = safe.y; sim.a = safe.a
+		sim.v = 0.0; sim.push = Vector2.ZERO; sim.spin = 0.0
+		_safe_q.clear(); safe = {}
+	if t - _last_acc < 0.3:
+		_last_acc = t   # still against it (resting / scraping): no new accident, no new shake
 		return
 	var new_acc := t - _last_acc >= 1.5
 	_last_acc = t
-	if not safe.is_empty():
-		sim.x = safe.x; sim.y = safe.y; sim.a = safe.a
-		sim.v = -signf(sim.v) * minf(1.5, absf(sim.v) * 0.15)
-	else:
-		sim.v = 0.0
-	_safe_q.clear(); safe = {}
-	shake = 0.6
+	var kmh := into * 3.6
+	if kmh < 2.0:
+		return   # creeping into it at walking pace: you just stop
+	shake = maxf(shake, clampf(kmh / 40.0, 0.12, 1.0))
 	if new_acc:
 		accident.emit(what)
 		vib.emit(200)

@@ -446,6 +446,45 @@ func _ready() -> void:
 			await get_tree().process_frame
 		await _shot("first-10-stop-zone")
 		get_tree().quit(); return
+	if args.has("g28"):
+		# #17: chase camera in bay 1 (garage wall behind), the briefing card, the report card, the folded objective
+		var P = main.world.palace
+		main._story_start()
+		for i in 20:
+			await get_tree().process_frame
+		main.sui.close_card()
+		main.story.S.key = true
+		main._go_outside(P.L(30, -45.0), -0.3)
+		for i in 10:
+			await get_tree().process_frame
+		G.SET.cam = "chase"
+		main._seat()
+		for i in 40:
+			await get_tree().process_frame
+		await _shot("g28-1-seated-brief")
+		main.sui.close_card()
+		for i in 10:
+			await get_tree().process_frame
+		await _shot("g28-2-chase-in-bay")
+		main.story.start("m1")
+		for i in 6:
+			await get_tree().process_frame
+		await _shot("g28-3-objective-full")
+		main.sui._obj_t = 0.01
+		for i in 6:
+			await get_tree().process_frame
+		await _shot("g28-4-objective-folded")
+		main.story.last_res = {"ok": true, "fines": 0, "mistakes": 1, "secs": 254, "paid": 500, "quote": main.story.mentor("f02")}
+		main.story.result.emit("m1", "Mission 1 · The Invitation — Passed", ["✓ Smooth start, bumper 0.4 m from the line.", "✓ No fine on the whole mission.", "To improve: hard braking (1 mistake).", "Reward: SAR 500 added to your savings.", main.story.mentor("f02")], true)
+		for i in 20:
+			await get_tree().process_frame
+		await _shot("g28-5-report-pass")
+		main.story.last_res = {"ok": false, "fines": 1, "mistakes": 3, "secs": 412, "paid": 0, "quote": main.story.mentor("f03")}
+		main.story.result.emit("m3", "Mission 3 · Beyond the Gate — Not passed yet", ["✗ 3 mistakes (at most 2 allowed): Late signal, Hard braking, Rolling stop.", "✗ Fine: Speeding 72 in a 60 zone.", "Try again whenever you like: no penalty for a retry.", main.story.mentor("f03")], false)
+		for i in 20:
+			await get_tree().process_frame
+		await _shot("g28-6-report-fail")
+		get_tree().quit(); return
 	if args.has("story"):
 		# M3: the first playable slice — rooms, walking outdoors, the car in its bay, the lesson lane, the press, the gate
 		var P = main.world.palace

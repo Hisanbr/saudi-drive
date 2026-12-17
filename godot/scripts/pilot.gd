@@ -54,15 +54,19 @@ func build(start_s: float) -> void:
 		var e: Dictionary = it.e
 		var dir: int = it.dir
 		var L: float = e.len
-		var s0: float = start_s if i == 0 else (0.0 if dir > 0 else L)
-		var s1: float = float(R.target.s) if i == items.size() - 1 else (L if dir > 0 else 0.0)
+		# #17: a road before / after a U-turn opening is driven only up to / from the opening (Route.span)
+		var sp: Vector2 = R.span(i, start_s if i == 0 else -1.0)
+		var s0: float = sp.x
+		var s1: float = sp.y
 		var lanes: int = e.lanes
 		var right_off := _lane_off(e, lanes - 1)
 		var nxt: Dictionary = items[i + 1] if i + 1 < items.size() else {}
 		var turn := ""
 		if not nxt.is_empty():
 			var nd: Dictionary = nxt.n
-			if nd.kind == "junction":
+			if nd.kind == "uopen":
+				turn = "U"
+			elif nd.kind == "junction":
 				var t := G.wrapA(net.edge_end(nxt.to, nd).hIn + PI - net.edge_end(e, nd).hIn)
 				turn = Net.turn_k(t, nxt.to)
 			else:
@@ -72,7 +76,7 @@ func build(start_s: float) -> void:
 		var travel := absf(s1 - s0)
 		var step := 2.0
 		var n := maxi(1, ceili(travel / step))
-		var inner := lanes >= 2 and turn == "L"
+		var inner := lanes >= 2 and (turn == "L" or turn == "U")
 		var base := pts.size()
 		# M8: road works on this road in our direction close the right lane: one lane left around the cones
 		# M8: a short road (< 66 m) after a left turn, going straight on at its end: stay in the inner lane (moving back right
@@ -96,6 +100,8 @@ func build(start_s: float) -> void:
 				var t2 := G.wrapA(net.edge_end(e, pk.n).hIn + PI - net.edge_end(pk.from, pk.n).hIn)
 				if t2 < -0.6:
 					off = _lane_off(e, 0) if stay_in else lerpf(_lane_off(e, 0), right_off, smoothstep(15.0, 35.0, dist))
+			if i > 0 and lanes >= 2 and items[i - 1].has("n") and str(items[i - 1].n.kind) == "uopen":
+				off = lerpf(_lane_off(e, 0), right_off, smoothstep(15.0, 40.0, dist))   # #17: out of the U-turn in the inner lane
 			for w in wk:
 				var k_in := smoothstep(float(w[0]) - 70.0, float(w[0]) - 35.0, dist) * (1.0 - smoothstep(float(w[1]) + 15.0, float(w[1]) + 45.0, dist))
 				off = lerpf(off, _lane_off(e, lanes - 2), k_in)
@@ -131,6 +137,21 @@ func build(start_s: float) -> void:
 			continue
 		var nd2: Dictionary = nxt.n
 		var end_s := float(pts[pts.size() - 1].s)
+		if turn == "U":
+			# #17: U-turn through the median opening: signal left, slow, a half circle into the far side's inner lane
+			events.append({"s": end_s - 55.0, "kind": "ind", "ind": -1})
+			var Au: Vector2 = pts[pts.size() - 1].p
+			var hu := hd(e, dir, s1)
+			var Bu := _edge_pt(e, -dir, s1, _lane_off(e, 0))
+			var ku := maxf(Au.distance_to(Bu) * 0.7, 4.0)
+			_bez(Au, Au + G.F(hu) * ku, Bu + G.F(hu) * ku, Bu, 3.5)
+			# out of the turn in the inner lane, then signal right and move over to the right lane (15–40 m on)
+			var ue := float(pts[pts.size() - 1].s)
+			events.append({"s": ue + 4.0, "kind": "ind", "ind": 0})
+			if lanes >= 2:
+				events.append({"s": ue + 9.0, "kind": "ind", "ind": 1})
+				events.append({"s": ue + 46.0, "kind": "ind", "ind": 0})
+			continue
 		if turn == "R" or turn == "L":
 			events.append({"s": end_s - 55.0, "kind": "ind", "ind": 1 if turn == "R" else -1})
 		var ctl: String = nd2.ctl.get(e.id, "")

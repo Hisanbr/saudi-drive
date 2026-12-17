@@ -2323,12 +2323,12 @@ func t_m5() -> void:
 			out.append(Vector2(sx + 2.3 * cos(PI * ph), yw)); yw -= 1.0
 		return out
 	var weave: Array = weave_of.call()
-	_put(d, P.L(sx, y0 + 4.0), PI, 0.0)
+	_put(d, P.L(sx, y0 - 0.5), PI, 0.0)   # #17: inside the arena (y0 + 4 stood in the hedge + railing: solid now)
 	_arena_follow(d, ar, weave, 3.5)
 	ok(res.size() == 1 and res[0][1], "slalom woven at ~13 km/h: passed %s" % [res[0][2] if res.size() else "-"])
 	res.clear()
 	ar.begin("slalom")
-	_put(d, P.L(sx, y0 + 4.0), PI, 0.0)
+	_put(d, P.L(sx, y0 - 0.5), PI, 0.0)   # #17: inside the arena (y0 + 4 stood in the hedge + railing: solid now)
 	_arena_follow(d, ar, [Vector2(sx, y0), Vector2(sx, ar.last_slalom_y() - 9.0)], 3.5)
 	ok(res.size() == 1 and not res[0][1] and str(res[0][2]).contains("knocked"), "straight through the cones: cones knocked, not passed")
 	# --- challenge: narrow passage (gold when centred; off-centre = lower medal; touching = none)
@@ -2489,7 +2489,7 @@ func t_m5() -> void:
 			break
 	ok(ar.cur == "slalom" and res.is_empty(), "part 1 passed -> part 2: slalom")
 	weave = weave_of.call()
-	_put(d, P.L(sx, y0 + 4.0), PI, 0.0)
+	_put(d, P.L(sx, y0 - 0.5), PI, 0.0)   # #17: inside the arena (y0 + 4 stood in the hedge + railing: solid now)
 	_arena_follow(d, ar, weave, 3.5)
 	ok(ar.cur == "narrow", "part 2 passed -> part 3: narrow passage (%s)" % [res])
 	var c2: Dictionary = ar.ex("narrow").corr
@@ -3761,3 +3761,147 @@ func t_g27() -> void:
 	at.queue_free()
 	w.free()
 	G.SET.map = map0
+
+## #17 (owner's notes 17 Dec): solid hits (exact turned boxes, push out, no invisible walls), GPS U-turn openings,
+## objective lines that fit where you are, a calm camera
+func _probe(d: Drive, x: float, y: float, a: float) -> Array:
+	d.sim.place(x, y, a, 0.0)
+	d.locate()
+	d.hit_log.clear(); d._last_acc = -99.0; d._kerb_prev = {}; d._corner_prev = -1.0; d._corner_t = -99.0
+	d._kerbs(); d._solids(0.0)
+	return d.hit_log.duplicate()
+
+func t_g28() -> void:
+	# 1. the box test itself
+	var hit := Drive.box_vs_box(Vector2(0, 0), Vector2(0, 1), Vector2(1, 0), 2.3, 0.95, Vector2(0, 3.0), Vector2(0, 1), Vector2(1, 0), 1.0, 1.0)
+	ok(not hit.is_empty() and absf(float(hit.pen) - 0.3) < 0.01 and hit.n.y < -0.99, "box test: overlap 0.3 m, pushed back (%s)" % [hit])
+	var diag := Drive.box_vs_box(Vector2(0, 0), G.F(PI / 4), G.RT(PI / 4), 2.3, 0.95, Vector2(2.6, 0.0), Vector2(0, 1), Vector2(1, 0), 3.0, 0.15)
+	ok(diag.is_empty(), "box test: a diagonal car 0.15 m from a thin railing is NOT a hit (the old upright box grew 2.3 m)")
+	var diag2 := Drive.box_vs_box(Vector2(0, 0), G.F(PI / 4), G.RT(PI / 4), 2.3, 0.95, Vector2(2.3, 0.0), Vector2(0, 1), Vector2(1, 0), 3.0, 0.15)
+	ok(not diag2.is_empty(), "box test: the same car with its corner IN the railing is a hit")
+	var post := Drive.circle_vs_box(Vector2(0, 2.6), 0.35, Vector2(0, 0), Vector2(0, 1), Vector2(1, 0), 2.3, 0.95)
+	ok(not post.is_empty() and post.n.y < -0.99, "a post at the bumper is a hit, the car is pushed back off it")
+	# 2. a hit stops the speed INTO the wall, and moves you out: no bounce back, no jump back in time
+	var d := _real()
+	var pal: Palace = _RW.palace
+	ok(pal != null, "real map has the palace")
+	if pal == null:
+		return
+	var wall_x: float = pal.O.x + 25.0   # reception building west face (L_RECEPTION x 25)
+	var wy: float = pal.O.y + 20.0
+	d.sim.place(wall_x - 2.0, wy, PI / 2.0, 20.0 / 3.6)   # driving east into it
+	d.locate()
+	for i in 90:
+		d.step(STEP, 0.0, 0.0, 0.0)
+	ok(d.sim.v <= 0.2 and d.sim.x < wall_x - 2.2 and d.sim.x > wall_x - 2.6, "driving into a building: stopped at its face (x %.2f, wall %.2f), speed %.2f" % [d.sim.x - wall_x, 0.0, d.sim.v])
+	# 3. no invisible walls: your car standing in any lane of any street (every 12 m, both ways) touches nothing
+	var bad: Array = []
+	var n := 0
+	for e in _RNET.edges:
+		if bool(e.get("private", false)) or e.type == "carriage" or e.type == "ramp":
+			continue
+		var dirs := [1, -1] if int(e.oneway) == 0 else [int(e.oneway)]
+		for dir in dirs:
+			for li in int(e.lanes):
+				var s := 15.0
+				while s < float(e.len) - 15.0:
+					var off: float = _lane(e, li) if e.has("lanes") else float(e.off)
+					var p := Net.at_dir(e, s, dir, off)
+					var hl := _probe(d, p.x, p.y, Net.hd_dir(e, s, dir))
+					n += 1
+					if not hl.is_empty() and bad.size() < 12:
+						bad.append("%s s%d lane%d: %s" % [e.name, roundi(s), li, hl[0].what])
+					s += 12.0
+	ok(bad.is_empty(), "no invisible walls in %d lane spots of the real map %s" % [n, bad])
+	# ... and anywhere on the asphalt: 1 m in from either edge, the car turned 25° either way
+	var bad2: Array = []
+	var n2 := 0
+	for e in _RNET.edges:
+		if bool(e.get("private", false)) or e.type == "carriage" or e.type == "ramp" or float(e.len) < 40.0:
+			continue
+		var s := 20.0
+		while s < float(e.len) - 20.0:
+			for side in [-1.0, 1.0]:
+				var off: float = side * (float(e.hw) - 1.0)
+				if float(e.get("med", 0.0)) > 0.0 and absf(off) < float(e.med) / 2.0 + 1.0:
+					continue
+				for tw in [-0.44, 0.0, 0.44]:
+					var p := Net.at_dir(e, s, 1, off)
+					var hl := _probe(d, p.x, p.y, Net.hd_dir(e, s, 1 if off > 0.0 or int(e.oneway) != 0 else -1) + tw)
+					n2 += 1
+					if not hl.is_empty() and bad2.size() < 12:
+						bad2.append("%s s%d off%.1f tw%.2f: %s" % [e.name, roundi(s), off, tw, hl[0].what])
+			s += 15.0
+	ok(bad2.is_empty(), "no invisible walls at the asphalt edges: %d spots %s" % [n2, bad2])
+	# ... and in the middle of every junction (where the arms meet), facing along each arm
+	var bad3: Array = []
+	var n3 := 0
+	for nd in _RNET.nodes:
+		if nd.kind != "junction" or float(nd.get("z", 0.0)) > 0.5:
+			continue
+		for e in nd.edges:
+			var en: Dictionary = _RNET.edge_end(e, nd)
+			var h: float = float(en.hIn) + PI
+			for k in [0.0, 0.35, 0.7]:
+				var q: Vector2 = Vector2(nd.x, nd.y) + G.F(h) * float(nd.get("B", 8.0)) * k
+				var hl := _probe(d, q.x, q.y, h)
+				n3 += 1
+				if not hl.is_empty() and bad3.size() < 12:
+					bad3.append("%s→%s k%.2f: %s" % [str(nd.id), e.name, k, hl[0].what])
+	ok(bad3.is_empty(), "no invisible walls inside junctions: %d spots %s" % [n3, bad3])
+	# 4. inside the palace grounds: the drive, the garage apron + lane, the parking, the plaza and the arena are free
+	var pbad: Array = []
+	var pn := 0
+	var spots := [[Rect2(4, -4.5, 140, 9), "drive"], [Rect2(20, -42, 64, 14), "apron"], [Rect2(62, -28, 8, 18.6), "lane"],
+		[Rect2(76, 9.4, 30, 6.6), "parking"], [Rect2(74, -136.6, 116, 92.6), "arena"]]
+	for sp in spots:
+		var r: Rect2 = sp[0]
+		for hd in [0.0, PI / 2.0, PI / 4.0, -PI / 4.0]:
+			var x := r.position.x + 2.6
+			while x <= r.end.x - 2.6:
+				var y := r.position.y + 2.6
+				while y <= r.end.y - 2.6:
+					var w := pal.L(x, y)
+					# leave out spots on a parked car, the garage cars, the fountain
+					var near := false
+					for s2 in _RW.solids:
+						if (s2.get("arena", false) or s2.get("garage", false)) and Vector2(s2.x, s2.y).distance_to(w) < 6.5:
+							near = true
+					if not near:
+						var hl := _probe(d, w.x, w.y, hd)
+						pn += 1
+						if not hl.is_empty() and pbad.size() < 10:
+							pbad.append("%s (%d, %d) %d°: %s" % [sp[1], roundi(x), roundi(y), roundi(rad_to_deg(hd)), hl[0].what])
+					y += 3.0
+				x += 3.0
+	ok(pbad.is_empty(), "palace grounds: %d spots on the drive / apron / parking / arena touch nothing %s" % [pn, pbad])
+	# 5. the arena gate mouth: driving through it at an angle is clear (owner's screenshot: "hit the railing" far away)
+	var gm := pal.L(77.0, -42.0)
+	var gate_hits := 0
+	for hd2 in [PI * 0.75, PI, PI * 1.2]:
+		gate_hits += _probe(d, gm.x, gm.y, hd2).size()
+	ok(gate_hits == 0, "the arena gate mouth is clear for a car turning through it")
+	# 6. GPS: a U-turn opening in the median is used instead of a far roundabout
+	var r6 := Route.new(_RNET)
+	var ue := {}
+	for e in _RNET.edges:
+		if int(e.oneway) == 0 and not r6.uturns(e).is_empty() and float(e.len) > 300.0:
+			ue = e; break
+	ok(not ue.is_empty(), "a road with a U-turn opening: %s" % ue.get("name", "-"))
+	if not ue.is_empty():
+		var u: float = r6.uturns(ue)[0]
+		var st := {"e": ue, "dir": 1, "s": maxf(u - 120.0, 5.0)}
+		var tg := {"e": ue, "dir": -1, "s": maxf(u - 140.0, 3.0)}
+		var rr := r6.find(st, tg)
+		ok(rr.size() == 3 and str(rr[1].n.kind) == "uopen", "GPS: back the other way through the median opening (%d items)" % rr.size())
+		r6.items = rr; r6.target = tg; r6.on = true
+		var ns := r6.next_step(0, float(st.s))
+		ok(ns.kind == "U" and absf(float(ns.dist) - (u - float(st.s))) < 1.0, "GPS card: U-turn in %d m" % roundi(float(ns.get("dist", -1))))
+		ok(absf(r6.remaining(0, float(st.s)) - ((u - float(st.s)) + (u - float(tg.s)))) < 1.0, "GPS distance left counts to the opening and back")
+		# the autopilot drives it: SAR 0
+		var d6 := _real()
+		d6.place(ue, float(st.s), float(ue.off), 1, 0.0)
+		var res := pilot_to(d6, tg, 200.0)
+		ok(res.ok and res.fines.is_empty(), "autopilot makes the U-turn at the opening: %d s, fines %s %s" % [roundi(res.get("t", 0)), res.get("fines", []), res.get("why", "")])
+	# 7. the mission objective: far from the palace = where to go; at the palace = the parking detail
+	ok(StoryUI.short_of("Drive into the courtyard arena and stop in the green START zone (follow the gold arrow).") == "Drive into the courtyard arena and stop in the green START zone", "folded objective line: first sentence, no brackets")

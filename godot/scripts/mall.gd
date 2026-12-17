@@ -88,18 +88,18 @@ func _solids() -> void:
 	for yy in [float(p.rearY), float(p.frontY)]:
 		var c := W(float(p.kerbX) - 1.2, yy)
 		parked.append({"x": c.x, "y": c.y, "a": heading})
-	var turned := absf(sin(heading)) > 0.7   # boxes are axis-aligned: swap sides when the road runs east-west
+	# #17: every box is turned exactly like the thing it stands for (they used to be upright boxes: on the real map's
+	# slanted street the parked cars, planter and mall were hit metres away from where they are drawn, or missed)
 	for q in parked:
-		var across: bool = absf(sin(float(q.a))) > 0.7
-		solids.append({"x": q.x, "y": q.y, "w": 4.6 if across else 1.85, "d": 1.85 if across else 4.6, "pal": true, "draw": false, "what": "You hit a parked car", "mall": true})
+		solids.append({"x": q.x, "y": q.y, "a": float(q.a), "w": 1.85, "d": 4.6, "pal": true, "draw": false, "what": "You hit a parked car", "mall": true, "h": 1.5})
 	var isl: Array = p.island
 	var ic := W((float(isl[0]) + float(isl[1])) / 2.0, (float(isl[2]) + float(isl[3])) / 2.0)
 	var iw := float(isl[1]) - float(isl[0]); var ih := float(isl[3]) - float(isl[2])
-	solids.append({"x": ic.x, "y": ic.y, "w": ih if turned else iw, "d": iw if turned else ih, "pal": true, "draw": false, "what": "You hit the planter kerb", "mall": true})
+	solids.append({"x": ic.x, "y": ic.y, "a": heading, "w": iw, "d": ih, "pal": true, "draw": false, "what": "You hit the planter kerb", "mall": true, "h": 0.5})
 	var B: Array = D.building
 	var bc := W((float(B[0]) + float(B[1])) / 2.0, (float(B[2]) + float(B[3])) / 2.0)
 	var bw := float(B[1]) - float(B[0]); var bh := float(B[3]) - float(B[2])
-	solids.append({"x": bc.x, "y": bc.y, "w": bh if turned else bw, "d": bw if turned else bh, "pal": true, "draw": false, "what": "You hit the mall", "mall": true})
+	solids.append({"x": bc.x, "y": bc.y, "a": heading, "w": bw, "d": bh, "pal": true, "draw": false, "what": "You hit the mall", "mall": true})
 
 ## how a car stands in the target bay: {inside, ang (deg), off (m from the bay centre line)}
 func bay_check(x: float, y: float, a: float) -> Dictionary:

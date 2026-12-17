@@ -4,7 +4,7 @@ extends Node3D
 ## The loop runs like the web game's v0.35: each frame n = ceil(frameDt / STEP) equal physics steps (each <= 1/90 s),
 ## so every frame shows the true state (no judder).
 
-const BUILD := "g27-a"
+const BUILD := "g28-a"
 const STEP := 1.0 / 90.0
 const QUALITY := [   # 3D picture height in pixels (the screen's own size at most), fog / view distance, sun shadows (PC only)
 	{"name": "high", "h": 1080, "fog": 700.0, "shadow": true, "sd": 90.0},
@@ -390,7 +390,7 @@ func _start() -> void:
 	drive.sim.engine = false; drive.sim.park = true; drive.sim.sel = "P"; drive.sim.gear = 0
 	belt = false; ind = 0; haz = false
 	beam = 1 if G.SET.get("time", "day") == "night" else 0
-	cam_a = null; cam_b = null; cam_pos = Vector3.ZERO
+	cam_a = null; cam_b = null; cam_pos = Vector3.ZERO; cam_room = -1.0
 	_tilt_zero()
 	ui.toast("Seat belt on, hold the brake and press START.", 4.0, "hint")
 	ui.toast("Free drive: no fines here — just drive. Lessons and fines live in the Story.", 4.0, "good")
@@ -427,6 +427,7 @@ func _process(delta: float) -> void:
 			_step(dt)
 		if traffic and traffic.on:
 			traffic.update(d)
+		ui.modal_card = sui != null and sui.card_open() and sui.card.has_meta("center")
 		if in_story and story and state == "play":
 			story.tick(d)
 			if arena:
@@ -641,8 +642,10 @@ func _camera(dt: float) -> void:
 	look_yaw += (target - look_yaw) * (1.0 - exp(-(14.0 if q != 0 or ctl._look_id >= 0 else 5.0) * dt))
 	var so := seat_off()
 	var hfov := float(so.fov)
-	var fov_w := _vfov(hfov) + clampf(absf(sim.v) * 0.26, 0.0, 11.0)
-	cam.fov += (fov_w - cam.fov) * (1.0 - exp(-3.0 * dt))
+	# #17 (owner: "the camera zooms in and out like a hiccup"): the speed widening is smaller, starts only past 30 km/h
+	# and follows slowly — a hard stop (a hit) used to pull the view 11° in within half a second
+	var fov_w := _vfov(hfov) + clampf((absf(sim.v) - 8.3) * 0.16, 0.0, 6.0)
+	cam.fov += (fov_w - cam.fov) * (1.0 - exp(-1.2 * dt))
 	# g8 (owner: "driver's eye view is messed up, Family sedan"): a model without a cabin inside (cabin: false) shows only
 	# its bonnet from the driver's seat, like the cockpit view — no roof / body panels across the picture
 	var no_cabin: bool = mode == "driver" and not bool(C.get("hero", {}).get("cabin", true))
@@ -701,16 +704,37 @@ func _camera(dt: float) -> void:
 		var dist := (float(G.tune("view.chaseBase", 4.9)) + float(C.len) * float(G.tune("view.chasePerLen", 0.42))) * ck
 		dist = maxf(2.5, dist - float(so.f) * 6.0)   # chat #12b: seat panel rows move the chase camera (x6 scale)
 		var sd := G.F(cam_a + look_yaw + PI / 2.0) * float(so.x) * 5.0
-		var want := G.v3(sim.x - fb.x * dist * back + sd.x, sim.y - fb.y * dist * back + sd.y, (float(G.tune("view.chaseH", 2.55)) + float(C.seat) * 0.38) * (0.55 + 0.45 * ck) + drive.hz - tan(drive.pitch) * dist + float(so.h) * 6.0)
+		var ch := (float(G.tune("view.chaseH", 2.55)) + float(C.seat) * 0.38) * (0.55 + 0.45 * ck) + float(so.h) * 6.0
+		# #17 (owner: "at the start the chase camera goes behind the garage wall"): the camera never goes into or behind a
+		# wall, building or gate — it comes in closer (and a little higher, to look over the roof) and eases back out
+		var off2 := Vector2(-fb.x * dist * back + sd.x, -fb.y * dist * back + sd.y)
+		var room := _cam_room(Vector2(sim.x, sim.y), off2, ch + drive.hz)
+		if room < cam_room or cam_room < 0.0:
+			cam_room = room
+		else:
+			cam_room += (room - cam_room) * (1.0 - exp(-2.0 * dt))
+		var kk := clampf(cam_room / maxf(off2.length(), 0.1), 0.0, 1.0)
+		var want := G.v3(sim.x + off2.x * kk, sim.y + off2.y * kk, ch + (1.0 - kk) * 1.1 + drive.hz - tan(drive.pitch) * dist * kk)
 		if cam_pos == Vector3.ZERO:
 			cam_pos = want
 		cam_pos = cam_pos.lerp(want, 1.0 - exp(-11.0 * dt))
+		if kk < 0.999:   # pulled in: no lag that could show the wall from inside
+			cam_pos = Vector3(want.x, cam_pos.y, want.z)
 		cam.position = cam_pos
-		cam.look_at(G.v3(sim.x + fb.x * 7.0 * back + sd.x, sim.y + fb.y * 7.0 * back + sd.y, 0.2 + drive.hz + tan(drive.pitch) * 7.0 + tan(deg_to_rad(float(so.tilt))) * 7.0))
+		var la := 7.0 - (1.0 - kk) * 4.0   # pulled in close (higher up): look down at the car, so it stays in the picture
+		cam.look_at(G.v3(sim.x + fb.x * la * back + sd.x, sim.y + fb.y * la * back + sd.y, 0.2 + drive.hz + tan(drive.pitch) * la + tan(deg_to_rad(float(so.tilt))) * la))
+	# #17 (owner: "when I hit anything the whole camera shakes like crazy"): a hit is one short, soft nudge (a damped
+	# wave, ~0.4 s, a few cm), not random jumps every frame for over half a second
 	if drive.shake > 0.0:
-		drive.shake -= dt
-		var sh := drive.shake * (0.4 if mode == "chase" else 0.15)   # chat #12: a crash shakes the eye far less from inside
-		cam.position += Vector3(randf_range(-0.5, 0.5) * sh, randf_range(-0.5, 0.5) * sh, 0)
+		_shk_a = maxf(_shk_a * exp(-_shk_t * 9.0), drive.shake); _shk_t = 0.0; drive.shake = 0.0
+	if _shk_a > 0.0:
+		_shk_t += dt
+		var env := exp(-_shk_t * 9.0)
+		if env < 0.02:
+			_shk_a = 0.0
+		else:
+			var amp := _shk_a * env * (0.07 if mode == "chase" else 0.018)
+			cam.position += Vector3(sin(_shk_t * 31.0) * amp * 0.4, sin(_shk_t * 26.0 + 1.0) * amp, 0)
 	var rv := minf(1.0, absf(sim.v) / 35.0) * (0.006 if mode == "chase" else 0.0006)   # chat #12: inside = a faint road feel only
 	var tt := Time.get_ticks_msec() / 1000.0
 	cam.position.y += sin(tt * 37.0) * rv + sin(tt * 23.7) * rv * 0.6
@@ -720,6 +744,64 @@ func _camera(dt: float) -> void:
 
 var _steer_was := false
 var _ped_was := false
+var _shk_a := 0.0   # #17: camera nudge after a hit (strength 0..1) and its time
+var _shk_t := 0.0
+var cam_room := -1.0   # #17: how far the chase camera may stand back (walls behind you), eased
+
+## #17: how far back (metres along off) the chase camera may stand before a wall / building / gate is in the way
+## (things lower than the camera — hedges, railings, parked cars, bollards — never block it)
+func _cam_room(p: Vector2, off: Vector2, cam_h: float) -> float:
+	var L := off.length()
+	if L < 0.01 or world == null:
+		return L
+	var u := off / L
+	var best := L
+	for s in world.solids:
+		if s.get("off", false):
+			continue
+		var c := Vector2(s.x, s.y)
+		if absf(c.x - p.x) > 60.0 or absf(c.y - p.y) > 60.0:
+			continue
+		if _solid_h(s) < cam_h - 0.4:
+			continue
+		var tt := -1.0
+		if s.has("r"):
+			var q := p - c
+			var b := q.dot(u); var cc := q.dot(q) - float(s.r) * float(s.r)
+			var disc := b * b - cc
+			if disc >= 0.0:
+				tt = -b - sqrt(disc)
+		else:
+			var a := float(s.get("a", 0.0))
+			var f := G.F(a); var r := G.RT(a)
+			var q2 := p - c
+			var o := Vector2(q2.dot(r), q2.dot(f)); var dv := Vector2(u.dot(r), u.dot(f))
+			var hx := float(s.w) / 2.0 + 0.25; var hy := float(s.d) / 2.0 + 0.25
+			var t0 := -1e9; var t1 := 1e9
+			var ok := true
+			for i in 2:
+				var oo: float = o[i]; var vv: float = dv[i]; var hh := hx if i == 0 else hy
+				if absf(vv) < 1e-6:
+					if absf(oo) > hh:
+						ok = false
+				else:
+					var ta := (-hh - oo) / vv; var tb := (hh - oo) / vv
+					t0 = maxf(t0, minf(ta, tb)); t1 = minf(t1, maxf(ta, tb))
+			if ok and t0 <= t1 and t1 > 0.0:
+				tt = maxf(t0, 0.0)
+		if tt >= 0.0 and tt < best:
+			best = tt
+	return maxf(best - 0.3, 1.6) if best < L else L
+
+## height of a solid for the camera (walls and buildings are tall; hedges, railings, cars, bollards low)
+static func _solid_h(s: Dictionary) -> float:
+	if s.has("h"):
+		return float(s.h)
+	var w := str(s.get("what", "wall")).to_lower()
+	for lo in ["hedge", "railing", "parked car", "bollard", "planter", "fountain", "kerb"]:
+		if w.contains(lo):
+			return 1.5
+	return 6.0
 
 # ---------------------------------------------------------------- driver's seat (chat #12)
 ## per car: h = seat height (m, + up), f = forward (m), x = right (m), tilt = look up (deg), fov = field of view (deg)
@@ -767,7 +849,7 @@ func seat_reset() -> void:
 
 func seat_view(view: String) -> void:
 	G.SET.cam = view
-	cam_pos = Vector3.ZERO
+	cam_pos = Vector3.ZERO; cam_room = -1.0
 	ui.seat_show(seat_off(view), view)
 
 ## cockpit view: hide the body, show only the bonnet in front of you
@@ -1551,7 +1633,7 @@ func _bench_next() -> void:
 		tview.visible = str(ph[5]) == "traffic"
 		if tview.visible and traffic and traffic.on:
 			traffic.reset_all()
-	cam_a = null; cam_pos = Vector3.ZERO
+	cam_a = null; cam_pos = Vector3.ZERO; cam_room = -1.0
 	bench.cur = {"name": ph[0], "t": -0.8, "n": 0, "slow": 0.0, "dur": float(ph[3]), "cpu": 0.0, "gpu": 0.0}
 
 ## the diagnosis phases switch one part of the frame off (or back on with "")
@@ -1755,7 +1837,7 @@ func _gps(delta: float) -> void:
 	if route.on:
 		var i := -1
 		if not NP.e.is_empty() and NP.node.is_empty():
-			i = route.index_of(NP.e, NP.dir)
+			i = route.index_of(NP.e, NP.dir, NP.s)
 			if i < 0:
 				reroute_t += delta
 				if reroute_t > 0.6:
@@ -1794,7 +1876,9 @@ func _gps(delta: float) -> void:
 			nm = str(NP.node.get("name", ""))
 		elif not NP.e.is_empty():
 			nm = str(NP.e.get("name", ""))
-		ui.set_gps("free", nm if nm != "" else "Jeddah", "Tap the map for a destination")
+		# #17 (logic pass): on a no-GPS mission leg the card must not invite you to tap the map for a route
+		var no_gps: bool = in_story and story != null and story.phase in ["go", "home"] and not bool(story.leg().get("gps", true))
+		ui.set_gps("free", nm if nm != "" else "Jeddah", "No GPS on this part — read the map" if no_gps else "Tap the map for a destination")
 	ui.mini_update(net, sim.x, sim.y, sim.a, route_pts, route.spot_pos(route.target) if route.on else null)   # g9: every frame, cheap
 
 func _round_d(d: float) -> int:
@@ -1902,16 +1986,54 @@ func _story_setup() -> void:
 	story.note.connect(func(kind: String, title: String, text: String) -> void:
 		ui.card(kind, title, text, null, 6.0)
 		snd.play("good" if kind == "good" else "stalk", -8.0))
-	story.brief.connect(func(id: String, title: String, text: String, btn: String) -> void:
-		sui.show_card(title, text.replace("\n\n⚠ Traffic is OFF in Settings: switch it on (Normal or Busy) to drive this mission.", ""),
-			[["Missions", func(): story.phase = ""; _reception_desk()], ["Later", func(): story.phase = ""], [btn, func():
+	story.brief.connect(func(id: String, title: String, _text: String, btn: String) -> void:
+		# #17: the briefing card — the task on the left, reward / GPS / traffic tiles and Mamu's words on the right
+		var bi: Dictionary = story.brief_info
+		var stats: Array = []
+		stats.append(["Reward", "SAR %d" % int(bi.get("reward", 0)) if int(bi.get("reward", 0)) > 0 else "Practice", UI.K_GOOD if int(bi.get("reward", 0)) > 0 else UI.K_MUTED])
+		if bool(bi.get("out", true)):
+			stats.append(["GPS", "On" if bool(bi.get("gps", true)) else "Off — read the map", UI.K_TEXT if bool(bi.get("gps", true)) else Color(1.0, 0.8, 0.4)])
+		else:
+			stats.append(["Where", "Palace grounds", UI.K_TEXT])
+		if bool(bi.get("traffic", false)):
+			stats.append(["Traffic", "On" if drive.traffic != null else "Switches on", UI.K_TEXT])
+		stats.append(["Goal", "No fines", UI.K_TEXT])
+		sui.show_report({"eyebrow": "Mission briefing", "title": title, "text": str(bi.get("task", "")), "stats": stats,
+			"quote": str(bi.get("quote", "")), "accent": StoryUI.GOLD,
+			"buttons": [["Missions", func(): story.phase = ""; _reception_desk()], ["Later", func(): story.phase = ""], [btn, func():
 				if bool(story.mission(id).get("traffic", false)) and drive.traffic == null:   # chat #06: no Settings detour
 					G.SET.traffic = "normal"; G.save_settings(); _make_traffic()
 					ui.toast("Traffic switched on (Normal) for this mission.", 3.0, "hint")
-				story.start(id)]]))
+				story.start(id)]]}))
 	story.result.connect(func(id: String, title: String, lines: Array, ok: bool) -> void:
 		snd.play("good" if ok else "stalk", -4.0)
-		sui.show_card(title, "\n".join(lines), [["OK", Callable()]], Color(0.4, 0.95, 0.55) if ok else Color(1.0, 0.72, 0.3)))
+		# #17: the report card — what went right / wrong as a checklist, the numbers as tiles, Mamu's words apart
+		var lr: Dictionary = story.last_res
+		var rows: Array = []
+		for ln in lines:
+			var t := str(ln)
+			if t == lr.get("quote", "") or t.begins_with("Reward:"):
+				continue
+			if t.begins_with("✓"):
+				rows.append(["✓", t.substr(1).strip_edges(), UI.K_GOOD])
+			elif t.begins_with("✗"):
+				rows.append(["✗", t.substr(1).strip_edges(), UI.K_BAD])
+			elif t.begins_with("To improve:"):
+				rows.append(["→", t.substr(11).strip_edges().left(1).to_upper() + t.substr(11).strip_edges().substr(1), Color(1.0, 0.8, 0.4)])
+			else:
+				rows.append(["•", t, UI.K_MUTED])
+		var secs := int(lr.get("secs", 0))
+		var stats: Array = [] if (id == "lesson" or lr.has("lesson")) else [["Fines", str(int(lr.get("fines", 0))), UI.K_GOOD if int(lr.get("fines", 0)) == 0 else UI.K_BAD],
+			["Mistakes", str(int(lr.get("mistakes", 0))), UI.K_GOOD if int(lr.get("mistakes", 0)) == 0 else Color(1.0, 0.8, 0.4)],
+			["Time", "%d:%02d" % [secs / 60, secs % 60], UI.K_TEXT]]
+		if int(lr.get("paid", 0)) > 0 and not stats.is_empty():
+			stats.append(["Reward", "+ SAR %d" % int(lr.paid), UI.K_GOOD])
+		var nm := title.substr(0, title.rfind(" — ")) if title.rfind(" — ") > 0 else title
+		if id == "lesson":
+			nm = "Courtyard lesson"
+		sui.show_report({"eyebrow": ("Passed ✓" if ok else ("Try again" if id == "lesson" else "Not passed yet")), "title": nm, "rows": rows, "stats": stats,
+			"quote": str(lr.get("quote", "")), "accent": Color(0.4, 0.95, 0.55) if ok else Color(1.0, 0.72, 0.3),
+			"buttons": [["OK", Callable()]]}))
 	story.record.connect(func(rec: Dictionary) -> void:
 		if not G.testing:
 			cloud.add_drive({"at": int(rec.at), "secs": int(rec.get("secs", 0)), "km": 0.0, "sar": 0, "fines": [], "mistakes": [],
@@ -2658,7 +2780,7 @@ func _seat() -> void:
 	drive.sim.v = 0.0; drive.sim.engine = false; drive.sim.park = true; drive.sim.sel = "P"; drive.sim.gear = 0
 	belt = false; ind = 0; haz = false
 	beam = 1 if G.SET.get("time", "day") == "night" else 0
-	cam_a = null; cam_b = null; cam_pos = Vector3.ZERO
+	cam_a = null; cam_b = null; cam_pos = Vector3.ZERO; cam_room = -1.0
 	_tilt_zero()
 	_drive_begin()
 	snd.play("door", -5.0)

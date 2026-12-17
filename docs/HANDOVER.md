@@ -13,7 +13,35 @@
 > only on the owner's word) — no date set.**
 > **OWNER (#15): the BROWSER GAME is updated ONLY when he says so. CI exports it only if the commit message has `[web]`;
 > otherwise the releases site keeps its current play/ folder. Phone patch + Windows zip still go out on every push.**
-> **CHAT SERIAL: last used #16. The next chat is #17 — put "Rukhsah #17" at the top of its first reply.**
+> **CHAT SERIAL: last used #17. The next chat is #18 — put "Rukhsah #18" at the top of its first reply.**
+> **(chat #17) g28-a "Logic & feel" DONE (owner's 10 notes from 17 Dec phone play; content patch over base 11; browser
+> game NOT updated — no [web], owner rule #15). Test group g28 (in CI).**
+> 1. COLLISIONS (`drive._solids`): every solid is an exact TURNED box (x, y, a, w across, d along) or a circle, tested
+>    against the car's own length / width (`Drive.box_vs_box` SAT, `circle_vs_box`). Before: palace boxes were tested
+>    against the car's upright bounding box (up to +2.3 m at 45°) = "the railing is a continent away and still blocks
+>    me"; dead-end walls were a point test with 2.2 m spare. Mall / arena parked-car boxes now carry their heading `a`
+>    (mall boxes were upright on the slanted real street). Optional solid key `h` = height (camera).
+> 2. HIT PHYSICS (`drive._hit(what, n, pen)`): pushed out along the contact normal by the overlap, the speed INTO the
+>    obstacle stops (sliding along keeps 35 %), no bounce back, no 0.3 s rewind. Kerbs / crash barrier / roundabout
+>    island give their normal; corner kerbs use the slope of `corner_depth` (0.3 m finite difference). Only a hit
+>    without a normal still rewinds. Creeping (< 2 km/h) = no accident card. `drive.hit_log` lists hits (tests).
+> 3. CAMERA (`main._camera`): shake = one damped wave (~0.4 s, a few cm: `_shk_a/_shk_t`) instead of random jumps every
+>    frame; speed FOV smaller (max +6°, from 30 km/h, slow follow) — a hard stop pulled 11° in = the "hiccup";
+>    chase camera never goes into / behind a wall: `_cam_room` ray vs tall solids (`_solid_h`: hedges, railings,
+>    parked cars, bollards, planter, fountain are low), pulled in + up + looking down at the car, eases back out.
+> 4. GPS U-TURNS (`route.gd`): a median opening (zone "uopen") is a legal way back: pseudo node {kind "uopen", u}
+>    between (e, d) and (e, −d), penalty 20 m. `Route.span(i)` = where an item starts / ends (opening or road end);
+>    `remaining`, `index_of(e, dir, s)`, `next_step` (kind "U") and `pilot.build` (half circle, signals) use it.
+> 5. OBJECTIVE LINE (`story_ui.set_objective`): full for 7 s, then folds to one short line (`short_of`); tap = full again.
+>    `story.objective()`: "go" to the press / "home" show only WHERE to go until you are close (press 120 m / palace
+>    walls), then the parking detail. GPS card on a no-GPS leg says "No GPS on this part — read the map".
+> 6. BRIEFING + REPORT CARDS (`story_ui.show_report`): centred wide card, everything visible (no scroll): task or
+>    ✓/✗/→ checklist left, tiles (reward, GPS / where, fines, mistakes, time) + Mamu's quote right; type shrinks a
+>    frame after layout if taller than the screen. Data: `story.brief_info`, `story.last_res`. The objective and the
+>    mini-map "–" hide under it.
+> OPEN: owner's own camera settings as the new defaults (note 10) — they live only in his phone's settings.json; he was
+> asked for screenshots of the Driver's seat panel (Chase / Cockpit / Driver's eye) + Chase distance -> put the numbers
+> in `SEAT_DEF` per view (main.gd) / `DEF_SET.chase` (g.gd).
 > **(chat #16) g27-a "Graphics" DONE (owner: "Continue Rukhsah — go graphics"; content patch over base 11; new Windows zip;
 > browser game NOT updated — no [web], owner rule #15).**
 > 1. ROOT CAUSE of the "cheap Vice City" look: every face built by `World.MB` and `Palace.PB` was wound counter-clockwise

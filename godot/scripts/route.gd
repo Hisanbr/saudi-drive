@@ -35,6 +35,7 @@ func find(start: Dictionary, tgt: Dictionary) -> Array:
 		dist[k] = c; prev[k] = from; Q.append([c, e, dd])
 	push.call(se, sd, to_end.call(se, sd, float(start.s)), null)
 	var best := {}
+	var start_key := Route.edge_key(se, sd)
 	while not Q.is_empty():
 		Q.sort_custom(func(p, q): return p[0] < q[0])
 		var it: Array = Q.pop_front()
@@ -45,6 +46,19 @@ func find(start: Dictionary, tgt: Dictionary) -> Array:
 			continue
 		if not best.is_empty() and c > float(best.c):
 			break
+		# #17 (owner: "the GPS ignored an obvious U-turn and sent me round a roundabout far away"): a U-turn opening in the
+		# median (zone "uopen") is a legal way back the other way — used when it is shorter (small penalty: the wait)
+		if e.oneway == 0 and e.has("uo"):
+			var entry: float = float(start.s) if (Route.edge_key(e, dd) == start_key and prev.get(start_key) == null) else (0.0 if dd > 0 else float(e.len))
+			for u in uturns(e):
+				if (u - entry) * dd < 12.0:
+					continue
+				var cu: float = c - to_end.call(e, dd, u) + UTURN_PEN
+				if is_same(e, te) and (tdir == 0 or tdir == -dd) and (float(tgt.s) - u) * -dd > 5.0:
+					var cc0: float = cu + absf(float(tgt.s) - u)
+					if best.is_empty() or cc0 < float(best.c):
+						best = {"c": cc0, "e": e, "d": -dd, "from": [e, dd, {"kind": "uopen", "u": u, "id": -1, "edges": [], "ctl": {}}]}
+				push.call(e, -dd, cu + to_end.call(e, -dd, u), [e, dd, {"kind": "uopen", "u": u, "id": -1, "edges": [], "ctl": {}}])
 		var n: Dictionary = e.n1 if dd > 0 else e.n0
 		if n.kind != "junction" and n.kind != "ring":
 			continue
@@ -87,6 +101,38 @@ func find(start: Dictionary, tgt: Dictionary) -> Array:
 			out[i].from = out[i - 1].e; out[i].to = out[i + 1].e
 	return out
 
+const UTURN_PEN := 20.0
+
+## #17: the U-turn openings of a road: the middle of each "uopen" zone (metres from n0)
+func uturns(e: Dictionary) -> Array:
+	if e.has("_uts"):
+		return e._uts
+	var out: Array = []
+	for z in (e.get("def", {}) as Dictionary).get("zones", []):
+		if str(z.get("z", "")) == "uopen":
+			var u := float(z.at) + float(z.len) / 2.0   # same metres as the zone bits (net.gd)
+			if u > 15.0 and u < float(e.len) - 15.0:
+				out.append(u)
+	e._uts = out
+	return out
+
+## #17: where on its road a route item starts and ends (metres from n0): a road before / after a U-turn opening is
+## driven only up to / from the opening
+func span(i: int, s_now := -1.0) -> Vector2:
+	var e: Dictionary = items[i].e
+	var dir: int = items[i].dir
+	var s0: float = (0.0 if dir > 0 else float(e.len))
+	if i > 0 and items[i - 1].has("n") and str(items[i - 1].n.kind) == "uopen":
+		s0 = float(items[i - 1].n.u)
+	var s1: float = (float(e.len) if dir > 0 else 0.0)
+	if i == items.size() - 1:
+		s1 = float(target.s)
+	elif items[i + 1].has("n") and str(items[i + 1].n.kind) == "uopen":
+		s1 = float(items[i + 1].n.u)
+	if s_now >= 0.0:
+		s0 = s_now
+	return Vector2(s0, s1)
+
 ## plan a route from where you are to tgt; turns round if the road ahead is a dead end
 func go(from: Dictionary, tgt: Dictionary, lbl: String) -> bool:
 	target = tgt; label = lbl
@@ -107,11 +153,18 @@ func clear() -> void:
 	on = false; items = []; target = {}; label = ""
 
 ## where in the route you are: index of the road item you are on (or -1)
-func index_of(e: Dictionary, dir: int) -> int:
+func index_of(e: Dictionary, dir: int, s := -1.0) -> int:
+	var first := -1
 	for i in items.size():
 		if items[i].has("e") and is_same(items[i].e, e) and items[i].dir == dir:
-			return i
-	return -1
+			if s < 0.0:
+				return i
+			if first < 0:
+				first = i
+			var sp := span(i)
+			if (s - sp.x) * dir >= -3.0 and (sp.y - s) * dir >= -3.0:
+				return i
+	return first
 
 ## next manoeuvre from road item i: {kind: "L"|"R"|"S"|"U"|"ring"|"arrive", exit, dist, name}
 func next_step(i: int, s: float) -> Dictionary:
@@ -125,6 +178,8 @@ func next_step(i: int, s: float) -> Dictionary:
 	var nd: Dictionary = items[i + 1].n
 	var to: Dictionary = items[i + 1].to
 	var name: String = str(to.get("name", ""))
+	if nd.kind == "uopen":   # #17: a U-turn at a median opening
+		return {"kind": "U", "dist": maxf((float(nd.u) - s) * dir, 0.0), "name": name}
 	if nd.kind == "ring":
 		return {"kind": "ring", "exit": ring_exit(nd, e, to), "dist": left, "name": name}
 	var t := G.wrapA(net.edge_end(to, nd).hIn + PI - net.edge_end(e, nd).hIn)
@@ -162,16 +217,8 @@ func remaining(i: int, s: float) -> float:
 	for k in range(i, items.size()):
 		if not items[k].has("e"):
 			continue
-		var e: Dictionary = items[k].e
-		var dir: int = items[k].dir
-		if k == i and k == items.size() - 1:
-			tot += absf(float(target.s) - s)
-		elif k == i:
-			tot += (float(e.len) - s) if dir > 0 else s
-		elif k == items.size() - 1:
-			tot += float(target.s) if dir > 0 else float(e.len) - float(target.s)
-		else:
-			tot += float(e.len)
+		var sp := span(k, s if k == i else -1.0)
+		tot += absf(sp.y - sp.x)
 	return tot
 
 # ---------------------------------------------------------------- places + addresses
