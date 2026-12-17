@@ -11,6 +11,8 @@
 > the owner's 6 Dec Free Roam rule ("no fines / mistake cards, crashes still stop") that M4 never wired. The admin "Fines off"
 > switch still covers the Story. Test in t_rules. Graphics: the planned pass stays AFTER the polish rounds (scope freeze, v1.0
 > only on the owner's word) — no date set.**
+> **OWNER (#15): the BROWSER GAME is updated ONLY when he says so. CI exports it only if the commit message has `[web]`;
+> otherwise the releases site keeps its current play/ folder. Phone patch + Windows zip still go out on every push.**
 > **CHAT SERIAL: last used #15. The next chat is #16 — put "Rukhsah #16" at the top of its first reply.**
 > **(chat #15) g26-a "Speed 2" DONE (owner's GO from 17 Dec; content patch over base 11; new Windows zip + browser game).
 > Pure speed: no change to look, feel or rules (one hidden bug fixed, see 4). Measured here (xvfb/llvmpipe, laptop
@@ -36,7 +38,8 @@
 > would save nothing, skipped; the player's hero car is the biggest single draw item (CLS 43 draws, ~120k triangles on
 > PC: 21 body materials + 4 wheels x 5) — merging same-look surfaces would need a custom shader (look risk), left for
 > the graphics step; first frame after the city appears ~0.5 s = shader compiles (Compatibility renderer).
-> **NEXT: the graphics step (roundabouts, sand, building textures, lighting) — waits for the owner's GO (16 Dec rule).**
+> **NEXT: the graphics step (roundabouts, sand, building textures, lighting) — waits for the owner's GO (16 Dec rule).
+> Also still open from #13: rename the in-game road to "Expressway (practice)" (rides along with the next step).**
 > **(chat #14) g25-a "Speed" DONE (owner said GO; content patch over base 11 — a big one this time (~35 MB: every texture
 > re-imported); new Windows zip + browser game).** Measured here (xvfb/llvmpipe, laptop settings, city street, chase):
 > LOAD 14.1 s -> 4.8 s (first start on the laptop, EVERY start in the browser); TRIANGLES per frame 487k -> 182k; draws
