@@ -153,7 +153,11 @@ class MB:
 ## (phones keep the cheap per-corner lighting): sun shadows fall on walls properly and the walls shade smoothly
 var _bld_vtx: Shader = null
 var _bld_px: Shader = null
+var _glow := false
 func set_pc_light(on: bool) -> void:
+	_glow = on   # g30: PC High has glow = the packed HDR buffer: the painted shade's multiply is undone x4
+	for sm in _shade_mats.values():
+		(sm as ShaderMaterial).set_shader_parameter("boost", 4.0 if on else 1.0)
 	if not mats.has("bld"):
 		return
 	var m: ShaderMaterial = mats.bld
@@ -201,6 +205,11 @@ func _make_mats() -> void:
 	mats.paint = paint
 	var bld := ShaderMaterial.new()
 	bld.shader = load("res://scripts/building.gdshader")
+	# g30: the owner's shop-front + apartment wall sheets (textures/city); "low" textures keep the drawn facades
+	if tex_level != "low" and ResourceLoader.exists("res://textures/city/shops.jpg") and ResourceLoader.exists("res://textures/city/walls.jpg"):
+		bld.set_shader_parameter("shops", load("res://textures/city/shops.jpg"))
+		bld.set_shader_parameter("walls", load("res://textures/city/walls.jpg"))
+		bld.set_shader_parameter("use_tex", 1.0)
 	mats.bld = bld
 	var veg := StandardMaterial3D.new()
 	veg.vertex_color_use_as_albedo = true; veg.roughness = 0.85; veg.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -352,7 +361,8 @@ func kerb(mb: MB, p0: Vector2, p1: Vector2, a: float, l: float, r: float, h: flo
 # ---------------------------------------------------------------- v0.90 city cache
 ## The meshes of roads, signs, buildings, palms and lamps are saved once (user://cache) and loaded the next time:
 ## the road logic (corners, kerbs, signs list, lights) is still worked out every start, only the drawing is skipped.
-const CACHE_V := 5   # g25: near / far palms + lamps; g26: junction results saved with the city, indexed meshes
+const CACHE_V := 6   # g30: painted shadows need the footprints (shade_src) in the saved city
+#  # g25: near / far palms + lamps; g26: junction results saved with the city, indexed meshes
 var _restore: Node = null     # the cached city meshes (set by cache_try before stage 0)
 var _static_from := 0
 var cache_path := ""
@@ -391,7 +401,7 @@ var baked := false   # this start uses the shipped city
 ## walls) is saved with the city. A start from the saved / shipped city takes it from there instead of working through
 ## every junction again only to throw the drawing away (~1.3 s of the start). Same numbers, so the car behaves the same.
 var _logic := {}
-const LOGIC_KEYS := ["corners", "sides", "ring_wall", "corners_clipped", "sides_walked", "ring_segs", "ring_merged", "road_solids", "pillars", "desert"]
+const LOGIC_KEYS := ["corners", "sides", "ring_wall", "corners_clipped", "sides_walked", "ring_segs", "ring_merged", "road_solids", "pillars", "desert", "shade_src"]
 const BIG_CELL := 500.0      # g26: asphalt + pavement mesh cells (were 250 m: 4x the draws for the same picture)
 var road_solids: Array = []   # walls that drawing the roads makes (H1 bridge pillars)
 func logic_snapshot() -> Dictionary:
@@ -1667,6 +1677,7 @@ func _scenery() -> void:
 					var roof := Color(0.7, 0.69, 0.7, 0.0)
 					var foot: Array = Array(poly) if turned else [rect.position, Vector2(rect.end.x, rect.position.y), rect.end, Vector2(rect.position.x, rect.end.y)]
 					_obox(bmb, foot, 0.0, hgt, col, roof)
+					shade_src.b.append([foot[0].x, foot[0].y, foot[1].x, foot[1].y, foot[2].x, foot[2].y, foot[3].x, foot[3].y, hgt + 1.0])
 					for k in 4:
 						bmb.vquad(foot[k], foot[(k + 1) % 4], hgt, hgt + 1.0, trim)
 					# roof: water tanks and AC boxes (Jeddah roofs)
@@ -1699,11 +1710,13 @@ func _scenery() -> void:
 					palms.append(Net.at(e, t3))
 				t3 += 14.0
 	stats.buildings = placed.size(); stats.palms = palms.size(); stats.lamps = lamps.size()
+	shade_src.l = lamps.map(func(L): return [L.p.x, L.p.y, L.a])
 	var bnode := Node3D.new(); bnode.name = "Buildings"; add_child(bnode)
 	bmb.build(bnode, mats.bld, 650.0, stats)
 	for mi in bnode.get_children():
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	_ring_features(palms)
+	shade_src.p = palms.map(func(p): return [p.x, p.y])
 	_multi("Palms", _palm_mesh(), palms.map(func(p): return {"p": p, "a": rng.randf() * TAU, "s": rng.randf_range(0.85, 1.15)}), 380.0, true, false, _palm_far_mesh(), PALM_NEAR)
 	_multi("Lamps", _lamp_mesh(), lamps, 320.0, false, false, _lamp_far_mesh(), LAMP_NEAR)
 	_multi("LampPools", _pool_mesh(), lamps, 260.0, false, true)
@@ -2225,3 +2238,108 @@ func update_walkers(rules: Rules, near: Vector2) -> void:
 		used += 1
 	for i in range(used, walkers.size()):
 		walkers[i].visible = false
+
+# ---------------------------------------------------------------- g30 "Look": painted-in light
+## Sun shadows of buildings, palms and lamps are drawn onto the ground as flat shapes (projected along the sun for the
+## time of day) instead of coming from a shadow map: phones (no live shadows) get them at ~no cost, PC keeps live
+## shadows only for the cars near you. Plus soft darkening along every wall base (contact shade / "AO").
+var shade_src := {"b": [], "p": [], "l": []}   # footprints [x0,y0..x3,y3,h], palms [x,y], lamps [x,y,a]; saved with the city
+var shade_node: Node3D = null
+var shade_ms := 0     # how long the last paint took (tests)
+const SHADE_Y := 0.17          # just above the pavement (0.15): one flat sheet over road and pavement alike
+func paint_shade(elev: float, az: float, night: bool, fog_far: float) -> void:
+	if shade_node:
+		shade_node.queue_free(); shade_node = null
+	if logic_only or mats.is_empty():
+		return
+	shade_node = Node3D.new(); shade_node.name = "Shade"; add_child(shade_node)
+	if not (shade_src.get("b", []) as Array).is_empty():
+		for nm in ["Buildings", "Palms", "Lamps"]:   # their shade is painted now: out of the live shadow map
+			var g := get_node_or_null(nm)
+			if g:
+				for c in g.find_children("*", "GeometryInstance3D", true, false):
+					(c as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var B: Array = shade_src.get("b", [])
+	# contact shade: a 1.6 m band out from every wall, dark at the wall, gone at the far edge (day and night)
+	var ao := MB.new(); ao.colored = true; ao.csz = BIG_CELL   # few, big pieces: ~a quarter of the draws
+	for b in B:
+		var q := [Vector2(b[0], b[1]), Vector2(b[2], b[3]), Vector2(b[4], b[5]), Vector2(b[6], b[7])]
+		var c: Vector2 = (q[0] + q[1] + q[2] + q[3]) / 4.0
+		for i in 4:
+			var a: Vector2 = q[i]; var bb: Vector2 = q[(i + 1) % 4]
+			var n := (bb - a).orthogonal().normalized()
+			if n.dot((a + bb) / 2.0 - c) < 0.0:
+				n = -n
+			var w := 1.6
+			_shade_quad(ao, a, bb, bb + n * w + (bb - a).normalized() * w * 0.6, a + n * w - (bb - a).normalized() * w * 0.6, 0.55, 0.0)
+	var t0 := Time.get_ticks_msec()
+	ao.build(shade_node, _shade_mat("ao", night, fog_far), fog_far + 200.0, {"meshes": 0})
+	if night:
+		return
+	var L := Basis.from_euler(Vector3(deg_to_rad(-elev), deg_to_rad(az), 0.0))
+	var d3 := -L.z   # where the light travels
+	var dir := Vector2(d3.x, -d3.z).normalized()   # on the map (x, y = -z)
+	var per_m := 1.0 / tan(deg_to_rad(maxf(elev, 6.0)))   # shadow length per metre of height
+	var mb := MB.new(); mb.colored = true; mb.csz = BIG_CELL
+	for b in B:
+		var h: float = b[8]
+		var off := dir * minf(h * per_m, 70.0)
+		var pts := PackedVector2Array()
+		for i in 4:
+			var p := Vector2(b[i * 2], b[i * 2 + 1])
+			pts.append(p); pts.append(p + off)
+		var hull := Geometry2D.convex_hull(pts)
+		for i in range(1, hull.size() - 2):
+			mb.tri(hull[0], hull[i], hull[i + 1], SHADE_Y, Color(0, 0, 0, 1))
+	var poff := dir * minf(7.3 * per_m, 45.0)
+	for p in shade_src.get("p", []):
+		var base := Vector2(p[0], p[1])
+		var crown := base + poff
+		_shade_quad(mb, base - dir.orthogonal() * 0.2, base + dir.orthogonal() * 0.2, crown + dir.orthogonal() * 0.15, crown - dir.orthogonal() * 0.15, 0.85, 0.85)
+		var k := 12
+		var ax := dir * (1.0 + 0.6 * per_m)   # the crown's shade stretches along the light
+		for i in k:
+			var a0 := TAU * i / k; var a1 := TAU * (i + 1) / k
+			var r0 := 2.4 + 0.5 * sin(a0 * 5.0); var r1 := 2.4 + 0.5 * sin(a1 * 5.0)   # frond tips
+			mb.tri(crown, crown + Vector2(cos(a0), sin(a0)) * r0 + ax * cos(a0 - dir.angle()) * 0.5, crown + Vector2(cos(a1), sin(a1)) * r1 + ax * cos(a1 - dir.angle()) * 0.5, SHADE_Y, Color(0, 0, 0, 0.8))
+	var loff := dir * minf(8.0 * per_m, 50.0)
+	for l in shade_src.get("l", []):
+		var base := Vector2(l[0], l[1])
+		var top := base + loff
+		var fw := G.F(float(l[2]))
+		var n := dir.orthogonal() * 0.09
+		_shade_quad(mb, base - n, base + n, top + n, top - n, 0.8, 0.8)
+		var arm := top + fw * 2.4
+		var na := fw.orthogonal() * 0.2
+		_shade_quad(mb, top - na, top + na, arm + na, arm - na, 0.8, 0.8)
+	mb.build(shade_node, _shade_mat("sun", night, fog_far), fog_far + 200.0, {"meshes": 0})
+	shade_ms = Time.get_ticks_msec() - t0
+	for mi in shade_node.get_children():
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+func _shade_quad(mb: MB, a: Vector2, b: Vector2, c: Vector2, d: Vector2, ka: float, kc: float) -> void:
+	## a, b = inner edge (alpha ka), c, d = outer edge (alpha kc); drawn both sides (the material culls nothing)
+	var m: Array = mb._cell(a.x, a.y)
+	var n0: int = m[0].size()
+	var al := [ka, ka, kc, kc]
+	var P := [a, b, c, d]
+	for i in 4:
+		m[0].append(Vector3(P[i].x, SHADE_Y, -P[i].y)); m[1].append(Vector2(P[i].x, -P[i].y)); m[2].append(Color(0, 0, 0, al[i])); m[3].append(Vector3.UP)
+	for k in [0, 1, 2, 0, 2, 3]:
+		m[4].append(n0 + k)
+
+var _shade_mats := {}
+func _shade_mat(kind: String, night: bool, fog_far: float) -> ShaderMaterial:
+	if not _shade_mats.has(kind):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/shade.gdshader" if kind == "sun" else "res://shaders/shade_ao.gdshader")
+		m.render_priority = -10 if kind == "sun" else -11
+		_shade_mats[kind] = m
+	var sm: ShaderMaterial = _shade_mats[kind]
+	sm.set_shader_parameter("far", fog_far)
+	sm.set_shader_parameter("boost", 4.0 if _glow else 1.0)
+	if kind == "sun":
+		sm.set_shader_parameter("tint", Color(0.56, 0.6, 0.72))
+	else:
+		sm.set_shader_parameter("tint", Color(0.62, 0.62, 0.66) if not night else Color(0.5, 0.5, 0.55))
+	return sm

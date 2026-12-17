@@ -108,6 +108,7 @@ func set_time(t: String) -> void:
 	_dome_mesh(L)
 	_sky_colors(L)
 	set_fog(fog_far)
+	_grade()
 
 ## the sky colour in direction y (same curves as the SKY shader above)
 static func sky_col(L: Dictionary, y: float) -> Color:
@@ -247,8 +248,7 @@ func set_fx(on: bool) -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX if on else Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = 1.12 if on else 1.0
 	env.tonemap_white = 6.0 if on else 1.0
-	env.adjustment_enabled = on
-	env.adjustment_contrast = 1.1; env.adjustment_saturation = 1.04; env.adjustment_brightness = 1.0
+	_grade()
 	# sun shadows: two cascades (sharp near the car, still there 150 m away) instead of one blurry map, and the
 	# bias lowered so shadows sit on the ground instead of floating / going missing under kerbs and cars
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if on else DirectionalLight3D.SHADOW_ORTHOGONAL
@@ -263,5 +263,32 @@ func set_fx(on: bool) -> void:
 	if time != "night":
 		env.ambient_light_energy = float(LOOK[time].amb) * (1.12 if on else 1.0)
 	pc_light.emit(on)
+
+## g30 "Look": colour grading per time of day (desktop + browser; phones skip the extra full-screen pass). A per-channel
+## curve: day = clean, slightly cool shade + warm cream highlights; sunset = violet shade + golden highlights; night =
+## deep blue shade + warm sodium lamps. Plus contrast / saturation per time.
+const GRADE := {
+	"day": {"lo": Color(0.185, 0.2, 0.235), "hi": Color(0.83, 0.81, 0.765), "con": 1.07, "sat": 1.07},
+	"sunset": {"lo": Color(0.2, 0.17, 0.25), "hi": Color(0.86, 0.79, 0.68), "con": 1.09, "sat": 1.1},
+	"night": {"lo": Color(0.16, 0.19, 0.27), "hi": Color(0.84, 0.79, 0.7), "con": 1.12, "sat": 0.92},
+}
+var grade_on := true
+var _grade_tex := {}
+func _grade() -> void:
+	var on := grade_on and not G.is_phone()
+	env.adjustment_enabled = on
+	if not on:
+		return
+	var R: Dictionary = GRADE.get(time, GRADE.day)
+	if not _grade_tex.has(time):
+		var gr := Gradient.new()
+		gr.offsets = PackedFloat32Array([0.0, 0.2, 0.8, 1.0])
+		gr.colors = PackedColorArray([Color(0, 0, 0), R.lo, R.hi, Color(1, 1, 1)])
+		var gt := GradientTexture1D.new(); gt.gradient = gr; gt.width = 256
+		_grade_tex[time] = gt
+	env.adjustment_color_correction = _grade_tex[time]
+	env.adjustment_contrast = float(R.con) * (1.03 if fx else 1.0)
+	env.adjustment_saturation = float(R.sat)
+	env.adjustment_brightness = 1.0
 
 signal pc_light(on: bool)   # g24: world swaps building lighting (per pixel on PC High)

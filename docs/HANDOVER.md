@@ -13,7 +13,7 @@
 > only on the owner's word) — no date set.**
 > **OWNER (#15): the BROWSER GAME is updated ONLY when he says so. CI exports it only if the commit message has `[web]`;
 > otherwise the releases site keeps its current play/ folder. Phone patch + Windows zip still go out on every push.**
-> **CHAT SERIAL: last used #18. The next chat is #19 — put "Rukhsah #19" at the top of its first reply.**
+> **CHAT SERIAL: last used #19. The next chat is #20 — put "Rukhsah #20" at the top of its first reply.**
 > **FINISH PLAN (agreed with the owner in #18): the game is finished in 2 GOES. A new chat "Continue Rukhsah — go 1" /
 > "— go 2" = START WORKING AT ONCE (the go is given), whole step, no plan-and-wait. Browser game: NOT updated (owner,
 > 17 Dec) — no [web] in commits. CC0 textures: the workspace CAN download from Poly Haven (dl.polyhaven.org) and
@@ -21,6 +21,28 @@
 > https://drive.google.com/drive/folders/1EbFEMCOfK4nEHWYsmlP6lCAtL9Ojdsb9 (read it with the Google Drive connector):
 > (1) About-screen header banner 21:9, left 40 % fading to jet black; (2) 4x2 sheet of Jeddah shop fronts, straight-on,
 > icon-only signs; (3) 2x2 sheet of Jeddah apartment wall sections, 3 floors each, straight-on.**
+> **(chat #19) GO 1 = g30-a "Look" DONE (content patch over base 11; browser game NOT updated — no [web]). Test group g30 (in CI).**
+> 1. PAINTED SHADOWS (`World.paint_shade(elev, az, night, fog)`, called by `main._apply_time`): building footprints +
+>    heights, palms and lamps are saved with the city (`shade_src`, in LOGIC_KEYS; CACHE_V 6) and projected along the
+>    sun (convex hull of footprint + footprint moved by h / tan(elev), sunset capped at 70 m) into flat sheets at
+>    y 0.17 (`shaders/shade.gdshader`: unshaded multiply, STENCIL so two overlapping shadows are one shade, fades with
+>    the fog). Contact shade: a 1.6 m band out from every wall (`shade_ao.gdshader`, day + night). 500 m cells (~120
+>    pieces, ~0.3 s to paint here). Buildings / palms / lamps no longer cast LIVE shadows; PC live shadow distance
+>    capped at 70 m (cars, palace, near pieces only). GOTCHA: with glow on (PC High) the Compatibility renderer keeps
+>    HDR at 1/4 in the buffer — a multiply blend comes out black unless the shader multiplies by 4 (`boost`, set in
+>    `World.set_pc_light`). Probe `tests/shadeprobe.tscn` (-- e/g/m/s/t/f/a flags).
+> 2. TEXTURES: Poly Haven CC0 Asphalt 04 / Concrete Pavers / Dense Sand replace ambientCG (colour maps scaled to the old
+>    mean brightness so the road / sand shaders keep their tuning). OWNER ART on buildings (`textures/city/shops.jpg`
+>    4x2 shop fronts, 3.4 m bays on the ground floor, 1 in 8 a closed shutter, lit at night; `walls.jpg` 2x2 wall
+>    sections, 3 floors = 9.9 m, one per block colour — quantised first, raw COLOR noise made the hash speckle).
+>    `building.gdshader` use_tex (off on "low" textures = the old drawn facades).
+> 3. TRAFFIC COLOURS: Saudi palette in tuning.traffic.colors (24 entries, 8 white). The model mix is UNCHANGED on
+>    purpose: changing it changes which cars spawn and broke a trafficdrive autopilot run (crash at Khaled Ali).
+>    All 3 garage models already drive in traffic.
+> 4. COLOUR GRADING (`Atmos.GRADE`, `_grade()`): per-channel curve + contrast / saturation for day / sunset / night on
+>    desktop + browser; phones skip it (extra full-screen pass).
+> 5. MOCKUPS for go 2: Claude artifact "Minhajur Rukhsah — menu & HUD styles" (A Jet & Gold, B Carbon & Saudi green,
+>    C Desert daylight). GO 2 builds the owner's pick.
 > **GO 1 = g30 "Look":** (a) painted-in light: building / palm / lamp sun shadows projected onto the ground at city build
 > (per time of day) + soft corner / wall-base darkening (vertex AO) -> phones get shadows at ~no cost; PC live shadows
 > only near the cars (shorter distance); (b) new CC0 textures (asphalt, pavement, plaster, sand) + owner's shop-front and

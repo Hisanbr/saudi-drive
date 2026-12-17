@@ -1,9 +1,14 @@
-// City buildings (G1): sandy walls with windows drawn from the world position (no textures to load), a shop band with
+// City buildings (G1; g30 textured): sandy walls with windows drawn from the world position (no textures to load), a shop band with
 // coloured signboards on the ground floor, Hijazi wooden screens, lit windows at night. COLOR.a = facade style
 // (0 standard, 0.5 wide windows, 1 tall narrow windows with more screens). Lit per corner (cheap on phones).
 shader_type spatial;
 render_mode cull_disabled, vertex_lighting;
 uniform float night = 0.0;
+// g30 "Look": the owner's art (ChatGPT): a 4x2 sheet of Jeddah shop fronts for the ground floor, a 2x2 sheet of apartment
+// wall sections (3 floors each) above. use_tex 0 = the old drawn-in-code facades.
+uniform sampler2D shops : source_color, filter_linear_mipmap_anisotropic;
+uniform sampler2D walls : source_color, filter_linear_mipmap_anisotropic;
+uniform float use_tex = 0.0;
 varying vec3 wp;
 varying vec3 wn;
 // v0.90: hash without sin() (cheaper and steady on phone GPUs)
@@ -19,7 +24,40 @@ void fragment() {
 	float style = COLOR.a;
 	ROUGHNESS = 0.85;
 	ALBEDO = base;
-	if (abs(wn.y) < 0.5 && base.r != base.b) {
+	if (use_tex > 0.5 && abs(wn.y) < 0.5 && base.r != base.b) {
+		float u = abs(wn.x) > 0.95 ? wp.z : (abs(wn.z) > 0.95 ? wp.x : dot(wp.xz, normalize(vec2(-wn.z, wn.x))));
+		vec3 c;
+		if (wp.y < 3.3) {
+			// shop fronts: a 3.4 m bay each, picked per bay (one in eight shows the closed shutter)
+			float bay = 3.4;
+			float cx = floor(u / bay);
+			float k = floor(hash(vec2(cx, 3.0)) * 8.0);
+			vec2 g = vec2(u / bay / 4.0, -wp.y / 3.3 / 2.0);
+			vec2 f = vec2(clamp(fract(u / bay), 0.01, 0.99), clamp(1.0 - wp.y / 3.3, 0.01, 0.99));
+			vec2 uv = vec2((mod(k, 4.0) + f.x) / 4.0, (floor(k / 4.0) + f.y) / 2.0);
+			c = textureGrad(shops, uv, dFdx(g), dFdy(g)).rgb;
+			ROUGHNESS = 0.45;
+			if (night > 0.5) { EMISSION = c * (k > 6.5 ? 0.05 : 0.55); }
+		} else {
+			// apartment walls: one of the 4 sections (sand / white / grey / cream) per block colour, 3 floors high
+			// the block colour is quantised first: interpolation noise in COLOR made the hash flip pixel by pixel
+			vec3 qb = floor(base * 48.0 + 0.5);
+			float sh = hash(qb.rg + qb.b * 0.37);
+			float sec = floor(fract(sh * 7.13) * 4.0);
+			float H = 9.9;
+			vec2 g = vec2(u / H / 2.0, -(wp.y - 3.3) / H / 2.0);
+			vec2 f = vec2(clamp(fract(u / H + sh), 0.004, 0.996), clamp(1.0 - fract((wp.y - 3.3) / H), 0.004, 0.996));
+			vec2 uv = vec2((mod(sec, 2.0) + f.x) / 2.0, (floor(sec / 2.0) + f.y) / 2.0);
+			c = textureGrad(walls, uv, dFdx(g), dFdy(g)).rgb;
+			float wl = dot(c, vec3(0.3, 0.4, 0.3));
+			if (wl < 0.2) { ROUGHNESS = 0.25; }
+			if (night > 0.5 && wl < 0.2 && hash(vec2(floor(u / 3.3), floor(wp.y / 3.3))) > 0.45) {
+				EMISSION = vec3(1.0, 0.82, 0.55) * (0.3 + 0.3 * hash(vec2(floor(u / 3.3) + 2.0, floor(wp.y / 3.3))));
+			}
+		}
+		ALBEDO = c;
+		ALBEDO *= mix(0.7, 1.0, smoothstep(0.0, 1.5, wp.y));
+	} else if (abs(wn.y) < 0.5 && base.r != base.b) {
 		float u = abs(wn.x) > 0.95 ? wp.z : (abs(wn.z) > 0.95 ? wp.x : dot(wp.xz, normalize(vec2(-wn.z, wn.x))));   // along the wall (turned walls too)
 		float bay = style > 0.75 ? 2.4 : (style > 0.25 ? 4.2 : 3.2);
 		float fl = wp.y / 3.3;

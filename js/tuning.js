@@ -74,10 +74,12 @@ window.TUNING = {
     max: { pc: 24, phone: 16 },   // cars around you at "Normal" density (setting Traffic: Light ×0.5, Busy ×1.4)
     spawn: [120, 380], despawn: 480, spawnNear: 40,   // metres from you
     seen: [330, 75],      // v0.90 (owner note 14): ahead of you (within ±75°) and closer than 330 m cars never appear or vanish
-    mix: [["sedan", 0.58], ["taxi", 0.08], ["pickup", 0.27], ["cls", 0.07]],   // taxi = white Camry with a roof sign
-    // g5-b (owner note 2): one colour for now (white, the most common Saudi car colour) until the traffic look is stable;
-    // the old mix: "#f2f2f0", "#c4c9ce", "#9aa1a8", "#2a2e33", "#7a1f1d", "#2b4a7c", "#cbb894", "#5b5f55", "#3b3f45"
-    colors: ["#f2f2f0"],
+    mix: [["sedan", 0.58], ["taxi", 0.08], ["pickup", 0.27], ["cls", 0.07]],   // taxi = white Camry with a roof sign (all 3 garage models drive in traffic)
+    // g30 "Look" (owner: colourful traffic): the Saudi street palette, weighted like a real Jeddah street — mostly white,
+    // then silver / grey / black, a few red, blue, sand, dark green and maroon (one pick per car, repeats = weight)
+    colors: ["#f2f2f0", "#f2f2f0", "#f4f3ef", "#eeeeea", "#f2f2f0", "#f0f0ec", "#f2f2f0", "#f5f5f2",
+             "#c4c9ce", "#bfc4c9", "#c9ccd0", "#b8bdc2", "#8f969d", "#9aa1a8", "#7d848b",
+             "#1d2024", "#2a2e33", "#16181b", "#a3231f", "#24467e", "#cbb894", "#c2ad86", "#2f4a3a", "#6b1e22"],
     honkAfter: 3,         // seconds you block a car at a green before it honks
     boxLeave: 20,         // gridlock breaker: a car stuck this long inside a junction quietly leaves
   },

@@ -4,7 +4,7 @@ extends Node3D
 ## The loop runs like the web game's v0.35: each frame n = ceil(frameDt / STEP) equal physics steps (each <= 1/90 s),
 ## so every frame shows the true state (no judder).
 
-const BUILD := "g29-a"
+const BUILD := "g30-a"
 const STEP := 1.0 / 90.0
 const QUALITY := [   # 3D picture height in pixels (the screen's own size at most), fog / view distance, sun shadows (PC only)
 	{"name": "high", "h": 1080, "fog": 700.0, "shadow": true, "sd": 90.0},
@@ -1114,7 +1114,9 @@ func _apply_quality(first := false) -> void:
 	if world:
 		world.set_pc_light(pc_high)
 	atmos.set_fog(q.fog * (1.3 if pc_high else 1.0))
-	atmos.set_shadows(q.shadow and not G.is_phone(), q.sd * (1.6 if pc_high else 1.0))
+	# g30: buildings, palms and lamps have painted-in shadows (world.paint_shade): the live shadow map only has to
+	# hold the cars, the palace and other near pieces, so it is kept short (sharper, and far cheaper to draw)
+	atmos.set_shadows(q.shadow and not G.is_phone(), minf(q.sd * (1.6 if pc_high else 1.0), 70.0))
 
 static func pc_fx_ok() -> bool:
 	return not G.is_phone() and not OS.has_feature("web")
@@ -1185,6 +1187,8 @@ func _apply_time() -> void:
 	var t: String = time_override if time_override != "" else str(G.SET.get("time", "day"))
 	atmos.set_time(t)
 	world.set_night(t == "night")
+	var L: Dictionary = Atmos.LOOK[atmos.time]
+	world.paint_shade(float(L.elev), float(L.az), atmos.time == "night", atmos.fog_far)
 	CarFX.set_time(t)
 	if tview:
 		tview.set_time(t)

@@ -1272,7 +1272,10 @@ func t_g5b() -> void:
 			if c.active and c.e.get("practice", false):
 				on_pr += 1
 	ok(on_pr == 0, "no traffic on the practice loop (20 s: %d car-frames)" % on_pr)
-	ok((G.tune("traffic.colors", []) as Array).size() == 1, "traffic in one colour for now (owner note 2)")
+	# g30 (owner, #18: "colourful traffic"): the Saudi street palette — mostly white, then silver / grey / black, a few colours
+	var tcols: Array = G.tune("traffic.colors", [])
+	var whites := tcols.filter(func(h): return Color.html(h).get_luminance() > 0.85).size()
+	ok(tcols.size() >= 12 and whites * 3 >= tcols.size() and whites * 2 <= tcols.size(), "traffic colours: Saudi palette, about a third to a half white (%d of %d)" % [whites, tcols.size()])
 	# (6) a kerb stops you only on the way out: from the sand you can drive back onto the road
 	var city: Dictionary = {}
 	for e in _RNET.edges:
@@ -3951,3 +3954,34 @@ func t_g29() -> void:
 	u.toast("same text", 3.0, "good"); u.toast("same text", 3.0, "good")
 	ok(u.toasts.get_child_count() == n0 + 1, "the same card twice is shown once (%d)" % (u.toasts.get_child_count() - n0))
 	u.queue_free()
+
+## g30 "Look": painted-in shadows from the saved footprints, textured facades, colour grading per time of day
+func t_g30() -> void:
+	var map0 = G.SET.get("map", "real"); G.SET.map = "real"
+	var net := Net.new().build(G.map_data())
+	var w := World.new(); w.build(net, "medium")
+	var S: Dictionary = w.shade_src
+	ok(S.b.size() > 300 and S.p.size() > 300 and S.l.size() > 300, "shadow sources: %d buildings, %d palms, %d lamps" % [S.b.size(), S.p.size(), S.l.size()])
+	ok(w.logic_snapshot().has("shade_src") and World.CACHE_V >= 6, "shadow sources travel with the saved / shipped city (CACHE_V %d)" % World.CACHE_V)
+	var L: Dictionary = Atmos.LOOK.day
+	w.paint_shade(float(L.elev), float(L.az), false, 700.0)
+	var kids := w.shade_node.get_children().size() if w.shade_node else 0
+	ok(kids >= 2 and kids < 160, "day: painted shade meshes (%d, painted in %d ms)" % [kids, w.shade_ms])
+	# the shade of a building lies on the side away from the sun
+	var d3 := -Basis.from_euler(Vector3(deg_to_rad(-float(L.elev)), deg_to_rad(float(L.az)), 0.0)).z
+	var dir := Vector2(d3.x, -d3.z).normalized()
+	ok(dir.length() > 0.9, "sun direction on the map (%.2f, %.2f)" % [dir.x, dir.y])
+	var cast_off := true
+	var bn: Node = w.get_node_or_null("Buildings")
+	if bn:
+		for c in bn.get_children():
+			cast_off = cast_off and (c as GeometryInstance3D).cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ok(bn != null and cast_off, "buildings are out of the live shadow map (their shade is painted)")
+	w.paint_shade(float(L.elev), float(L.az), true, 700.0)
+	await process_frame
+	ok(w.shade_node != null and w.shade_node.get_child_count() >= 1, "night: only the contact shade along the walls")
+	var bm: ShaderMaterial = w.mats.bld
+	ok(float(bm.get_shader_parameter("use_tex")) > 0.5 and bm.get_shader_parameter("shops") != null and bm.get_shader_parameter("walls") != null, "buildings use the owner's shop-front + wall sheets")
+	ok(Atmos.GRADE.has("day") and Atmos.GRADE.has("sunset") and Atmos.GRADE.has("night"), "colour grading for day / sunset / night")
+	w.free()
+	G.SET.map = map0

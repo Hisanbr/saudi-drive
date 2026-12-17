@@ -19,21 +19,21 @@
    "mat": "asphalt",
    "tile": 3.5,
    "tint": 11842740,
-   "src": "ambientCG · Asphalt025C (CC0)"
+   "src": "Poly Haven · Asphalt 04 (CC0)"
   },
   "pavement": {
    "dir": "textures/pavement",
    "mat": "walk",
-   "tile": 2.2,
+   "tile": 1.8,
    "tint": 15919832,
-   "src": "ambientCG · PavingStones128 (CC0)"
+   "src": "Poly Haven · Concrete Pavers (CC0)"
   },
   "sand": {
    "dir": "textures/sand",
    "mat": "sand",
-   "tile": 6,
+   "tile": 5,
    "tint": 15980966,
-   "src": "ambientCG · Ground093C (CC0)"
+   "src": "Poly Haven · Dense Sand (CC0)"
   }
  }
 }

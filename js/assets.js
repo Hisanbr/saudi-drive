@@ -16,8 +16,8 @@ window.ASSETS = {
     night:  { file: "skies/cobblestone_street_night_1k.hdr", src: "Poly Haven · Cobblestone Street Night (CC0)" },
   },
   textures: {
-    asphalt:  { dir: "textures/asphalt", mat: "asphalt", tile: 3.5, tint: 0xb4b4b4, src: "ambientCG · Asphalt025C (CC0)" },
-    pavement: { dir: "textures/pavement", mat: "walk", tile: 2.2, tint: 0xf2ead8, src: "ambientCG · PavingStones128 (CC0)" },
-    sand:     { dir: "textures/sand", mat: "sand", tile: 6, tint: 0xf3d9a6, src: "ambientCG · Ground093C (CC0)" },
+    asphalt:  { dir: "textures/asphalt", mat: "asphalt", tile: 3.5, tint: 0xb4b4b4, src: "Poly Haven · Asphalt 04 (CC0)" },
+    pavement: { dir: "textures/pavement", mat: "walk", tile: 1.8, tint: 0xf2ead8, src: "Poly Haven · Concrete Pavers (CC0)" },
+    sand:     { dir: "textures/sand", mat: "sand", tile: 5, tint: 0xf3d9a6, src: "Poly Haven · Dense Sand (CC0)" },
   },
 };

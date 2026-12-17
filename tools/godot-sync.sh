@@ -26,7 +26,7 @@ imp() {  # imp FILE MODE MIPMAPS NORMAL
   printf '[remap]\n\nimporter="texture"\ntype="CompressedTexture2D"\n\n[params]\n\ncompress/mode=%s\nmipmaps/generate=%s\ncompress/normal_map=%s\n' "$2" "$3" "$4" > "$f"
 }
 for f in $G/textures/hud/*.png $G/textures/ui/*; do case "$f" in *.import) continue;; esac; imp "$f" 0 false 0; done
-for f in $G/textures/*/*/*.jpg $G/textures/rooms/*.jpg $G/textures/palace/*.png $G/textures/*.png; do
+for f in $G/textures/*/*/*.jpg $G/textures/rooms/*.jpg $G/textures/city/*.jpg $G/textures/palace/*.png $G/textures/*.png; do
   case "$f" in */normal.jpg) imp "$f" 2 true 1;; *) imp "$f" 2 true 0;; esac
 done
 echo "godot-sync: data + assets copied into godot/"

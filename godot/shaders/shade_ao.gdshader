@@ -1,0 +1,17 @@
+// g30 "Look": g30: soft contact darkening where walls meet the ground (adds onto the cast shade).
+// footprints, palms and lamps (no shadow map): phones get real-looking shade at ~no cost. Multiplies what is under it.
+// The stencil keeps overlapping shadows from two buildings from getting darker where they cross (one shade, as in life).
+shader_type spatial;
+render_mode unshaded, blend_mul, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
+
+uniform vec3 tint = vec3(0.55, 0.58, 0.68);
+uniform float strength = 1.0;
+uniform float far = 400.0;
+// the Compatibility renderer keeps HDR (with glow on) at 1/4 brightness in the buffer: a multiply must be undone x4
+uniform float boost = 1.0;
+varying float dist;
+void vertex() { dist = length((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz); }
+void fragment() {
+	float k = COLOR.a * strength * (1.0 - smoothstep(far * 0.45, far, dist));
+	ALBEDO = mix(vec3(1.0), tint, k) * boost;
+}
