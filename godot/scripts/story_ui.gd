@@ -36,8 +36,8 @@ func _relayout() -> void:
 	# chat #07: the fallback font's lines sit far apart (body text looked double-spaced): tighter for every card
 	if theme == null:
 		theme = Theme.new()
-	theme.set_constant("line_spacing", "Label", int(-3 * k))
-	theme.set_constant("line_spacing", "Button", int(-3 * k))
+	theme.set_constant("line_spacing", "Label", int(1 * k))   # g31: the design-system font has normal line metrics
+	theme.set_constant("line_spacing", "Button", 0)
 	var folded := not _obj_open and not pad.visible
 	obj_lbl.add_theme_font_size_override("font_size", int((11.5 if folded else 12.5) * k))
 	var ow := minf(vw.x * (0.34 if pad.visible else 0.28), 330 * k)
@@ -165,7 +165,7 @@ func show_card(title: String, body: String, buttons: Array, accent := GOLD, extr
 	var sc := ScrollContainer.new(); sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var bl := Label.new(); bl.text = body; bl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	bl.add_theme_font_size_override("font_size", int(13.5 * k)); bl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bl.add_theme_color_override("font_color", UI.K_TEXT); bl.add_theme_constant_override("line_spacing", int(-4 * k))
+	bl.add_theme_color_override("font_color", UI.K_TEXT); bl.add_theme_constant_override("line_spacing", int(0 * k))
 	sc.add_child(bl); vb.add_child(sc)
 	# the text box is as tall as its text (no empty black space), up to what the screen has room for
 	var cap := minf(vw.y * (0.16 if buttons.size() > 8 else (0.36 if buttons.size() > 2 or extra != null else 0.56)), 240 * k)   # chat #06: 9–10 buttons (theory topics) need the room   # M7: 3–4 buttons too; M9: an extra (licence card) too
@@ -301,7 +301,7 @@ func _report_body(spec: Dictionary, accent: Color, cw: float, fs: float) -> Cont
 		for para in txt.split("\n\n", false):
 			var l := Label.new(); l.text = para.strip_edges(); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			l.add_theme_font_size_override("font_size", int(fs * k)); l.add_theme_color_override("font_color", UI.K_TEXT)
-			l.add_theme_constant_override("line_spacing", int(-3 * k)); l.custom_minimum_size.x = lw
+			l.add_theme_constant_override("line_spacing", int(0 * k)); l.custom_minimum_size.x = lw
 			left.add_child(l)
 	for r in spec.get("rows", []):
 		var row := HBoxContainer.new(); row.add_theme_constant_override("separation", int(7 * k)); left.add_child(row)
@@ -310,7 +310,7 @@ func _report_body(spec: Dictionary, accent: Color, cw: float, fs: float) -> Cont
 		ic.custom_minimum_size.x = 16 * k; ic.size_flags_vertical = Control.SIZE_SHRINK_BEGIN; row.add_child(ic)
 		var tx := Label.new(); tx.text = str(r[1]); tx.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		tx.add_theme_font_size_override("font_size", int(fs * k)); tx.add_theme_color_override("font_color", UI.K_TEXT)
-		tx.add_theme_constant_override("line_spacing", int(-3 * k))
+		tx.add_theme_constant_override("line_spacing", int(0 * k))
 		tx.custom_minimum_size.x = lw - 23 * k; tx.size_flags_horizontal = Control.SIZE_EXPAND_FILL; row.add_child(tx)
 	if side:
 		var right := VBoxContainer.new(); right.add_theme_constant_override("separation", int(8 * k)); right.custom_minimum_size.x = rw
@@ -337,7 +337,7 @@ func _report_body(spec: Dictionary, accent: Color, cw: float, fs: float) -> Cont
 			qp.add_theme_stylebox_override("panel", qs); right.add_child(qp)
 			var ql := Label.new(); ql.text = quote; ql.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			ql.add_theme_font_size_override("font_size", int((fs - 1.0) * k)); ql.add_theme_color_override("font_color", Color(0.96, 0.9, 0.74))
-			ql.add_theme_constant_override("line_spacing", int(-3 * k)); ql.custom_minimum_size.x = rw - 24 * k
+			ql.add_theme_constant_override("line_spacing", int(0 * k)); ql.custom_minimum_size.x = rw - 24 * k
 			qp.add_child(ql)
 	# buttons: quiet left, actions right, the last action gold
 	var buttons: Array = spec.get("buttons", [])

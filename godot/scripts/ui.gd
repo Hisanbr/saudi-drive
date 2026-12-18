@@ -6,7 +6,7 @@ extends CanvasLayer
 
 signal action(name: String, arg)
 
-const GREEN := Color("#0b2216")
+const GREEN := Color("#020806")   # g31: carbon black (a breath of green) behind the menu art
 var theme_ := Theme.new()
 var root := Control.new()
 var menu := Control.new()
@@ -77,14 +77,15 @@ func _ready() -> void:
 const GOLD := Color(0.88, 0.75, 0.42)
 const INK := Color(0.95, 0.95, 0.92)
 func _sbox(bg: Color, border: Color, rad := 10, bw := 1) -> StyleBoxFlat:
-	var sb := StyleBoxFlat.new(); sb.bg_color = bg; sb.set_corner_radius_all(rad); sb.set_content_margin_all(10)
-	sb.border_color = border; sb.set_border_width_all(bw); sb.anti_aliasing = true
+	var sb := DS.box(bg, border, rad * 0.75, bw, 10); sb.set_content_margin_all(10)   # g31: cut corners
 	return sb
 
 func _theme() -> void:
+	DS.install()
+	theme_.default_font = DS.body()   # g31: one font family (Barlow Semi Condensed + Noto Sans Arabic)
 	theme_.default_font_size = 17
-	theme_.set_constant("line_spacing", "Label", -2)   # chat #07: the fallback font spaces lines very far apart
-	theme_.set_constant("line_spacing", "Button", -2)
+	theme_.set_constant("line_spacing", "Label", 1)   # g31: the design-system font has normal line metrics (was -2 for the old tall chain)
+	theme_.set_constant("line_spacing", "Button", 0)
 	# chat #07: solid kit buttons everywhere (they were see-through green with a faint edge)
 	theme_.set_stylebox("normal", "Button", kbox(K_SURF, K_LINE, 10, 1.5, 10))
 	theme_.set_stylebox("hover", "Button", kbox(K_SURF_H, GOLD, 10, 1.5, 10))
@@ -119,14 +120,11 @@ const K_BAD := Color(1.0, 0.45, 0.4)
 const QUIET_WORDS := ["Close", "Back", "Stop", "Later", "Cancel", "Discard", "Not now", "No", "Skip for now"]
 static var _bold: FontVariation = null
 static func bold_font() -> Font:
-	if _bold == null:
-		_bold = FontVariation.new(); _bold.base_font = ThemeDB.fallback_font; _bold.variation_embolden = 0.55
-	return _bold
+	return DS.heavy()   # g31: the design system's heavy weight (was the engine font made bold)
 
 static func kbox(bg: Color, edge: Color, rad: float, bw := 1.5, pad := 10.0) -> StyleBoxFlat:
-	var sb := StyleBoxFlat.new(); sb.bg_color = bg; sb.set_corner_radius_all(int(rad)); sb.anti_aliasing = true
-	sb.border_color = edge; sb.set_border_width_all(int(maxf(1.0, bw)))
-	sb.content_margin_left = pad * 1.2; sb.content_margin_right = pad * 1.2; sb.content_margin_top = pad * 0.55; sb.content_margin_bottom = pad * 0.55
+	var sb := DS.box(bg, edge, rad * 0.75, bw, pad)   # g31: cut corners (the radius becomes a 45° cut)
+	sb.set_border_width_all(int(maxf(1.0, bw)))
 	return sb
 
 ## role: "primary" (gold), "secondary" (solid jet with an edge), "quiet" (text only), "choice" (answers: left-aligned),
@@ -136,11 +134,11 @@ static func kit_btn(b: Button, role := "secondary", k := 1.0, fs := 14.0) -> But
 	var n: StyleBoxFlat; var h: StyleBoxFlat; var p: StyleBoxFlat; var d: StyleBoxFlat
 	var fc := K_TEXT; var fh := K_TEXT; var fp := K_TEXT
 	match role:
-		"primary":
-			n = kbox(Color(0.9, 0.76, 0.43), Color(1.0, 0.9, 0.66), r, 1.5 * k, 10 * k)
-			h = kbox(Color(0.96, 0.83, 0.52), Color(1, 0.95, 0.8), r, 1.5 * k, 10 * k)
+		"primary":   # g31: the gold gradient skin (one per screen)
+			n = kbox(DS.GOLD, DS.GOLD_HI, r, 1.5 * k, 10 * k)
+			h = kbox(Color(0.98, 0.86, 0.56), Color(1, 0.96, 0.84), r, 1.5 * k, 10 * k)
 			p = kbox(Color(0.74, 0.6, 0.3), Color(1, 0.88, 0.6), r, 1.5 * k, 10 * k)
-			fc = K_INK; fh = K_INK; fp = K_INK
+			fc = DS.INK; fh = DS.INK; fp = DS.INK
 		"quiet":
 			n = kbox(Color(0, 0, 0, 0), Color(0, 0, 0, 0), r, 1, 8 * k)
 			h = kbox(Color(1, 1, 1, 0.06), Color(1, 1, 1, 0.0), r, 1, 8 * k)
@@ -156,7 +154,10 @@ static func kit_btn(b: Button, role := "secondary", k := 1.0, fs := 14.0) -> But
 			p = kbox(Color(0.3, 0.25, 0.12), Color(1.0, 0.85, 0.5), r, 2.0 * k, 10 * k)
 			fp = Color(1, 0.95, 0.82)
 	d = n.duplicate(); d.bg_color = Color(n.bg_color, n.bg_color.a * 0.5); d.border_color = Color(n.border_color, n.border_color.a * 0.35)
-	for pr in [["normal", n], ["hover", h], ["pressed", p], ["hover_pressed", p], ["disabled", d], ["focus", focus_ring(r, Color(1, 1, 1) if role == "primary" else Color(1.0, 0.8, 0.3))]]:
+	var nn: StyleBox = n; var hh: StyleBox = h; var pp: StyleBox = p
+	if role == "primary":
+		nn = _gold_skin("ds_gold", n); hh = _gold_skin("ds_gold_h", h); pp = _gold_skin("ds_gold_p", p)
+	for pr in [["normal", nn], ["hover", hh], ["pressed", pp], ["hover_pressed", pp], ["disabled", d], ["focus", focus_ring(r, Color(1, 1, 1) if role == "primary" else Color(1.0, 0.8, 0.3))]]:
 		b.add_theme_stylebox_override(pr[0], pr[1])
 	b.add_theme_color_override("font_color", fc); b.add_theme_color_override("font_hover_color", fh)
 	b.add_theme_color_override("font_pressed_color", fp); b.add_theme_color_override("font_hover_pressed_color", fp)
@@ -167,7 +168,7 @@ static func kit_btn(b: Button, role := "secondary", k := 1.0, fs := 14.0) -> But
 		b.add_theme_font_override("font", bold_font())
 	if role == "choice":
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.custom_minimum_size.y = maxf(b.custom_minimum_size.y, (32.0 if role == "quiet" else 38.0) * k)
+	b.custom_minimum_size.y = maxf(b.custom_minimum_size.y, (36.0 if role == "quiet" else DS.MIN_TAP) * k)   # g31: 44 px touch targets
 	if not b.has_meta("kit"):
 		b.set_meta("kit", true)
 		b.button_down.connect(func():
@@ -177,11 +178,22 @@ static func kit_btn(b: Button, role := "secondary", k := 1.0, fs := 14.0) -> But
 			var tw := b.create_tween(); tw.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT); tw.tween_property(b, "scale", Vector2.ONE, 0.14))
 	return b
 
+## the gold primary as a textured skin with the flat box's margins (falls back to the flat box)
+static func _gold_skin(n: String, flat: StyleBoxFlat) -> StyleBox:
+	var t := hud_tex(n)
+	if t == null:
+		return flat
+	var st := StyleBoxTexture.new(); st.texture = t
+	st.texture_margin_left = 14; st.texture_margin_right = 14; st.texture_margin_top = 14; st.texture_margin_bottom = 14
+	for sd in [SIDE_LEFT, SIDE_RIGHT, SIDE_TOP, SIDE_BOTTOM]:
+		st.set_content_margin(sd, flat.get_content_margin(sd))
+	return st
+
 ## g24 (owner: "pick up the controller and never touch the keyboard"): the focus ring the keyboard / controller moves.
 ## Godot draws it only for keyboard / pad focus (a mouse or finger press shows no ring).
 static func focus_ring(rad: float, col := Color(1.0, 0.8, 0.3)) -> StyleBoxFlat:
-	var sb := StyleBoxFlat.new(); sb.draw_center = false; sb.anti_aliasing = true
-	sb.border_color = col; sb.set_border_width_all(3); sb.set_corner_radius_all(int(rad) + 3)
+	var sb := StyleBoxFlat.new(); sb.draw_center = false; sb.anti_aliasing = true; sb.corner_detail = 1   # g31: cut like the boxes
+	sb.border_color = col; sb.set_border_width_all(3); sb.set_corner_radius_all(int(rad * 0.75) + 3)
 	sb.set_expand_margin_all(3)
 	return sb
 
@@ -190,7 +202,7 @@ static func is_quiet(label: String) -> bool:
 
 ## a solid jet panel with an accent edge (dialogs, pickers, the settings screen)
 static func kit_panel(accent: Color, k := 1.0, pad := 16.0) -> StyleBoxFlat:
-	var sb := kbox(Color(0.02, 0.022, 0.025, 1.0), Color(accent, 0.75), 14.0 * k, 1.5 * k, pad * k)
+	var sb := kbox(DS.PANEL, Color(accent, 0.8), 14.0 * k, 1.5 * k, pad * k)
 	sb.set_content_margin_all(pad * k)
 	sb.shadow_color = Color(0, 0, 0, 0.6); sb.shadow_size = int(10 * k)
 	return sb
@@ -201,9 +213,7 @@ static func kit_title(text: String, accent: Color, k := 1.0, fs := 17.0) -> VBox
 	var t := Label.new(); t.name = "title"; t.text = text; t.add_theme_font_size_override("font_size", int(fs * k)); t.add_theme_color_override("font_color", accent)
 	t.add_theme_font_override("font", bold_font()); t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(t)
-	var rl := ColorRect.new(); rl.color = Color(accent, 0.9); rl.custom_minimum_size = Vector2(34 * k, maxf(2.0, 2.0 * k))
-	rl.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; rl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(rl)
+	v.add_child(DS.rule(k, 40.0, accent))   # g31: the gold rule fades out
 	return v
 
 func _kk() -> float:
@@ -211,7 +221,7 @@ func _kk() -> float:
 	return clampf(minf(vw.y / 390.0, vw.x / 844.0), 0.7, 2.2)
 
 func _panel_style(alpha := 0.72) -> StyleBoxFlat:
-	var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.0, 0.0, 0.0, alpha); sb.set_corner_radius_all(12); sb.set_content_margin_all(8)   # jet
+	var sb := DS.box(Color(0.0, 0.0, 0.0, maxf(alpha, 0.9)), Color(0, 0, 0, 0), 9, 1, 8); sb.set_content_margin_all(8)   # jet, cut (g31: solid)
 	return sb
 
 # ---------------------------------------------------------------- g21-d touch scrolling (owner: "the menu does not
@@ -251,11 +261,21 @@ func _touch_scroll_node(n: Node) -> void:
 			_guard_buttons(sc))
 		sc.scroll_ended.connect(func():
 			sc.set_meta("scrolling", false); sc.set_meta("scroll_end", Time.get_ticks_msec()))
-	elif n is BaseButton:
+	if n is BaseButton and not _in_controls(n):
+		DS.feedback(n)   # g31: every menu button gives a little and ticks
+	if n is BaseButton:
 		var b: BaseButton = n
 		b.ready.connect(func():   # after it is in the tree (its list is known); presses are guarded at the first scroll
 			if _scroll_of(b) != null and b.mouse_filter == Control.MOUSE_FILTER_STOP:
 				b.mouse_filter = Control.MOUSE_FILTER_PASS, CONNECT_ONE_SHOT)
+
+static func _in_controls(n: Node) -> bool:
+	var p := n.get_parent()
+	while p:
+		if p is Controls:
+			return true
+		p = p.get_parent()
+	return false
 
 ## put a guard in front of every "pressed" handler of the list's buttons (once per button): a press that ends a scroll
 ## does nothing
@@ -295,7 +315,7 @@ var cockpit_on := false
 var _last := {}                    # last texts set (labels only change when the text does)
 
 func _glass(alpha := 0.62) -> StyleBoxFlat:
-	var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.0, 0.0, 0.0, alpha); sb.set_corner_radius_all(12); sb.set_content_margin_all(GAP)   # jet
+	var sb := DS.box(Color(0.0, 0.0, 0.0, maxf(alpha, 0.9)), Color(0, 0, 0, 0), 9, 1, GAP); sb.set_content_margin_all(GAP)   # jet, cut (g31: solid)
 	sb.content_margin_top = 5; sb.content_margin_bottom = 5
 	sb.border_color = Color(CYAN, 0.45); sb.set_border_width_all(1)
 	return sb
@@ -303,7 +323,7 @@ func _glass(alpha := 0.62) -> StyleBoxFlat:
 # ---------------------------------------------------------------- g10 HUD skin (art only: layout + contents unchanged)
 ## Solid, high-contrast panels with a real background, crisp edges, a cyan accent, no glow and nothing live: pre-made
 ## textures (tools/hud-skin.py -> textures/hud/) drawn as 9-slice boxes.
-const CYAN := Color(0.13, 0.83, 0.93)
+const CYAN := Color(0.55, 0.6, 0.65)   # g31: the neutral HUD edge is steel now (cyan left the palette)
 static var _hud_tex := {}
 static func hud_tex(n: String) -> Texture2D:
 	if not _hud_tex.has(n):
@@ -358,20 +378,12 @@ var pc := false          # set by main: no on-screen buttons (laptop / PC, keybo
 var pad_on := false      # set by main: a game controller is in use
 static var _hf := {}
 static func hud_font(heavy := false) -> Font:
-	var k := "x" if heavy else "s"
-	if not _hf.has(k):
-		var p := "res://fonts/BarlowSC-%s.woff2" % ("ExtraBold" if heavy else "SemiBold")
-		var f: Font = load(p) if ResourceLoader.exists(p) else null
-		if f == null:
-			f = bold_font() if heavy else ThemeDB.fallback_font
-		elif f is FontFile:
-			(f as FontFile).fallbacks = [ThemeDB.fallback_font]   # Arabic + symbols come from the default font
-		_hf[k] = f
-	return _hf[k]
+	return DS.heavy() if heavy else DS.body()   # g31: the same family as every menu
 
 static func hud_panel(rad := 14, pad := 10.0, alpha := 0.8) -> StyleBoxFlat:
-	var sb := StyleBoxFlat.new(); sb.bg_color = Color(HUD_BG, alpha); sb.set_corner_radius_all(rad); sb.anti_aliasing = true
-	sb.border_color = Color(1, 1, 1, 0.07); sb.set_border_width_all(1)
+	# g31: solid jet (no see-through behind numbers), cut corners, a visible steel edge
+	var sb := StyleBoxFlat.new(); sb.bg_color = Color(DS.PANEL, maxf(alpha, 0.92)); sb.set_corner_radius_all(mini(rad, 12)); sb.corner_detail = 1; sb.anti_aliasing = true
+	sb.border_color = Color(DS.LINE, 0.7); sb.set_border_width_all(1)
 	sb.shadow_color = Color(0, 0, 0, 0.32); sb.shadow_size = 10; sb.shadow_offset = Vector2(0, 3)
 	sb.content_margin_left = pad; sb.content_margin_right = pad; sb.content_margin_top = pad * 0.55; sb.content_margin_bottom = pad * 0.7
 	return sb
@@ -1147,10 +1159,14 @@ func _dash_gt(w: float, h: float) -> void:
 	var kmh := roundi(float(d.kmh))
 	var lim := int(d.get("lim", 0))
 	var over := lim > 0 and lim < 999 and kmh > lim
-	var sb := hud_panel(int(ph / 2.0), 0.0, 0.84)
+	# g31 (A+B): a solid jet plate with cut corners, a gold edge fading along the top (red edge when over the limit)
+	var sb := hud_panel(int(ph * 0.26), 0.0, 0.94)
+	sb.set_corner_radius_all(int(ph * 0.26))
 	if over:
-		sb.border_color = Color(HUD_RED, 0.85); sb.set_border_width_all(maxi(2, int(ph * 0.035)))
+		sb.border_color = Color(HUD_RED, 0.9); sb.set_border_width_all(maxi(2, int(ph * 0.035)))
 	dash.draw_style_box(sb, cap)
+	if not over:
+		_gold_edge(cap.position + Vector2(ph * 0.26, 0.0), cap.size.x - ph * 0.52, maxf(1.5, ph * 0.03))
 	var cy := cap.position.y + ph * 0.5
 	# speed: big digits, centre
 	var label := str(kmh)
@@ -1167,17 +1183,15 @@ func _dash_gt(w: float, h: float) -> void:
 	var gfs := int(ph * (0.24 if g == "OFF" else 0.42))
 	var gw := fh.get_string_size(g, HORIZONTAL_ALIGNMENT_LEFT, -1, gfs).x
 	var gx := cap.end.x - ph * 0.5
-	dash.draw_circle(Vector2(gx, cy), ph * 0.3, Color(_gear_col(g), 0.14))
+	var gbox := DS.box(Color(_gear_col(g), 0.14), Color(_gear_col(g), 0.55), ph * 0.1, 1.0, 0.0)
+	dash.draw_style_box(gbox, Rect2(Vector2(gx - ph * 0.3, cy - ph * 0.3), Vector2(ph * 0.6, ph * 0.6)))
 	dash.draw_string(fh, Vector2(gx - gw / 2.0, cy + gfs * 0.36), g, HORIZONTAL_ALIGNMENT_LEFT, -1, gfs, _gear_col(g))
 	# rev line
 	var red := clampf(float(d.red) / 8000.0, 0.0, 1.0)
 	var fr := clampf(float(d.rpm) / 8000.0, 0.0, 1.0)
 	var bx0 := cap.position.x + ph * 0.95; var bx1 := cap.end.x - ph * 0.95
 	var by := cap.end.y - ph * 0.11
-	var lw := maxf(2.0, ph * 0.045)
-	dash.draw_line(Vector2(bx0, by), Vector2(bx1, by), Color(1, 1, 1, 0.1), lw, true)
-	if fr > 0.002:
-		dash.draw_line(Vector2(bx0, by), Vector2(lerpf(bx0, bx1, fr), by), HUD_RED if fr >= red else Color(1, 1, 1, 0.75), lw, true)
+	_rev_segments(bx0, bx1, by - ph * 0.02, maxf(3.0, ph * 0.075), fr, red)
 	# signal arrows outside both ends
 	_signals(Vector2(cap.get_center().x, cy), pw / 2.0 + ph * 0.32, ph * 0.2)
 	_lamp_row(Vector2(cap.get_center().x, cap.position.y - ph * 0.24), ph * 0.16)
@@ -1195,8 +1209,9 @@ func _dash_gauge(w: float, h: float) -> void:
 	# backdrop: soft shadow + charcoal disc
 	for i in 4:
 		dash.draw_circle(c + Vector2(0, 3), R + 10.0 - i * 2.5, Color(0, 0, 0, 0.06))
-	dash.draw_circle(c, R, Color(HUD_BG, 0.9))
-	dash.draw_arc(c, R, 0, TAU, 64, Color(1, 1, 1, 0.07), 1.0, true)
+	dash.draw_circle(c, R, Color(DS.PANEL, 0.95))   # g31: solid jet dial, a gold rim
+	dash.draw_arc(c, R - 1.0, deg_to_rad(200.0), deg_to_rad(340.0), 48, Color(DS.GOLD, 0.85), maxf(1.5, R * 0.012), true)
+	dash.draw_arc(c, R - 1.0, deg_to_rad(-20.0), deg_to_rad(200.0), 64, Color(DS.LINE, 0.5), 1.0, true)
 	var VMAX := 240.0
 	var a0 := deg_to_rad(145.0); var span := deg_to_rad(250.0)
 	var ra := R * 0.86
@@ -1225,9 +1240,18 @@ func _dash_gauge(w: float, h: float) -> void:
 	var red := clampf(float(d.red) / 8000.0, 0.0, 1.0)
 	var fr := clampf(float(d.rpm) / 8000.0, 0.0, 1.0)
 	var rr := R * 0.62
-	dash.draw_arc(c, rr, a0 + span * red, a0 + span, 16, Color(HUD_RED, 0.4), R * 0.025, true)
-	if fr > 0.003:
-		dash.draw_arc(c, rr, a0, a0 + span * fr, maxi(4, int(48 * fr)), HUD_RED if fr >= red else Color(HUD_AMBER, 0.85), R * 0.025, true)
+	var nseg := 24   # g31 (B): segmented rev arc
+	for i in nseg:
+		var u0 := float(i) / nseg
+		var aa := a0 + span * u0
+		var ab := a0 + span * (u0 + 0.8 / nseg)
+		var lit := fr > u0 + 0.5 / nseg
+		var col := Color(1, 1, 1, 0.1)
+		if lit:
+			col = HUD_RED if u0 >= red else (HUD_AMBER if u0 >= red - 0.2 else Color(1, 1, 1, 0.85))
+		elif u0 >= red:
+			col = Color(HUD_RED, 0.25)
+		dash.draw_arc(c, rr, aa, ab, 3, col, R * 0.045, true)
 	# speed number + unit
 	var label := str(roundi(kmh))
 	var fs := int(R * 0.5)
@@ -1257,6 +1281,30 @@ func _dash_gauge(w: float, h: float) -> void:
 	# the road's limit sign left of the dial
 	if lim > 0 and lim < 999:
 		_limit_sign(Vector2(c.x - R - R * 0.26, c.y + R * 0.58), R * 0.24)
+
+## g31 (B): a segmented rev bar — reads at a glance: white, amber in the last fifth before the red line, red past it
+func _rev_segments(x0: float, x1: float, y: float, th: float, fr: float, red: float) -> void:
+	var n := 18
+	var gap := maxf(1.0, (x1 - x0) * 0.012)
+	var sw := ((x1 - x0) - gap * (n - 1)) / n
+	for i in n:
+		var u0 := float(i) / n
+		var x := x0 + i * (sw + gap)
+		var lit := fr > u0 + 0.5 / n
+		var col := Color(1, 1, 1, 0.1)
+		if lit:
+			col = HUD_RED if u0 >= red else (HUD_AMBER if u0 >= red - 0.2 else Color(1, 1, 1, 0.85))
+		elif u0 >= red:
+			col = Color(HUD_RED, 0.22)
+		dash.draw_rect(Rect2(Vector2(x, y - th / 2.0), Vector2(sw, th)), col)
+
+## g31 (A): a gold line that fades out to both ends (top edge of the speed plate)
+func _gold_edge(p: Vector2, w: float, th: float) -> void:
+	var n := 12
+	for i in n:
+		var u := (float(i) + 0.5) / n
+		var a := 1.0 - absf(u - 0.5) * 1.7
+		dash.draw_rect(Rect2(p + Vector2(w * float(i) / n, 0.0), Vector2(w / n + 0.5, th)), Color(DS.GOLD, clampf(a, 0.0, 1.0) * 0.95))
 
 func _limit_sign(lc: Vector2, lr: float) -> void:
 	var fh := hud_font(true)
@@ -1721,7 +1769,7 @@ func show_menu(car: String, color_i: int, time: String) -> void:
 	# --- the name
 	var ar := Label.new(); ar.text = "منهاج الرخصة"; ar.add_theme_font_size_override("font_size", int(30 * kk))
 	ar.add_theme_color_override("font_color", GOLD)
-	var arb: Font = load("res://fonts/NotoSansArabic-Bold.woff2")
+	var arb: Font = load("res://fonts/NotoSansArabic-UI-Bold.woff2")   # g31: the UI cut (normal line height)
 	if arb:
 		ar.add_theme_font_override("font", arb)
 	# M11: the logo beside the name
@@ -1734,38 +1782,28 @@ func show_menu(car: String, color_i: int, time: String) -> void:
 	var names := VBoxContainer.new(); names.add_theme_constant_override("separation", 0); names.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(names)
 	names.add_child(ar)
-	var lat := Label.new(); lat.text = "MINHAJUR RUKHSAH"; lat.add_theme_font_size_override("font_size", int(15 * kk))
-	var fv := FontVariation.new(); fv.base_font = ThemeDB.fallback_font; fv.spacing_glyph = int(3 * kk); fv.variation_embolden = 0.6
-	lat.add_theme_font_override("font", fv); names.add_child(lat)
-	var rule := ColorRect.new(); rule.color = Color(GOLD, 0.85); rule.custom_minimum_size = Vector2(48 * kk, maxf(2.0, 2.0 * kk))
-	rule.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	var lat := Label.new(); lat.text = "MINHAJUR RUKHSAH"; lat.add_theme_font_size_override("font_size", int(16 * kk))
+	lat.add_theme_font_override("font", DS.spaced(true, int(4 * kk))); lat.add_theme_color_override("font_color", DS.TEXT); names.add_child(lat)
+	var rule := DS.rule(kk, 64.0)
 	var rr := MarginContainer.new(); rr.add_theme_constant_override("margin_top", int(7 * kk)); rr.add_theme_constant_override("margin_bottom", int(6 * kk))
 	rr.add_child(rule); col.add_child(rr)
 	var slog := Label.new(); slog.text = "The licence is the beginning, the road is a story."
-	slog.add_theme_font_size_override("font_size", int(12 * kk)); slog.add_theme_color_override("font_color", Color(1, 1, 1, 0.82)); col.add_child(slog)
+	slog.add_theme_font_size_override("font_size", int(DS.T_SMALL * kk)); slog.add_theme_color_override("font_color", DS.MUTED); col.add_child(slog)
 	var sp := Control.new(); sp.custom_minimum_size = Vector2(0, 16 * kk); sp.size_flags_vertical = Control.SIZE_EXPAND_FILL; col.add_child(sp)
 	# --- the Drive button (gold)
-	drive_btn = Button.new(); drive_btn.custom_minimum_size = Vector2(CW, 46 * kk)
-	var gold_n := _sbox(Color(GOLD, 0.96), Color(1, 0.92, 0.7, 0.9), int(11 * kk))
-	var gold_h := _sbox(Color(0.93, 0.81, 0.5), Color(1, 0.95, 0.8), int(11 * kk))
-	var gold_p := _sbox(Color(0.78, 0.64, 0.32), Color(1, 0.9, 0.6), int(11 * kk))
-	var gold_d := _sbox(Color(0.1, 0.16, 0.12, 0.85), Color(GOLD, 0.35), int(11 * kk))
-	for pr in [["normal", gold_n], ["hover", gold_h], ["pressed", gold_p], ["disabled", gold_d], ["focus", focus_ring(11 * kk, Color(1, 1, 1))]]:
-		drive_btn.add_theme_stylebox_override(pr[0], pr[1])
+	drive_btn = Button.new(); drive_btn.custom_minimum_size = Vector2(CW, 50 * kk)
+	kit_btn(drive_btn, "primary", kk, DS.T_LEAD)   # g31: the one gold action of the screen
+	var gold_d := _sbox(Color(0.04, 0.04, 0.035, 0.92), Color(GOLD, 0.35), int(11 * kk))
+	drive_btn.add_theme_stylebox_override("disabled", gold_d)
 	drive_btn.set_meta("nav_first", true)
-	for k in ["font_color", "font_hover_color", "font_pressed_color"]:
-		drive_btn.add_theme_color_override(k, Color(0.07, 0.12, 0.08))
 	drive_btn.add_theme_color_override("font_disabled_color", Color(GOLD, 0.9))
-	var fvb := FontVariation.new(); fvb.base_font = ThemeDB.fallback_font; fvb.variation_embolden = 0.7; fvb.spacing_glyph = int(1 * kk)
-	drive_btn.add_theme_font_override("font", fvb)
-	drive_btn.add_theme_font_size_override("font_size", int(17 * kk))
+	drive_btn.add_theme_font_override("font", DS.spaced(true, int(2 * kk)))
 	drive_btn.pressed.connect(func(): action.emit("story", null))   # M3: the gold button = the story (campaign)
-	_give(drive_btn)
 	col.add_child(drive_btn)
 	# g8 (owner: "g7-b is slow to load"): while the city is being built, say why it takes a while
 	load_note = Label.new(); load_note.text = "The first start after an update builds the whole city — this takes a while. Later starts are quicker."
 	load_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; load_note.custom_minimum_size = Vector2(CW, 0)
-	load_note.add_theme_font_size_override("font_size", int(11 * kk)); load_note.add_theme_color_override("font_color", Color(1, 1, 1, 0.78))
+	load_note.add_theme_font_size_override("font_size", int(DS.T_CAP * kk)); load_note.add_theme_color_override("font_color", DS.MUTED)
 	load_note.visible = load_frac < 1.0
 	col.add_child(load_note)
 	if menu_locked != "":
@@ -1775,19 +1813,19 @@ func show_menu(car: String, color_i: int, time: String) -> void:
 	var sp2 := Control.new(); sp2.custom_minimum_size = Vector2(0, 8 * kk); col.add_child(sp2)
 	var tiles := VBoxContainer.new(); tiles.add_theme_constant_override("separation", int(6 * kk)); col.add_child(tiles)
 	var tile := func(name_t: String, val_t: String, act: Callable) -> Button:
-		var b := Button.new(); b.custom_minimum_size = Vector2(CW, 38 * kk)
-		var n := kbox(Color(0, 0, 0, 0.82), Color(1, 1, 1, 0.16), 10 * kk, 1, 10 * kk)
-		var h := kbox(Color(0.06, 0.06, 0.06, 0.92), Color(GOLD, 0.85), 10 * kk, 1.5 * kk, 10 * kk)
-		var pz := kbox(Color(GOLD, 0.22), GOLD, 10 * kk, 2 * kk, 10 * kk)
+		var b := Button.new(); b.custom_minimum_size = Vector2(CW, DS.MIN_TAP * kk)
+		var n := kbox(Color(DS.PANEL, 0.94), Color(DS.LINE, 0.8), 10 * kk, 1, 10 * kk)
+		var h := kbox(Color(DS.SURF_H, 0.96), Color(GOLD, 0.9), 10 * kk, 1.5 * kk, 10 * kk)
+		var pz := kbox(Color(0.24, 0.19, 0.08), GOLD, 10 * kk, 2 * kk, 10 * kk)
 		for pr in [["normal", n], ["hover", h], ["pressed", pz], ["hover_pressed", pz], ["focus", UI.focus_ring(10)]]:
 			b.add_theme_stylebox_override(pr[0], pr[1])
 		var mg := MarginContainer.new(); mg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); mg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		mg.add_theme_constant_override("margin_left", int(14 * kk)); mg.add_theme_constant_override("margin_right", int(12 * kk)); b.add_child(mg)
 		var hb := HBoxContainer.new(); hb.mouse_filter = Control.MOUSE_FILTER_IGNORE; mg.add_child(hb)
-		var l := Label.new(); l.text = name_t; l.add_theme_font_size_override("font_size", int(14 * kk)); l.add_theme_font_override("font", bold_font())
+		var l := Label.new(); l.text = name_t; l.add_theme_font_size_override("font_size", int(DS.T_BODY * kk)); l.add_theme_font_override("font", bold_font())
 		l.add_theme_color_override("font_color", K_TEXT); l.size_flags_horizontal = Control.SIZE_EXPAND_FILL; l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		l.mouse_filter = Control.MOUSE_FILTER_IGNORE; hb.add_child(l)
-		var v := Label.new(); v.name = "val"; v.text = val_t + "   ›"; v.add_theme_font_size_override("font_size", int(13 * kk)); v.add_theme_color_override("font_color", Color(0.95, 0.84, 0.56))
+		var v := Label.new(); v.name = "val"; v.text = val_t + "   ›"; v.add_theme_font_size_override("font_size", int(DS.T_SMALL * kk)); v.add_theme_color_override("font_color", DS.GOLD)
 		v.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; v.mouse_filter = Control.MOUSE_FILTER_IGNORE; hb.add_child(v)
 		b.pressed.connect(act)
 		_give(b)
@@ -1801,21 +1839,22 @@ func show_menu(car: String, color_i: int, time: String) -> void:
 	tile.call("Time of day", time.capitalize(), func(): action.emit("time-cycle", null))
 	var sp4 := Control.new(); sp4.custom_minimum_size = Vector2(0, 6 * kk); sp4.size_flags_vertical = Control.SIZE_EXPAND_FILL; col.add_child(sp4)
 	var foot := Label.new(); foot.text = "Test build " + build_label + "   ·   By Hisan Enterprises   ·   Map data © OpenStreetMap contributors"
-	foot.add_theme_font_size_override("font_size", int(10 * kk)); foot.add_theme_color_override("font_color", Color(1, 1, 1, 0.62))
+	foot.add_theme_font_size_override("font_size", int(DS.T_CAP * kk)); foot.add_theme_color_override("font_color", Color(DS.MUTED, 0.85))
 	col.add_child(foot)
 	# --- corner: Settings · About
 	var corner := HBoxContainer.new(); corner.add_theme_constant_override("separation", int(4 * kk))
 	corner.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	for pr in [["SETTINGS", "menu-settings"], ["ABOUT", "about"]]:
 		var b4 := Button.new(); b4.text = pr[0]; var key: String = pr[1]
-		var cst := _sbox(Color(0, 0, 0, 0.85), Color(1, 1, 1, 0.3), int(16 * kk), maxi(1, int(1.5 * kk))); cst.content_margin_left = 14 * kk; cst.content_margin_right = 14 * kk
-		cst.content_margin_top = 7 * kk; cst.content_margin_bottom = 7 * kk
+		var cst := _sbox(Color(DS.PANEL, 0.94), Color(DS.LINE, 0.85), int(10 * kk), maxi(1, int(1.5 * kk))); cst.content_margin_left = 16 * kk; cst.content_margin_right = 16 * kk
+		cst.content_margin_top = 8 * kk; cst.content_margin_bottom = 8 * kk
+		b4.custom_minimum_size.y = DS.MIN_TAP * kk
 		b4.add_theme_stylebox_override("normal", cst)
 		var csh := cst.duplicate(); csh.border_color = GOLD; b4.add_theme_stylebox_override("hover", csh); b4.add_theme_stylebox_override("pressed", csh)
 		b4.add_theme_stylebox_override("focus", UI.focus_ring(10))
 		b4.add_theme_color_override("font_color", K_TEXT)
 		b4.add_theme_font_size_override("font_size", int(11.5 * kk))
-		var f3 := FontVariation.new(); f3.base_font = bold_font(); f3.spacing_glyph = int(1.5 * kk); b4.add_theme_font_override("font", f3)
+		b4.add_theme_font_override("font", DS.spaced(true, int(1.5 * kk)))
 		b4.pressed.connect(func(): action.emit(key, null))
 		_give(b4)
 		corner.add_child(b4)
@@ -1833,6 +1872,7 @@ func show_menu(car: String, color_i: int, time: String) -> void:
 
 ## g6-b: a pressed button gives a little (scales to 96 %) and springs back
 func _give(b: Button) -> void:
+	b.set_meta("give", true)
 	b.button_down.connect(func():
 		b.pivot_offset = b.size / 2.0
 		var tw := b.create_tween(); tw.tween_property(b, "scale", Vector2(0.96, 0.96), 0.06))
@@ -1933,6 +1973,7 @@ func _build_pause() -> void:
 	vb.add_child(sc)
 	tab_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL; tab_box.add_theme_constant_override("separation", int(6 * kk)); sc.add_child(tab_box)
 
+var free_drive := false   # g31: set by main while in Free drive (the pause menu offers the palace garage)
 var from_menu := false   # g6-b: the options opened from the main menu (Back returns there; no drive buttons)
 func show_pause(ver: String, menu_mode := false) -> void:
 	from_menu = menu_mode
@@ -2168,6 +2209,8 @@ func show_tab(t: String) -> void:
 				_btn_row([["Back on the road", "reset"], ["Restart", "restart"]])
 				_btn_row([["End drive · see my fines", "end-drive"], ["Speed test (80 s)", "speedtest"]])
 				_btn_row([["Main menu", "menu"], ["Clear my saved fines", "fines-clear"]])
+				if free_drive:   # g31 (owner #18): switch to any car earned in the Story
+					_btn_row([["Palace garage · switch car", "free-garage"]])
 			_sect("Game")
 			_opt_row("Traffic", "traffic")
 			_opt_row("Updates", "updates")
@@ -2491,6 +2534,96 @@ func _tick_icon(on: bool, n: int) -> ImageTexture:
 func disclaimer_needed() -> bool:
 	return int(G.SET.get("disc", 0)) < DISC_V
 
+## g31 ABOUT (owner #18: "the About texts are boring / outdated"): the header art (owner's banner, its dark left side
+## holds the name), then four short sections on one scrolling page — what the game is, how to play, credits, version —
+## and two actions: the disclaimer (secondary) and Close (quiet). Controller / keyboard: Close is "back".
+const ABOUT := [
+	["WHAT THIS IS", [
+		"A practice game for driving in Saudi Arabia — signs, lanes, roundabouts, right of way, the theory test — set in Jeddah.",
+		"It trains habits, not lap times: patience, signals, the right lane, a full stop when the sign says stop.",
+		"Made as a family project for someone whose real test is a few days away. Free, never sold."]],
+	["HOW TO PLAY", [
+		"Story (the gold button): you are a guest at Qasr Hisan al-Mamu. Get your learner key at reception, then take the missions in order; finishing an act earns the key to another car.",
+		"Free drive: the whole city, no fines. Stop in the marked palace garage bay to switch to any car you have earned.",
+		"Theory test: practise by topic or sit a mock exam with the real exam's pictures and timing.",
+		"Phone: wheel on the left, pedals on the right — move and resize them in Settings › Controls. PC: keyboard or a controller; Settings › Controller shows every button.",
+		"A fine card tells you what went wrong and why. At the palace's Fine Relief Office you can take a short lesson for a fine and win back half of it."]],
+	["CREDITS", [
+		"Created by Hisan — Hisan Enterprises. Built with Claude (Anthropic); art help from ChatGPT.",
+		"Engine: Godot 4 with Jolt Physics. Map data © OpenStreetMap contributors.",
+		"Cars: Mercedes CLS 63 by Nic / vecarz (CC BY-SA 4.0), Toyota Camry by tonielpro520 (CC BY 4.0), Chevrolet Colorado ZR2 by Outlaw Games (CC BY-NC 4.0).",
+		"Skies + road, pavement and sand textures: Poly Haven (CC0). Sounds: Kenney, muted.io and Freesound authors (CC0).",
+		"Fonts: Barlow Semi Condensed and Noto Sans Arabic (SIL Open Font Licence).",
+		"Full list: docs/CREDITS.md in the game's repository."]],
+]
+func show_about() -> void:
+	if disc_box and is_instance_valid(disc_box):
+		disc_box.queue_free()
+	var vw := get_viewport().get_visible_rect().size if get_viewport() else Vector2(844, 390)
+	var kk := clampf(minf(vw.y / 390.0, vw.x / 844.0), 0.7, 2.2)
+	var box := Control.new(); box.name = "about"; box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); box.mouse_filter = Control.MOUSE_FILTER_STOP
+	disc_box = box
+	var bg := ColorRect.new(); bg.color = DS.JET; bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); box.add_child(bg)
+	# the header art, full width, the top 42 % of the screen (its own dark left side carries the name)
+	var hh := roundf(vw.y * 0.44)
+	var tp := "res://textures/ui/about-hero.jpg"
+	if ResourceLoader.exists(tp):
+		var art := TextureRect.new(); art.texture = load(tp); art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED; art.position = Vector2.ZERO; art.size = Vector2(vw.x, hh)
+		art.clip_contents = true; art.mouse_filter = Control.MOUSE_FILTER_IGNORE; box.add_child(art)
+	var fade := TextureRect.new(); var gt := GradientTexture2D.new(); var gr := Gradient.new()
+	gr.set_color(0, Color(0, 0, 0, 0)); gr.set_color(1, DS.JET); gt.gradient = gr; gt.fill_from = Vector2(0, 0); gt.fill_to = Vector2(0, 1); gt.width = 4; gt.height = 64
+	fade.texture = gt; fade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; fade.stretch_mode = TextureRect.STRETCH_SCALE
+	fade.position = Vector2(0, hh * 0.55); fade.size = Vector2(vw.x, hh * 0.45 + 2.0); fade.mouse_filter = Control.MOUSE_FILTER_IGNORE; box.add_child(fade)
+	var mx := roundf(vw.x * 0.06)
+	var head := VBoxContainer.new(); head.add_theme_constant_override("separation", int(2 * kk))
+	head.position = Vector2(mx, hh * 0.12); head.mouse_filter = Control.MOUSE_FILTER_IGNORE; box.add_child(head)
+	var ar := Label.new(); ar.text = "منهاج الرخصة"; ar.add_theme_font_size_override("font_size", int(DS.T_HERO * kk)); ar.add_theme_color_override("font_color", DS.GOLD)
+	var arb: Font = load("res://fonts/NotoSansArabic-UI-Bold.woff2")
+	if arb:
+		ar.add_theme_font_override("font", arb)
+	head.add_child(ar)
+	var lat := DS.label("MINHAJUR RUKHSAH", DS.T_LEAD, kk, DS.TEXT); lat.add_theme_font_override("font", DS.spaced(true, int(4 * kk))); head.add_child(lat)
+	head.add_child(DS.rule(kk, 64.0))
+	var slog := DS.label("The licence is the beginning, the road is a story.", DS.T_SMALL, kk, DS.MUTED); head.add_child(slog)
+	# close (top right, always on screen)
+	var close := Button.new(); close.text = "Close"; kit_btn(close, "secondary", kk, DS.T_SMALL); close.set_meta("nav_back", true)
+	close.custom_minimum_size = Vector2(96 * kk, DS.MIN_TAP * kk)
+	close.position = Vector2(vw.x - 96 * kk - 14 * kk, 12 * kk); close.size = close.custom_minimum_size
+	close.pressed.connect(func():
+		if is_instance_valid(box):
+			box.queue_free()
+		disc_box = null)
+	# the page
+	var sc := ScrollContainer.new(); sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.position = Vector2(mx, hh + 6 * kk); sc.size = Vector2(vw.x - mx * 2.0, vw.y - hh - 10 * kk)
+	box.add_child(sc)
+	var col := VBoxContainer.new(); col.add_theme_constant_override("separation", int(DS.S3 * kk)); col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.custom_minimum_size.x = sc.size.x - 10 * kk
+	sc.add_child(col)
+	var cw := minf(sc.size.x - 10 * kk, 760 * kk)
+	for sec in ABOUT:
+		var v := VBoxContainer.new(); v.add_theme_constant_override("separation", int(DS.S1 * kk)); col.add_child(v)
+		var cap := DS.label(sec[0], DS.T_CAP, kk, DS.GOLD); cap.add_theme_font_override("font", DS.spaced(true, int(2 * kk))); v.add_child(cap)
+		for ln in sec[1]:
+			var l := DS.label(ln, DS.T_BODY, kk, DS.TEXT if sec[0] != "CREDITS" else DS.MUTED)
+			if sec[0] == "CREDITS":
+				l.add_theme_font_size_override("font_size", int(DS.T_SMALL * kk))
+			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.custom_minimum_size = Vector2(cw, 0); v.add_child(l)
+	var ver := VBoxContainer.new(); ver.add_theme_constant_override("separation", int(DS.S1 * kk)); col.add_child(ver)
+	var vc := DS.label("VERSION", DS.T_CAP, kk, DS.GOLD); vc.add_theme_font_override("font", DS.spaced(true, int(2 * kk))); ver.add_child(vc)
+	ver.add_child(DS.label(("Build " + build_label) if build_label != "" else "Test build", DS.T_BODY, kk, DS.TEXT))
+	ver.add_child(DS.label("Updates arrive by themselves when you have internet (Settings › Graphics › Check for updates).", DS.T_SMALL, kk, DS.MUTED))
+	var acts := HBoxContainer.new(); acts.add_theme_constant_override("separation", int(DS.S2 * kk)); col.add_child(acts)
+	var dsc := Button.new(); dsc.text = "Read the disclaimer"; kit_btn(dsc, "secondary", kk, DS.T_SMALL)
+	dsc.pressed.connect(func(): show_disclaimer(false))
+	acts.add_child(dsc)
+	var pad := Control.new(); pad.custom_minimum_size = Vector2(0, 10 * kk); col.add_child(pad)
+	box.add_child(close)
+	root.add_child(box)
+	box.move_to_front()
+	close.grab_focus.call_deferred()
+
 func show_disclaimer(required: bool, lang := "") -> void:
 	if disc_box and is_instance_valid(disc_box):
 		disc_box.queue_free()
@@ -2542,7 +2675,7 @@ func show_disclaimer(required: bool, lang := "") -> void:
 		var l := Label.new(); l.text = "•  " + ln
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.custom_minimum_size = Vector2(W - 40 * kk, 0)
 		l.add_theme_font_size_override("font_size", int(12.5 * kk)); l.add_theme_color_override("font_color", K_TEXT)
-		l.add_theme_constant_override("line_spacing", int(-5 * kk))   # the Arabic fallback font makes lines tall
+		l.add_theme_constant_override("line_spacing", int(-5 * kk) if rtl else int(1 * kk))   # the Arabic font makes lines tall (g31: Latin lines are normal now)
 		if rtl:
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; l.text_direction = Control.TEXT_DIRECTION_RTL
 			if arf:

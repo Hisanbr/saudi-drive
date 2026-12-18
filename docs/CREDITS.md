@@ -16,3 +16,5 @@
 - Everything else (code, models built from outlines, textures drawn in code): made for this game.
 - Godot version: **Noto Sans Arabic** (Regular + Bold, Arabic subset from the Fontsource npm package) — © The Noto Project Authors, SIL Open Font License 1.1 (`godot/fonts/OFL.txt`). Used for the Arabic text on fine cards and signs.
 - Godot HUD (chat #11): **Barlow Semi Condensed** (SemiBold + ExtraBold, Latin subset from the Fontsource npm package) — © The Barlow Project Authors (Jeremy Tribby), SIL Open Font License 1.1. Speed, GPS and HUD labels.
+- g31: `godot/fonts/NotoSansArabic-UI-*.woff2` = Noto Sans Arabic with changed line metrics only (ascent / descent, made by `tools/ui-fonts.py`), same SIL Open Font License 1.1. Barlow Semi Condensed is now the font of every menu and card too.
+- g31: About-screen header art: made with ChatGPT for this game by the owner (`textures/ui/about-hero.jpg`).

@@ -4,7 +4,7 @@ extends Node3D
 ## The loop runs like the web game's v0.35: each frame n = ceil(frameDt / STEP) equal physics steps (each <= 1/90 s),
 ## so every frame shows the true state (no judder).
 
-const BUILD := "g30-b"
+const BUILD := "v1.0-rc"
 const STEP := 1.0 / 90.0
 const QUALITY := [   # 3D picture height in pixels (the screen's own size at most), fog / view distance, sun shadows (PC only)
 	{"name": "high", "h": 1080, "fog": 700.0, "shadow": true, "sd": 90.0},
@@ -363,7 +363,8 @@ func _fonts() -> void:
 	## Arabic (Noto Sans Arabic, OFL) as a fallback of the default font: fine cards, STOP / قف, Arabic digits
 	var ar: Font = load("res://fonts/NotoSansArabic-Regular.woff2")
 	var arb: Font = load("res://fonts/NotoSansArabic-Bold.woff2")
-	var base: Font = ThemeDB.fallback_font
+	DS.install()   # g31: the menus / HUD use the design-system font; the 3D world keeps the engine font
+	var base: Font = DS.orig_font if DS.orig_font else ThemeDB.fallback_font
 	base.fallbacks = [ar]
 	var bold := FontVariation.new(); bold.base_font = base; bold.variation_embolden = 0.9
 	fonts = {"base": base, "bold": bold, "ar": ar, "ar_bold": arb}
@@ -447,6 +448,14 @@ func _start() -> void:
 		ui.show_access(cloud); return
 	_drive_end()
 	_story_stop()
+	# g31 (owner #18): Free drive has its own car — the one picked in the palace garage (only cars whose key the Story
+	# has earned); the Story keeps the reception's car (storyCar)
+	if not G.SET.has("storyCar"):
+		G.SET.storyCar = str(G.SET.get("car", "cls"))
+	var fw := free_car()
+	if fw != str(G.SET.get("car", "cls")):
+		G.SET.car = fw; G.save_settings(); _make_car()
+	ui.free_drive = true
 	state = "play"
 	ui.show_play()
 	ctl.visible = true
@@ -509,6 +518,10 @@ func _process(delta: float) -> void:
 			if _obj_t <= 0.0:
 				_obj_t = 0.5; sui.set_objective(story.objective())
 			_quick_update()
+		elif story and state == "play" and sui:   # g31: Free drive — the palace-garage shortcut when stopped in the bay
+			_obj_t -= delta
+			if _obj_t <= 0.0:
+				_obj_t = 0.3; _quick_update()
 		_gate_card()
 		if world.palace and world.palace.refused != _refused:
 			_refused = world.palace.refused
@@ -1109,7 +1122,7 @@ func _apply_quality(first := false) -> void:
 	# chat #11 "PC High": the top level on a desktop (not phones, not the browser) adds MSAA 4x, bloom, finer + softer
 	# shadows that reach further and a longer view; auto quality drops it the moment the frame rate falls under 50
 	var pc_high := q_level == 0 and pc_fx_ok()
-	get_viewport().msaa_3d = Viewport.MSAA_4X if pc_high else Viewport.MSAA_DISABLED
+	get_viewport().msaa_3d = Viewport.MSAA_2X if pc_high else Viewport.MSAA_DISABLED   # g31 "optimization 2": 2x (4x cost ~a quarter of the pixel fill for little gain)
 	atmos.set_fx(pc_high)
 	if world:
 		world.set_pc_light(pc_high)
@@ -1566,8 +1579,10 @@ func _on_action(name: String, arg) -> void:
 				_toggle_pause()
 		"menu-settings":
 			state = "menu-opts"; ui.show_pause(G.build(BUILD), true)
+		"free-garage":
+			_free_garage_go()
 		"about":
-			ui.show_disclaimer(false)
+			ui.show_about()   # g31: the real About screen (the disclaimer is one button inside it)
 		"reset": _toggle_pause(); _on_tap("reset", null)
 		"restart": _story_start() if in_story else _start()
 		"speedtest": _bench_start()
@@ -2285,7 +2300,8 @@ func _story_start() -> void:
 	_drive_end()
 	in_story = true
 	story.live = true
-	var want := story.car_ok(str(G.SET.get("car", "cls")))   # M7: only cars whose key you earned (else your learner car)
+	ui.free_drive = false
+	var want := story.car_ok(str(G.SET.get("storyCar", G.SET.get("car", "cls"))))   # M7: only cars whose key you earned (else your learner car); g31: the Story's own car
 	if want != str(G.SET.get("car", "cls")):
 		G.SET.car = want; G.save_settings(); _make_car()
 	if gview:
@@ -2841,7 +2857,7 @@ func _garage_card() -> void:
 func _take_car(k: String) -> void:
 	if not story.earned(k):
 		return
-	G.SET.car = k; G.save_settings()
+	G.SET.car = k; G.SET.storyCar = k; G.save_settings()
 	sui.fade_through(func():
 		var at := walker.pos(); var yaw := walker.yaw
 		_make_car(); _park_in_bay()
@@ -2849,10 +2865,62 @@ func _take_car(k: String) -> void:
 		_go_outside(at, yaw)
 		ui.card("good", "Your car: %s" % str(G.car(k).get("name", k)), "It stands in bay 1, ready.", null, 4.0))
 
+# ---------------------------------------------------------------- g31: the palace garage in Free drive (owner #18)
+## the car Free drive uses: the one picked in the palace garage if its key is earned, else the Story's car
+func free_car() -> String:
+	return story.free_car(G.SET) if story else str(G.SET.get("car", "cls"))
+
+## stopped in the marked garage bay (Free drive): every key car — earned ones to take, the rest locked with why
+func _free_garage_card() -> void:
+	if story == null:
+		return
+	var cur := str(G.SET.get("car", "cls"))
+	var btns: Array = []
+	var t := "Cars whose key you earned in the Story. Pick one: it waits in this bay, colour kept, and Free drive remembers it.\n\n"
+	for c in story.key_cars():
+		var nm := str(G.car(c).get("name", c))
+		if c == cur:
+			t += "•  %s — you drive it now\n" % nm
+		elif story.earned(c):
+			t += "✓  %s — key earned\n" % nm
+			var k2: String = c
+			btns.append(["Take the " + nm, func(): _free_take(k2)])
+		else:
+			t += "×  %s — locked — finish %s to earn it\n" % [nm, story.key_why(c).trim_prefix("key after ")]
+	btns.append(["Close", Callable()])
+	sui.show_card("Palace garage", t, btns, StoryUI.GOLD)
+
+func _free_take(k: String) -> void:
+	if story == null or not story.earned(k) or in_story:
+		return
+	G.SET.freeCar = k; G.SET.car = k; G.save_settings()
+	sui.fade_through(func():
+		var x := drive.sim.x; var y := drive.sim.y; var a := drive.sim.a
+		_make_car()
+		drive.rules.roam = true
+		drive.sim.place(x, y, a, 0.0)
+		drive.sim.engine = false; drive.sim.park = true; drive.sim.sel = "P"; drive.sim.gear = 0
+		drive.locate()
+		gview.refresh(k)
+		ui.card("good", "Your car: %s" % str(G.car(k).get("name", k)), "Free drive will start with it from now on.", null, 4.0))
+
+## pause menu "Palace garage": straight to the bay, then the card
+func _free_garage_go() -> void:
+	if story == null or in_story:
+		return
+	if ui.pause.visible:
+		_toggle_pause()
+	sui.fade_through(func():
+		_park_in_bay()
+		drive.sim.v = 0.0
+		_free_garage_card())
+
 ## chat #06: the shortcut buttons (see StoryUI.set_quick)
 func _quick_update() -> void:
 	var it: Array = []
-	if state == "walk" and in_story and bool(story.S.get("key", false)):
+	if state == "play" and not in_story and story and absf(drive.sim.v) < 0.3 and story.in_bay():
+		it = [["Palace garage", _free_garage_card]]   # g31: stopped in the marked bay in Free drive
+	elif state == "walk" and in_story and bool(story.S.get("key", false)):
 		it = [["Reception desk", _quick_desk], ["My car", func(): sui.fade_through(_seat)], ["Theory", _theory_centre]]
 	elif state == "play" and in_story and story.phase in ["", "brief"] and absf(drive.sim.v) < 0.3:
 		it = [["Missions", func(): story.phase = ""; _reception_desk()], ["Theory", _theory_centre]]

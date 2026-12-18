@@ -3553,7 +3553,11 @@ func t_c07() -> void:
 	await process_frame
 	sui.show_card("Title", "Body", [["Next", Callable()], ["Stop", Callable()]])
 	var bs: Array = sui.card.find_children("*", "Button", true, false)
-	var gold := func(b: Button) -> bool: return (b.get_theme_stylebox("normal") as StyleBoxFlat).bg_color.r > 0.8 and (b.get_theme_stylebox("normal") as StyleBoxFlat).bg_color.a > 0.9
+	var gold := func(b: Button) -> bool:   # g31: the gold primary is the gradient skin (a flat gold box before)
+		var nb := b.get_theme_stylebox("normal")
+		if nb is StyleBoxTexture:
+			return (nb as StyleBoxTexture).texture != null and (nb as StyleBoxTexture).texture.resource_path.contains("ds_gold")
+		return (nb as StyleBoxFlat).bg_color.r > 0.8 and (nb as StyleBoxFlat).bg_color.a > 0.9
 	ok(bs.size() == 2 and bs[0].text == "Stop" and bs[1].text == "Next" and gold.call(bs[1]) and not gold.call(bs[0]), "card: Stop is a quiet button on the left, Next the gold one on the right")
 	sui.show_card("T", "B", [["Real test", Callable()], ["Practise", Callable()], ["Close", Callable()]])
 	bs = sui.card.find_children("*", "Button", true, false)
@@ -3653,7 +3657,8 @@ func c_count(n: Node) -> int:
 
 ## g26 "Speed 2": pure speed work — the same results, quicker
 func _g26_state(w: World) -> String:
-	var sol := w.solids.map(func(q): return [q.get("x"), q.get("y"), q.get("w"), q.get("d"), q.get("r"), q.get("a"), q.get("what")])
+	var sol := w.solids.map(func(q): return var_to_str([q.get("x"), q.get("y"), q.get("w"), q.get("d"), q.get("r"), q.get("a"), q.get("what")]))
+	sol.sort()   # g31: the order of the solids does not matter (the saved city lists the splitter islands earlier)
 	return var_to_str([w.corners, w.sides, w.ring_wall, w.corners_clipped, w.sides_walked, w.ring_segs, w.ring_merged, w.pillars, sol, w.crossings.size(), w.open_ground, w.reserved])
 func t_g26() -> void:
 	var map0 = G.SET.get("map", "real"); G.SET.map = "real"
@@ -4090,8 +4095,91 @@ func _mouth_free_hits(d: Drive) -> Dictionary:
 						if inside:
 							var hl := _probe(d, p.x, p.y, hd)
 							n += 1
+							if not hl.is_empty() and str(hl[0].what).contains("splitter") and _on_splitter(p, hd, CL + 0.1, CW + 0.05):
+								hl = []   # g31: the car body really is on the raised splitter island (solid now) — a true hit
 							if not hl.is_empty():
 								bad.append("ring %s (%.0f,%.0f) d%.1f %d°: %s" % [str(nd.id), x - C.x, y - C.y, (p - C).length(), ai * 45, hl[0].what])
 				y += 1.0
 			x += 1.0
 	return {"n": n, "bad": bad}
+
+## g31: does a car (centre p, heading hd, half length / width) overlap a raised splitter island?
+func _on_splitter(p: Vector2, hd: float, hl: float, hw: float) -> bool:
+	for s in _RW.solids:
+		if not str(s.get("what", "")).contains("splitter"):
+			continue
+		var c := Vector2(s.x, s.y)
+		if c.distance_to(p) > 45.0:
+			continue
+		var h := Drive.circle_vs_box(c, float(s.r), p, G.F(hd), G.RT(hd), hl, hw) if s.has("r") else Drive.box_vs_box(p, G.F(hd), G.RT(hd), hl, hw, c, G.F(float(s.a)), G.RT(float(s.a)), float(s.d) / 2.0, float(s.w) / 2.0)
+		if not h.is_empty():
+			return true
+	return false
+
+## g31 "Finish" (go 2): the design system, the About screen, the palace garage in Free drive, solid splitter islands
+func t_g31() -> void:
+	# --- design system: one font family, cut corners, the skins
+	DS.install()
+	ok(ThemeDB.fallback_font == DS.body() and DS.body() is FontFile and DS.orig_font != null and DS.orig_font != DS.body(), "one font family: Barlow Semi Condensed is the game's default font (the 3D world keeps the engine font)")
+	var fb: Array = (DS.body() as FontFile).fallbacks
+	ok(fb.size() == 1 and (fb[0] as Font).resource_path.contains("NotoSansArabic-UI") and (fb[0] as Font).get_height(15) <= DS.body().get_height(15) + 2.0, "Arabic falls back to the Noto UI cut, and lines keep Barlow's height (%.0f px at 15)" % DS.body().get_height(15))
+	var bx := UI.kbox(Color.BLACK, Color.WHITE, 10.0)
+	ok(bx.corner_detail == 1 and bx.corner_radius_top_left > 0, "every kit box has cut corners (45° chamfer)")
+	var skins_ok := true
+	for n in ["card_gold", "card_cyan", "card_green", "card_amber", "card_red", "panel", "btn", "btn_on", "ds_gold", "ds_gold_h", "ds_gold_p"]:
+		skins_ok = skins_ok and UI.hud_tex(n) != null
+	ok(skins_ok, "the design-system skins exist (cards, HUD panels, keys, gold primary)")
+	var pb := Button.new(); UI.kit_btn(pb, "primary", 1.0, 15)
+	var sb2 := Button.new(); UI.kit_btn(sb2, "secondary", 1.0, 15)
+	ok(pb.get_theme_stylebox("normal") is StyleBoxTexture and pb.custom_minimum_size.y >= DS.MIN_TAP and sb2.custom_minimum_size.y >= DS.MIN_TAP, "gold primary uses the gradient skin; buttons are ≥ 44 px (touch target)")
+	ok(DS.TEXT.get_luminance() > 0.9 and DS.MUTED.get_luminance() > 0.55, "text contrast on jet: white + muted are both well above WCAG AA")
+	pb.free(); sb2.free()
+	# --- the About screen
+	var ui := UI.new(); root.add_child(ui)
+	await process_frame
+	ui.build_label = "g31-test"
+	ui.show_about()
+	await process_frame
+	var ab: Control = ui.disc_box
+	var labels := ab.find_children("*", "Label", true, false) if ab else []
+	var txt := "\n".join(labels.map(func(l): return (l as Label).text))
+	ok(ab != null and ab.name == "about" and txt.contains("HOW TO PLAY") and txt.contains("CREDITS") and txt.contains("g31-test") and txt.contains("OpenStreetMap"), "About: name, what it is, how to play, credits, version")
+	ok(ab.find_children("*", "TextureRect", true, false).any(func(t): return (t as TextureRect).texture != null and (t as TextureRect).texture.resource_path.contains("about-hero")), "About: the owner's header art")
+	var closeb: Button = null
+	for b in ab.find_children("*", "Button", true, false):
+		if (b as Button).text == "Close":
+			closeb = b
+	ok(closeb != null and closeb.has_meta("nav_back"), "About: Close is the controller / keyboard 'back'")
+	closeb.pressed.emit()
+	await process_frame
+	ok(ui.disc_box == null, "About closes")
+	ui.queue_free()
+	# --- the palace garage in Free drive: earned keys only, Story keeps its own car, remembered across restarts
+	G._career = {}
+	var d := _real()
+	var st := Story.new(d, _RW.palace, _RW.press)
+	var set := {"car": "sedan", "storyCar": "sedan", "freeCar": "pickup"}
+	ok(st.free_car(set) == "sedan", "free drive: the pickup's key is not earned yet -> the Story's car (%s)" % st.free_car(set))
+	ok(not st.earned("pickup") and st.key_why("pickup").contains("Act I"), "locked slot says what unlocks it: %s" % st.key_why("pickup"))
+	for m in st.missions():
+		if int(m.act) == 1:
+			st.S.m[str(m.id)] = {"pass": true}
+	ok(st.earned("pickup") and st.free_car(set) == "pickup", "Act I done -> the pickup is the Free drive car")
+	ok(st.free_car(set) == "pickup" and st.car_ok(str(set.storyCar)) == "sedan", "a restart picks the same Free drive car; the Story keeps the sedan")
+	set.freeCar = "cls"
+	ok(st.free_car(set) == "sedan", "a car not earned (cls after Act II) is never the Free drive car")
+	var bp := st.bay_pose()
+	d.sim.place(bp.x, bp.y, bp.a, 0.0)
+	ok(st.in_bay(), "stopped in the marked garage bay -> the garage shortcut shows")
+	d.sim.place(bp.x + 12.0, bp.y, bp.a, 0.0)
+	ok(not st.in_bay(), "away from the bay -> no shortcut")
+	# --- solid splitter islands (g30-b open item)
+	var sp := _RW.solids.filter(func(s): return str(s.get("what", "")) == "You hit the splitter island")
+	ok(sp.size() >= 20 and _RW.road_solids.has(sp[0]), "raised splitter islands are solid and saved with the city (%d pieces)" % sp.size())
+	var s0: Dictionary = sp[0]
+	var d2 := _real()
+	var hl := float(d2.sim.C.get("len", 4.6)) / 2.0; var hw := float(d2.sim.C.get("width", 1.85)) / 2.0
+	var a0 := float(s0.get("a", 0.0))
+	var hit := Drive.box_vs_box(Vector2(s0.x, s0.y), G.F(a0), G.RT(a0), hl, hw, Vector2(s0.x, s0.y), G.F(a0), G.RT(a0), float(s0.get("d", 1.0)) / 2.0, float(s0.get("w", 1.0)) / 2.0) if not s0.has("r") else Drive.circle_vs_box(Vector2(s0.x, s0.y), float(s0.r), Vector2(s0.x, s0.y), G.F(a0), G.RT(a0), hl, hw)
+	ok(not hit.is_empty(), "a car on a splitter island hits it")
+	ok(World.CACHE_V >= 7, "CACHE_V %d: every saved city is rebuilt once with the new solids" % World.CACHE_V)

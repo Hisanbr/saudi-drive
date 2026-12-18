@@ -1471,6 +1471,55 @@ func _ready() -> void:
 		for r in res:
 			print(("PASS  " if r[1] else "FAIL  ") + str(r[0]))
 		get_tree().quit(); return
+	if args.has("g31"):   # go 2: the design system on every screen + About + palace garage in Free drive
+		var res := []
+		if not args.has("touch"):
+			Controls.test_dev = 0
+		await _shot("g31-menu")
+		main._on_action("about", null)
+		for i in 20:
+			await get_tree().process_frame
+		await _shot("g31-about")
+		res.append(["About opens", main.ui.disc_box != null and main.ui.disc_box.name == "about"])
+		main.ui.disc_box.queue_free(); main.ui.disc_box = null
+		main._on_action("menu-settings", null)
+		for i in 15:
+			await get_tree().process_frame
+		await _shot("g31-settings")
+		main.ui.pause.visible = false; main.ui.from_menu = false
+		main._start()
+		for i in 60:
+			await get_tree().process_frame
+		var sim: CarSim = main.drive.sim
+		sim.engine = true; sim.sel = "D"; sim.park = false
+		main.ind = 1
+		for i in 30:
+			sim.v = 16.0; main.drive.sim.rpm = 4200.0
+			await get_tree().process_frame
+		main.ui.card("mistake", "Signal before you change lanes", "Use the indicator 3 s before", null, 20.0)
+		main.ui.toast("Clean kilometre: −50 SAR off your fines", 20.0, "good")
+		for i in 8:
+			sim.v = 16.0; main.drive.sim.rpm = 4200.0; await get_tree().process_frame
+		await _shot("g31-hud")
+		G.SET.cam = "cockpit"
+		for i in 30:
+			sim.v = 16.0; main.drive.sim.rpm = 6600.0; await get_tree().process_frame
+		await _shot("g31-hud-cockpit")
+		G.SET.cam = "chase"
+		main._toggle_pause()
+		for i in 15:
+			await get_tree().process_frame
+		await _shot("g31-pause")
+		res.append(["pause menu offers the palace garage in Free drive", main.ui.tab_box.find_children("*", "Button", true, false).any(func(b): return (b as Button).text.begins_with("Palace garage"))])
+		main._on_action("free-garage", null)
+		for i in 60:
+			await get_tree().process_frame
+		res.append(["Free drive: in the garage bay (%s)" % str(main.story.in_bay()), main.story.in_bay()])
+		res.append(["Free drive: the garage card is open", main.sui.card_open()])
+		await _shot("g31-garage")
+		for r in res:
+			print(("PASS  " if r[1] else "FAIL  ") + str(r[0]))
+		get_tree().quit(); return
 	if args.has("hud"):   # chat #11: the new HUD in its layouts (PC gauge / PC centre / phone), with a route + signal
 		var res := []
 		if not args.has("touch"):

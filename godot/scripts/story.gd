@@ -1013,6 +1013,14 @@ func car_ok(car: String) -> String:
 			return str(k.car)
 	return car
 
+## g31 (owner #18): the car Free drive uses — the one picked in the palace garage (freeCar) if its key is earned, else
+## the Story's car (storyCar, else car), itself checked like the Story does
+func free_car(set: Dictionary) -> String:
+	var fc := str(set.get("freeCar", ""))
+	if fc != "" and earned(fc):
+		return fc
+	return car_ok(str(set.get("storyCar", set.get("car", "cls"))))
+
 func key_why(car: String) -> String:
 	for k in DATA.get("keys", []):
 		if str(k.car) == car:
