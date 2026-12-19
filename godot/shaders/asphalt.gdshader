@@ -24,7 +24,7 @@ void fragment() {
 #endif
 	// the photo is dark: lift it to a sun-baked mid grey (g27: the ground now gets the sun — was ×2.6 for sky light only),
 	// slightly warm (dust) instead of blue
-	a = mix(a, vec3(dot(a, vec3(0.3333))), 0.65) * 1.65 * vec3(1.04, 1.0, 0.94);
+	a = mix(a, vec3(dot(a, vec3(0.3333))), 0.75) * 2.15 * vec3(1.05, 1.0, 0.93);   // g33: sun-bleached, dusty grey (not blue-black)
 	vec3 c = mix(a * tint, base, 1.0 - has_tex);
 	float n = texture(noise, wp / 180.0).r;
 	float n2 = texture(noise, wp / 23.0 + vec2(0.4, 0.1)).r;
@@ -42,6 +42,12 @@ void fragment() {
 	// g27: fine aggregate — tiny light / dark grains near the camera (fade with distance, no shimmer far away)
 	float grain = hash(floor(wp * 18.0)) - 0.5;
 	c *= 1.0 + grain * 0.1 * (1.0 - smoothstep(0.03, 0.12, length(fwidth(wp))));
+	// g33 "Realism": big dusty / oily streaks running along the road direction of travel are unknown here, so two
+	// stretched noise layers at right angles give long weathered patches; sand dust settles in the low spots
+	float st1 = texture(noise, wp * vec2(1.0 / 60.0, 1.0 / 7.0) + vec2(0.2, 0.9)).r;
+	float st2 = texture(noise, wp * vec2(1.0 / 7.0, 1.0 / 60.0) + vec2(0.6, 0.3)).r;
+	c *= mix(0.92, 1.06, max(st1, st2));
+	c = mix(c, vec3(0.58, 0.53, 0.46), smoothstep(0.62, 0.9, texture(noise, wp / 41.0 + vec2(0.35, 0.15)).r) * 0.22);
 	ALBEDO = c;
 	ROUGHNESS = mix(0.62, 0.82, n2);
 	EMISSION = c * 2.3 * night_light(vec3(wp.x, wy, wp.y), vec3(0.0, 1.0, 0.0));

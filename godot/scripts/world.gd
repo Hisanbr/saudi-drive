@@ -224,6 +224,15 @@ func _make_mats() -> void:
 	var head := StandardMaterial3D.new()
 	head.albedo_color = Color8(235, 235, 220); head.emission_enabled = true; head.emission = Color(1.0, 0.85, 0.55); head.emission_energy_multiplier = 0.0
 	mats.head = head
+	# g33 "Realism": palm bark + fronds (textured; textures/veg)
+	var bark := ShaderMaterial.new(); bark.shader = _lite_shader("res://shaders/bark.gdshader")
+	if ResourceLoader.exists("res://textures/veg/bark.jpg"):
+		bark.set_shader_parameter("tex", load("res://textures/veg/bark.jpg"))
+	mats.bark = bark
+	var frond := ShaderMaterial.new(); frond.shader = _lite_shader("res://shaders/frond.gdshader")
+	if ResourceLoader.exists("res://textures/veg/frond.png"):
+		frond.set_shader_parameter("tex", load("res://textures/veg/frond.png"))
+	mats.frond = frond
 	# #21: the plain materials become the night-lit shader (street lamps + headlights reach them)
 	for k in ["walk", "veg", "brass", "lamp"]:
 		mats[k] = _std_night(mats[k])
@@ -362,7 +371,7 @@ func kerb(mb: MB, p0: Vector2, p1: Vector2, a: float, l: float, r: float, h: flo
 # ---------------------------------------------------------------- v0.90 city cache
 ## The meshes of roads, signs, buildings, palms and lamps are saved once (user://cache) and loaded the next time:
 ## the road logic (corners, kerbs, signs list, lights) is still worked out every start, only the drawing is skipped.
-const CACHE_V := 8   # g31-b: splitter solids are not drawn as wall boxes (7 drew beige 3 m cubes on every splitter); 7: solid splitters; 6: painted shadows   # g30: painted shadows need the footprints (shade_src) in the saved city
+const CACHE_V := 9   # g33: textured palms (bark + frond cards);  g31-b: splitter solids are not drawn as wall boxes (7 drew beige 3 m cubes on every splitter); 7: solid splitters; 6: painted shadows   # g30: painted shadows need the footprints (shade_src) in the saved city
 #  # g25: near / far palms + lamps; g26: junction results saved with the city, indexed meshes
 var _restore: Node = null     # the cached city meshes (set by cache_try before stage 0)
 var _static_from := 0
@@ -1915,75 +1924,87 @@ func _multi(nm: String, mesh: Mesh, items: Array, vis_end: float, shadows: bool,
 ## the lowest ones dry; date clusters under the crown. Phones get the same shape with fewer pieces.
 var _mesh_memo := {}
 func _palm_mesh() -> ArrayMesh:
+	## g33 "Realism" (owner: "this 2D colour cartoon style is not working"): a bark-textured trunk (leaf-base diamonds)
+	## and fronds as V-folded textured cards (leaflets with gaps, cut out by alpha) instead of flat coloured triangles.
 	if _mesh_memo.has("palm"):
 		return _mesh_memo.palm
 	var full := not G.lite()
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var trunk := Color8(138, 110, 78)
 	var H := 7.5
 	var lean := Vector3(0.45, 0, 0.12)
 	var off := func(h: float) -> Vector3: return lean * pow(h / H, 2.0) + Vector3(0, h, 0)
 	var sides := 8 if full else 6
-	var rings := 12 if full else 5
+	var rings := 10 if full else 4
 	for sgi in rings:
 		var h0 := H * sgi / rings; var h1 := H * (sgi + 1) / rings
-		var r0 := 0.31 - 0.09 * h0 / H; var r1 := (0.31 - 0.09 * h1 / H) * 1.06   # each ring's top a bit wider: the bark collars
-		var c0 := trunk.darkened(0.25); var c1 := trunk.lightened(0.06)
+		var r0 := 0.3 - 0.08 * h0 / H; var r1 := 0.3 - 0.08 * h1 / H
 		var o0: Vector3 = off.call(h0); var o1: Vector3 = off.call(h1)
 		for i in sides:
 			var a0 := TAU * i / sides; var a1 := TAU * (i + 1) / sides
 			var n0 := Vector3(cos(a0), 0, sin(a0)); var n1 := Vector3(cos(a1), 0, sin(a1))
 			var P := [o0 + n0 * r0, o0 + n1 * r0, o1 + n1 * r1, o1 + n0 * r1]
 			var N := [n0, n1, n1, n0]
-			var C := [c0, c0, c1, c1]
+			var U := [Vector2(float(i) / sides, h0 / 1.3), Vector2(float(i + 1) / sides, h0 / 1.3), Vector2(float(i + 1) / sides, h1 / 1.3), Vector2(float(i) / sides, h1 / 1.3)]
+			var shade := 0.8 + 0.2 * h0 / H   # darker low down (dust, ground shade)
 			for j in [0, 2, 1, 0, 3, 2]:
-				st.set_color(C[j]); st.set_normal(N[j]); st.add_vertex(P[j])
+				st.set_color(Color(shade, shade, shade, 1.0)); st.set_normal(N[j]); st.set_uv(U[j]); st.add_vertex(P[j])
 	var top: Vector3 = off.call(H)
-	var n_fr := 15 if full else 9
-	var segs := 6 if full else 3
-	var r := RandomNumberGenerator.new(); r.seed = 77
-	for i in n_fr:
-		var ang := TAU * i / n_fr + r.randf_range(-0.15, 0.15)
-		var dir := Vector3(cos(ang), 0, sin(ang))
-		var side := dir.cross(Vector3.UP).normalized()
-		var tier := i % 3                       # 0 upper (upright), 1 middle, 2 lower (droops, dry)
-		var L := r.randf_range(3.0, 3.8)
-		var rise: float = [2.4, 1.5, 0.6][tier]
-		var droop: float = [2.2, 2.8, 3.2][tier]
-		var leaf := Color8(62, 112, 44).lerp(Color8(92, 128, 52), r.randf())
-		if tier == 2 and r.randf() < 0.45:
-			leaf = Color8(150, 128, 70)   # a dry frond
-		var tipc := leaf.lerp(Color8(170, 160, 80), 0.35)
-		var sp: Array = []
-		for k in segs + 1:
-			var t := float(k) / segs
-			sp.append(top + Vector3(0, -0.15, 0) + dir * L * t + Vector3(0, rise * t - droop * t * t, 0))
-		for k in segs:
-			var t1 := float(k + 1) / segs
-			var w := 0.72 * sin(t1 * PI * 0.92) + 0.08
-			var cc := leaf.lerp(tipc, t1)
-			for sd in [-1.0, 1.0]:
-				# a leaflet: from the spine at k to the spine at k+1 and out to the edge just past k+1 (saw-tooth silhouette)
-				var e: Vector3 = sp[k + 1] + side * sd * w + Vector3(0, -0.28 * w, 0) + dir * 0.12
-				var nrm := ((sp[k + 1] - sp[k]) as Vector3).cross(e - sp[k]).normalized()
-				if nrm.y < 0.0:
-					nrm = -nrm
-				for v in [sp[k], sp[k + 1], e]:
-					st.set_color(cc); st.set_normal(nrm); st.add_vertex(v)
-	if full:   # date clusters
+	if full:   # date clusters (vertex colour only: alpha 0)
 		for i in 3:
 			var ang := TAU * i / 3.0 + 0.4
-			var c := top + Vector3(cos(ang) * 0.45, -0.55, sin(ang) * 0.45)
-			var dc := Color8(196, 118, 40)
+			var c := top + Vector3(cos(ang) * 0.42, -0.5, sin(ang) * 0.42)
+			var dc := Color(0.55, 0.3, 0.1, 0.0)
 			var R := 0.22
 			var pts := [Vector3(R, 0, 0), Vector3(-R, 0, 0), Vector3(0, R * 0.8, 0), Vector3(0, -R * 1.4, 0), Vector3(0, 0, R), Vector3(0, 0, -R)]
 			for f in [[0, 2, 4], [4, 2, 1], [1, 2, 5], [5, 2, 0], [4, 3, 0], [1, 3, 4], [5, 3, 1], [0, 3, 5]]:
 				var nn := ((pts[f[1]] - pts[f[0]]) as Vector3).cross(pts[f[2]] - pts[f[0]]).normalized()
 				for idx in f:
-					st.set_color(dc); st.set_normal(nn); st.add_vertex(c + pts[idx])
+					st.set_color(dc); st.set_normal(nn); st.set_uv(Vector2.ZERO); st.add_vertex(c + pts[idx])
 	var m := st.commit()
-	m.surface_set_material(0, mats.veg)
+	m.surface_set_material(0, mats.bark)
+	# fronds
+	var sf := SurfaceTool.new(); sf.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n_fr := 18 if full else 11
+	var segs := 7 if full else 4
+	var r := RandomNumberGenerator.new(); r.seed = 77
+	for i in n_fr:
+		var ang := TAU * i / n_fr + r.randf_range(-0.18, 0.18)
+		var dir := Vector3(cos(ang), 0, sin(ang))
+		var side := dir.cross(Vector3.UP).normalized()
+		var tier := i % 3                       # 0 upper (upright), 1 middle, 2 lower (droops, some dry)
+		var L := r.randf_range(3.2, 4.0)
+		var rise: float = [2.6, 1.6, 0.5][tier]
+		var droop: float = [2.0, 2.7, 3.3][tier]
+		var g := r.randf_range(0.85, 1.08)
+		var tint := Color(g, g * r.randf_range(0.97, 1.03), g * 0.95)
+		if tier == 2 and r.randf() < 0.4:
+			tint = Color(1.45, 1.15, 0.62)   # a dry frond
+		var sp: Array = []
+		for k in segs + 1:
+			var t := float(k) / segs
+			sp.append(top + Vector3(0, -0.1, 0) + dir * L * t + Vector3(0, rise * t - droop * t * t, 0))
+		var hwid := 0.95
+		for k in segs:
+			var ta := float(k) / segs; var tb := float(k + 1) / segs
+			var wa := hwid * (0.3 + 0.7 * sin(minf(1.0, ta * 1.2) * PI * 0.92)); var wb := hwid * (0.3 + 0.7 * sin(minf(1.0, tb * 1.2) * PI * 0.92))
+			if k == 0:
+				wa = 0.12
+			var fa := 0.32 * wa; var fb := 0.32 * wb   # the V-fold: leaflets rise from the midrib
+			for sd in [-1.0, 1.0]:
+				var A: Vector3 = sp[k]; var B: Vector3 = sp[k + 1]
+				var Ae: Vector3 = A + side * sd * wa + Vector3(0, fa, 0)
+				var Be: Vector3 = B + side * sd * wb + Vector3(0, fb, 0)
+				var ue: float = 0.5 + 0.5 * float(sd)
+				var nrm := (B - A).cross(Ae - A).normalized()
+				if nrm.y < 0.0:
+					nrm = -nrm
+				var V := [A, B, Be, A, Be, Ae]
+				var UV := [Vector2(0.5, ta), Vector2(0.5, tb), Vector2(ue, tb), Vector2(0.5, ta), Vector2(ue, tb), Vector2(ue, ta)]
+				for j in 6:
+					sf.set_color(tint); sf.set_normal(nrm); sf.set_uv(UV[j]); sf.add_vertex(V[j])
+	sf.commit(m)
+	m.surface_set_material(1, mats.frond)
 	_mesh_memo.palm = m
 	return m
 
@@ -2007,7 +2028,7 @@ func _palm_far_mesh() -> ArrayMesh:
 		var ang := TAU * i / 8.0 + 0.2
 		var dir := Vector3(cos(ang), 0, sin(ang))
 		var side := dir.cross(Vector3.UP).normalized()
-		var leaf := Color8(66, 114, 46) if i % 3 != 2 else Color8(120, 120, 62)
+		var leaf := Color8(58, 78, 34) if i % 3 != 2 else Color8(104, 96, 56)   # g33: the near fronds' olive greens
 		var mid := top + dir * 1.9 + Vector3(0, 0.55 if i % 2 == 0 else 0.1, 0)
 		var tip := top + dir * 3.5 + Vector3(0, -1.0 if i % 2 == 0 else -1.6, 0)
 		var q := [top, mid + side * 0.75, tip, mid - side * 0.75]

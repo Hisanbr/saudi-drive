@@ -22,7 +22,7 @@ var fx := false                        # PC High extras (glow, finer + softer sh
 
 const LOOK := {
 	# chat #11: warm Jeddah light — a deeper sky overhead, a hazy warm horizon, a warm sun
-	"day": {"top": Color(0.24, 0.47, 0.84), "hor": Color(0.86, 0.87, 0.86), "gnd": Color(0.78, 0.7, 0.58), "sun": Color(1.0, 0.93, 0.8), "e": 1.18,
+	"day": {"top": Color(0.3, 0.5, 0.8), "hor": Color(0.84, 0.84, 0.81), "gnd": Color(0.78, 0.7, 0.58), "sun": Color(1.0, 0.93, 0.8), "e": 1.18,
 		"elev": 52.0, "az": 145.0, "amb": 0.56, "fog": Color(0.86, 0.85, 0.82)},
 	"sunset": {"top": Color(0.24, 0.32, 0.55), "hor": Color(0.98, 0.62, 0.36), "gnd": Color(0.55, 0.42, 0.34), "sun": Color(1.0, 0.66, 0.38), "e": 0.95,
 		"elev": 9.0, "az": 255.0, "amb": 0.55, "fog": Color(0.86, 0.62, 0.45)},
@@ -56,8 +56,9 @@ func _ready() -> void:
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 1.0
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.tonemap_exposure = 1.1
+	env.tonemap_white = 6.0
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH
 	env.fog_depth_curve = 1.6
@@ -245,9 +246,10 @@ func set_fx(on: bool) -> void:
 		env.glow_hdr_threshold = 1.0; env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
 	# g24 light pass (owner: graphics look "cheap Vice City"): a film-like tone curve that rolls bright sand / white
 	# walls off softly instead of clipping them (AgX), calmer colours (less saturation), a touch more contrast
-	env.tonemap_mode = Environment.TONE_MAPPER_AGX if on else Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 1.12 if on else 1.0
-	env.tonemap_white = 6.0 if on else 1.0
+	# g33 "Realism": the film curve (AgX) on every device (the tone curve is a few instructions, free on phones too)
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.tonemap_exposure = 1.14 if on else 1.1
+	env.tonemap_white = 6.0
 	_grade()
 	# sun shadows: two cascades (sharp near the car, still there 150 m away) instead of one blurry map, and the
 	# bias lowered so shadows sit on the ground instead of floating / going missing under kerbs and cars
@@ -268,14 +270,14 @@ func set_fx(on: bool) -> void:
 ## curve: day = clean, slightly cool shade + warm cream highlights; sunset = violet shade + golden highlights; night =
 ## deep blue shade + warm sodium lamps. Plus contrast / saturation per time.
 const GRADE := {
-	"day": {"lo": Color(0.185, 0.2, 0.235), "hi": Color(0.83, 0.81, 0.765), "con": 1.07, "sat": 1.07},
-	"sunset": {"lo": Color(0.2, 0.17, 0.25), "hi": Color(0.86, 0.79, 0.68), "con": 1.09, "sat": 1.1},
+	"day": {"lo": Color(0.185, 0.2, 0.235), "hi": Color(0.83, 0.81, 0.765), "con": 1.06, "sat": 0.9},   # g33: calmer, photo-like colours
+	"sunset": {"lo": Color(0.2, 0.17, 0.25), "hi": Color(0.86, 0.79, 0.68), "con": 1.08, "sat": 0.98},
 	"night": {"lo": Color(0.16, 0.19, 0.27), "hi": Color(0.84, 0.79, 0.7), "con": 1.12, "sat": 0.92},
 }
 var grade_on := true
 var _grade_tex := {}
 func _grade() -> void:
-	var on := grade_on and not G.is_phone()
+	var on := grade_on   # g33: phones too (contrast + saturation are part of the tone pass, no extra cost)
 	env.adjustment_enabled = on
 	if not on:
 		return

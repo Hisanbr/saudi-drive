@@ -14,6 +14,18 @@
 > **OWNER (#15): the BROWSER GAME is updated ONLY when he says so. CI exports it only if the commit message has `[web]`;
 > otherwise the releases site keeps its current play/ folder. Phone patch + Windows zip still go out on every push.**
 > **CHAT SERIAL: last used #21. The next chat is #22 — put "Rukhsah #22" at the top of its first reply.**
+> **(chat #21) g33 "Realism 1" + locked chase camera -> build v1.0-rc4 (CACHE_V 9: every saved city rebuilt once).**
+> Owner: "graphics gotta move towards more realism, this 2D colour cartoon style is not working" — graphics FIRST, then
+> the Sound step (agreed plan: sound sliders, YouTube mini player via a web-view add-on = new APK, real engine / cabin /
+> ambience sounds, Windows self-update with a Windows patch pck). Done in g33: AgX tone curve + calmer grade on every
+> device (phones too); a hazier sky; palms rebuilt (`World._palm_mesh`: bark-textured trunk `shaders/bark.gdshader` +
+> V-folded frond cards `shaders/frond.gdshader`, textures made by tools-free script in textures/veg — frond.png alpha,
+> bark.jpg; synced by godot-sync.sh); olive lawn + bare earth, sun-faded grimy kerbs, dusty markings (paint.gdshader);
+> lighter, dustier asphalt with long weathered streaks. CHASE CAMERA (owner: "buffers, zooms in and out, does not
+> lock"): the spring lag on its position is gone (it was v/11 m: 2.5 m at 100 km/h), no speed FOV, no roll / road
+> shake in chase, heading eases at 14/s; thin round solids (< 0.9 m: poles, palms) no longer pull the camera in.
+> NEXT in Realism (not done yet): road / kerb / pavement photo textures (Poly Haven / ambientCG CC0, the workspace can
+> download them), building depth (window recesses, balconies), sky with real sun glare, road reflections at night.
 > **(chat #21) g32 "Night" (owner's go) -> build v1.0-rc3 (content patch; browser NOT updated).** Test group g32 (in CI);
 > play check `godot-play.sh night x 1280x720 nightlook` (chase + driver's eye, beam off / low / high, street, air).
 > 1. NIGHT LIGHT = `shaders/nightlight.gdshaderinc`, included by asphalt / sand / paint / building / palace / car_paint /

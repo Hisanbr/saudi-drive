@@ -4207,3 +4207,17 @@ func t_g32() -> void:
 				if back > 0.0 and back < 220.0:
 					bad += 1
 	ok(n_road > 0 and bad == 0, "no road goal lies past a U-turn opening it would make you overshoot (%d goals, %d moved)" % [n_road, moved])
+
+## g33 "Realism" + locked chase camera
+func t_g33() -> void:
+	var src := FileAccess.get_file_as_string("res://scripts/main.gd")
+	ok(src.contains("cam_pos = want") and not src.contains("cam_pos.lerp(want"), "chase camera is locked to the car (no positional spring lag = no zoom in / out with speed)")
+	ok(src.contains("0.0 if mode == \"chase\" else clampf((absf(sim.v)"), "no speed FOV zoom in chase")
+	ok(ResourceLoader.exists("res://textures/veg/frond.png") and ResourceLoader.exists("res://textures/veg/bark.jpg"), "palm frond + bark textures ship")
+	ok(load("res://shaders/frond.gdshader") != null and load("res://shaders/bark.gdshader") != null, "frond + bark shaders load")
+	var w := World.new()
+	w._make_mats()
+	var pm: ArrayMesh = w._palm_mesh()
+	ok(pm.get_surface_count() == 2 and pm.surface_get_material(1) == w.mats.frond and pm.surface_get_material(0) == w.mats.bark, "the near palm = bark trunk + textured frond cards (2 surfaces)")
+	ok(w.mats.has("frond") and w.mats.has("bark") and (w.mats.frond as Material).resource_name == "w:frond", "the new materials are named for the saved-city remap")
+	w.free()

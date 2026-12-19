@@ -22,7 +22,6 @@ static func night_globals() -> void:
 	if _nl_made:
 		return
 	_nl_made = true
-	var have := RenderingServer.global_shader_parameter_get_list()
 	var defs := [["nl_on", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0],
 		["nl_map", RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D, null],
 		["nl_rect", RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4(0, 0, 0.001, 0.001)],
@@ -30,8 +29,7 @@ static func night_globals() -> void:
 		["nl_right", RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4(1, 0, 0, 0.7)],
 		["nl_gain", RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4(1, 1, 0, 0)]]
 	for d in defs:
-		if not have.has(StringName(d[0])):
-			RenderingServer.global_shader_parameter_add(d[0], d[1], d[2])
+		RenderingServer.global_shader_parameter_add(d[0], d[1], d[2])
 
 static func load_all() -> void:
 	night_globals()

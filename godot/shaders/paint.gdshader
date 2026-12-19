@@ -20,7 +20,8 @@ void fragment() {
 	if (marking) {
 		float w = texture(noise, wp / 2.3).r * 0.6 + texture(noise, wp / 0.55 + vec2(0.3, 0.6)).r * 0.4;
 		c = mix(c, vec3(0.42, 0.42, 0.43), smoothstep(0.5, 0.25, w) * 0.65);
-		c *= 0.94;
+		c *= 0.9 * mix(0.9, 1.0, texture(noise, wp / 7.0 + vec2(0.7, 0.2)).r);   // g33: road dust on the paint
+		c = mix(c, vec3(dot(c, vec3(0.333))), 0.12);
 	}
 	if (abs(c.r - 0.74) < 0.015 && abs(c.g - 0.70) < 0.015 && abs(c.b - 0.62) < 0.015) {
 		// running-bond pavers, 20 x 10 cm, two tones, mortar lines
@@ -39,14 +40,17 @@ void fragment() {
 		// g27: median / roundabout grass (World.GREEN): watered lawn — deep green, lighter and drier patches, blades close by
 		float g1 = texture(noise, wp / 9.0).r;
 		float g2 = texture(noise, wp / 1.7 + vec2(0.21, 0.63)).r;
-		c = mix(vec3(0.17, 0.33, 0.1), vec3(0.3, 0.42, 0.14), g1);
-		c = mix(c, vec3(0.46, 0.45, 0.24), smoothstep(0.66, 0.85, g2) * 0.55);   // dry spots
+		// g33 "Realism": a real watered median lawn in Jeddah sun — olive green, never cartoon green; dusty dry patches
+		c = mix(vec3(0.16, 0.24, 0.09), vec3(0.27, 0.32, 0.14), g1);
+		c = mix(c, vec3(0.42, 0.39, 0.25), smoothstep(0.6, 0.85, g2) * 0.6);   // dry spots
+		c = mix(c, vec3(0.36, 0.3, 0.2), smoothstep(0.55, 0.95, texture(noise, wp / 31.0 + vec2(0.11, 0.5)).r) * 0.35);   // bare earth
 		float blade = hash(floor(wp * vec2(26.0, 9.0) + vec2(0.0, floor(wp.x * 26.0) * 0.37)));
 		c *= 0.86 + 0.28 * blade * (1.0 - smoothstep(0.02, 0.09, length(fwidth(wp))));
 		ROUGHNESS = 0.92;
 	}
 	if (abs(c.r - 0.72) < 0.015 && abs(c.g - 0.16) < 0.015 && abs(c.b - 0.14) < 0.015) {
-		c = vec3(0.6, 0.15, 0.13) * mix(0.82, 1.0, texture(noise, wp / 3.0).r);   // g27: kerb red, sun-faded + dusty
+		// g33: kerb red, sun-faded towards pink-brown, grimy at the road edge
+		c = vec3(0.5, 0.2, 0.17) * mix(0.78, 1.0, texture(noise, wp / 3.0).r) * mix(0.88, 1.0, texture(noise, wp * 1.7).r);
 	}
 	ALBEDO = c;
 	EMISSION = c * night_light(vec3(wp.x, wy, wp.y), normalize(wn));

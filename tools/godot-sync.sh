@@ -29,4 +29,5 @@ for f in $G/textures/hud/*.png $G/textures/ui/*; do case "$f" in *.import) conti
 for f in $G/textures/*/*/*.jpg $G/textures/rooms/*.jpg $G/textures/city/*.jpg $G/textures/palace/*.png $G/textures/*.png; do
   case "$f" in */normal.jpg) imp "$f" 2 true 1;; *) imp "$f" 2 true 0;; esac
 done
+for f in $G/textures/veg/*.png $G/textures/veg/*.jpg; do imp "$f" 2 true 0; done   # g33: palm frond (alpha) + bark
 echo "godot-sync: data + assets copied into godot/"

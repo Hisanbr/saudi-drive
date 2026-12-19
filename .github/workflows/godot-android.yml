@@ -41,7 +41,7 @@ jobs:
       - name: Tests (must all pass)
         run: |
           export GODOT=~/godot-dl/Godot_v${GV}-stable_linux.x86_64
-          sh tools/godot-test.sh data net physics ignition world drive touch car rules routes g2 curves v075 real carlook traffic trafficrules trafficdrive v090 v095sound g5b mapcheck v095 g6b m1 m2 g8 g9 g10 m3 m4 m5 m6 m7 m8 h1 m9 m10 c07 g24 g25 g26 g27 g28 g29 g30 g30b g31 g32 | tee test.log
+          sh tools/godot-test.sh data net physics ignition world drive touch car rules routes g2 curves v075 real carlook traffic trafficrules trafficdrive v090 v095sound g5b mapcheck v095 g6b m1 m2 g8 g9 g10 m3 m4 m5 m6 m7 m8 h1 m9 m10 c07 g24 g25 g26 g27 g28 g29 g30 g30b g31 g32 g33 | tee test.log
           grep -q "RESULT: .* 0 failed" test.log
       - name: Bake the city + sign atlas into the laptop / browser game (g25 "Speed"; needs a screen for the atlas)
         run: |

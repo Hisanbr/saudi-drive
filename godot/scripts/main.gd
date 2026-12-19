@@ -4,7 +4,7 @@ extends Node3D
 ## The loop runs like the web game's v0.35: each frame n = ceil(frameDt / STEP) equal physics steps (each <= 1/90 s),
 ## so every frame shows the true state (no judder).
 
-const BUILD := "v1.0-rc3"
+const BUILD := "v1.0-rc4"
 const STEP := 1.0 / 90.0
 const QUALITY := [   # 3D picture height in pixels (the screen's own size at most), fog / view distance, sun shadows (PC only)
 	{"name": "high", "h": 1080, "fog": 700.0, "shadow": true, "sd": 90.0},
@@ -750,7 +750,7 @@ func _camera(dt: float) -> void:
 	# head rides on a spring (HeadFeel) and the view widens more with speed; Settings > View > Speed feel
 	var hk := HeadFeel.level_k(str(G.SET.get("speedFeel", "normal"))) if mode != "chase" else 0.0
 	head.step(dt, sim.v, sim.feel_lon, sim.feel_lat, sim.yaw_rate, hk, 11.0 if mode == "driver" else 8.0)
-	var fov_w := _vfov(hfov) + (head.fov_add if hk > 0.0 else clampf((absf(sim.v) - 8.3) * 0.16, 0.0, 6.0))
+	var fov_w := _vfov(hfov) + (head.fov_add if hk > 0.0 else (0.0 if mode == "chase" else clampf((absf(sim.v) - 8.3) * 0.16, 0.0, 6.0)))   # g33: no speed zoom in chase
 	cam.fov += (fov_w - cam.fov) * (1.0 - exp(-(4.0 if hk > 0.0 else 1.2) * dt))
 	# g8 (owner: "driver's eye view is messed up, Family sedan"): a model without a cabin inside (cabin: false) shows only
 	# its bonnet from the driver's seat, like the cockpit view — no roof / body panels across the picture
@@ -810,7 +810,11 @@ func _camera(dt: float) -> void:
 		# g5-b (owner note 3): the camera no longer swings round in reverse (the reverse camera picture shows behind);
 		# distance = Chase distance setting
 		var back := 1.0
-		cam_a = sim.a if cam_a == null else cam_a + G.wrapA(sim.a - cam_a) * (1.0 - exp(-7.0 * dt))
+		# g33 (owner: "the chase view still buffers, zooms in and out a little, does not lock"): the camera is LOCKED to
+		# the car — it no longer trails behind on a spring (that lag was v / 11 m: 2.5 m at 100 km/h, so the car seemed to
+		# drift away when speeding up and come closer when braking) and the speed FOV widening is off in chase. Only the
+		# heading follows a touch softly (no jerk on a twitch of the wheel).
+		cam_a = sim.a if cam_a == null else cam_a + G.wrapA(sim.a - cam_a) * (1.0 - exp(-14.0 * dt))
 		var fb := G.F(cam_a + look_yaw)
 		var ck := float(G.SET.get("chase", 0.85))
 		var dist := (float(G.tune("view.chaseBase", 4.9)) + float(C.len) * float(G.tune("view.chasePerLen", 0.42))) * ck
@@ -827,11 +831,7 @@ func _camera(dt: float) -> void:
 			cam_room += (room - cam_room) * (1.0 - exp(-2.0 * dt))
 		var kk := clampf(cam_room / maxf(off2.length(), 0.1), 0.0, 1.0)
 		var want := G.v3(sim.x + off2.x * kk, sim.y + off2.y * kk, ch + (1.0 - kk) * 1.1 + drive.hz - tan(drive.pitch) * dist * kk)
-		if cam_pos == Vector3.ZERO:
-			cam_pos = want
-		cam_pos = cam_pos.lerp(want, 1.0 - exp(-11.0 * dt))
-		if kk < 0.999:   # pulled in: no lag that could show the wall from inside
-			cam_pos = Vector3(want.x, cam_pos.y, want.z)
+		cam_pos = want
 		cam.position = cam_pos
 		var la := 7.0 - (1.0 - kk) * 4.0   # pulled in close (higher up): look down at the car, so it stays in the picture
 		cam.look_at(G.v3(sim.x + fb.x * la * back + sd.x, sim.y + fb.y * la * back + sd.y, 0.2 + drive.hz + tan(drive.pitch) * la + tan(deg_to_rad(float(so.tilt))) * la))
@@ -847,10 +847,10 @@ func _camera(dt: float) -> void:
 		else:
 			var amp := _shk_a * env * (0.07 if mode == "chase" else 0.018)
 			cam.position += Vector3(sin(_shk_t * 31.0) * amp * 0.4, sin(_shk_t * 26.0 + 1.0) * amp, 0)
-	var rv := minf(1.0, absf(sim.v) / 35.0) * (0.006 if mode == "chase" else (0.0 if hk > 0.0 else 0.0006))   # #18: HeadFeel.road inside   # chat #12: inside = a faint road feel only
+	var rv := minf(1.0, absf(sim.v) / 35.0) * (0.0 if mode == "chase" else (0.0 if hk > 0.0 else 0.0006))   # #18: HeadFeel.road inside   # chat #12: inside = a faint road feel only
 	var tt := Time.get_ticks_msec() / 1000.0
 	cam.position.y += sin(tt * 37.0) * rv + sin(tt * 23.7) * rv * 0.6
-	cam.rotate_object_local(Vector3.FORWARD, -clampf(sim.feel_lat * float(G.tune("view.camRoll", 0.0025)) * (1.0 if mode == "chase" else 0.25), -0.03, 0.03))
+	cam.rotate_object_local(Vector3.FORWARD, -clampf(sim.feel_lat * float(G.tune("view.camRoll", 0.0025)) * (0.0 if mode == "chase" else 0.25), -0.03, 0.03))   # g33: chase = locked, no roll
 	atmos.follow_cam(cam.global_position)
 	cam.far = float(QUALITY[q_level].fog) * (1.3 if q_level == 0 and pc_fx_ok() else 1.0) + 60.0
 
@@ -871,6 +871,8 @@ func _cam_room(p: Vector2, off: Vector2, cam_h: float) -> float:
 	var best := L
 	for s in world.solids:
 		if s.get("off", false):
+			continue
+		if s.has("r") and float(s.r) < 0.9:   # g33: thin poles, palms, bollards never pull the camera in (the "buffering")
 			continue
 		var c := Vector2(s.x, s.y)
 		if absf(c.x - p.x) > 60.0 or absf(c.y - p.y) > 60.0:
