@@ -4212,7 +4212,7 @@ func t_g32() -> void:
 func t_g33() -> void:
 	var src := FileAccess.get_file_as_string("res://scripts/main.gd")
 	ok(src.contains("cam_pos = want") and not src.contains("cam_pos.lerp(want"), "chase camera is locked to the car (no positional spring lag = no zoom in / out with speed)")
-	ok(src.contains("0.0 if mode == \"chase\" else clampf((absf(sim.v)"), "no speed FOV zoom in chase")
+	ok(src.contains("clampf((absf(sim.v) - 8.3) * 0.16, 0.0, 6.0))   # the view widens") and src.contains("(1.0 if mode == \"chase\" else 0.25)"), "chase keeps the owner's features: the view widens with speed and tilts in turns")
 	ok(ResourceLoader.exists("res://textures/veg/frond.png") and ResourceLoader.exists("res://textures/veg/bark.jpg"), "palm frond + bark textures ship")
 	ok(load("res://shaders/frond.gdshader") != null and load("res://shaders/bark.gdshader") != null, "frond + bark shaders load")
 	var w := World.new()

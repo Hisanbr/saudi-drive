@@ -22,8 +22,8 @@
 > V-folded frond cards `shaders/frond.gdshader`, textures made by tools-free script in textures/veg — frond.png alpha,
 > bark.jpg; synced by godot-sync.sh); olive lawn + bare earth, sun-faded grimy kerbs, dusty markings (paint.gdshader);
 > lighter, dustier asphalt with long weathered streaks. CHASE CAMERA (owner: "buffers, zooms in and out, does not
-> lock"): the spring lag on its position is gone (it was v/11 m: 2.5 m at 100 km/h), no speed FOV, no roll / road
-> shake in chase, heading eases at 14/s; thin round solids (< 0.9 m: poles, palms) no longer pull the camera in.
+> lock"): the spring lag on its position is gone (it was v/11 m: 2.5 m at 100 km/h), no road shake in chase, heading
+> eases at 14/s. rc5: OWNER — the speed widening (FOV) and the tilt in turns ARE FEATURES: restored, never remove them; thin round solids (< 0.9 m: poles, palms) no longer pull the camera in.
 > NEXT in Realism (not done yet): road / kerb / pavement photo textures (Poly Haven / ambientCG CC0, the workspace can
 > download them), building depth (window recesses, balconies), sky with real sun glare, road reflections at night.
 > **(chat #21) g32 "Night" (owner's go) -> build v1.0-rc3 (content patch; browser NOT updated).** Test group g32 (in CI);
