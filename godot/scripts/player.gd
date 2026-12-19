@@ -618,7 +618,7 @@ func update_visual(sim: CarSim, dt: float, beam: int, ind_on_l: bool, ind_on_r: 
 	lamp_mats.rev.emission_energy_multiplier = 3.0 if sim.gear < 0 and sim.engine else 0.0
 	if lamp_mats.has("model"):
 		lamp_mats.model.emission_energy_multiplier = 1.5 if beam > 0 else 0.0
-	beam_mi.visible = beam > 0 and night
+	beam_mi.visible = false   # #21: the beam is real light now (nightlight.gdshaderinc, set by main._night_globals)
 	if beam_mi.visible:
 		var bl := 24.0 if beam == 1 else 46.0
 		beam_mi.scale = Vector3(size.x * (3.2 if beam == 1 else 3.8), 1, bl)

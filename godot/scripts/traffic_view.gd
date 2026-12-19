@@ -23,6 +23,28 @@ func setup(traffic: Traffic) -> void:
 	sign_mat.albedo_color = Color(0.95, 0.85, 0.35); sign_mat.emission_enabled = true; sign_mat.emission = Color(1.0, 0.85, 0.3)
 	sign_mat.emission_energy_multiplier = 0.0
 
+## #21: the traffic's headlights on the road at night — one painted beam per car (one MultiMesh = one draw for all)
+var beams: MultiMeshInstance3D
+func _make_beams() -> void:
+	var img := Image.create(48, 96, false, Image.FORMAT_RGBA8)
+	for i in 48:
+		for j in 96:
+			var v := float(j) / 95.0   # 1 = at the car
+			var half := lerpf(0.5, 0.18, v)
+			var u := absf(i - 23.5) / 24.0 / 2.0 / half
+			var k := clampf(1.0 - u, 0.0, 1.0) * clampf(1.0 - pow(1.0 - v, 1.5), 0.0, 1.0) * clampf(v * 5.0, 0.0, 1.0)
+			img.set_pixel(i, j, Color(1, 1, 1, k * k))
+	var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.albedo_texture = ImageTexture.create_from_image(img); m.albedo_color = Color(0.95, 0.92, 0.82, 0.42); m.render_priority = 2
+	var pm := PlaneMesh.new(); pm.size = Vector2(1, 1); pm.material = m
+	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = pm; mm.instance_count = 64
+	mm.visible_instance_count = 0
+	beams = MultiMeshInstance3D.new(); beams.multimesh = mm; beams.name = "TrafficBeams"
+	beams.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	beams.extra_cull_margin = 16384.0   # the cars move: never culled by the old bounds
+	add_child(beams)
+
 func set_time(t: String) -> void:
 	night = t == "night"
 	dusk = t == "sunset"
@@ -95,6 +117,9 @@ func update(delta: float) -> void:
 	if tf == null:
 		return
 	var blink_on := int(Time.get_ticks_msec() / 380) % 2 == 0
+	if night and beams == null:
+		_make_beams()
+	var nb := 0
 	for c in tf.cars:
 		var vw: Dictionary = views.get(c.id, {})
 		if not c.active:
@@ -162,3 +187,10 @@ func update(delta: float) -> void:
 		vw.spin = float(vw.spin) + c.v * delta
 		for w in vw.wheels:
 			(w.spin as Node3D).rotation.x = -float(vw.spin) / maxf(float(w.r), 0.2)
+		if night and nb < 64:
+			var fwd: Vector3 = -root.global_transform.basis.z; fwd.y = 0.0; fwd = fwd.normalized()
+			var bt := Transform3D(Basis(Vector3.UP, root.rotation.y).scaled(Vector3(float(c.width) * 3.0, 1.0, 22.0)), root.position + fwd * (float(c.len) * 0.5 + 10.4) + Vector3(0, 0.08, 0))
+			beams.multimesh.set_instance_transform(nb, bt); nb += 1
+	if beams:
+		beams.visible = night and nb > 0
+		beams.multimesh.visible_instance_count = nb

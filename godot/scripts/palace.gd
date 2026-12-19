@@ -310,8 +310,13 @@ func build_meshes() -> void:
 	_garden(S, V, W)
 	_arena(V, A)
 	_beyond(S)
-	var pav: StandardMaterial3D = (world.mats.walk as StandardMaterial3D).duplicate()
-	pav.albedo_color = Color(pav.albedo_color.r * 1.0, pav.albedo_color.g * 0.86, pav.albedo_color.b * 0.66)
+	var pav: Material = (world.mats.walk as Material).duplicate()
+	if pav is StandardMaterial3D:
+		var ps := pav as StandardMaterial3D
+		ps.albedo_color = Color(ps.albedo_color.r * 1.0, ps.albedo_color.g * 0.86, ps.albedo_color.b * 0.66)
+	elif pav is ShaderMaterial:   # #21: the pavement is a night-lit shader now (World._std_night)
+		var pt0: Color = (pav as ShaderMaterial).get_shader_parameter("tint")
+		(pav as ShaderMaterial).set_shader_parameter("tint", Color(pt0.r, pt0.g * 0.86, pt0.b * 0.66))
 	var parts := [[S, mat, true], [V, world.mats.veg, false], [A, world.mats.asphalt, false], [W, world.mats.walk, false], [PV, pav, false]]
 	for pt in parts:
 		var mi: MeshInstance3D = (pt[0] as PB).mesh(pt[1])

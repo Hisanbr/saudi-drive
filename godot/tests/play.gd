@@ -1258,6 +1258,28 @@ func _ready() -> void:
 		for i in 25:
 			await get_tree().process_frame
 		await _shot("drive-" + cm)
+	if args.has("nightlook"):   # #21: street lamps + headlights (low / high beam), chase + driver's eye, a city view from above
+		main.ui.hud.visible = false; main.ctl.visible = false
+		var d2: Drive = main.drive
+		var av2: Array = main.net.edges.filter(func(e): return e.type == "avenue" and e.len > 300)
+		var e2: Dictionary = av2[0] if not av2.is_empty() else main.net.edges[0]
+		print("lamps ", (main.world.shade_src.l as Array).size(), " map ", main.world.night_tex.get_size() if main.world.night_tex else Vector2i.ZERO)
+		for v in [["chase", 0], ["chase", 1], ["chase", 2], ["cockpit", 1], ["cockpit", 2]]:
+			G.SET.cam = v[0]; main.beam = v[1]
+			d2.place(e2, 60.0, float(e2.off), 1, 0.0)
+			for i in 30:
+				await get_tree().process_frame
+			await _shot("night-%s-beam%d" % [v[0], v[1]])
+		var camn := Camera3D.new(); camn.fov = 62.0; camn.far = 1500.0; main.add_child(camn)
+		var p0: Vector2 = main.net.at(e2, 30.0); var p1: Vector2 = main.net.at(e2, 200.0)
+		var sdn := (p1 - p0).normalized()
+		for vv in [["street", Vector3(p0.x, 2.0, -p0.y), Vector3(p1.x, 1.0, -p1.y)],
+				["air", Vector3(p0.x - sdn.x * 100.0, 60.0, -(p0.y - sdn.y * 100.0)), Vector3(p1.x, 0.0, -p1.y)]]:
+			for k in 20:
+				camn.make_current(); camn.position = vv[1]; camn.look_at(vv[2], Vector3.UP)
+				await get_tree().process_frame
+			await _shot("night-" + vv[0])
+		get_tree().quit(); return
 	if args.has("clean"):   # v0.95 redesign mock-ups: the 3D view without HUD + controls
 		main.ui.hud.visible = false; main.ctl.visible = false
 		for cm in ["chase", "cockpit"]:

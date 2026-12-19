@@ -69,6 +69,11 @@ window.TUNING = {
     env: { day: 1.0, sunset: 0.65, night: 0.12 },   // sheen by time of day
     sky: [0.78, 0.86, 0.96], ground: [0.32, 0.29, 0.26],
   },
+  night: {
+    // #21 night lighting (godot/shaders/nightlight.gdshaderinc): how strongly the street lamps' light map and your
+    // headlights light the city (added as albedo x light; asphalt gets x2.3 more, the eye adapts to a dark road)
+    street: 1.5, head: 2.1,
+  },
   traffic: {
     // v0.85 traffic: the garage's hero cars drive around you (owner: "I'm not jealous")
     max: { pc: 24, phone: 16 },   // cars around you at "Normal" density (setting Traffic: Light ×0.5, Busy ×1.4)

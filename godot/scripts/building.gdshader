@@ -3,6 +3,7 @@
 // (0 standard, 0.5 wide windows, 1 tall narrow windows with more screens). Lit per corner (cheap on phones).
 shader_type spatial;
 render_mode cull_disabled, vertex_lighting;
+#include "res://shaders/nightlight.gdshaderinc"
 uniform float night = 0.0;
 // g30 "Look": the owner's art (ChatGPT): a 4x2 sheet of Jeddah shop fronts for the ground floor, a 2x2 sheet of apartment
 // wall sections (3 floors each) above. use_tex 0 = the old drawn-in-code facades.
@@ -115,4 +116,5 @@ void fragment() {
 		// soft darkening where the wall meets the ground
 		ALBEDO *= mix(0.7, 1.0, smoothstep(0.0, 1.5, wp.y));
 	}
+	EMISSION += ALBEDO * night_light(wp, normalize(wn));
 }

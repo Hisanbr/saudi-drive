@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled;
+#include "res://shaders/nightlight.gdshaderinc"
 // chat #11: road asphalt in world coordinates — the photo at two scales (no visible repeat), big soft light/dark
 // variation, and here and there a darker repair patch. Phones (LITE) skip the second scale.
 uniform sampler2D tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -9,9 +10,11 @@ uniform float tile = 4.0;
 uniform float has_tex = 1.0;
 uniform vec3 base : source_color = vec3(0.22, 0.23, 0.24);
 varying vec2 wp;
+varying float wy;
 float hash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 void vertex() {
-	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
+	vec3 w3 = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wp = w3.xz; wy = w3.y;
 }
 void fragment() {
 	vec3 a = texture(tex, wp / tile).rgb;
@@ -41,4 +44,5 @@ void fragment() {
 	c *= 1.0 + grain * 0.1 * (1.0 - smoothstep(0.03, 0.12, length(fwidth(wp))));
 	ALBEDO = c;
 	ROUGHNESS = mix(0.62, 0.82, n2);
+	EMISSION = c * 2.3 * night_light(vec3(wp.x, wy, wp.y), vec3(0.0, 1.0, 0.0));
 }

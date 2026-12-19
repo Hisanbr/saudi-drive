@@ -4,7 +4,7 @@ extends Node3D
 ## The loop runs like the web game's v0.35: each frame n = ceil(frameDt / STEP) equal physics steps (each <= 1/90 s),
 ## so every frame shows the true state (no judder).
 
-const BUILD := "v1.0-rc2"
+const BUILD := "v1.0-rc3"
 const STEP := 1.0 / 90.0
 const QUALITY := [   # 3D picture height in pixels (the screen's own size at most), fog / view distance, sun shadows (PC only)
 	{"name": "high", "h": 1080, "fog": 700.0, "shadow": true, "sd": 90.0},
@@ -635,6 +635,22 @@ func _step(dt: float) -> void:
 	if sim.hard_brake_vib and G.SET.get("vib", "light") == "strong":
 		_vibrate(35)
 
+## #21: your headlights for shaders/nightlight.gdshaderinc (where the lamps are, which way they point, low / high beam)
+var _nl_beam := -1
+func _night_globals(b: int) -> void:
+	var on := atmos.time == "night" and b > 0 and car != null and car.visible
+	if not on:
+		if _nl_beam != 0:
+			_nl_beam = 0
+			RenderingServer.global_shader_parameter_set("nl_right", Vector4(1, 0, 0, 0.7))
+		return
+	_nl_beam = b
+	var bs := car.global_transform.basis
+	var fw := Vector2(-bs.z.x, -bs.z.z).normalized(); var rt := Vector2(bs.x.x, bs.x.z).normalized()
+	var o := car.global_position + Vector3(fw.x, 0, fw.y) * (car.size.z * 0.5 - 0.15)
+	RenderingServer.global_shader_parameter_set("nl_car", Vector4(o.x, o.z, fw.x, fw.y))
+	RenderingServer.global_shader_parameter_set("nl_right", Vector4(rt.x, rt.y, float(b), car.global_position.y + 0.68))
+
 func _visuals(delta: float) -> void:
 	var sim := drive.sim
 	car.position = G.v3(sim.x, sim.y, drive.hz)
@@ -646,6 +662,7 @@ func _visuals(delta: float) -> void:
 	blink = bl
 	var eff_beam := 2 if ctl.hold("flash") else beam
 	car.update_visual(sim, delta if state == "play" else 0.0, eff_beam, (ind == -1 or haz) and blink, (ind == 1 or haz) and blink, atmos.time != "day")
+	_night_globals(eff_beam)
 	_camera(delta)
 	atmos.follow(car.global_position + Vector3(0, 0, 0))
 	var cabin: bool = G.SET.get("cam", "chase") != "chase"
@@ -2924,9 +2941,16 @@ func _quick_update() -> void:
 		it = [["Reception desk", _quick_desk], ["My car", func(): sui.fade_through(_seat)], ["Theory", _theory_centre]]
 	elif state == "play" and in_story and story.phase in ["", "brief"] and absf(drive.sim.v) < 0.3:
 		it = [["Missions", func(): story.phase = ""; _reception_desk()], ["Theory", _theory_centre]]
-		if story.in_bay():
+		if story.in_bay() or _in_grounds():   # #21 owner: "Get out" anywhere inside the palace grounds, not just the bay
 			it.append(["Get out", func(): sui.fade_through(_leave_car)])
 	sui.set_quick(it)
+
+## #21: the car stands inside the palace walls (Zone A, 2 m in from the walls so you step out onto the grounds)
+func _in_grounds() -> bool:
+	if world.palace == null:
+		return false
+	var za: Rect2 = world.palace.areas.get("zone_a", Rect2())
+	return za.grow(-2.0).has_point(Vector2(drive.sim.x, drive.sim.y))
 
 func _quick_desk() -> void:
 	sui.fade_through(func():

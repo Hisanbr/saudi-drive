@@ -102,7 +102,7 @@ func set_time(t: String) -> void:
 		env.ambient_light_color = Color(0.86, 0.76, 0.62) if time == "day" else Color(0.9, 0.62, 0.45)
 		env.ambient_light_sky_contribution = 0.7
 	if time == "night":
-		env.ambient_light_energy = 0.55
+		env.ambient_light_energy = 0.42   # #21: a darker night so the street lamps and headlights carry the scene
 	env.fog_light_color = L.fog
 	env.background_color = L.hor
 	_dome_mesh(L)

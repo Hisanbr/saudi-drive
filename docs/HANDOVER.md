@@ -13,7 +13,24 @@
 > only on the owner's word) — no date set.**
 > **OWNER (#15): the BROWSER GAME is updated ONLY when he says so. CI exports it only if the commit message has `[web]`;
 > otherwise the releases site keeps its current play/ folder. Phone patch + Windows zip still go out on every push.**
-> **CHAT SERIAL: last used #20. The next chat is #21 — put "Rukhsah #21" at the top of its first reply.**
+> **CHAT SERIAL: last used #21. The next chat is #22 — put "Rukhsah #22" at the top of its first reply.**
+> **(chat #21) g32 "Night" (owner's go) -> build v1.0-rc3 (content patch; browser NOT updated).** Test group g32 (in CI);
+> play check `godot-play.sh night x 1280x720 nightlook` (chase + driver's eye, beam off / low / high, street, air).
+> 1. NIGHT LIGHT = `shaders/nightlight.gdshaderinc`, included by asphalt / sand / paint / building / palace / car_paint /
+>    car_body and the new `shaders/std_night.gdshader` (pavement, vegetation, brass, lamp poles: `World._std_night`
+>    replaces those StandardMaterials). Light is added as EMISSION = albedo x light (real lights would redraw the scene).
+>    Globals (made at run time by `G.night_globals()` — a patch can't add project settings): nl_on, nl_map, nl_rect,
+>    nl_car, nl_right, nl_gain. STREET LAMPS: `World.night_map()` splats every lamp head (shade_src.l) as a soft pool
+>    (stretched along its road) into a 1 m/px top-down R8 map with Image.blend_rect (screen blend = 1 - exp(-sum)),
+>    made the first time night is on. HEADLIGHTS: a low-beam projector in maths (cut-off line flat on the oncoming side,
+>    kick-up on the kerb side; high beam no cut-off, 2x reach), set every frame by `main._night_globals`. The old painted
+>    beam + lamp pools are off. Lamp heads get a halo (`shaders/halo.gdshader`, 500 m cells). Traffic cars paint their
+>    beams on the road (one MultiMesh, `TrafficView._make_beams`). Night ambient 0.55 -> 0.42. Signs glow faintly at
+>    night (readable). Gains: js/tuning.js `night` {street, head}.
+> 2. OWNER NOTES: "Get out" shows anywhere inside the palace walls when stopped (`main._in_grounds`, zone_a - 2 m);
+>    a road goal never lies past a U-turn opening (`Story.uturn_safe`: m2's goal moved from 260 m to 211 m, 22 m before
+>    the opening at 233 m); shoulder / kerb fines more forgiving (`Rules.SH_OVER` 1.1 m, was 0.55; `SH_SECS` 1.2 s, was
+>    0.7; only while moving; the flared asphalt where an arm meets a roundabout counts as road).
 > **FINISH PLAN (agreed with the owner in #18): the game is finished in 2 GOES. A new chat "Continue Rukhsah — go 1" /
 > "— go 2" = START WORKING AT ONCE (the go is given), whole step, no plan-and-wait. Browser game: NOT updated (owner,
 > 17 Dec) — no [web] in commits. CC0 textures: the workspace CAN download from Poly Haven (dl.polyhaven.org) and

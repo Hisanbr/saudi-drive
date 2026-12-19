@@ -483,8 +483,27 @@ func target_of(lg: Dictionary) -> Dictionary:
 			return press_target()
 		return _place(str(lg.place)).get("t", {})
 	if str(lg.to) == "road":
-		return Route.new(d.net).spot({"from": lg.from, "to": lg.to_node, "at": lg.at})
+		var rt := Route.new(d.net)
+		return uturn_safe(rt, rt.spot({"from": lg.from, "to": lg.to_node, "at": lg.at}))
 	return {}
+
+## #21 owner: "the finish goal is farther than the U-turn back to the palace — touching the green goal I miss the U-turn".
+## A road goal sits just BEFORE the first U-turn opening it would have passed (the way home turns round there), so
+## reaching the goal never makes you overshoot the turn-round.
+func uturn_safe(rt: Route, t: Dictionary) -> Dictionary:
+	if t.is_empty() or int(t.e.get("oneway", 0)) != 0:
+		return t
+	var dr := int(t.dir); var s0 := float(t.s)
+	var best := INF; var best_k := INF
+	for u in rt.uturns(t.e):
+		var back := (s0 - float(u)) * dr   # > 0: the opening comes before the goal
+		if back > -12.0 and back < 220.0 and float(u) * dr < best_k:   # the first one you reach
+			best = float(u); best_k = float(u) * dr
+	if best == INF:
+		return t
+	var q := t.duplicate()
+	q.s = clampf(best - dr * 22.0, 2.0, float(t.e.len) - 2.0)
+	return q
 
 func press_target() -> Dictionary:
 	return {"e": PR.e, "dir": PR.dir, "s": PR.at + 4.0 * PR.dir}

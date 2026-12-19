@@ -224,6 +224,9 @@ func _make_mats() -> void:
 	var head := StandardMaterial3D.new()
 	head.albedo_color = Color8(235, 235, 220); head.emission_enabled = true; head.emission = Color(1.0, 0.85, 0.55); head.emission_energy_multiplier = 0.0
 	mats.head = head
+	# #21: the plain materials become the night-lit shader (street lamps + headlights reach them)
+	for k in ["walk", "veg", "brass", "lamp"]:
+		mats[k] = _std_night(mats[k])
 	var pool := StandardMaterial3D.new()
 	pool.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; pool.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	pool.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; pool.albedo_texture = _pool_tex(); pool.albedo_color = Color(1.0, 0.78, 0.45, 0.55)
@@ -1445,6 +1448,24 @@ static func _lite_shader(path: String) -> Shader:
 		_lite_sh[path] = sh
 	return _lite_sh[path]
 
+## #21: a StandardMaterial3D as shaders/std_night.gdshader (same look; takes the night light)
+func _std_night(src: StandardMaterial3D) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = _lite_shader("res://shaders/std_night.gdshader")
+	m.set_shader_parameter("tint", src.albedo_color)
+	m.set_shader_parameter("use_vc", 1.0 if src.vertex_color_use_as_albedo else 0.0)
+	m.set_shader_parameter("rough", src.roughness)
+	m.set_shader_parameter("metal", src.metallic)
+	if src.albedo_texture:
+		m.set_shader_parameter("tex", src.albedo_texture); m.set_shader_parameter("has_tex", 1.0)
+		m.set_shader_parameter("uv_scale", src.uv1_scale.x)
+	if src.normal_enabled and src.normal_texture:
+		m.set_shader_parameter("nrm", src.normal_texture); m.set_shader_parameter("has_nrm", 1.0)
+		m.set_shader_parameter("normal_scale", src.normal_scale)
+	if src.roughness_texture:
+		m.set_shader_parameter("rgh", src.roughness_texture); m.set_shader_parameter("has_rgh", 1.0)
+	return m
+
 func _road_mat(src: StandardMaterial3D) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = _lite_shader("res://shaders/asphalt.gdshader")
@@ -2052,14 +2073,112 @@ func _pool_mesh() -> ArrayMesh:
 	am.surface_set_material(0, mats.pool)
 	return am
 
-## night: lamp heads glow, light pools on, lit windows
+## night: lamp heads glow (+ a soft halo), the street-lamp light map lights the city, lit windows, signs readable
 func set_night(on: bool) -> void:
-	mats.head.emission_energy_multiplier = 3.0 if on else 0.0
-	for p in light_pools:
-		p.visible = on
+	mats.head.emission_energy_multiplier = 4.0 if on else 0.0
+	for p in light_pools:   # #21: the old painted pools are replaced by the light map (nightlight.gdshaderinc)
+		p.visible = false
 	mats.bld.set_shader_parameter("night", 1.0 if on else 0.0)
 	if palace:
 		palace.set_night(on)
+	if on:
+		night_map()
+		_halos()
+	if _halo_root:
+		_halo_root.visible = on
+	RenderingServer.global_shader_parameter_set("nl_on", 1.0 if on and night_tex != null else 0.0)
+	if signs and signs.mat:   # #21: sign faces stay readable at night (retro-reflective in real life)
+		signs.mat.emission_enabled = on
+		if on:
+			signs.mat.emission = Color(1, 1, 1); signs.mat.emission_texture = signs.mat.albedo_texture
+			signs.mat.emission_energy_multiplier = 0.32
+
+# ---------------------------------------------------------------- #21 night: street-lamp light map + lamp halos
+## Every lamp head (shade_src.l, saved with the city) is splatted as a soft pool, stretched along its road, onto a
+## top-down map of the whole city (1 m a pixel, at most 2048 px a side). Image.blend_rect with white of alpha k gives
+## 1 - (1 - k)(1 - dst): pools add up as 1 - exp(-sum) (no burn-out where they overlap), all in native code (~0.1 s).
+## Made the first time night is switched on (day players never pay for it).
+var night_tex: ImageTexture
+var night_rect := Vector4.ZERO
+const NL_R := 22.0         # pool radius kept (m)
+const NL_ARM := 4.5        # pool centre: this far from the pole, out over the road
+func night_map() -> void:
+	if night_tex != null or logic_only:
+		return
+	var L: Array = shade_src.get("l", [])
+	if L.is_empty():
+		return
+	var heads := []
+	var lo := Vector2(INF, INF); var hi := Vector2(-INF, -INF)
+	for l in L:
+		var a := float(l[2])
+		var h := Vector2(float(l[0]), float(l[1])) + G.F(a) * NL_ARM
+		var q := Vector2(h.x, -h.y)   # 3D x, z
+		heads.append([q, a]); lo = lo.min(q); hi = hi.max(q)
+	lo -= Vector2.ONE * (NL_R + 4.0); hi += Vector2.ONE * (NL_R + 4.0)
+	var res := maxf(1.0, maxf(hi.x - lo.x, hi.y - lo.y) / 2048.0)
+	var w := ceili((hi.x - lo.x) / res); var h2 := ceili((hi.y - lo.y) / res)
+	var img := Image.create(w, h2, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 1))
+	var K := ceili(2.0 * NL_R / res) | 1
+	var kerns := []
+	for o in 8:
+		kerns.append(_nl_kernel(K, res, PI * float(o) / 8.0))
+	for hd in heads:
+		var q: Vector2 = hd[0]
+		var o := posmod(roundi(fposmod(float(hd[1]), PI) / (PI / 8.0)), 8)
+		img.blend_rect(kerns[o], Rect2i(0, 0, K, K), Vector2i(roundi((q.x - lo.x) / res) - K / 2, roundi((q.y - lo.y) / res) - K / 2))
+	img.convert(Image.FORMAT_R8)
+	night_tex = ImageTexture.create_from_image(img)
+	night_rect = Vector4(lo.x, lo.y, 1.0 / (w * res), 1.0 / (h2 * res))
+	RenderingServer.global_shader_parameter_set("nl_map", night_tex)
+	RenderingServer.global_shader_parameter_set("nl_rect", night_rect)
+	var NG: Dictionary = G.tune("night", {})
+	RenderingServer.global_shader_parameter_set("nl_gain", Vector4(float(NG.get("street", 1.5)), float(NG.get("head", 2.1)), 0, 0))
+
+## one pool: white, alpha = 1 - exp(-c f), f falling off like a cut-off street lantern 8 m up (stretched 1.4x along the road)
+func _nl_kernel(K: int, res: float, a: float) -> Image:
+	var img := Image.create(K, K, false, Image.FORMAT_RGBA8)
+	var arm := G.F(a)
+	var c := K / 2
+	for j in K:
+		for i in K:
+			var d := Vector2(float(i - c) * res, -float(j - c) * res)   # 2D metres (y north)
+			var across := d.dot(arm); var along := d.x * arm.y - d.y * arm.x
+			var r := sqrt(pow(along / 1.45, 2.0) + pow(across / 1.15, 2.0))
+			var f := 1.0 / pow(1.0 + (r / 7.0) * (r / 7.0), 1.5) * clampf((NL_R - d.length()) / 4.0, 0.0, 1.0)
+			img.set_pixel(i, j, Color(1, 1, 1, 1.0 - exp(-1.5 * f)))
+	return img
+
+## a soft glow round every lamp head (one quad each, facing the camera; 500 m cells so far ones are culled)
+var _halo_root: Node3D
+func _halos() -> void:
+	if _halo_root != null or logic_only:
+		return
+	var L: Array = shade_src.get("l", [])
+	_halo_root = Node3D.new(); _halo_root.name = "LampHalos"; add_child(_halo_root)
+	var qm := QuadMesh.new(); qm.size = Vector2(3.2, 3.2)
+	var hm := ShaderMaterial.new(); hm.shader = load("res://shaders/halo.gdshader")
+	qm.material = hm
+	var cells := {}
+	for l in L:
+		var a := float(l[2])
+		var h := Vector2(float(l[0]), float(l[1])) + G.F(a) * 2.1
+		var k := Vector2i(floori(h.x / 500.0), floori(h.y / 500.0))
+		if not cells.has(k):
+			cells[k] = []
+		cells[k].append(h)
+	for k in cells:
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = qm
+		mm.instance_count = cells[k].size()
+		for i in cells[k].size():
+			var h: Vector2 = cells[k][i]
+			mm.set_instance_transform(i, Transform3D(Basis(), G.v3(h.x, h.y, 7.6)))
+		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visibility_range_end = 420.0
+		mi.extra_cull_margin = 4.0
+		_halo_root.add_child(mi)
 
 ## where the car's centre is up on a rounded corner pavement: depth (m) and pavement width there
 func corner_depth(x: float, y: float) -> Vector2:

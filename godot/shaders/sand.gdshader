@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled;
+#include "res://shaders/nightlight.gdshaderinc"
 // M3 (owner: "the sand looks ugly"): desert ground without the visible repeat — the sand photo at two scales, big soft
 // light/dark patches and fine wind ripples from a small noise picture, all in world coordinates (any mesh can use it).
 uniform sampler2D tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -9,8 +10,10 @@ uniform float tile = 4.0;
 uniform float has_tex = 1.0;
 uniform vec3 base : source_color = vec3(0.87, 0.77, 0.59);
 varying vec2 wp;
+varying float wy;
 void vertex() {
-	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
+	vec3 w3 = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wp = w3.xz; wy = w3.y;
 }
 void fragment() {
 	vec3 a = texture(tex, wp / tile).rgb;
@@ -31,4 +34,5 @@ void fragment() {
 	c = mix(c, vec3(dot(c, vec3(0.3333))), 0.18) * vec3(0.96, 0.92, 0.84);
 	ALBEDO = c;
 	ROUGHNESS = 0.96;
+	EMISSION = c * night_light(vec3(wp.x, wy, wp.y), vec3(0.0, 1.0, 0.0));
 }

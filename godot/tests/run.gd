@@ -4184,3 +4184,26 @@ func t_g31() -> void:
 	ok(not hit.is_empty(), "a car on a splitter island hits it")
 	ok(sp.all(func(s): return s.get("draw", true) == false), "g31-b: splitter solids are invisible (the island is already drawn — v1.0-rc showed beige 3 m cubes there)")
 	ok(World.CACHE_V >= 8, "CACHE_V %d: every saved city is rebuilt once with the new solids" % World.CACHE_V)
+
+## #21: night lighting + the owner's phone notes (road goals before the U-turn, Get out on the grounds, kerb forgiveness)
+func t_g32() -> void:
+	var dr := _real()
+	var net := dr.net
+	var rt := Route.new(net)
+	var st := Story.new(dr, null, null)
+	var n_road := 0; var bad := 0; var moved := 0
+	for m in G.data["missions"]["list"]:
+		for lg in m.get("legs", []):
+			if str(lg.get("to", "")) != "road":
+				continue
+			n_road += 1
+			var t0: Dictionary = rt.spot({"from": lg.from, "to": lg.to_node, "at": lg.at})
+			var t: Dictionary = st.uturn_safe(rt, t0)
+			if float(t.s) != float(t0.s):
+				moved += 1
+			print("  ", m.id, " goal s ", snappedf(float(t0.s), 0.1), " -> ", snappedf(float(t.s), 0.1), " dir ", t.dir, " len ", snappedf(float(t.e.len), 0.1), " uturns ", rt.uturns(t.e), " ends ", t.e.n0.kind, "/", t.e.n1.kind)
+			for u in rt.uturns(t.e):
+				var back := (float(t.s) - float(u)) * int(t.dir)
+				if back > 0.0 and back < 220.0:
+					bad += 1
+	ok(n_road > 0 and bad == 0, "no road goal lies past a U-turn opening it would make you overshoot (%d goals, %d moved)" % [n_road, moved])

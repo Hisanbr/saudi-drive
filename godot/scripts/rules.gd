@@ -515,10 +515,12 @@ func _network(dt: float, kmh: float) -> void:
 			# M8: a road wider than the ring (the 4-lane Desert Highway) meets it in a wide mouth: its outer lanes join the
 			# ring there, so that corner is road too (a car waiting there to enter was fined for "the shoulder")
 			var wide_mouth: bool = float(e.hw) > Net.RING.Ro - 2.0 and al > 2.0 and r < float(e.hw) + 3.0
-			if (al > Net.RING.Ro - 1.0 or wide_mouth) and absf(dx * rr.x + dy * rr.y) < float(Gn.hw) + 1.0:
+			# #21 owner ("drive on shoulder is becoming very cheap, especially in roundabouts"): the rounded asphalt where an
+			# arm flares into the ring counts as road too (was the arm's width + 1 m only)
+			if (al > Net.RING.Ro - 3.0 or wide_mouth) and absf(dx * rr.x + dy * rr.y) < float(Gn.hw) + 4.0:
 				corridor = true
-		T.shoulder = (T.shoulder + dt) if (not corridor and r > Net.RING.Ro + 0.55) else 0.0
-		if T.shoulder > 0.7:
+		T.shoulder = (T.shoulder + dt) if (not corridor and r > Net.RING.Ro + SH_OVER and absf(sim.v) > 0.5) else 0.0
+		if T.shoulder > SH_SECS:
 			fine("shoulder", {"once": "sh%d" % Gn.nid})
 		var ht := atan2(dx, dy) - PI / 2.0   # anticlockwise travel direction here
 		T.wrong = (T.wrong + dt) if (r < Net.RING.Ro + 0.5 and fwd and absf(sim.v) > 1.5 and cos(sim.a - ht) < -0.3) else 0.0
@@ -541,11 +543,11 @@ func _network(dt: float, kmh: float) -> void:
 	else:
 		# H1: the expressway's shoulders are asphalt inside the barriers: more than a little over the edge line (either side)
 		# = driving on the shoulder
-		var sh_lim := hw + 0.55
+		var sh_lim := hw + SH_OVER
 		if Net.xway(e2):
-			sh_lim = Net.LANE * float(e2.lanes) / 2.0 + 0.9
-		T.shoulder = (T.shoulder + dt) if (dl > sh_lim or (Net.xway(e2) and dl < -sh_lim)) else 0.0
-		if T.shoulder > 0.7:
+			sh_lim = Net.LANE * float(e2.lanes) / 2.0 + 1.3
+		T.shoulder = (T.shoulder + dt) if ((dl > sh_lim or (Net.xway(e2) and dl < -sh_lim)) and absf(d.sim.v) > 0.5) else 0.0
+		if T.shoulder > SH_SECS:
 			fine("shoulder", {"once": "sh_e%d" % pid})
 	T.wrong = (T.wrong + dt) if (e2.oneway != 0 and e2.oneway != NP.dir and fwd) else 0.0
 	var over_line := fwd and dl < -0.15
@@ -601,12 +603,16 @@ func _network(dt: float, kmh: float) -> void:
 	if NP.flip:
 		NP.settleT = RUN.t
 
+## #21 (owner: "it says I drive on the shoulder / kerb but I don't — be more forgiving"): the car's centre must be
+## clearly over the edge (1.1 m = the near wheels well up on it, was 0.55) for 1.2 s (was 0.7) while moving
+const SH_OVER := 1.1
+const SH_SECS := 1.2
 func _corner_kerb(dt: float) -> void:
 	if d.world == null:
 		return
 	var cd := d.world.corner_depth(d.sim.x, d.sim.y)
-	T.shoulder = (T.shoulder + dt) if cd.x > 0.55 else 0.0
-	if T.shoulder > 0.7:
+	T.shoulder = (T.shoulder + dt) if (cd.x > SH_OVER and absf(d.sim.v) > 0.5) else 0.0
+	if T.shoulder > SH_SECS:
 		fine("shoulder", {"once": "shc%d_%d" % [roundi(d.sim.x / 20.0), roundi(d.sim.y / 20.0)]})
 
 ## road-works cones: knocking one over is a mistake (web: cone)

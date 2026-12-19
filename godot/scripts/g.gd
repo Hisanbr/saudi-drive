@@ -15,7 +15,26 @@ const DEF_SET := {
 	"time": "day", "fps": false, "btnSize": 1.0, "btnAlpha": 0.85, "layout": {}, "ptab": "drive", "pace": "vsync", "updates": "auto",
 }
 
+## #21: the night-light globals of shaders/nightlight.gdshaderinc, made at run time (a content patch can't add project
+## settings, so they are not in project.godot). Must run before any shader that includes it is compiled.
+static var _nl_made := false
+static func night_globals() -> void:
+	if _nl_made:
+		return
+	_nl_made = true
+	var have := RenderingServer.global_shader_parameter_get_list()
+	var defs := [["nl_on", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0],
+		["nl_map", RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D, null],
+		["nl_rect", RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4(0, 0, 0.001, 0.001)],
+		["nl_car", RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4(0, 0, 0, -1)],
+		["nl_right", RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4(1, 0, 0, 0.7)],
+		["nl_gain", RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4(1, 1, 0, 0)]]
+	for d in defs:
+		if not have.has(StringName(d[0])):
+			RenderingServer.global_shader_parameter_add(d[0], d[1], d[2])
+
 static func load_all() -> void:
+	night_globals()
 	if loaded:
 		return
 	for f in ["cars", "rules", "signs", "map-jeddah", "map-real", "places-jeddah", "training-route", "assets", "tuning", "net-check", "index", "missions", "arena", "theory"]:

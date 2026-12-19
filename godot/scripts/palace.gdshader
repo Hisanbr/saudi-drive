@@ -3,6 +3,7 @@
 // 0.2 bronze gate with a gold diamond lattice, 0.1 dark door (wood slats). Lit per corner (cheap on phones).
 shader_type spatial;
 render_mode cull_disabled, vertex_lighting;
+#include "res://shaders/nightlight.gdshaderinc"
 uniform float night = 0.0;
 varying vec3 wp;
 varying vec3 wn;
@@ -56,4 +57,5 @@ void fragment() {
 	if (night > 0.5 && sty > 0.65 && wall && wp.y < 6.0) {
 		EMISSION += base * 0.06;   // a little uplight on the stone
 	}
+	EMISSION += ALBEDO * night_light(wp, normalize(wn));
 }

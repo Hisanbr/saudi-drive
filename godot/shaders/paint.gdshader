@@ -1,12 +1,17 @@
 shader_type spatial;
 render_mode cull_disabled;
+#include "res://shaders/nightlight.gdshaderinc"
 // chat #11: vertex-coloured road paint, kerbs, aprons. White / yellow markings are worn in noisy patches; the
 // roundabout truck apron (its colour = World.PAVER) gets a brick paver pattern that fades out with distance.
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 varying vec2 wp;
+varying float wy;
+varying vec3 wn;
 float hash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 void vertex() {
-	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
+	vec3 w3 = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wp = w3.xz; wy = w3.y;
+	wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
 void fragment() {
 	vec3 c = COLOR.rgb;
@@ -44,4 +49,5 @@ void fragment() {
 		c = vec3(0.6, 0.15, 0.13) * mix(0.82, 1.0, texture(noise, wp / 3.0).r);   // g27: kerb red, sun-faded + dusty
 	}
 	ALBEDO = c;
+	EMISSION = c * night_light(vec3(wp.x, wy, wp.y), normalize(wn));
 }
