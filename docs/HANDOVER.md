@@ -52,6 +52,10 @@
 >    there (`_free_garage_go`). Tests in g31 (earn -> switch -> restart picks it, Story keeps its car).
 > 5. SPLITTER ISLANDS are solid now (g30-b open item): two turned boxes + a round nose per raised splitter, in
 >    road_solids (saved with the city), "low" (bridges skip them). CACHE_V 7 (every saved city rebuilt once).
+> 5b. (v1.0-rc2, owner's phone check) BUG: `World._walls()` draws EVERY box solid as a beige 3 m wall unless it has
+>    "draw": false — the new splitter solids showed as cubes at every roundabout mouth. Fixed ("draw": false, CACHE_V 8,
+>    tested in g31). Owner's next notes: headlights look like a cheap torch; street lamps light nothing ("in Saudi street
+>    lights beautifully illuminate everything") — proposed as the next step, waits for his go.
 > 6. OPTIMIZATION 2: MSAA 2x instead of 4x on PC High. NOT done (on purpose): a simple hero exterior in the inside views
 >    — the hero model's cockpit lives in the same meshes (and the side mirrors show the car's flanks), so swapping it for
 >    the "lo" model risks the owner's cockpit; the PC "Car detail: light" setting already does that by hand. Loading

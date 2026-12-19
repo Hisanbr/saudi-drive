@@ -4182,4 +4182,5 @@ func t_g31() -> void:
 	var a0 := float(s0.get("a", 0.0))
 	var hit := Drive.box_vs_box(Vector2(s0.x, s0.y), G.F(a0), G.RT(a0), hl, hw, Vector2(s0.x, s0.y), G.F(a0), G.RT(a0), float(s0.get("d", 1.0)) / 2.0, float(s0.get("w", 1.0)) / 2.0) if not s0.has("r") else Drive.circle_vs_box(Vector2(s0.x, s0.y), float(s0.r), Vector2(s0.x, s0.y), G.F(a0), G.RT(a0), hl, hw)
 	ok(not hit.is_empty(), "a car on a splitter island hits it")
-	ok(World.CACHE_V >= 7, "CACHE_V %d: every saved city is rebuilt once with the new solids" % World.CACHE_V)
+	ok(sp.all(func(s): return s.get("draw", true) == false), "g31-b: splitter solids are invisible (the island is already drawn — v1.0-rc showed beige 3 m cubes there)")
+	ok(World.CACHE_V >= 8, "CACHE_V %d: every saved city is rebuilt once with the new solids" % World.CACHE_V)

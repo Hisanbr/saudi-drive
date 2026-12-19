@@ -359,7 +359,7 @@ func kerb(mb: MB, p0: Vector2, p1: Vector2, a: float, l: float, r: float, h: flo
 # ---------------------------------------------------------------- v0.90 city cache
 ## The meshes of roads, signs, buildings, palms and lamps are saved once (user://cache) and loaded the next time:
 ## the road logic (corners, kerbs, signs list, lights) is still worked out every start, only the drawing is skipped.
-const CACHE_V := 7   # g31: raised splitter islands are solid (road_solids); g30 (6): painted shadows   # g30: painted shadows need the footprints (shade_src) in the saved city
+const CACHE_V := 8   # g31-b: splitter solids are not drawn as wall boxes (7 drew beige 3 m cubes on every splitter); 7: solid splitters; 6: painted shadows   # g30: painted shadows need the footprints (shade_src) in the saved city
 #  # g25: near / far palms + lamps; g26: junction results saved with the city, indexed meshes
 var _restore: Node = null     # the cached city meshes (set by cache_try before stage 0)
 var _static_from := 0
@@ -1266,10 +1266,10 @@ func draw_ring(B: Dictionary, nd: Dictionary) -> void:
 					var t0b := hlf * 0.5; var t1b := t0b + 0.5
 					var cc: Vector2 = A.p + fw * (Ls * (t0b + t1b) * 0.5)
 					var wb := minf(wv.call(t0b), wv.call(t1b)) * 2.0 - 0.1
-					var bx := {"x": cc.x, "y": cc.y, "a": atan2(fw.x, fw.y), "w": wb, "d": Ls * 0.5, "what": "You hit the splitter island"}
+					var bx := {"x": cc.x, "y": cc.y, "a": atan2(fw.x, fw.y), "w": wb, "d": Ls * 0.5, "what": "You hit the splitter island", "draw": false}
 					solids.append(bx); road_solids.append(bx)
 				var tipc: Vector2 = A.p + fw * Ls
-				var nose := {"x": tipc.x, "y": tipc.y, "r": maxf(0.5, wv.call(1.0) - 0.05), "what": "You hit the splitter island"}
+				var nose := {"x": tipc.x, "y": tipc.y, "r": maxf(0.5, wv.call(1.0) - 0.05), "what": "You hit the splitter island", "draw": false}
 				solids.append(nose); road_solids.append(nose)
 				var tip: Vector2 = A.p + fw * Ls
 				var wt: float = wv.call(1.0)
