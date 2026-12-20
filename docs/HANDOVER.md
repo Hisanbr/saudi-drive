@@ -14,6 +14,11 @@
 > **OWNER (#15): the BROWSER GAME is updated ONLY when he says so. CI exports it only if the commit message has `[web]`;
 > otherwise the releases site keeps its current play/ folder. Phone patch + Windows zip still go out on every push.**
 > **CHAT SERIAL: last used #21. The next chat is #22 — put "Rukhsah #22" at the top of its first reply.**
+> **OPEN (end of chat #21): chase "stutter" — owner: "like something plucks the car and puts it back 0.5 inch behind".**
+> Drive logic checked frame by frame on 3 routes with jittery frame times: zero jumps — so it is frame PACING (uneven
+> frames on screen), not physics. Asked the owner: phone or laptop (laptop zip has no patches = still old), FPS shown,
+> and whether Frame pacing "Steady 30" removes it. Planned fix if pacing: steady frame pacing + smoothing the shown
+> car/camera between frames. Speed FOV widening + tilt in turns are owner FEATURES (never remove).
 > **(chat #21) g33 "Realism 1" + locked chase camera -> build v1.0-rc4 (CACHE_V 9: every saved city rebuilt once).**
 > Owner: "graphics gotta move towards more realism, this 2D colour cartoon style is not working" — graphics FIRST, then
 > the Sound step (agreed plan: sound sliders, YouTube mini player via a web-view add-on = new APK, real engine / cabin /
