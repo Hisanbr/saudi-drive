@@ -53,6 +53,9 @@ window.TUNING = {
     //  2. braking loads the front tyres (a little more turn), gas unloads them (a little less): brakeTurn / gasTurn
     //  3. at speed the car takes a moment to start turning (tyres build side force, the body rolls first):
     //     yaw lag = yawLag0 + yawLagV · speed (s) -> ~0.07 s in town, ~0.17 s at 120 km/h
+    // #22 drift (owner: "add drift but not too much"): past the limit above driftKmh the rear steps out up to driftMax rad
+    // (eases in at driftIn /s, back at driftOut /s; counter-steer catches it faster); driftScrub = speed lost sideways
+    driftMax: 0.2, driftKmh: 40, driftIn: 2.5, driftOut: 2.0, driftScrub: 1.4,
     grip: 8.5, plough: 0.14, ploughSpan: 0.8, scrub: 0.35, brakeTurn: 0.06, gasTurn: 0.05, yawLag0: 0.03, yawLagV: 0.0042,
     // controller / keyboard wheel (not the touch wheel, which is your own hand): turn-in rate (lock per s) slows with
     // speed, the wheel comes back / counter-steers faster than it turns in (GDSim "speed assist"), self-centring grows

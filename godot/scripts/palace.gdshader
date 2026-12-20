@@ -1,6 +1,6 @@
 // M2 palace (Qasr al-Hisan, Zone A): sandstone with arched windows, gold, bronze lattice gates, water, dark doors.
 // COLOR.a = style: 1 plain stone, 0.8 stone with arched windows (4.2 m floors), 0.6 gold, 0.4 water,
-// 0.2 bronze gate with a gold diamond lattice, 0.1 dark door (wood slats). Lit per corner (cheap on phones).
+// 0.2 bronze gate with a gold diamond lattice, 0.1 dark door (wood slats), 0.52 polished ruby stone (#22 name stone). Lit per corner (cheap on phones).
 shader_type spatial;
 render_mode cull_disabled, vertex_lighting;
 #include "res://shaders/nightlight.gdshaderinc"
@@ -33,6 +33,14 @@ void fragment() {
 		ALBEDO = vec3(0.16, 0.4, 0.5);
 		ROUGHNESS = 0.05;
 		METALLIC = 0.1;
+	} else if (sty < 0.56) {
+		// #22 polished ruby: deep red with soft darker veins, glossy, a faint inner glow so it reads red in the shade
+		float vein = sin(u * 2.3 + wp.y * 3.1 + sin(u * 0.7) * 2.0) * 0.5 + 0.5;
+		ALBEDO = base * (0.78 + 0.3 * vein * vein);
+		ROUGHNESS = 0.14;
+		METALLIC = 0.08;
+		SPECULAR = 0.7;
+		EMISSION = base * (0.07 + 0.05 * vein);
 	} else if (sty < 0.7) {
 		ALBEDO = vec3(0.84, 0.65, 0.26);
 		METALLIC = 0.85;

@@ -14,7 +14,8 @@ extends Node3D
 
 const ZONE := 200.0          # Zone A = the front 200 m of the plot
 const GATE_W := 14.0         # Grand Gate opening
-const OPEN_S := 4.5          # g10 (owner: "a gate with dignity"): the leaves swing open in 4.5 s — only once you stop
+const OPEN_S := 2.6          # g10 (owner: "a gate with dignity"): the leaves swing open once you stop. #22 owner: "make it
+                             # faster, opening and closing" (was 4.5 s)
 const SWING := 1.68          # open angle of each leaf (~96°, inwards)
 const STOP_OUT := -6.0       # stop line outside the gate (lx), driving in (east)
 const STOP_IN := 12.0        # stop line inside, driving out (west)
@@ -39,7 +40,7 @@ var world: World
 var plot := Rect2()
 var O := Vector2.ZERO        # world point of the Grand Gate centre (west wall, drive centre line)
 var areas := {}              # name -> Rect2 in WORLD coordinates
-var gate := {"f": 0.0, "target": 0.0, "solid": {}}
+var gate := {"f": 0.0, "target": 0.0, "solid": {}, "leaves": []}
 var leaves: Array = []       # [Node3D north, Node3D south] — each turns round its hinge (north + / south −)
 var chime: AudioStreamPlayer3D
 var opened := 0              # times the gate opened (tests)
@@ -104,6 +105,12 @@ func _solids() -> void:
 	_box_solid(Rect2(ZONE - 0.6, -H, 1.2, 2 * H), "You hit the inner wall")
 	# Grand Gate leaves: one solid, off while the gate is open
 	gate.solid = _box_solid(Rect2(2.6, -GATE_W / 2, 0.4, GATE_W), "You hit the gate")
+	# #22 (owner: "it says I hit the gate while it is already open enough to go through"): while the gate moves, only the
+	# two LEAVES are solid (each turned with its swing), so the gap between them is free as soon as it is there
+	for sd in [1.0, -1.0]:
+		var ls := {"x": 0.0, "y": 0.0, "a": 0.0, "w": 0.4, "d": GATE_W / 2.0 - 0.1, "pal": true, "draw": false, "what": "You hit the gate", "off": true, "sd": sd}
+		world.solids.append(ls)
+		(gate.leaves as Array).append(ls)
 	# buildings
 	_box_solid(L_RECEPTION, "You hit the reception building")
 	_box_solid(L_PORTICO, "You hit the reception porch")
@@ -166,7 +173,20 @@ func update_gate(dt: float, p: Vector2, v := 99.0, a := 0.0) -> void:
 	elif not in_mouth and line == "" and p.distance_to(L(1.3, 0)) > CLOSE_AT:
 		gate.target = 0.0
 	gate.f = move_toward(float(gate.f), float(gate.target), dt / OPEN_S)
-	(gate.solid as Dictionary)["off"] = float(gate.f) > 0.85
+	_gate_solids()
+
+## #22: shut = one solid across the gateway; moving or open = the two leaves where they are drawn
+func _gate_solids() -> void:
+	var f := float(gate.f)
+	(gate.solid as Dictionary)["off"] = f > 0.01
+	var k := smoothstep(0.0, 1.0, f) * SWING
+	for ls in gate.leaves:
+		var sd := float(ls.sd)
+		var dir := Vector2(sin(k), -sd * cos(k))   # from the hinge to the leaf's free end (map)
+		var c := L(2.8, sd * GATE_W / 2.0) + dir * (GATE_W / 4.0)
+		ls.x = c.x; ls.y = c.y
+		ls.a = (PI - k) if sd > 0 else k
+		ls.off = f <= 0.01
 
 ## autopilot (tests): speed cap that stops the car at the stop line while the gate is shut
 func pilot_cap(p: Vector2, a: float) -> float:
@@ -333,6 +353,8 @@ func build_meshes() -> void:
 const GRANITE := Color8(84, 74, 66)
 const GRANITE_B := Color8(16, 16, 18)     # M3: black granite (Palace Road name stone)
 const GRANITE_D := Color8(30, 30, 33)
+const RUBY := Color8(150, 14, 36)        # #22: polished ruby (Palace Road name stone)
+const RUBY_D := Color8(110, 8, 26)
 func _ground(V: PB, A: PB, W: PB, PV: PB) -> void:
 	var H := plot.size.y / 2.0 - 0.4
 	# g10: Palace Drive inside the gate + the forecourt are warm sandstone pavers with a darker granite border (not
@@ -552,17 +574,24 @@ func _marker() -> void:
 	nd.rotation.y = atan2(-dv.y, -dv.x)
 	add_child(nd)
 	var P := PB.new()
-	# M3 (owner): BLACK GRANITE with gold letters (was sandstone)
-	P.box(Rect2(-0.9, -3.4, 1.8, 6.8), 0.0, 0.35, st(GRANITE_D, 1.0))
-	P.box(Rect2(-0.55, -3.1, 1.1, 6.2), 0.35, 2.5, st(GRANITE_B, 1.0), st(GRANITE_D, 1.0))   # polished black face
-	P.box(Rect2(-0.62, -3.17, 1.24, 6.34), 2.5, 2.7, st(GOLD, 0.6))
-	P.box(Rect2(-0.6, -3.15, 1.2, 6.3), 2.7, 2.95, st(GRANITE_D, 1.0))
+	# #22 (owner: "my palace stone resembles the Kaaba — make it a red ruby stone with golden text"): no black block with
+	# a gold band any more. A low sandstone plinth, a polished RUBY slab framed in gold, two sandstone end posts with
+	# gold caps (breaks the block outline); the gold name sits on the ruby face.
+	P.box(Rect2(-0.85, -3.7, 1.7, 7.4), 0.0, 0.28, st(TRIM, 1.0))                     # plinth
+	P.box(Rect2(-0.7, -3.55, 1.4, 7.1), 0.28, 0.42, st(SAND2, 1.0))                     # step
+	for sy in [-1.0, 1.0]:                                                              # end posts + gold caps
+		P.box(Rect2(-0.55, sy * 3.05 - 0.45, 1.1, 0.9), 0.42, 2.55, st(SAND, 1.0))
+		P.box(Rect2(-0.6, sy * 3.05 - 0.5, 1.2, 1.0), 2.55, 2.7, st(GOLD, 0.6))
+		P.box(Rect2(-0.3, sy * 3.05 - 0.2, 0.6, 0.4), 2.7, 2.95, st(GOLD, 0.6))
+	P.box(Rect2(-0.42, -2.6, 0.84, 5.2), 0.42, 2.2, st(RUBY, 0.52), st(RUBY_D, 0.52))  # the ruby slab
+	P.box(Rect2(-0.46, -2.62, 0.92, 5.24), 0.42, 0.5, st(GOLD, 0.6))                    # gold frame: bottom
+	P.box(Rect2(-0.46, -2.62, 0.92, 5.24), 2.2, 2.32, st(GOLD, 0.6))                    # gold frame: top
 	var mi := P.mesh(mat)
 	mi.visibility_range_end = 700.0
 	nd.add_child(mi)
 	tris += P.tris; meshes += 1
 	marker_at = p
-	_name_labels(nd, Vector3(-0.57, 1.45, 0.0), -1.0, 40, 28, 0.62)
+	_name_labels(nd, Vector3(-0.44, 1.3, 0.0), -1.0, 40, 28, 0.62)
 
 var marker_at := Vector2.INF
 

@@ -30,7 +30,7 @@ window.ARENA = {
       lane: { x: 102, hw: 1.8, yN: -63, yS: -91, box: 2.2 },
       presets: [{ hw: 1.8 }, { hw: 1.7 }, { hw: 1.65 }], jitter: { hw: 0.05 } },
     { id: "slalom", kind: "lesson", n: 3, title: "Slalom",
-      how: "Enter the cone row from the north, heading south. Weave: pass the cones on alternate sides without touching one.",
+      how: "Drive to the gold arrow at the north end of the cone row (station 3) and head south at walking pace (10–15 km/h). Weave: pass the first cone on either side, then switch sides at every cone — follow the dotted gold line. Touch no cone, then drive straight out past the last one.",
       line: { x: 116, y0: -56, cones: 5 },
       presets: [{ gap: 15 }, { gap: 13.5 }, { gap: 12.5 }], jitter: { gap: 0.6 }, minSide: 1.15, maxSide: 5.5 },
     // ---------------------------------------------------------------- challenges

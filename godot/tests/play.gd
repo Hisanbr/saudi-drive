@@ -1056,6 +1056,105 @@ func _ready() -> void:
 		print("walkers ", st.watch.walkers().size(), " state ", ev.state)
 		await _shot("act2-mosque-crossing")
 		get_tree().quit(); return
+	if args.has("c22"):
+		# chat #22: ruby name stone, half-open gate, the arena with only the running exercise in gold + the gold arrow,
+		# a full board-menu card (no hidden text), the held-key card with "Start the lesson now", the mission box on tap
+		var P = main.world.palace
+		main._story_start()
+		for i in 10:
+			await get_tree().process_frame
+		main.story.desk(); main.sui.close_card()
+		main._go_outside(P.L(31, -40.5), -0.55)
+		main._seat()
+		main.sui.close_card()
+		var dd = main.drive
+		var AR: Arena = main.arena
+		var put := func(x: float, y: float, a: float) -> void:
+			var w: Vector2 = P.L(x, y)
+			dd.sim.x = w.x; dd.sim.y = w.y; dd.sim.a = a; dd.sim.v = 0.0
+			dd._safe_q.clear(); dd.safe = {"x": w.x, "y": w.y, "a": a}; dd.locate()
+		var camp := Camera3D.new(); camp.fov = 60.0; camp.far = 1500.0; main.add_child(camp)
+		if P.marker_at != Vector2.INF:
+			var mk: Vector2 = P.marker_at
+			var ring: Dictionary = main.net.nodes.filter(func(n): return n.name == "Makkah Road roundabout")[0]
+			var dv := (Vector2(ring.x, ring.y) - mk).normalized()
+			for k in 12:
+				camp.make_current()
+				var cp: Vector2 = mk + dv * 8.0 + dv.orthogonal() * 2.5
+				camp.position = G.v3(cp.x, cp.y, 1.7); camp.look_at(G.v3(mk.x, mk.y, 1.3), Vector3.UP)
+				await get_tree().process_frame
+			await _shot("c22-1-stone")
+		P.gate.f = 0.5; P.gate.target = 0.5; P._gate_solids()
+		for k in 10:
+			camp.make_current()
+			var cf: Vector2 = P.L(-20, -2.5); var ct: Vector2 = P.L(4, 0)
+			camp.position = G.v3(cf.x, cf.y, 3.2); camp.look_at(G.v3(ct.x, ct.y, 3.0), Vector3.UP)
+			await get_tree().process_frame
+		await _shot("c22-2-gate-half")
+		P.gate.f = 0.0; P.gate.target = 0.0; P._gate_solids()
+		# idle arena from above: plain white stations, no green zone
+		for k in 14:
+			camp.make_current()
+			var cf: Vector2 = P.L(132, -30); var ct: Vector2 = P.L(132, -92)
+			camp.position = G.v3(cf.x, cf.y, 60); camp.look_at(G.v3(ct.x, ct.y, 0), Vector3.UP)
+			await get_tree().process_frame
+		await _shot("c22-3-arena-idle")
+		camp.current = false
+		main.cam.make_current()
+		# slalom chosen from far away: the arrow over its entry
+		put.call(31, -36, PI / 2)
+		dd.sim.ready_to_drive()
+		main._begin_practice("slalom")
+		G.SET.cam = "chase"
+		for i in 50:
+			await get_tree().process_frame
+		await _shot("c22-4-slalom-from-afar")
+		put.call(116, -38, PI)
+		dd.sim.ready_to_drive()
+		for i in 40:
+			await get_tree().process_frame
+		await _shot("c22-5-slalom-entry")
+		# drive into the row: the live cone hint
+		dd.sim.v = 3.0
+		for i in 90:
+			dd.sim.v = 3.0
+			await get_tree().process_frame
+		main.sui.set_objective(main.story.objective())
+		await _shot("c22-6-slalom-run")
+		AR.cancel(false)
+		dd.sim.v = 0.0
+		main._arena_menu()
+		for i in 6:
+			await get_tree().process_frame
+		await _shot("c22-7-board-menu")
+		main.sui.close_card()
+		main.story.S.hold = {"at": 0, "why": "3 fines in 20 minutes"}
+		main._reception_desk()
+		for i in 6:
+			await get_tree().process_frame
+		await _shot("c22-8-held-card")
+		main.sui.close_card()
+		main.story.S.hold = {}
+		# tap the objective line: the mission box opens
+		main.sui.set_objective(main.story.objective())
+		for i in 4:
+			await get_tree().process_frame
+		var ob: Control = main.sui.obj
+		var c: Vector2 = ob.get_global_transform_with_canvas() * (ob.size * 0.5)
+		var ev := InputEventMouseButton.new(); ev.button_index = MOUSE_BUTTON_LEFT; ev.pressed = true; ev.position = c; ev.global_position = c
+		var mm := InputEventMouseMotion.new(); mm.position = c; mm.global_position = c
+		get_viewport().push_input(mm, true)
+		await get_tree().process_frame
+		var hc = get_viewport().gui_get_hovered_control()
+		print("C22 hovered: ", hc.get_path() if hc else "none", " obj rect ", ob.get_global_rect(), " visible ", ob.is_visible_in_tree())
+		get_viewport().push_input(ev, true)
+		var ev2 := ev.duplicate(); ev2.pressed = false
+		get_viewport().push_input(ev2, true)
+		for i in 6:
+			await get_tree().process_frame
+		print("C22 mission box open: ", main.sui.card_open())
+		await _shot("c22-9-mission-box")
+		get_tree().quit(); return
 	if args.has("arena"):
 		# M5: the courtyard arena — aerial, stations up close, the board menu, a group card, the little street
 		var P = main.world.palace

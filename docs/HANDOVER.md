@@ -13,7 +13,29 @@
 > only on the owner's word) — no date set.**
 > **OWNER (#15): the BROWSER GAME is updated ONLY when he says so. CI exports it only if the commit message has `[web]`;
 > otherwise the releases site keeps its current play/ folder. Phone patch + Windows zip still go out on every push.**
-> **CHAT SERIAL: last used #21. The next chat is #22 — put "Rukhsah #22" at the top of its first reply.**
+> **CHAT SERIAL: last used #22. The next chat is #23 — put "Rukhsah #23" at the top of its first reply.**
+> **(chat #22) build v1.0-rc6 (content patch; browser NOT updated). Owner's notes, all done:**
+> 1. Palace Road NAME STONE looked like the Kaaba (black block + gold band) -> `Palace._marker`: sandstone plinth + step,
+>    a polished RUBY slab (palace.gdshader style 0.52: glossy deep red, soft veins, faint glow) in a gold frame, two
+>    sandstone end posts with gold caps; gold name on the ruby face.
+> 2. DRIFT (mild): `CarSim.drift` = nose angle past the travel direction. Past the tyre limit above 40 km/h the rear
+>    steps out up to 0.2 rad (gas / brake add, counter-steer catches it, grip brings it back, speed scrubs). Position
+>    moves along F(a - drift). Tuning js/tuning.js steer.drift*. Squeal follows it. Autopilot: never.
+> 3. TOP SPEED: everyday cars fade above 100 km/h (cars.js `fade` 0.4 for sedan / hatch / suv / pickup): 0-100 same as
+>    before, sedan 0-160 ~30 s, flat out ~165. Sports cars (CLS) unchanged. Test in t_physics.
+> 4. ARENA CLARITY: stations are plain white; ONLY the running exercise gets gold marks (ArenaView.rebuild); the green
+>    START / red STOP zones of lane 1 show only during mission 1's lesson or arena lesson 1 (`main.lesson_zones`).
+>    `Arena.guide()` = the ONE spot to go to now -> the gold arrow (walking beacon, x2.2) floats over it while driving
+>    (`main._drive_guides`); objectives say how far. Slalom: dotted gold weave line + live hint "cone 3 of 5 — keep it
+>    on your LEFT". Exercises can start ANYWHERE: "Practice" shortcut inside the walls, the held-key card has "Start the
+>    lesson now" (`main._begin_practice`). Card text boxes grow to the whole text after layout (no hidden half).
+> 5. MISSION BOX: tapping the objective line opens it (`StoryUI.obj_pressed` -> `main._mission_box`): running exercise
+>    (how + Stop), mission list / held-key card, or the running mission's full task.
+> 6. DOORS: walking spots reach 1.6x their radius (>= 2.8 m) and only need you roughly facing them (`Walker.spot_ahead`).
+> 7. GATE: opens / closes in 2.6 s (was 4.5); while moving only the two LEAVES are solid (turned with the swing,
+>    `Palace._gate_solids`), so the middle is free as soon as it is open enough. Tests in t_m2.
+> **FOR THE SOUND STEP (owner #22): "loud hissing at high speed" — fix it there (wind / tyre noise layer at speed).**
+> Owner #22: chase-view stutter is FIXED since rc5 (nothing more needed from him).
 > **OPEN (end of chat #21): chase "stutter" — owner: "like something plucks the car and puts it back 0.5 inch behind".**
 > Drive logic checked frame by frame on 3 routes with jittery frame times: zero jumps — so it is frame PACING (uneven
 > frames on screen), not physics. Asked the owner: phone or laptop (laptop zip has no patches = still old), FPS shown,

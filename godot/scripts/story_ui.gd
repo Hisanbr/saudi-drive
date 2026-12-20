@@ -9,6 +9,7 @@ const EDGE := Color(0.29, 0.34, 0.39)
 const CYAN := Color(0.36, 0.84, 0.95)
 const GOLD := Color(0.88, 0.75, 0.42)
 
+signal obj_pressed()       # #22: the objective line was tapped (main opens the mission box)
 var pad: WalkPad
 var obj: PanelContainer
 var obj_lbl := Label.new()
@@ -138,8 +139,15 @@ func _obj_fold(dt: float) -> void:
 			_obj_open = false; _obj_show()
 
 func _obj_tap(ev: InputEvent) -> void:
-	if (ev is InputEventMouseButton and ev.pressed) or (ev is InputEventScreenTouch and ev.pressed):
+	# #22: a phone sends the touch AND the mouse click made from it: act once per tap
+	if (ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT) or (ev is InputEventScreenTouch and ev.pressed):
+		var now := Time.get_ticks_msec()
+		if now - _obj_last < 350:
+			return
+		_obj_last = now
 		_obj_open = true; _obj_t = OBJ_FULL_T; _obj_show()
+		obj_pressed.emit()
+var _obj_last := -1000
 
 func walking(on: bool) -> void:
 	pad.visible = on
@@ -453,7 +461,30 @@ func _place_card() -> void:
 	if not card.has_meta("settle"):   # chat #07: once more after layout (wrapped text is too tall before it knows its width)
 		card.set_meta("settle", true)
 		var c0 := card
-		get_tree().process_frame.connect(func(): if is_instance_valid(c0) and c0 == card: _place_card(), CONNECT_ONE_SHOT)
+		get_tree().process_frame.connect(func():
+			if is_instance_valid(c0) and c0 == card:
+				c0.set_meta("pass2", true)
+				_place_card(), CONNECT_ONE_SHOT)
+	# #22 (owner: "why do half the instructions hide beneath a scroller?"): once the text knows its width, its box grows
+	# to the whole text; only when the screen really has no room left does it shrink back below (and scroll)
+	if card.has_meta("pass2") and not card.has_meta("grown"):
+		var gsc := _first_scroll(card)
+		if gsc and gsc.get_child_count() > 0 and gsc.get_child(0) is Label:
+			var lb: Label = gsc.get_child(0)
+			if lb.get_line_count() > 0:
+				card.set_meta("grown", true)
+				var full := float(lb.get_line_count()) * (lb.get_line_height() + lb.get_theme_constant("line_spacing")) + 6 * k
+				if full > float(gsc.get_meta("want", gsc.custom_minimum_size.y)):
+					gsc.set_meta("want", full)
+	# #22 (the mission list showed ONE mission in a tiny scroller): the first pass measures wrapped text before it knows
+	# its width (far too tall) and squeezed the scroll box; every pass now starts again from the box's wanted height
+	var wsc := _first_scroll(card)
+	if wsc:
+		if not wsc.has_meta("want"):
+			wsc.set_meta("want", wsc.custom_minimum_size.y)
+		elif absf(wsc.custom_minimum_size.y - float(wsc.get_meta("want"))) > 0.5:
+			wsc.custom_minimum_size.y = float(wsc.get_meta("want"))
+			card.reset_size()
 	var h := card.get_combined_minimum_size().y
 	# chat #08 (owner: "no hanging anywhere"): on a short screen a card with several buttons was taller than the screen and
 	# its last button (often Close) hung off the bottom edge. The text box gives up height first, so every button stays on

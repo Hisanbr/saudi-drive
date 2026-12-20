@@ -299,17 +299,94 @@ func cancel(say := true) -> void:
 func objective() -> String:
 	var x := ex(cur)
 	var pre := ("Test %d/%d · " % [int(T.i) + 1, T.steps.size()]) if not T.is_empty() else ""
+	var far := ""
+	var gw := guide_world()
+	if gw != Vector2.INF and d:
+		var dist := Vector2(d.sim.x, d.sim.y).distance_to(gw)
+		if dist > 12.0:
+			far = " (gold arrow · %d m)" % int(dist)
 	match cur:
-		"start": return pre + ("Stop in the green START zone of lane 1, facing south." if phase == "wait" else "Gentle start, then stop in the STOP zone by the STOP board.")
-		"reverse": return pre + ("Drive into lane 2 and stop in its south box, facing south." if phase == "wait" else "Select R and reverse straight back into the north box.")
-		"slalom": return pre + "Slalom: enter the cone row from the north and weave through."
-		"narrow": return pre + "Narrow passage: drive south through the corridor, centred."
-		"threept": return pre + ("Stop in the start box, heading east." if phase == "wait" else "Turn round to face west. Wheels off the kerb lines.")
-		"bay": return pre + "Park nose-in in bay %d (marked yellow), then P." % (int(lay.bay.target) + 1)
-		"angled": return pre + "Park nose-in in the yellow angled bay, then P."
-		"parallel": return pre + "Reverse into the gap by the kerb, straighten up, then P."
-		"light", "zebra", "pullout": return pre + ("Stop in the start box at the top of the little street." if phase == "wait" else str(x.title) + ": drive south, carefully.")
+		"start": return pre + ("Drive to lane 1 and stop in the green START zone, nose south" + far + "." if phase == "wait" else "Move off gently, then stop with your bumper in the STOP zone.")
+		"reverse": return pre + ("Drive into lane 2 heading south and stop in its south box" + far + "." if phase == "wait" else "Select R and reverse straight back into the north box.")
+		"slalom":
+			if phase == "wait":
+				return pre + "Slalom: drive to the gold arrow at the north end of the cone row, then go south at walking pace" + far + "."
+			var i := int(R.get("ni", 0))
+			var n: int = (cones.get("slalom", []) as Array).size()
+			if i >= n:
+				return pre + "Slalom: last cone passed — keep going straight south to finish."
+			var sd := slalom_side()
+			if sd == 0:
+				return pre + "Slalom: cone 1 of %d — pass it on either side, then switch sides at every cone." % n
+			# heading south: the car's right is west. Car east of the cone (+1) = the cone on your RIGHT
+			return pre + "Slalom: cone %d of %d — keep it on your %s (follow the arrow)." % [i + 1, n, "RIGHT" if sd > 0 else "LEFT"]
+		"narrow": return pre + ("Narrow passage: drive to the corridor entry and go south, centred" + far + "." if phase == "wait" else "Narrow passage: keep the car centred between the cones.")
+		"threept": return pre + ("Stop in the start box of the painted street, nose east" + far + "." if phase == "wait" else "Turn round to face west. Wheels off the kerb lines.")
+		"bay": return pre + "Park nose-in in bay %d (gold arrow), then P%s." % [int(lay.bay.target) + 1, far]
+		"angled": return pre + "Park nose-in in the angled bay with the gold arrow, then P%s." % far
+		"parallel": return pre + "Drive south past the gap (gold arrow), stop, then reverse into it by the kerb, then P%s." % far
+		"light", "zebra", "pullout": return pre + ("Stop in the start box at the top of the little street, nose south" + far + "." if phase == "wait" else str(x.title) + ": drive south, carefully.")
 	return ""
+
+# ---------------------------------------------------------------- #22: where to go now (the gold arrow, the highlights)
+## owner: "everything is highlighted and not highlighted at the same time … does not say where to go, just roam around
+## until you get it right". The running exercise names ONE spot: {p: palace-local Vector2, lbl: short label} ({} = none).
+func guide() -> Dictionary:
+	if cur == "":
+		return {}
+	match cur:
+		"start":
+			if phase == "wait":
+				var zn := float(LS.get("zoneN", float(LS.boxY) + 2.8)); var zs := float(LS.get("zoneS", float(LS.boxY) - 2.8))
+				return {"p": Vector2(float(LS.lx), (zn + zs) * 0.5), "lbl": "Lane 1 · green START zone"}
+			return {"p": Vector2(float(LS.lx), float(LS.lineY)), "lbl": "STOP zone"}
+		"reverse":
+			var x: Dictionary = ex("reverse").lane
+			if phase == "wait":
+				return {"p": Vector2(float(x.x), float(x.yS)), "lbl": "Lane 2 · south box"}
+			return {"p": Vector2(float(x.x), float(x.yN)), "lbl": "Reverse to the north box"}
+		"slalom":
+			var x2 := ex("slalom")
+			if phase == "wait":
+				return {"p": Vector2(float(x2.line.x), float(x2.line.y0) + 4.0), "lbl": "Slalom entry · head south"}
+			var i := int(R.get("ni", 0))
+			var ks: Array = cones.get("slalom", [])
+			if i < ks.size():
+				var sd := slalom_side()
+				var off: float = 1.6 * (float(sd) if sd != 0 else 1.0)
+				return {"p": (ks[i].p as Vector2) + Vector2(off, 0.0), "lbl": "Cone %d" % (i + 1)}
+		"narrow":
+			if phase == "wait":
+				var c: Dictionary = ex("narrow").corr
+				return {"p": Vector2(corr_x(float(c.y0) + 3.0), float(c.y0) + 3.0), "lbl": "Corridor entry · head south"}
+		"threept":
+			if phase == "wait":
+				var ys := street3()
+				return {"p": Vector2(float(ex("threept").street.x0) + 8.0, ys.x + float(lay.threept.w) * 0.25), "lbl": "Start box · face east"}
+		"bay", "angled":
+			return {"p": target_bay(cur).c, "lbl": "Your bay"}
+		"parallel":
+			var pp := par()
+			return {"p": Vector2(float(pp.kx) + 1.2, float(pp.yc)), "lbl": "The gap"}
+		"light", "zebra", "pullout":
+			if phase == "wait":
+				var s2: Dictionary = D.street
+				return {"p": Vector2((float(s2.x0) + float(s2.x1)) / 2.0, float(s2.startY)), "lbl": "Little street · start box"}
+	return {}
+
+## slalom: which side of the next cone the CAR should pass (+1 = east of it, -1 = west, 0 = either: the first cone)
+func slalom_side() -> int:
+	var sides: Array = R.get("side", [])
+	if sides.is_empty():
+		return 0
+	return -int(signf(float(sides[-1])))
+
+## the guide point in world coordinates (or Vector2.INF)
+func guide_world() -> Vector2:
+	var g := guide()
+	if g.is_empty() or P() == null:
+		return Vector2.INF
+	return P().L((g.p as Vector2).x, (g.p as Vector2).y)
 
 # ---------------------------------------------------------------- every frame while driving (story, no mission running)
 func tick(dt: float) -> void:
@@ -439,6 +516,8 @@ func _slalom_step() -> void:
 	if i < ks.size() and p.y <= (ks[i].p as Vector2).y and float(R.prev_y) > (ks[i].p as Vector2).y:
 		(R.side as Array).append(p.x - cx)
 		R.ni = i + 1
+		if i == 0:
+			changed.emit()   # #22: the gold weave line follows the side you chose for the first cone
 	R.prev_y = p.y
 	if absf(p.x - cx) > 8.0 or d.sim.v < -0.3:
 		_end(false, ["✗ You left the slalom. Enter again from the north."], {})

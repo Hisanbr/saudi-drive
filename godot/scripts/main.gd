@@ -4,7 +4,7 @@ extends Node3D
 ## The loop runs like the web game's v0.35: each frame n = ceil(frameDt / STEP) equal physics steps (each <= 1/90 s),
 ## so every frame shows the true state (no judder).
 
-const BUILD := "v1.0-rc5"
+const BUILD := "v1.0-rc6"
 const STEP := 1.0 / 90.0
 const QUALITY := [   # 3D picture height in pixels (the screen's own size at most), fog / view distance, sun shadows (PC only)
 	{"name": "high", "h": 1080, "fog": 700.0, "shadow": true, "sd": 90.0},
@@ -100,6 +100,7 @@ func _ready() -> void:
 	ui = UI.new(); ui.build_label = BUILD; add_child(ui)
 	ui.action.connect(_on_action)
 	sui = StoryUI.new(); ui.root.add_child(sui); ui.root.move_child(sui, 1)   # over the HUD, under pause + menu
+	sui.obj_pressed.connect(_mission_box)
 	sui.pad.act.connect(_walk_act)
 	sui.pad.paused.connect(_toggle_pause)
 	_cloud_setup()
@@ -513,6 +514,7 @@ func _process(delta: float) -> void:
 			story.tick(d)
 			if arena:
 				arena.tick(d)
+			_drive_guides()
 			_mpeds_update()
 			_obj_t -= delta
 			if _obj_t <= 0.0:
@@ -2236,9 +2238,7 @@ func _arena_menu() -> void:
 	var bl: Array = story.board_lesson()   # M7: the city-key lesson / a relief lesson comes first
 	if not bl.is_empty() and not arena.busy():
 		var lid: String = bl[1]
-		btns.append([bl[0], func():
-			arena.begin(lid)
-			sui.set_objective(story.objective())])
+		btns.append([bl[0], func(): _begin_practice(lid)])
 	for g in arena.D.groups:
 		var key: String = g.key
 		btns.append([str(g.title), func(): _arena_group(key)])
@@ -2248,6 +2248,34 @@ func _arena_menu() -> void:
 			sui.set_objective(story.objective())])
 	btns.append(["Close", Callable()])
 	sui.show_card("Courtyard arena · practice", arena.menu_text(), btns)
+
+## #22: start a courtyard exercise from anywhere — the gold arrow and the objective lead you to its spot
+func _begin_practice(id: String) -> void:
+	arena.begin(id)
+	sui.set_objective(story.objective())
+	if state == "walk":
+		ui.card("good", "Lesson ready", "Sit in your car: the gold arrow shows where it starts.", null, 5.0)
+
+## #22 (owner: "the mission box does not open anywhere"): tapping the objective line opens what it is about —
+## the running exercise (how to do it, stop it), the held-key lesson (start it), or the mission list
+func _mission_box() -> void:
+	if story == null or not in_story or sui.card_open():
+		return
+	if arena and arena.busy():
+		var x: Dictionary = arena.ex(arena.cur)
+		sui.show_card(("Courtyard test · " if not arena.T.is_empty() else "Courtyard · ") + str(x.get("title", "")),
+			story.objective() + "\n\n" + str(x.get("how", "")),
+			[["Close", Callable()], ["Stop this exercise", func():
+				arena.cancel(); sui.set_objective(story.objective())]])
+		return
+	if story.phase in ["", "brief"]:
+		if story.phase == "brief":
+			story.phase = ""
+		_reception_desk()
+		return
+	# a mission is running: what to do now, in full
+	var m := story.mission(str(story.S.get("sel", "")))
+	sui.show_card(("Mission %d · %s" % [int(m.n), str(m.title)]) if not m.is_empty() else "Your mission", story.objective(), [["Close", Callable()]])
 
 func _arena_group(key: String) -> void:
 	var btns: Array = []
@@ -2273,14 +2301,17 @@ func _lesson_marks() -> MeshInstance3D:
 	# First Hour (owner): ONE yellow box in the arena (the practice board's). Mission 1 starts in a big green START zone
 	# (the whole lane) and stops in a 4 m STOP zone between two white lines, with a STOP board beside it
 	var zn := float(LS.get("zoneN", float(LS.boxY) + 2.8)); var zs := float(LS.get("zoneS", float(LS.boxY) - 2.8))
+	# #22 (owner: "the start green box is not always in use, why is it a highlight / eyesore all the time?"): the green
+	# START zone and the red STOP zone are their own mesh, shown only while lesson 1 / mission 1 is yours (_lesson_zones_vis)
+	var Z := Palace.PB.new()
 	var green := Color(0.16, 0.7, 0.36)
-	B.rect(P.LR(Rect2(LX - HW + 0.3, zs, (HW - 0.3) * 2.0, zn - zs)), 0.05, Color(0.1, 0.36, 0.2))
+	Z.rect(P.LR(Rect2(LX - HW + 0.3, zs, (HW - 0.3) * 2.0, zn - zs)), 0.05, Color(0.1, 0.36, 0.2))
 	for e in [Rect2(LX - HW + 0.3, zs, (HW - 0.3) * 2.0, 0.22), Rect2(LX - HW + 0.3, zn - 0.22, (HW - 0.3) * 2.0, 0.22),
 			Rect2(LX - HW + 0.3, zs, 0.22, zn - zs), Rect2(LX + HW - 0.52, zs, 0.22, zn - zs)]:
-		B.rect(P.LR(e), 0.06, green)
+		Z.rect(P.LR(e), 0.06, green)
 	var ok_m := float(LS.lineOk)
-	B.rect(P.LR(Rect2(LX - HW, LINE - ok_m, HW * 2.0, ok_m * 2.0)), 0.05, Color(0.62, 0.12, 0.1))   # the STOP zone
-	for yy in [LINE - ok_m, LINE + ok_m]:
+	Z.rect(P.LR(Rect2(LX - HW, LINE - ok_m, HW * 2.0, ok_m * 2.0)), 0.05, Color(0.62, 0.12, 0.1))   # the STOP zone
+	for yy in [LINE - ok_m, LINE + ok_m]:   # the two white lines stay (a plain painted stop line when not in use)
 		B.rect(P.LR(Rect2(LX - HW, yy - 0.2, HW * 2.0, 0.4)), 0.06, white)
 	var bpost := P.L(LX + HW + 1.4, LINE)
 	B.box(Rect2(bpost.x - 0.06, bpost.y - 0.06, 0.12, 0.12), 0.0, 2.1, Color(0.5, 0.52, 0.55))
@@ -2296,6 +2327,9 @@ func _lesson_marks() -> MeshInstance3D:
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED   # M5: the flat paint (start box, stop line) was culled — wound the other way
 	var mi := B.mesh(m); mi.name = "LessonMarks"; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.visibility_range_end = 400.0
+	lesson_zones = Z.mesh(m); lesson_zones.name = "LessonZones"; lesson_zones.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	lesson_zones.visibility_range_end = 400.0; lesson_zones.visible = false
+	mi.add_child(lesson_zones)
 	for t in [["STOP ZONE", P.L(LX, LINE + ok_m + 1.4), Color(1, 1, 1), true],   # (the zone's own lane label "1 · START" is the arena's)
 			["STOP\nbumper\nhere", bpost + Vector2(0, 0.08), Color(1, 1, 1), false]]:
 		var l := Label3D.new(); l.text = str(t[0]); l.modulate = t[2]; l.outline_size = 8
@@ -2306,8 +2340,38 @@ func _lesson_marks() -> MeshInstance3D:
 		else:
 			l.position = G.v3(tp.x, tp.y, 2.55); l.rotation.y = PI
 		l.visibility_range_end = 160.0
-		mi.add_child(l)
+		(lesson_zones if t[3] else mi).add_child(l)
 	return mi
+
+## #22: the lesson-1 zones show only while that lesson is yours (mission 1's lesson, or arena lesson 1 / test part 1)
+var lesson_zones: MeshInstance3D
+func _lesson_zones_vis() -> void:
+	if lesson_zones == null:
+		return
+	var on := in_story and story != null and (story.phase in ["lesson_wait", "lesson_run"] or (arena != null and arena.cur == "start"))
+	if lesson_zones.visible != on:
+		lesson_zones.visible = on
+
+## #22 (owner: tests "don't say where to go, just roam around until you get it right"): while driving, the gold arrow
+## floats over the ONE place to go now — the running exercise's spot (Arena.guide), or the START zone of lesson 1
+func _drive_guides() -> void:
+	var tp := Vector2.INF
+	if in_story and story and state == "play":
+		if arena and arena.busy() and story.phase in ["", "brief"]:
+			tp = arena.guide_world()
+		elif story.phase == "lesson_wait" and world.palace:
+			var LS: Dictionary = story.LS
+			var zn := float(LS.get("zoneN", float(LS.boxY) + 2.8)); var zs := float(LS.get("zoneS", float(LS.boxY) - 2.8))
+			tp = world.palace.L(float(LS.lx), (zn + zs) * 0.5)
+	var b := _beacon()
+	var near := tp != Vector2.INF and Vector2(drive.sim.x, drive.sim.y).distance_to(tp) < 4.5
+	b.visible = tp != Vector2.INF and not near
+	if b.visible:
+		var bob := 0.25 * sin(Time.get_ticks_msec() * 0.004)
+		b.position = G.v3(tp.x, tp.y, 4.2 + bob)
+		b.rotation.y = Time.get_ticks_msec() * 0.0015
+		b.scale = Vector3.ONE * 2.2
+	_lesson_zones_vis()
 
 func _story_start() -> void:
 	sui.close_card()
@@ -2405,7 +2469,7 @@ func _go_outside(at: Vector2, yaw: float) -> void:
 	var P := world.palace
 	walker.area = P.areas.zone_a; walker.boxes = []; walker.circles = []; walker.floor_h = 0.0
 	for s in world.solids:
-		if s.get("pal", false) and not str(s.get("what", "")).contains("porch"):
+		if s.get("pal", false) and not str(s.get("what", "")).contains("porch") and not s.has("sd"):   # (#22 gate leaves: not for people)
 			if s.has("r"):
 				walker.circles.append({"c": Vector2(s.x, s.y), "r": float(s.r)})
 			else:
@@ -2516,6 +2580,7 @@ func _walk_guides(_dt: float) -> void:
 	var bob := 0.18 * sin(Time.get_ticks_msec() * 0.004)
 	var tp: Vector2 = tg.p
 	b.visible = state == "walk" and not sui.card_open()
+	b.scale = Vector3.ONE
 	b.position = G.v3(tp.x, tp.y, float(tg.h) + bob)
 	b.rotation.y = Time.get_ticks_msec() * 0.0015
 	if room == "":
@@ -2567,7 +2632,14 @@ func _reception_desk() -> void:
 			sui.key_popup(str(pp[0]), str(pp[1]))
 			snd.play("good", -4.0))
 	if (r.get("items", []) as Array).is_empty() or str(r.title).contains("held"):
-		sui.show_card(str(r.title), str(r.text), [["Close", Callable()]])
+		# #22 (owner: "the city key hold mission should be startable anywhere, then guide me to the spot"): start the
+		# lesson right here; the gold arrow then leads to the courtyard and its start spot
+		var bl: Array = story.board_lesson()
+		var btns: Array = [["Close", Callable()]]
+		if not bl.is_empty() and arena and not arena.busy():
+			var lid: String = bl[1]
+			btns.append(["Start the lesson now", func(): _begin_practice(lid)])
+		sui.show_card(str(r.title), str(r.text).replace("stop at the board just inside the arena gate", "start it here, then follow the gold arrow"), btns)
 	else:
 		var acts := {}
 		for a in G.data.missions.get("acts", []):
@@ -2944,6 +3016,7 @@ func _quick_update() -> void:
 	elif state == "play" and in_story and story.phase in ["", "brief"] and absf(drive.sim.v) < 0.3:
 		it = [["Missions", func(): story.phase = ""; _reception_desk()], ["Theory", _theory_centre]]
 		if story.in_bay() or _in_grounds():   # #21 owner: "Get out" anywhere inside the palace grounds, not just the bay
+			it.append(["Practice", _arena_menu])   # #22: the courtyard menu from anywhere inside the walls
 			it.append(["Get out", func(): sui.fade_through(_leave_car)])
 	sui.set_quick(it)
 

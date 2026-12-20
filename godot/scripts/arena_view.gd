@@ -74,7 +74,7 @@ func _static_paint() -> MeshInstance3D:
 	B.box(Rect2(bp.x - 1.7, bp.y - 0.06, 3.4, 0.12), 1.3, 2.5, DARK)
 	# 2 · the reversing lane: south box (start, yellow) + north box (finish, white)
 	var rv: Dictionary = ar.ex("reverse").lane
-	outline(B, float(rv.x) - 1.5, float(rv.yS) - 2.6, float(rv.x) + 1.5, float(rv.yS) + 2.6, YELLOW)
+	outline(B, float(rv.x) - 1.5, float(rv.yS) - 2.6, float(rv.x) + 1.5, float(rv.yS) + 2.6, WHITE, 0.12)   # #22: gold only while it is yours
 	outline(B, float(rv.x) - 1.5, float(rv.yN) - float(rv.box), float(rv.x) + 1.5, float(rv.yN) + float(rv.box), WHITE)
 	# 3 · slalom: a dashed entry line
 	var sl: Dictionary = ar.ex("slalom").line
@@ -110,7 +110,7 @@ func _static_paint() -> MeshInstance3D:
 		B.rect(R(zx, zy - zh, zx + 0.5, zy + zh), 0.066, WHITE)
 		zx += 1.0
 	var cx := (x0 + x1) / 2.0
-	outline(B, cx - 1.6, float(s.startY) - 3.0, cx + 1.6, float(s.startY) + 3.0, YELLOW)
+	outline(B, cx - 1.6, float(s.startY) - 3.0, cx + 1.6, float(s.startY) + 3.0, WHITE, 0.12)   # #22: gold only while it is yours
 	var pu: Dictionary = s.pullout
 	outline(B, float(pu.x) - 1.3, float(pu.y) - 3.0, float(pu.x) + 1.3, float(pu.y) + 3.0, WHITE, 0.12)
 	# pavement on the street's west side (the pedestrian waits there) with a kerb
@@ -147,14 +147,41 @@ func rebuild() -> void:
 		while x < tx1:
 			B.rect(R(x, yy - 0.12, minf(x + 1.0, tx1), yy + 0.12), 0.066, RED if red else WHITE)
 			red = not red; x += 1.0
+	# #22 (owner: "everything is highlighted and not highlighted at the same time"): the stations stay plain white; only
+	# the exercise you are doing gets GOLD marks (its start box / target), the rest of the arena stays quiet
+	var c := ar.cur
 	var sy := ys.x + float(ar.lay.threept.w) * 0.25
-	outline(B, tx0 + 5.0, sy - 1.2, tx0 + 11.0, sy + 1.2, YELLOW)
-	# the target bays (yellow)
+	outline(B, tx0 + 5.0, sy - 1.2, tx0 + 11.0, sy + 1.2, YELLOW if c == "threept" else WHITE, 0.24 if c == "threept" else 0.12)
 	for id in ["bay", "angled"]:
-		var bb := ar.target_bay(id)
-		poly_outline(B, _bay_poly(bb), YELLOW, 0.22 if ar.cur == id else 0.16)
+		if c == id:
+			poly_outline(B, _bay_poly(ar.target_bay(id)), YELLOW, 0.26)
 	var pp := ar.par()
-	outline(B, float(pp.kx), float(pp.yc) - float(pp.gap) / 2.0, float(pp.kx) + 2.4, float(pp.yc) + float(pp.gap) / 2.0, YELLOW if ar.cur == "parallel" else WHITE, 0.12)
+	outline(B, float(pp.kx), float(pp.yc) - float(pp.gap) / 2.0, float(pp.kx) + 2.4, float(pp.yc) + float(pp.gap) / 2.0, YELLOW if c == "parallel" else WHITE, 0.24 if c == "parallel" else 0.12)
+	if c == "reverse":
+		var rv: Dictionary = ar.ex("reverse").lane
+		outline(B, float(rv.x) - 1.5, float(rv.yS) - 2.6, float(rv.x) + 1.5, float(rv.yS) + 2.6, YELLOW, 0.26)
+	if c in ["light", "zebra", "pullout"]:
+		var s: Dictionary = ar.D.street
+		var cx := (float(s.x0) + float(s.x1)) / 2.0
+		outline(B, cx - 1.6, float(s.startY) - 3.0, cx + 1.6, float(s.startY) + 3.0, YELLOW, 0.26)
+	if c == "slalom":   # the weave as a dotted gold line: where your car should go, cone by cone
+		var x := ar.ex("slalom")
+		var cx2 := float(x.line.x)
+		var ks: Array = ar.cones.get("slalom", [])
+		var s0 := 1.0   # the line follows the side you took the first cone on
+		var sides: Array = ar.R.get("side", [])
+		if not sides.is_empty():
+			s0 = 1.0 if float(sides[0]) >= 0.0 else -1.0
+		var pts: Array = [Vector2(cx2, float(x.line.y0) + 6.0)]
+		for i in ks.size():
+			pts.append((ks[i].p as Vector2) + Vector2(1.7 * s0 * (1.0 if i % 2 == 0 else -1.0), 0.0))
+		pts.append(Vector2(cx2, ar.last_slalom_y() - 6.0))
+		for i in pts.size() - 1:
+			var a: Vector2 = pts[i]; var b: Vector2 = pts[i + 1]
+			var n := maxi(2, int(a.distance_to(b) / 1.4))
+			for j in n:
+				if j % 2 == 0:
+					seg(B, a.lerp(b, float(j) / n), a.lerp(b, float(j + 1) / n), 0.22, YELLOW, 0.07)
 	var mi := _mi(B, "x")
 	dyn.mesh = mi.mesh
 	mi.free()

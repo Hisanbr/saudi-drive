@@ -196,9 +196,9 @@ func objective() -> String:
 	if arena and arena.busy() and phase in ["", "brief"]:
 		return arena.objective()
 	if phase in ["", "brief"] and held():
-		return "City key held: pass the courtyard lesson \"%s\" (board inside the arena gate)." % _ex_title(hold_lesson())
+		return "City key held: pass the courtyard lesson \"%s\" — tap here to start it, then follow the gold arrow." % _ex_title(hold_lesson())
 	if phase in ["", "brief"] and not (S.get("relief", {}) as Dictionary).is_empty():
-		return "Fine Relief lesson: \"%s\" in the courtyard (stop at the board inside the arena gate)." % _ex_title(str(S.relief.ex))
+		return "Fine Relief lesson: \"%s\" in the courtyard — tap here to start it, then follow the gold arrow." % _ex_title(str(S.relief.ex))
 	var lg := leg()
 	match phase:
 		"lesson_wait": return "Drive into the courtyard arena and stop in the green START zone (follow the gold arrow)."

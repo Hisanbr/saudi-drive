@@ -6,6 +6,7 @@
    wheels: [front axle, rear axle] in 3D-model z (front axle negative), wr = wheel radius
    seat:  driver's eye height (metres)          len: length (for collisions, signals)
    accel: strongest pull in m/s² (0–100 km/h ≈ 28 / accel seconds)    top: top speed km/h
+   fade (#22): share of the pull an everyday car loses between 100 km/h and its top (0 = sports car; 0.4 = sedan: ~165 flat out)
    mass: kg (Jolt physics)
    brake: full braking in m/s²     steer: turning (1 = normal)     roll: body lean (1 = normal)
    model: Kenney Car Kit file in models/ (CC0) used for the 3D look; the outline above is the fallback if it can't load
@@ -41,7 +42,7 @@ window.CARS = {
     width: 1.82, len: 4.81, seat: 1.3, wr: 0.33, wheels: [-1.45, 1.32],
     side: [[2.25, 0.32], [2.3, 0.62], [2.18, 0.84], [1.12, 0.97], [0.38, 1.44], [-0.62, 1.47], [-1.38, 1.03], [-2.08, 0.99], [-2.24, 0.66], [-2.2, 0.32]],
     glass: [[1.08, 1.0], [0.36, 1.43], [-0.6, 1.46], [-1.34, 1.04], [-1.34, 0.99], [1.08, 0.99]],
-    mass: 1450, accel: 3.2, top: 185, brake: 9.5, steer: 1.0, roll: 1.0,
+    mass: 1450, accel: 3.2, top: 185, fade: 0.4, brake: 9.5, steer: 1.0, roll: 1.0,
     sound: { base: 1.0, rough: 0.3, kpr: [0, 8, 14.5, 21.5, 30, 40, 52], idle: 750, redline: 6200, engine: "i4",
       loops: [{ f: "cam-0", rpm: 749.2 }, { f: "cam-1", rpm: 1885.3 }, { f: "cam-2", rpm: 3062.5 }, { f: "cam-3", rpm: 4439.6 }, { f: "cam-4", rpm: 5802.6 }, { f: "cam-5", rpm: 6908.6 }],
       start: "start-cam", crank: 0.9, stop: "stop-cam", horn: "horn-cam", hornLoop: 0.07 },
@@ -52,7 +53,7 @@ window.CARS = {
     width: 1.72, len: 4.0, seat: 1.25, wr: 0.32, wheels: [-1.28, 1.28],
     side: [[1.95, 0.32], [2.0, 0.6], [1.9, 0.82], [1.0, 0.95], [0.3, 1.45], [-1.3, 1.48], [-1.95, 1.2], [-2.0, 0.62], [-1.95, 0.32]],
     glass: [[0.95, 0.98], [0.32, 1.43], [-1.25, 1.46], [-1.86, 1.17], [-1.86, 0.98]],
-    mass: 1100, accel: 2.8, top: 170, brake: 9.2, steer: 1.18, roll: 0.9,
+    mass: 1100, accel: 2.8, top: 170, fade: 0.4, brake: 9.2, steer: 1.18, roll: 0.9,
     sound: { base: 1.3, rough: 0.45, kpr: [0, 7.5, 13, 19.5, 27, 35, 44], idle: 800, redline: 6800, pops: 0.2, turbo: 0, engine: "i4s" },
   },
   suv: {
@@ -61,7 +62,7 @@ window.CARS = {
     width: 1.98, len: 4.95, seat: 1.68, wr: 0.42, wheels: [-1.5, 1.45],
     side: [[2.4, 0.45], [2.45, 0.82], [2.35, 1.08], [1.3, 1.18], [0.65, 1.82], [-1.95, 1.87], [-2.4, 1.76], [-2.47, 0.82], [-2.42, 0.45]],
     glass: [[1.25, 1.21], [0.67, 1.8], [-1.9, 1.84], [-2.32, 1.72], [-2.32, 1.2]],
-    mass: 2600, accel: 3.0, top: 195, brake: 8.4, steer: 0.86, roll: 1.55,
+    mass: 2600, accel: 3.0, top: 195, fade: 0.4, brake: 8.4, steer: 0.86, roll: 1.55,
     sound: { base: 0.78, rough: 0.55, kpr: [0, 8, 14, 21, 29, 38, 50], idle: 700, redline: 5600, pops: 0.3, turbo: 0.2, engine: "v8t" },
   },
   pickup: {
@@ -71,7 +72,7 @@ window.CARS = {
     width: 1.9, len: 5.4, seat: 1.62, wr: 0.377, wheels: [-1.74, 1.51],
     side: [[2.62, 0.46], [2.67, 0.86], [2.52, 1.08], [1.42, 1.16], [0.86, 1.8], [-0.52, 1.84], [-0.62, 1.16], [-2.66, 1.16], [-2.72, 0.86], [-2.66, 0.46]],
     glass: [[1.36, 1.19], [0.88, 1.77], [-0.47, 1.8], [-0.56, 1.19]],
-    mass: 2100, accel: 2.4, top: 165, brake: 8.0, steer: 0.8, roll: 1.35,
+    mass: 2100, accel: 2.4, top: 165, fade: 0.4, brake: 8.0, steer: 0.8, roll: 1.35,
     sound: { base: 0.62, rough: 0.75, kpr: [0, 9, 16, 24, 34, 46, 60], idle: 750, redline: 4300, pops: 0, turbo: 0.7, engine: "d4",
       loops: [{ f: "dsl-0", rpm: 623.9 }, { f: "dsl-1", rpm: 2511.6 }],
       start: "start-dsl", crank: 1.7, stop: "stop-dsl", horn: "horn-dsl", hornLoop: 0.135 },

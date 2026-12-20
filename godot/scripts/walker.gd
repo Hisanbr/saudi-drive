@@ -139,10 +139,13 @@ func spot_ahead(spots: Array) -> Dictionary:
 	for s in spots:
 		var d: Vector2 = s.p - Vector2(x, y)
 		var L := d.length()
-		if L > float(s.r):
+		# #22 (owner: "the door buttons don't work until you stand in the perfect position"): a wider reach (1.6x, at least
+		# 2.8 m) and you only need to be roughly facing it (not with your back to it)
+		if L > maxf(float(s.r) * 1.6, 2.8):
 			continue
-		if L > 0.8 and d.normalized().dot(f) < 0.2:
+		if L > 1.6 and d.normalized().dot(f) < -0.25:
 			continue
-		if L < bd:
-			bd = L; best = s
+		var sc := L - (d.normalized().dot(f) * 1.2 if L > 0.01 else 1.2)   # the nearest one, the one in front first
+		if sc < bd:
+			bd = sc; best = s
 	return best

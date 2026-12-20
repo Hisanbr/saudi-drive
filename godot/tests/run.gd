@@ -99,6 +99,23 @@ func t_physics() -> void:
 		for pi in 4:
 			worst = maxi(worst, absi(got[pi] - int(WEB_KMH10[k][pi])))
 		ok(worst <= 2, "%s km/h after 10 s at 15/30/50/100 %%: %s (web %s)" % [k, got, WEB_KMH10[k]])
+	# #22 (owner: "a family sedan should not easily reach 160+"): everyday cars fade above 100 km/h, sports cars do not
+	var c22 := CarSim.new(G.car("sedan")); c22.ready_to_drive(); sim(c22, 25.0, 1.0, 0.0)
+	var c22b := CarSim.new(G.car("sedan")); c22b.ready_to_drive(); sim(c22b, 90.0, 1.0, 0.0)
+	var c22c := CarSim.new(G.car("cls")); c22c.ready_to_drive(); sim(c22c, 25.0, 1.0, 0.0)
+	ok(c22.v * 3.6 < 158.0 and c22b.v * 3.6 < 172.0 and c22c.v * 3.6 > 200.0, "#22: sedan flat out %d km/h after 25 s, %d after 90 s; CLS %d after 25 s" % [c22.v * 3.6, c22b.v * 3.6, c22c.v * 3.6])
+	# #22 drift: past the grip limit at speed the nose swings in a little (never more than driftMax), and it settles again
+	var cd := CarSim.new(G.car("sedan")); cd.ready_to_drive(); cd.v = 25.0
+	var dmx := 0.0
+	for i in roundi(2.0 / STEP):
+		cd.v = maxf(cd.v, 20.0); cd.step(STEP, 0.6, 0.0, 1.0); dmx = maxf(dmx, absf(cd.drift))
+	for i in roundi(2.5 / STEP):
+		cd.step(STEP, 0.2, 0.0, 0.0)
+	ok(dmx > 0.05 and dmx <= 0.21 and absf(cd.drift) < 0.02, "#22: drift up to %.2f rad in a hard turn at 70+ km/h, back to %.3f once straight" % [dmx, absf(cd.drift)])
+	var cw := CarSim.new(G.car("sedan")); cw.ready_to_drive(); cw.v = 6.0
+	for i in roundi(2.0 / STEP):
+		cw.v = 6.0; cw.step(STEP, 0.3, 0.0, 1.0)
+	ok(absf(cw.drift) < 0.001, "#22: no drift at town speed (%.3f)" % absf(cw.drift))
 	# creep: D, brake released, no gas
 	var cc := CarSim.new(G.car("sedan")); cc.ready_to_drive(); sim(cc, 10.0, 0.0, 0.0)
 	ok(cc.v * 3.6 > 5.5 and cc.v * 3.6 < 8.0, "creep in D: %.1f km/h (6-8)" % (cc.v * 3.6))
@@ -1722,12 +1739,12 @@ func t_m2() -> void:
 	for i in roundi(0.3 / STEP):
 		d.step(STEP, 0.0, 1.0, 0.0)
 	ok(P.opened == 1 and float(P.gate.target) == 1.0, "g10: stopped at the stop line: the gate starts to open")
-	for i in roundi(2.0 / STEP):
+	for i in roundi(0.7 / STEP):
 		d.step(STEP, 0.0, 1.0, 0.0)
-	ok(not P.is_open() and not P.gate.solid.get("off", false), "g10: it swings slowly (after 2.3 s still closed to cars, f %.2f)" % P.gate.f)
-	for i in roundi(2.4 / STEP):
+	ok(not P.is_open() and P.gate.f > 0.25 and P.gate.f < 0.6, "#22: after 1 s it is part open (f %.2f)" % P.gate.f)
+	for i in roundi(1.9 / STEP):
 		d.step(STEP, 0.0, 1.0, 0.0)
-	ok(P.is_open() and P.gate.solid.get("off", false), "g10: open after 4.5 s (f %.2f)" % P.gate.f)
+	ok(P.is_open() and P.gate.solid.get("off", false), "#22: open after 2.6 s (f %.2f)" % P.gate.f)
 	hits = _drive_until(d, 7.0, 0.25)
 	var lx := d.sim.x - P.O.x
 	ok(hits.is_empty() and lx > 5.0, "drive in through the Grand Gate, no wall (now %.0f m inside, gate %.2f)" % [lx, P.gate.f])
@@ -1736,6 +1753,16 @@ func t_m2() -> void:
 	for i in roundi(4.6 / STEP):
 		d.step(STEP, 0.0, 0.5, 0.0)
 	ok(float(P.gate.target) == 0.0 and float(P.gate.f) < 0.1, "g10: the gate closes behind you (%.0f m inside, f %.2f)" % [d.sim.x - P.O.x, P.gate.f])
+	# #22: half open = the middle is free (only the leaves are solid), and a leaf still stops a car aimed at it
+	P.gate.f = 0.55; P.gate.target = 1.0; P._gate_solids()
+	_put(d, P.L(-3.0, 0.0), PI / 2, 8.0 / 3.6)
+	var h2 := _drive_until(d, 3.5, 0.2)
+	ok(h2.is_empty(), "#22: gate 55 %% open: drive through its middle, no hit (%s)" % [h2])
+	P.gate.f = 0.3; P.gate.target = 0.3; P._gate_solids()
+	_put(d, P.L(-3.0, 5.2), PI / 2, 8.0 / 3.6)
+	var h3 := _drive_until(d, 3.5, 0.2)
+	ok(h3.size() >= 1 and str(h3[0]).contains("gate"), "#22: a leaf still in the way is hit (%s)" % [h3])
+	P.gate.f = 0.0; P.gate.target = 0.0; P._gate_solids()
 	# leaving: stop at the inner line facing out, it opens again
 	_put(d, P.L(P.STOP_IN + 3.0, 2.0), -PI / 2, 0.0)
 	for i in roundi(5.0 / STEP):

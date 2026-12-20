@@ -228,7 +228,7 @@ func update(sim: CarSim, dt: float, cabin: bool, horn_on: bool, onsand: bool, ac
 	rumble.volume_db = linear_to_db(maxf(0.0001, minf(0.6, v * 0.012 * (3.0 if onsand else 1.0)))) if live else -80.0
 	var lat := absf(sim.feel_lat)
 	# g24: past the tyre limit (understeer) the fronts squeal even when the car hardly turns
-	squeal.volume_db = linear_to_db(clampf(maxf((lat - 5.5) / 3.0, 0.25 + sim.slide * 0.55 if sim.slide > 0.02 else 0.0), 0.0001, 0.8)) if live and v > 3.0 else -80.0
+	squeal.volume_db = linear_to_db(clampf(maxf((lat - 5.5) / 3.0, 0.25 + maxf(sim.slide, absf(sim.drift) * 3.0) * 0.55 if maxf(sim.slide, absf(sim.drift) * 3.0) > 0.02 else 0.0), 0.0001, 0.8)) if live and v > 3.0 else -80.0
 	# horn: sounds as long as it is held (looping sustain), short fade on release
 	if horn_on and live:
 		if not horn.playing or horn.volume_db < _horn_db - 0.5:

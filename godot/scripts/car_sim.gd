@@ -28,6 +28,7 @@ var spin := 0.0            # crash spin (rad/s)
 var yaw_rate := 0.0
 var slide := 0.0           # g24: 0..1 how far past the front tyres' limit (understeer): squeal, wheel buzz, tests
 var turn_ask := 0.0        # g24: side force the wheel asks for (m/s²) before the tyre limit
+var drift := 0.0           # #22: how far the nose points past the way the car is travelling (rad, + = to the right)
 # gearbox / engine (SG on the web)
 var rpm := 0.0
 var gi := 1
@@ -102,7 +103,12 @@ func step(dt: float, pedal_gas: float, pedal_brake: float, target_steer: float, 
 			if nv < 0.0:
 				nv = minf(0.0, nv + 7.0 * g * dt)
 			else:
+				# #22 (owner: "a family sedan should not easily reach 160+"): everyday cars run out of breath above 100 km/h
+				# (cars.json `fade`: share of the pull lost by the top speed; 0 = sports car). Town feel unchanged (0-100 the
+				# same); sedan 0-160 ~30 s, flat out ~165 km/h
 				var pull := float(C.accel) * g * maxf(0.0, 1.0 - pow(nv / (Vt * 1.12), 2.2))
+				if nv > 27.78 and float(C.get("fade", 0.0)) > 0.0:
+					pull *= maxf(0.0, 1.0 - float(C.fade) * pow(minf(1.0, (nv - 27.78) / maxf(1.0, Vt - 27.78)), 1.3))
 				nv += (pull - resist - (hold_loss(nv, g) if g_ped > 0.0 else 0.0)) * dt
 				nv = maxf(0.0, nv)
 		else:
@@ -149,8 +155,27 @@ func step(dt: float, pedal_gas: float, pedal_brake: float, target_steer: float, 
 	if not auto:
 		var tau := float(ST.get("yawLag0", 0.03)) + float(ST.get("yawLagV", 0.0042)) * av
 		yaw_rate += (yt - yaw_rate) * (1.0 - exp(-dt / maxf(tau, 0.001)))
-	a = G.wrapA(a + yaw_rate * dt)
-	var f := G.F(a)
+	# #22 (owner: "add drift, but not too much"): past the tyre limit above ~40 km/h the REAR lets go a little — the nose
+	# swings into the turn (up to driftMax, ~11°) while the car keeps travelling along its path; gas or brake in the
+	# slide adds to it, counter-steering catches it, grip brings it back. Speed scrubs off while sideways.
+	var d0 := drift
+	if not auto:
+		var dmax := float(ST.get("driftMax", 0.2))
+		var dtg := 0.0
+		if slide > 0.0 and v > 0.0 and av * 3.6 > float(ST.get("driftKmh", 40.0)):
+			dtg = signf(ask) * dmax * minf(1.0, slide * (0.55 + 0.45 * maxf(g, br)))
+			if steer * dtg < -0.05:
+				dtg *= 0.3
+		var rate := float(ST.get("driftIn", 2.5)) if absf(dtg) > absf(drift) else float(ST.get("driftOut", 2.0)) * (1.8 if steer * drift < 0.0 else 1.0)
+		drift += (dtg - drift) * (1.0 - exp(-rate * dt))
+		if av < 3.0:
+			drift *= exp(-8.0 * dt)
+		if absf(drift) > 0.01:
+			v = signf(v) * maxf(0.0, av - float(ST.get("driftScrub", 1.4)) * absf(drift) * dt * av * 0.1); av = absf(v)
+	else:
+		drift = 0.0
+	a = G.wrapA(a + yaw_rate * dt + (drift - d0))
+	var f := G.F(a - drift)
 	x += f.x * v * dt; y += f.y * v * dt
 	feel_lat += (v * yaw_rate - feel_lat) * (1.0 - exp(-8.0 * dt))
 	if push != Vector2.ZERO:
@@ -239,6 +264,6 @@ func ready_to_drive() -> void:
 	engine = true; park = false; sel = "D"; gear = 1; rpm = float(C.sound.get("idle", 780))
 
 func place(px: float, py: float, heading: float, speed := 0.0) -> void:
-	x = px; y = py; a = heading; v = speed; steer = 0.0; push = Vector2.ZERO; spin = 0.0; yaw_rate = 0.0; slide = 0.0
+	x = px; y = py; a = heading; v = speed; steer = 0.0; push = Vector2.ZERO; spin = 0.0; yaw_rate = 0.0; slide = 0.0; drift = 0.0
 	if not park:
 		gear = 1 if gear >= 0 else gear
