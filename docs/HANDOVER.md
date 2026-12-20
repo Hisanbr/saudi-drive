@@ -13,6 +13,7 @@
 > only on the owner's word) — no date set.**
 > **OWNER (#15): the BROWSER GAME is updated ONLY when he says so. CI exports it only if the commit message has `[web]`;
 > otherwise the releases site keeps its current play/ folder. Phone patch + Windows zip still go out on every push.**
+> **VERSION HISTORY (owner, #22): docs/VERSIONS.md — EVERY release adds one plain-words line at the top of its table.**
 > **CHAT SERIAL: last used #22. The next chat is #23 — put "Rukhsah #23" at the top of its first reply.**
 > **(chat #22) build v1.0-rc6 (content patch; browser NOT updated). Owner's notes, all done:**
 > 1. Palace Road NAME STONE looked like the Kaaba (black block + gold band) -> `Palace._marker`: sandstone plinth + step,
