@@ -14,7 +14,19 @@
 > **OWNER (#15): the BROWSER GAME is updated ONLY when he says so. CI exports it only if the commit message has `[web]`;
 > otherwise the releases site keeps its current play/ folder. Phone patch + Windows zip still go out on every push.**
 > **VERSION HISTORY (owner, #22): docs/VERSIONS.md — EVERY release adds one plain-words line at the top of its table.**
-> **CHAT SERIAL: last used #22. The next chat is #23 — put "Rukhsah #23" at the top of its first reply.**
+> **CHAT SERIAL: last used #23. The next chat is #24 — put "Rukhsah #24" at the top of its first reply.**
+> **(chat #23) build v1.0-rc7 (content patch; browser NOT updated).** Owner: "however sensitive i try to be the car turns too
+> fast, i can't do micro manoeuvring" + "my Asus ExpertBook screams and heats up".
+> 1. STICK / KEYS -> BEND: `main.pad_kcap / pad_curve / pad_steer` replace `speed_lock` + soft centre for pad, keys and the
+>    phone's steer buttons (touch wheel + tilt untouched). Cause: the car reached its tightest circle at 15 % of the wheel at
+>    5 km/h, 50 % at 15 km/h, and the tyre limit at ~51 % at 50 km/h, so most of the stick did nothing. Full stick = circle in
+>    town, padLat x tyre limit at speed. Tuning js/tuning.js steer.padLat / padLin0 / padLin1. `CarSim.shown` = what the
+>    front wheels show. Old pad settings reset once (`steerv` 2).
+> 2. HEAT: pace "auto" (default, `auto_cap`: 120 Hz -> 60, 144 -> 72), menus / pause / map 30 fps on PC (`_idle_pace`),
+>    `weak_gpu()` = built-in graphics start and stay at Medium in auto quality, rear mirror every 2nd frame there. Not
+>    measured on a real GPU here: ask for his Speed test line.
+> 3. RIHLAH idea (owner, #23; NOT for Rukhsah): a real map area with ramps, expressway, real hills, roadside coffee trucks;
+>    likes slowroads.io (scenery, driving) and "World Driving" (concept only).
 > **(chat #22) build v1.0-rc6 (content patch; browser NOT updated). Owner's notes, all done:**
 > 1. Palace Road NAME STONE looked like the Kaaba (black block + gold band) -> `Palace._marker`: sandstone plinth + step,
 >    a polished RUBY slab (palace.gdshader style 0.52: glossy deep red, soft veins, faint glow) in a gold frame, two

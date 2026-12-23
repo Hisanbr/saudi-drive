@@ -69,6 +69,17 @@ func preview_k() -> float:
 	var av := maxf(absf(v), 1.5)
 	return clampf(steer * steer_gain(av) * float(C.steer) / av, -kmax(), kmax())
 
+## #23: how far the front wheels / the cockpit wheel are SHOWN turned (-1..1). With the stick, `steer` is only the small
+## part of the old wheel range that the car needs, so show the bend itself (full = tightest circle), a little enlarged
+var stick := false
+var shown := 0.0
+func _show_step(dt: float) -> void:
+	var tg := steer
+	if stick:
+		var r := clampf(preview_k() / kmax(), -1.0, 1.0)
+		tg = signf(r) * pow(absf(r), 0.7)
+	shown += (tg - shown) * (1.0 - exp(-(14.0 if stick else 40.0) * dt))
+
 var sand_k := 1.0   # g5-b: packed sand at the edge of town drags less than desert sand (set by Drive)
 
 ## one fixed step. pedal_gas / pedal_brake = 0..1 (raw pedal), target_steer = -1..1, sand = off the road in the sand
@@ -77,6 +88,7 @@ func step(dt: float, pedal_gas: float, pedal_brake: float, target_steer: float, 
 	var want := (tgt - steer) * (1.0 - exp(-9.0 * dt))
 	var mx := (3.4 / (1.0 + absf(v) * 0.035)) * dt
 	steer += clampf(want, -mx, mx)
+	_show_step(dt)
 	if auto and (not engine or gear == 0):
 		engine = true; park = false
 		if gear == 0:

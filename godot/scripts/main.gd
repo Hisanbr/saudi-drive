@@ -4,7 +4,7 @@ extends Node3D
 ## The loop runs like the web game's v0.35: each frame n = ceil(frameDt / STEP) equal physics steps (each <= 1/90 s),
 ## so every frame shows the true state (no judder).
 
-const BUILD := "v1.0-rc6"
+const BUILD := "v1.0-rc7"
 const STEP := 1.0 / 90.0
 const QUALITY := [   # 3D picture height in pixels (the screen's own size at most), fog / view distance, sun shadows (PC only)
 	{"name": "high", "h": 1080, "fog": 700.0, "shadow": true, "sd": 90.0},
@@ -89,7 +89,7 @@ func _ready() -> void:
 	if G.SET.get("cam") == "bonnet":
 		G.SET.cam = "cockpit"
 	_fonts()
-	apply_pace(G.SET.get("pace", "vsync"))
+	apply_pace(G.SET.get("pace", "auto"))
 	atmos = Atmos.new(); add_child(atmos)
 	cam.near = 0.3; cam.far = 760.0
 	add_child(cam); cam.current = true
@@ -227,7 +227,7 @@ func _load() -> void:
 	_make_traffic()
 	lap.call("traffic")
 	_setup_mirrors()
-	q_start = 2 if G.is_phone() else 0
+	q_start = 2 if G.is_phone() else (1 if weak_gpu() else 0)
 	_apply_quality(true)
 	_apply_time()
 	snd.on = G.SET.get("snd", true)
@@ -492,6 +492,7 @@ func _process(delta: float) -> void:
 	# ("spiral"). The world just runs a little slower for that one frame. The speed test keeps the real frame time.
 	if state != "bench":
 		delta = minf(delta, MAX_DT)
+	_idle_pace()
 	_pad_watch()
 	_nav_tick()
 	if state == "map":
@@ -558,18 +559,32 @@ func gear_next() -> void:
 			snd.play("gear", -8.0)
 		return   # g24: "kb" / "pad" while the keyboard / stick wheel is turned or still coming back
 
-## g24: how much lock the stick / keys may give at this speed (Speed steering on): full in town, lockMin at highway speed
-static func speed_lock(av: float) -> float:
+## #23 (owner: "however sensitive i try to be the car turns too fast, i can't do micro manoeuvring, i need space"): the
+## whole stick travel now covers exactly what the car can do at this speed. Before, the stick was a plain wheel angle:
+## at 5 km/h the car was at its tightest circle with 15 % of the wheel, at 50 km/h past the tyres with 51 %.
+## pad_kcap = the tightest bend (1/m) at full stick: the turning circle in town, `padLat` x the tyre limit at speed
+static func pad_kcap(av: float, C: Dictionary) -> float:
+	var km := float(C.get("steer", 1.0)) / 4.6
+	var lat := float(G.tune("steer.grip", 8.5)) * float(C.get("grip", 1.0)) * float(G.tune("steer.padLat", 1.2))
 	if not G.SET.get("sspd", true):
-		return 1.0
-	var v0 := float(G.tune("steer.lockV0", 30)) / 3.6; var v1 := float(G.tune("steer.lockV1", 120)) / 3.6
-	var t := clampf((av - v0) / maxf(v1 - v0, 0.1), 0.0, 1.0)
-	return 1.0 - (1.0 - float(G.tune("steer.lockMin", 0.4))) * t * t * (3.0 - 2.0 * t)
+		lat *= 2.0   # "Speed steering" off: twice the bend at speed (easy to slide)
+	return minf(km, lat / maxf(av * av, 0.01))
+
+## stick / key wheel (-1..1) -> the bend the car should follow (1/m): fine near the middle, finer still at speed
+static func pad_curve(w: float, av: float, C: Dictionary) -> float:
+	var t := clampf(av / 16.7, 0.0, 1.0)
+	var lin := lerpf(float(G.tune("steer.padLin0", 0.4)), float(G.tune("steer.padLin1", 0.2)), t)
+	return (w * lin + w * w * w * (1.0 - lin)) * pad_kcap(av, C)
+
+## ... and the wheel value CarSim needs to follow that bend (the inverse of CarSim.preview_k)
+static func pad_steer(w: float, av: float, C: Dictionary) -> float:
+	var a1 := maxf(av, 1.5)
+	return clampf(pad_curve(w, av, C) * a1 / (CarSim.steer_gain(a1) * float(C.get("steer", 1.0))), -1.0, 1.0)
 
 ## g24: the stick / keyboard wheel moves towards `want` (-1..1) like hands on a real wheel: turning in slows with
 ## speed (Wheel speed), coming back / counter-steering is quicker and the wheel self-centres harder at speed (Return)
 static func steer_wheel(cur: float, want: float, av: float, dt: float) -> float:
-	var tgt := clampf(want, -1.0, 1.0) * speed_lock(av)
+	var tgt := clampf(want, -1.0, 1.0)
 	var ws := float(G.SET.get("wspd", 1.0))
 	if ws >= 50.0:
 		return tgt   # "Instant": the stick is the wheel
@@ -599,6 +614,7 @@ func _step(dt: float) -> void:
 		ctl.wheel_v = tilt.v
 	var digital := ctl.digital()
 	var steer := 0.0
+	var stick := false
 	if ctl.wheel_id < 0 and G.SET.get("ctl", "wheel") != "tilt" and (digital != 0.0 or ctl.pad.steer != 0.0 or steer_src != ""):
 		# g24: controller stick / keyboard / steer buttons turn a wheel with its own speed (Settings > Controller)
 		if digital != 0.0:
@@ -611,7 +627,8 @@ func _step(dt: float) -> void:
 		if digital != 0.0 and ctl.fine_steer():
 			want *= float(G.tune("steer.fineK", 0.4))
 		ctl.wheel_v = steer_wheel(ctl.wheel_v, want, absf(sim.v), dt)
-		steer = ctl.wheel_v if steer_src == "kb" else soft_centre(ctl.wheel_v)
+		steer = pad_steer(ctl.wheel_v, absf(sim.v), sim.C)
+		stick = true
 		if want == 0.0 and ctl.wheel_v == 0.0:
 			steer_src = ""
 	else:
@@ -629,6 +646,7 @@ func _step(dt: float) -> void:
 	var R := drive.rules
 	R.C.ind = ind; R.C.haz = haz; R.C.belt = belt; R.C.horn = ctl.hold("horn"); R.C.flash = ctl.hold("flash")
 	R.C.beam = 2 if ctl.hold("flash") else beam; R.C.night = atmos.time == "night"
+	sim.stick = stick and not pilot_on
 	drive.step(dt, gas, brk, steer)
 	if R.ind_cancel:
 		R.ind_cancel = false
@@ -1015,7 +1033,7 @@ func _mirrors_update() -> void:
 	_mir_frame += 1
 	var sim := drive.sim
 	var C := G.car()
-	var spec := {"rear": [rear_on, Vector3(0, float(C.seat) + 0.15, 0.1), 0.0, 2 if phone else 1],
+	var spec := {"rear": [rear_on, Vector3(0, float(C.seat) + 0.15, 0.1), 0.0, 2 if phone or q_start > 0 else 1],
 		"left": [side_on, Vector3(-car.size.x / 2 - 0.12, float(C.seat) - 0.1, -0.6), -0.22, 4 if phone else 2],
 		"right": [side_on, Vector3(car.size.x / 2 + 0.12, float(C.seat) - 0.1, -0.6), 0.22, 4 if phone else 2]}
 	for k in spec:
@@ -1167,8 +1185,41 @@ func apply_pace(p: String) -> void:
 			DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED); Engine.max_fps = 30
 		"cap60":   # g25: vsync, never above 60 (90 / 120 / 144 Hz screens: steady 60 instead of a jumpy 70–110)
 			DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED); Engine.max_fps = 60
+		"auto":   # #23: the default — smooth, but never a 120 / 144 Hz screen's full speed (the laptop ran hot and loud)
+			DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED); Engine.max_fps = auto_cap(DisplayServer.screen_get_refresh_rate())
 		_:
 			DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED); Engine.max_fps = 0
+	_pace_fps = Engine.max_fps
+
+## #23: every 2nd (3rd ...) picture of a fast screen: 120 Hz -> 60, 144 -> 72, 165 -> 82; 60 / 90 Hz = the screen itself (0 =
+## no cap). +2 so that the wait for the screen, not the timer, sets the rhythm (even frames)
+static func auto_cap(hz: float) -> int:
+	var n := maxi(1, roundi(hz / 70.0))
+	return 0 if n == 1 else floori(hz / n) + 2
+
+## #23: graphics built into the processor (most office laptops) share its heat: auto quality starts at Medium there
+## (900p, no MSAA / bloom, half-size shadow map) and never climbs above it; High stays a choice in Settings
+static func weak_gpu(nm := "") -> bool:
+	if nm == "":
+		nm = RenderingServer.get_video_adapter_name()
+	nm = nm.to_lower()
+	if nm.contains("intel"):
+		for a in ["a350", "a370", "a380", "a550", "a580", "a730", "a750", "a770", "b570", "b580"]:
+			if nm.contains(a):
+				return false
+		return true
+	return nm.contains("radeon(tm) graphics") or nm.contains("radeon graphics") or nm.contains("vega 8") or nm.contains("adreno")
+
+## #23: menus, pause, map and cards on a PC need no 60-144 pictures a second: 30 there, full speed again on the road
+const MENU_FPS := 30
+var _pace_fps := 0
+func _idle_pace() -> void:
+	if not _ready_done or (intro and is_instance_valid(intro)) or G.testing or G.is_phone() or OS.has_feature("web"):
+		return
+	var still: bool = state in ["menu", "menu-opts", "pause", "map", "summary"]
+	var want := MENU_FPS if still else _pace_fps
+	if Engine.max_fps != want:
+		Engine.max_fps = want
 
 ## share of the screen's pixels drawn in 3D (then stretched): the level's picture height / the screen's real height
 func render_scale() -> float:
@@ -1760,7 +1811,7 @@ func _bench_next() -> void:
 	_bench_mode("")
 	_apply_quality()
 	_bench_mode(str(ph[5]))
-	apply_pace(str(ph[4]) if str(ph[4]) != "" else G.SET.get("pace", "vsync"))
+	apply_pace(str(ph[4]) if str(ph[4]) != "" else G.SET.get("pace", "auto"))
 	for nm in ["Buildings", "Palms", "Lamps", "LampPools"]:
 		var nd := world.get_node_or_null(nm)
 		if nd:
@@ -1829,11 +1880,11 @@ func _bench_end() -> void:
 		if nd:
 			nd.visible = nm != "LampPools" or atmos.time == "night"
 	q_level = bench.q0; _apply_quality()
-	apply_pace(G.SET.get("pace", "vsync"))
+	apply_pace(G.SET.get("pace", "auto"))
 	G.SET.cam = bench.cam0
 	var fr := maxf(float(bench.get("frames", 1)), 1.0)
 	var ws := DisplayServer.window_get_size()
-	var line := "%s · CPU %.1f ms · GPU %.1f ms · screen %dx%d %s · pace %s · menu %.1f s · city %.1f s (%s) · %s" % [" · ".join(bench.res), bench.get("cpu", 0.0) / fr, bench.get("gpu", 0.0) / fr, ws.x, ws.y, _hz_text(), G.SET.get("pace", "vsync"), load_ms / 1000.0, city_ms / 1000.0, _load_parts_text(), BUILD]
+	var line := "%s · CPU %.1f ms · GPU %.1f ms · screen %dx%d %s · pace %s · menu %.1f s · city %.1f s (%s) · %s" % [" · ".join(bench.res), bench.get("cpu", 0.0) / fr, bench.get("gpu", 0.0) / fr, ws.x, ws.y, _hz_text(), G.SET.get("pace", "auto"), load_ms / 1000.0, city_ms / 1000.0, _load_parts_text(), BUILD]
 	bench.line = line
 	print("SPEEDTEST ", line)
 	state = "play"; ctl.visible = true; ui.show_play()

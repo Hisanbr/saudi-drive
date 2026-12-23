@@ -12,6 +12,7 @@ Engine: web game (2–3 Dec) → **Godot app** from 4 Dec (the web version was f
 
 | Date | Version | What changed |
 |---|---|---|
+| 23 Dec | **v1.0-rc7** (chat #23) | Controller + keyboard steering rebuilt: the whole stick is useful at every speed, fine near the middle · cooler, quieter laptops: fast screens capped to ~60-72 pictures a second, menus at 30, built-in graphics start at Medium · new default frame pacing "Auto" |
 | 20 Dec | **v1.0-rc6** (chat #22) | Palace Road name stone made a red ruby slab with gold letters (no longer looks like the Kaaba) · mild drift at speed · everyday cars run out of breath above 100 km/h (sedan ~30 s to 160, ~165 flat out) · courtyard arena made clear: only your exercise in gold, gold arrow over where to go, slalom line + live cone hints, exercises start from anywhere · tap the instruction line to open the mission box · mission list no longer squeezed to one row, card texts never hidden · door buttons work from further away · gate opens/closes in 2.6 s, only its leaves block you |
 | 19 Dec | v1.0-rc5 | Chase camera locked steady, keeping the owner's features (widens with speed, tilts in turns) |
 | 19 Dec | v1.0-rc4 · *Realism 1* | More realistic colour and light, hazy sky, textured palms, olive lawns, faded kerbs, dusty asphalt; chase camera stops "buffering" |

@@ -59,9 +59,10 @@ window.TUNING = {
     grip: 8.5, plough: 0.14, ploughSpan: 0.8, scrub: 0.35, brakeTurn: 0.06, gasTurn: 0.05, yawLag0: 0.03, yawLagV: 0.0042,
     // controller / keyboard wheel (not the touch wheel, which is your own hand): turn-in rate (lock per s) slows with
     // speed, the wheel comes back / counter-steers faster than it turns in (GDSim "speed assist"), self-centring grows
-    // with speed. Speed steering (setting): the stick / key gives less lock at speed — full lock at lockV0 km/h,
-    // lockMin of it from lockV1 km/h (smooth in between). Shift (keyboard) = fine steering x fineK.
-    padRate: 2.6, padRateV: 0.035, padBack: 2.0, padBackV: 0.012, lockV0: 30, lockV1: 120, lockMin: 0.4, fineK: 0.4,
+    // with speed. Shift (keyboard) = fine steering x fineK.
+    // #23 stick / keys -> bend: full stick = the tightest circle in town, padLat x the tyre limit at speed (the last ~7 %
+    // slides); padLin0 / padLin1 = straight part of the curve at 0 / 60+ km/h (rest is cubic; lower = finer middle)
+    padRate: 2.6, padRateV: 0.035, padBack: 2.0, padBackV: 0.012, padLat: 1.2, padLin0: 0.4, padLin1: 0.2, fineK: 0.4,
   },
   carLook: {
     // v0.85 car look standard (owner, Dec 2026): "clean and solid", satin paint — NOT Forza/NFS gloss. One shared paint

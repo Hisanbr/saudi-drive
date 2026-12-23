@@ -12,7 +12,7 @@ const DEF_SET := {
 	"car": "cls", "color": 0, "ctl": "wheel", "wlock": 0, "steer": 1.0, "ret": 1.0, "side": "left", "tiltInv": false,
 	"cam": "chase", "speedFeel": "normal", "look": false, "mirror": true, "sidemir": true, "aids": true, "cards": true, "trail": true, "cardLang": "en", "dash": "gt", "dashv": 1, "hudpc": "gauge", "dashSize": 1.0, "chase": 0.85, "mini": true, "map": "real", "mapv": 2, "traffic": "normal",
 	"snd": true, "chime": true, "good": true, "vib": "light", "quality": "auto", "tex": "auto", "carDetail": "auto",
-	"time": "day", "fps": false, "btnSize": 1.0, "btnAlpha": 0.85, "layout": {}, "ptab": "drive", "pace": "vsync", "updates": "auto",
+	"time": "day", "fps": false, "btnSize": 1.0, "btnAlpha": 0.85, "layout": {}, "ptab": "drive", "pace": "auto", "pacev": 1, "updates": "auto", "steerv": 2,
 }
 
 ## #21: the night-light globals of shaders/nightlight.gdshaderinc, made at run time (a content patch can't add project
@@ -52,6 +52,14 @@ static func load_all() -> void:
 				SET["dash"] = "gt"; SET["dashv"] = 1
 			if int(s.get("mapv", 0)) < 2:   # v0.80 / g9: everyone back on Real Jeddah once (the old map left Settings; it
 				SET["map"] = "real"; SET["mapv"] = 2   # returns as "Old Town" in Free Roam, M4)
+			if int(s.get("steerv", 0)) < 2:   # #23 new stick steering: old values were set to fight the old one
+				for k in ["padSens", "wspd", "kret", "sspd", "sPreset"]:
+					SET.erase(k)
+				SET["steerv"] = 2
+			if not s.has("pacev"):   # #23: "Vsync" was only the old default: everyone on it moves once to Auto
+				if str(s.get("pace", "vsync")) == "vsync":
+					SET["pace"] = "auto"
+				SET["pacev"] = 1
 	loaded = true
 
 ## v0.80: which city map the game drives on — "real" = Al-Rawdah from OpenStreetMap (default), "district" = the old

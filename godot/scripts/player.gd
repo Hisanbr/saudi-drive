@@ -628,7 +628,7 @@ func update_visual(sim: CarSim, dt: float, beam: int, ind_on_l: bool, ind_on_r: 
 	if not wheels.is_empty():
 		r = wheels[0].r
 	spin_a += sim.v / maxf(r, 0.2) * dt
-	var steer_ang: float = sim.steer * 0.62
+	var steer_ang: float = sim.shown * 0.62
 	for w in wheels:
 		if w.get("kenney", false):
 			w.pivot.rotation = Vector3(-spin_a if absf(w.y0) < 1.5 else spin_a, w.y0 + (-steer_ang if w.front else 0.0), 0)

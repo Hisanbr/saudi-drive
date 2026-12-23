@@ -2011,12 +2011,12 @@ const OPTS := {
 	"sPreset": [["gentle", "Gentle (easy at speed)"], ["normal", "Normal"], ["sharp", "Sharp (quick, no speed help)"], ["custom", "Custom"]],
 	"wspd": [[0.6, "Slow"], [1.0, "Normal"], [1.6, "Quick"], [3.0, "Very quick"], [99, "Instant (stick = wheel)"]],
 	"kret": [[0.6, "Gentle"], [1.0, "Normal"], [1.6, "Quick"]],
-	"sspd": [[true, "On (less lock at highway speed)"], [false, "Off (full lock at any speed)"]],
+	"sspd": [[true, "On (full stick = what the tyres hold)"], [false, "Off (sharper, easy to slide)"]],
 	"tips": [[true, "Shown"], [false, "Hidden"]],
 	"padDz": [[0.05, "5 % (tight)"], [0.1, "10 %"], [0.14, "14 % (default)"], [0.2, "20 %"], [0.28, "28 % (worn stick)"]],
 	"mini": [[true, "Shown"], [false, "Compass only"]],
 	"updates": [["auto", "Automatic"], ["off", "Off"]],
-	"pace": [["vsync", "Vsync (smooth)"], ["cap60", "Steady 60"], ["cap30", "Steady 30 (battery)"], ["free60", "Vsync off · 60 cap"], ["adaptive", "Adaptive vsync"]],
+	"pace": [["auto", "Auto (smooth + cool)"], ["vsync", "Vsync (full screen speed)"], ["cap60", "Steady 60"], ["cap30", "Steady 30 (battery)"], ["free60", "Vsync off · 60 cap"], ["adaptive", "Adaptive vsync"]],
 }
 
 ## g9 (owner: "a Save button; show me the choices, I choose, then save — and ask before reloading"): tapping an option

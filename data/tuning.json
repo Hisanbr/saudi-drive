@@ -66,9 +66,9 @@
   "padRateV": 0.035,
   "padBack": 2,
   "padBackV": 0.012,
-  "lockV0": 30,
-  "lockV1": 120,
-  "lockMin": 0.4,
+  "padLat": 1.2,
+  "padLin0": 0.4,
+  "padLin1": 0.2,
   "fineK": 0.4
  },
  "carLook": {

@@ -615,9 +615,28 @@ func t_g24() -> void:
 	ok(absf(cb.v * cb.yaw_rate) > absf(cg.v * cg.yaw_rate), "brake in a bend = more grip at the front (%.1f vs %.1f m/s²)" % [absf(cb.v * cb.yaw_rate), absf(cg.v * cg.yaw_rate)])
 	# 6. controller / keyboard wheel: speed steering, turn-in slower at speed, return quicker than turn-in
 	G.SET.sspd = true; G.SET.wspd = 1.0; G.SET.kret = 1.0
-	ok(absf(MS.speed_lock(5.0) - 1.0) < 0.001 and absf(MS.speed_lock(33.4) - float(G.tune("steer.lockMin", 0.4))) < 0.01, "speed steering: full lock in town, %.2f at 120 km/h" % MS.speed_lock(33.4))
+	# #23: the stick uses its whole travel at every speed, and the car follows the bend it asks for
+	for kmh in [5, 10, 20, 30, 50, 80, 120]:
+		var v: float = kmh / 3.6
+		var r := []
+		for w in [0.3, 0.6, 1.0]:
+			var cs := CarSim.new(G.car("sedan")); cs.ready_to_drive()
+			for i in 135:
+				cs.v = v; cs.step(STEP, 0.0, 0.0, MS.pad_steer(w, v, cs.C))
+			r.append(absf(cs.yaw_rate) / v)
+		var cap: float = MS.pad_kcap(v, G.car("sedan"))
+		var old_k: float = minf(MS.soft_centre(0.3) * CarSim.steer_gain(v) / v, 1.0 / 4.6)
+		var side: float = r[0] * v * v
+		print("  %d km/h: stick 30 / 60 / 100 %% -> radius %.0f / %.0f / %.0f m (30 %% before: %.0f m), 30 %% = %.1f m/s² sideways" % [kmh, 1.0 / r[0], 1.0 / r[1], 1.0 / r[2], 1.0 / old_k, side])
+		ok(r[0] < cap * 0.17 and r[1] < cap * 0.5 and r[1] > r[0] * 2.0 and r[2] > r[1] * 1.3, "%d km/h: every part of the stick does something" % kmh)
+	ok(absf(MS.pad_kcap(2.0, G.car("sedan")) - 1.0 / 4.6) < 0.001, "parking: full stick = the tightest circle")
+	var k_on: float = MS.pad_kcap(30.0, G.car("sedan"))
 	G.SET.sspd = false
-	ok(MS.speed_lock(33.4) == 1.0, "speed steering off = full lock at any speed")
+	ok(MS.pad_kcap(30.0, G.car("sedan")) > k_on * 1.9, "speed steering off = sharper at speed")
+	var cv := CarSim.new(G.car("sedan")); cv.ready_to_drive(); cv.stick = true
+	for i in 90:
+		cv.v = 2.0; cv.step(STEP, 0.0, 0.0, MS.pad_steer(1.0, 2.0, cv.C))
+	ok(cv.shown > 0.95, "full stick when parking shows the wheels fully turned (%.2f)" % cv.shown)
 	G.SET.sspd = true
 	var w_slow: float = MS.steer_wheel(0.0, 1.0, 2.0, 0.1); var w_fast: float = MS.steer_wheel(0.0, 1.0, 30.0, 0.1)
 	ok(w_slow > w_fast * 1.5, "the wheel turns in slower at speed (%.2f in 0.1 s at 7 km/h, %.2f at 108 km/h)" % [w_slow, w_fast])
@@ -3667,6 +3686,12 @@ func t_g25() -> void:
 	m.apply_pace("cap60"); var f60 := Engine.max_fps
 	m.apply_pace("vsync")
 	ok(f30 == 30 and f60 == 60 and Engine.max_fps == 0, "Frame pacing: Steady 30 / Steady 60 caps")
+	ok(MS.auto_cap(60.0) == 0 and MS.auto_cap(90.0) == 0 and MS.auto_cap(120.0) == 62 and MS.auto_cap(144.0) == 74, "#23 Auto pacing: 60 / 90 Hz as is, 120 -> 60, 144 -> 72")
+	ok(MS.weak_gpu("Intel(R) Iris(R) Xe Graphics") and MS.weak_gpu("AMD Radeon(TM) Graphics") and not MS.weak_gpu("Intel(R) Arc(TM) A350M Graphics") and not MS.weak_gpu("NVIDIA GeForce RTX 3050 Laptop GPU/PCIe/SSE2"), "#23 built-in graphics start at Medium, real graphics cards at High")
+	m._ready_done = true; G.testing = false; m.apply_pace("cap60"); m.state = "pause"; m._idle_pace(); var fi := Engine.max_fps
+	m.state = "play"; m._idle_pace(); G.testing = true
+	ok(fi == 30 and Engine.max_fps == 60, "#23 menus run at 30, the road at full speed")
+	m.apply_pace("vsync")
 	ok(m.baked_variant("high") == "%s-high-0" % G.SET.get("map", "real"), "shipped-city variant name (%s)" % m.baked_variant("high"))
 	m.free()
 
